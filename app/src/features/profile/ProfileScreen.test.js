@@ -45,6 +45,16 @@ test('opens the profile payment methods screen from its menu row', () => {
   expect(onNavigate).toHaveBeenCalledWith('profile-payment-methods');
 });
 
+test('labels the profile settings action as Cài đặt', () => {
+  const onNavigate = jest.fn();
+  const screen = render(<ProfileScreen profile={{ username: 'Khang' }} onNavigate={onNavigate} />);
+
+  fireEvent.press(screen.getByRole('button', { name: 'Cài đặt' }));
+
+  expect(onNavigate).toHaveBeenCalledWith('settings');
+  expect(screen.queryByRole('button', { name: 'Cài đặt tài khoản' })).toBeNull();
+});
+
 test('renders logout confirmation in a native modal above the app navigation', () => {
   const onExitDemo = jest.fn();
   const screen = render(<ProfileScreen profile={{ username: 'Khang' }} onExitDemo={onExitDemo} />);
