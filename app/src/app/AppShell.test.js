@@ -127,11 +127,13 @@ test('appointment list returns to the route that opened it', async () => {
 
   await press(screen, 'Open appointment list');
   expect(screen.getByText('Appointment view: appointments-list')).toBeTruthy();
+  expect(screen.queryAllByRole('tab')).toHaveLength(0);
   await press(screen, 'Appointment back');
   await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
 
   await press(screen, 'Open appointments');
   expect(screen.getByText('Appointment view: appointments')).toBeTruthy();
+  expect(screen.queryAllByRole('tab')).toHaveLength(0);
   await press(screen, 'Open appointments list');
   expect(screen.getByText('Appointment view: appointments-list')).toBeTruthy();
   await press(screen, 'Appointment back');
@@ -178,6 +180,7 @@ test('settings subpages return to Settings, then Settings returns to the opening
   await press(screen, 'Open profile');
   await press(screen, 'Open account settings');
   expect(screen.getByText('Account settings mock')).toBeTruthy();
+  expect(screen.queryAllByRole('tab')).toHaveLength(0);
 
   await press(screen, 'Open password settings');
   expect(screen.getByText('Password settings mock')).toBeTruthy();
@@ -256,7 +259,7 @@ test('Home help shortcut opens the support center and can return Home', async ()
   expect(StyleSheet.flatten(screen.getByTestId('app-page-content').props.style).paddingTop).toBe(32);
   expect(StyleSheet.flatten(screen.getByTestId('app-page-content').props.style).backgroundColor).toBe(colors.primary);
   expect(screen.UNSAFE_getByType(StatusBar).props.barStyle).toBe('light-content');
-  expect(screen.getAllByRole('tab')).toHaveLength(4);
+  expect(screen.queryAllByRole('tab')).toHaveLength(0);
   await press(screen, 'Close help center');
   expect(screen.getByText('Account Home')).toBeTruthy();
 });

@@ -443,9 +443,8 @@ function AppShellContent() {
   const topPaddingSurface = getTopPaddingSurface(screen);
   return <SafeAreaView testID="app-safe-area" style={[styles.safe, { backgroundColor: topPaddingSurface }]}><StatusBar barStyle={screen === 'settings-help' ? 'light-content' : 'dark-content'} /><View testID="app-page-content" style={[styles.pageContent, { backgroundColor: topPaddingSurface }]}>{content}</View>
     {!!storageError && <Text style={styles.storageError}>{storageError}</Text>}
-    {!['assistant-chat', 'doctor-chat', 'planner', routes.profilePaymentMethods].includes(screen) && <View accessibilityRole="tablist" style={styles.nav}>{bottomTabs.map(tab => {
-      const selected = screen === tab.key
-        || (tab.key === 'profile' && (screen.startsWith('settings') || ['medical-record', 'personalization', 'profile-setup'].includes(screen)));
+    {bottomTabs.some(tab => tab.key === screen) && <View accessibilityRole="tablist" style={styles.nav}>{bottomTabs.map(tab => {
+      const selected = screen === tab.key;
       return <TouchableOpacity
         key={tab.key}
         accessibilityRole="tab"
