@@ -66,7 +66,7 @@ export default function DropdownMenu({ visible, title, options, selectedValue, a
   const menuStyle = placement || { top: SCREEN_GUTTER, left: SCREEN_GUTTER, width: 220 };
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
     <View testID="dropdown-overlay" style={styles.overlay} collapsable={false}>
-      <Pressable testID="dropdown-backdrop" accessibilityRole="button" accessibilityLabel="Đóng danh sách lựa chọn" style={styles.backdrop} onPress={onClose} pointerEvents="auto" collapsable={false} />
+      <Pressable testID="dropdown-backdrop" accessibilityRole="button" accessibilityLabel="Đóng danh sách lựa chọn" style={styles.backdrop} onTouchStart={onClose} onPress={onClose} pointerEvents="auto" collapsable={false} />
       <View testID="dropdown-menu" accessibilityRole="menu" accessibilityLabel={title} style={[styles.menu, menuStyle]} pointerEvents="box-none">
         <ScrollView
           ref={optionsRef}
@@ -97,8 +97,8 @@ export default function DropdownMenu({ visible, title, options, selectedValue, a
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1 },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'transparent' },
+  overlay: { ...StyleSheet.absoluteFillObject },
+  backdrop: { flex: 1, backgroundColor: 'transparent' },
   menu: { position: 'absolute', maxHeight: ROW_HEIGHT * MAX_VISIBLE_OPTIONS, overflow: 'hidden', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, elevation: 12, shadowColor: '#1D2940', shadowOpacity: 0.18, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } },
   options: { flexGrow: 0, maxHeight: ROW_HEIGHT * MAX_VISIBLE_OPTIONS },
   option: { minHeight: ROW_HEIGHT, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.md },

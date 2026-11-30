@@ -73,7 +73,7 @@ test('keeps the full-screen dismiss target mounted and lets empty menu space pas
   expect(screen.getByTestId('dropdown-menu').props.pointerEvents).toBe('box-none');
 });
 
-test('removes the list after a tap on the outside dismiss target', () => {
+test('removes the list as soon as an outside touch starts without requiring a completed press', () => {
   function ControlledDropdown() {
     const [visible, setVisible] = React.useState(true);
     return <DropdownMenu
@@ -86,7 +86,7 @@ test('removes the list after a tap on the outside dismiss target', () => {
   }
 
   const screen = render(<ControlledDropdown />);
-  fireEvent.press(screen.getByRole('button', { name: 'Đóng danh sách lựa chọn' }));
+  fireEvent(screen.getByRole('button', { name: 'Đóng danh sách lựa chọn' }), 'touchStart');
 
   expect(screen.queryByTestId('dropdown-menu')).toBeNull();
 });
