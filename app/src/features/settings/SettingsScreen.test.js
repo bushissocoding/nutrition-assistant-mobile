@@ -56,6 +56,8 @@ test('settings main screen groups account controls and opens notification settin
   expect(screen.getByText('Điều chỉnh giao diện')).toBeTruthy();
   expect(screen.getByText('Xóa tài khoản')).toBeTruthy();
   expect(screen.queryByText('Chính sách và quyền riêng tư')).toBeNull();
+  expect(screen.queryByText('TÀI KHOẢN ĐANG DÙNG')).toBeNull();
+  expect(screen.queryByText(/Hồ sơ cá nhân được tải từ API/)).toBeNull();
 });
 
 test('display settings expose an accessible elderly mode switch that updates app typography', () => {
