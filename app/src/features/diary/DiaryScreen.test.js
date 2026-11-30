@@ -45,6 +45,15 @@ function renderDiary() {
   return render(<DiaryScreen />);
 }
 
+test('provides a back action from the diary overview', () => {
+  const onBack = jest.fn();
+  const screen = render(<DiaryScreen onBack={onBack} />);
+
+  fireEvent.press(screen.getByRole('button', { name: 'Quay lại' }));
+
+  expect(onBack).toHaveBeenCalledTimes(1);
+});
+
 test.each([
   [4, 'SNACK'], [5, 'BREAKFAST'], [10, 'BREAKFAST'], [11, 'LUNCH'],
   [14, 'LUNCH'], [15, 'SNACK'], [16, 'SNACK'], [17, 'DINNER'],

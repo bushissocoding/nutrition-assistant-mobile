@@ -62,6 +62,7 @@ function AppShellContent() {
   const [screen, setScreen] = useState('welcome');
   const [groceryPlanId, setGroceryPlanId] = useState(null);
   const [groceryReturn, setGroceryReturn] = useState('home');
+  const [diaryReturn, setDiaryReturn] = useState('home');
   const [plan, setPlan] = useState(null);
   const [diary, setDiary] = useState([]);
   const [diaryTotals, setDiaryTotals] = useState(emptyTotals);
@@ -395,6 +396,7 @@ function AppShellContent() {
     if (target === 'profile-setup') setProfileSetupReturn(screen);
     if (target === 'appointments' || target === 'appointments-list' || target === 'payment-methods' || target === 'provider-workspace') setAppointmentReturn(screen);
     if (target === 'grocery') setGroceryReturn(screen);
+    if (target === 'diary') setDiaryReturn(screen);
     if (target === 'planner' && hasUrgentRedFlags(profile)) {
       setScreen('profile');
       Alert.alert('Cần được nhân viên y tế đánh giá', 'Bạn đã đánh dấu một dấu hiệu cảnh báo. Ứng dụng không tạo thực đơn trong trường hợp này. Hãy liên hệ dịch vụ y tế khẩn cấp tại địa phương nếu triệu chứng nghiêm trọng.');
@@ -424,7 +426,7 @@ function AppShellContent() {
   if (screen === 'home') content = <HomeScreen onNavigate={navigate} diary={diary} diaryTotals={diaryTotals} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} profile={profile} account={account} />;
   else if (screen === 'planner') content = <MealPlanScreen profile={profile} initialPlan={plan} onBack={() => setScreen('home')} onOpenProfile={() => openProfileSetup('planner')} onOpenGrocery={openGrocery} onPlanGenerated={setPlan} />;
   else if (screen === 'grocery') content = <GroceryScreen savedPlanId={groceryPlanId} onBack={() => setScreen(groceryReturn)} />;
-  else if (screen === 'diary') content = <DiaryScreen onTodayDataLoaded={updateTodayDiary} onDiaryMutation={() => setDiaryHydrationVersion(value => value + 1)} />;
+  else if (screen === 'diary') content = <DiaryScreen onTodayDataLoaded={updateTodayDiary} onDiaryMutation={() => setDiaryHydrationVersion(value => value + 1)} onBack={() => setScreen(diaryReturn)} />;
   else if (screen === 'dashboard') content = <DashboardScreen profile={profile} diary={diary} diaryTotals={diaryTotals} diaryHasEntries={diaryHasEntries} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} />;
   else if (screen === 'profile') content = <ProfileScreen profile={profile} account={account} onSaveProfile={persistProfile} onNavigate={navigate} onExitDemo={handleLogout} />;
   else if (screen === routes.profilePaymentMethods) content = <PaymentMethodsScreen onBack={() => setScreen(profilePaymentReturn)} />;

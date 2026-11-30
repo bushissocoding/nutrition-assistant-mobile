@@ -146,7 +146,7 @@ function MacroSummary({ totals }) {
   })}</View>;
 }
 
-export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation }) {
+export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack }) {
   const [initialDateTime] = useState(getDeviceDateTime);
   const [selectedDate, setSelectedDate] = useState(initialDateTime.date);
   const [time, setTime] = useState(initialDateTime.time);
@@ -470,7 +470,11 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation }) {
   }
 
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-    <Text accessibilityRole="header" style={styles.title}>Nhật ký bữa ăn</Text>
+    <View style={styles.pageHeader}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.pageBackButton} onPress={onBack}><Text style={styles.pageBackArrow}>‹</Text></TouchableOpacity>
+      <Text accessibilityRole="header" style={styles.title}>Nhật ký bữa ăn</Text>
+      <View style={styles.pageHeaderSpace} />
+    </View>
     <View style={styles.dayRow}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ngày trước" style={styles.dayButton} onPress={() => changeDate(-1)}><Text style={styles.dayArrow}>‹</Text></TouchableOpacity>
       <View style={styles.dayLabel}><Text style={styles.dayHeading}>{new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${selectedDate}T12:00:00`))}</Text><Text style={styles.small}>{selectedDate} · {timeZone}</Text></View>
@@ -517,7 +521,11 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation }) {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F7F9FD' },
   content: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 134 },
-  title: { color: colors.text, fontSize: 21, fontWeight: '800', marginTop: 7 },
+  pageHeader: { minHeight: 53, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+  pageBackButton: { width: 42, height: 44, justifyContent: 'center' },
+  pageBackArrow: { color: colors.primary, fontSize: 32, lineHeight: 35 },
+  pageHeaderSpace: { width: 42 },
+  title: { flex: 1, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' },
   disclaimer: { backgroundColor: '#F7F9FD', color: colors.muted, paddingVertical: 7, fontSize: 11, lineHeight: 16, marginTop: 8 },
   catalogNotice: { backgroundColor: '#FFF7E6', padding: 11, borderRadius: radius.sm, marginTop: 10 },
   catalogNoticeTitle: { color: colors.warning, fontSize: 13, lineHeight: 18, fontWeight: '800' },
