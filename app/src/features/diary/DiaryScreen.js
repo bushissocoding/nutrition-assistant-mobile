@@ -521,7 +521,6 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         <Text style={styles.dayHeading}>{formatDiaryDate(selectedDate)}</Text>
       </TouchableOpacity>
     </View>
-    <Text style={styles.small}>{selectedDate} · {timeZone}</Text>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.weekStrip}>
       {weekDates.map(date => {
         const selected = date === selectedDate;

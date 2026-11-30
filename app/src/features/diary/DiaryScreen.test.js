@@ -155,6 +155,7 @@ test('opens a calendar from the date label and loads a date outside the week str
   const screen = renderDiary();
 
   expect(screen.getByText(todayLabel)).toBeTruthy();
+  expect(screen.queryByText(`${today} · ${testTimeZone}`)).toBeNull();
   await press(screen, todayLabel);
   expect(screen.getByText('Chọn ngày')).toBeTruthy();
   await pressLabel(screen, 'Tháng sau');
