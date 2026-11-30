@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 import { api } from '../../services/api';
 import { registerPushDevice } from '../../services/push-notifications';
 import SettingsScreen from './SettingsScreen';
@@ -109,7 +109,9 @@ test('account data can be exported and account deletion requires the destructive
   const screen = render(<SettingsScreen screen="settings-delete" onExportAccount={onExportAccount} onDeleteAccount={onDeleteAccount} />);
   fireEvent.press(screen.getByRole('button', { name: 'Xuất dữ liệu của tôi' }));
   expect(onExportAccount).toHaveBeenCalledTimes(1);
-  fireEvent.press(screen.getByRole('button', { name: 'Xóa tài khoản vĩnh viễn' }));
+  const deleteButton = screen.getByRole('button', { name: 'Xóa tài khoản vĩnh viễn' });
+  expect(StyleSheet.flatten(deleteButton.props.style)).toMatchObject({ minHeight: 60, paddingHorizontal: 16, alignSelf: 'stretch' });
+  fireEvent.press(deleteButton);
   const destructiveAction = alert.mock.calls[0][2].find(action => action.style === 'destructive');
   await destructiveAction.onPress();
   await waitFor(() => expect(onDeleteAccount).toHaveBeenCalledTimes(1));
