@@ -427,7 +427,6 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       <View style={styles.addHeader}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={addStep === 'portion' ? 'Quay lại kết quả tìm kiếm' : 'Quay lại nhật ký'} onPress={back} style={styles.backButton}><Text style={styles.backArrow}>‹</Text></TouchableOpacity>
         <Text accessibilityRole="header" style={styles.addTitle}>{addStep === 'portion' ? 'Chi tiết món ăn' : 'Ghi nhận bữa ăn'}</Text>
-        <View style={styles.headerBadge}><Text style={styles.headerBadgeText}>?</Text></View>
       </View>
       <View style={styles.mealContext}>
         <View style={styles.contextIcon}><Text style={styles.contextGlyph}>♜</Text></View>
@@ -674,8 +673,6 @@ const styles = StyleSheet.create({
   backButton: { width: 42, height: 44, justifyContent: 'center' },
   backArrow: { color: colors.text, fontSize: 32, lineHeight: 35 },
   addTitle: { flex: 1, color: colors.text, fontSize: 17, fontWeight: '800' },
-  headerBadge: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  headerBadgeText: { color: 'white', fontWeight: '800', fontSize: 16 },
   mealContext: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 12, backgroundColor: colors.surface, borderRadius: 17, marginTop: 5, marginBottom: 10, borderWidth: 1, borderColor: '#EEF1F6' },
   contextIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
   contextGlyph: { color: colors.primary, fontSize: 21 },

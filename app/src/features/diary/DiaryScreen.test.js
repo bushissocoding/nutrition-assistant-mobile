@@ -205,6 +205,15 @@ test('shows catalog version, food source, units and serving limits in search res
   expect(screen.getByText(/Dữ liệu nguồn theo 100 g/)).toBeTruthy();
 });
 
+test('hides the decorative question mark in the add-meal screen', async () => {
+  const screen = renderDiary();
+
+  await openAddFood(screen);
+
+  expect(screen.getByText('Ghi nhận bữa ăn')).toBeTruthy();
+  expect(screen.queryByText('?')).toBeNull();
+});
+
 test('preserves the form on create failure and retries the same intent with the same key', async () => {
   api.searchSourcedFoods.mockResolvedValue({ items: [{ id: 'synthetic-test-source:12345', name: 'Cơm trắng', nutrition: { values: { energyKcal: { value: 130 } } } }] });
   api.createMyMealEntry.mockRejectedValueOnce(new Error('Không kết nối được API.')).mockResolvedValueOnce({ item: savedEntry });
