@@ -47,14 +47,27 @@ test('rolls push opt-in back if the device cannot be registered', async () => {
   expect(screen.getByRole('switch', { name: 'Gửi tới thiết bị này' }).props.accessibilityState.checked).toBe(false);
 });
 
-test('settings main screen follows the three reference destinations', () => {
+test('settings main screen groups account controls and opens notification settings', () => {
   const onNavigate = jest.fn();
   const screen = render(<SettingsScreen onNavigate={onNavigate} />);
   fireEvent.press(screen.getByRole('button', { name: /Cài đặt thông báo/ }));
   expect(onNavigate).toHaveBeenCalledWith('settings-notifications');
   expect(screen.getByText('Quản lý mật khẩu')).toBeTruthy();
+  expect(screen.getByText('Điều chỉnh giao diện')).toBeTruthy();
   expect(screen.getByText('Xóa tài khoản')).toBeTruthy();
   expect(screen.queryByText('Chính sách và quyền riêng tư')).toBeNull();
+});
+
+test('display settings expose an accessible elderly mode switch that updates app typography', () => {
+  const onToggleElderlyMode = jest.fn();
+  const screen = render(<SettingsScreen screen="settings-display" elderlyMode={false} onToggleElderlyMode={onToggleElderlyMode} />);
+
+  expect(screen.getByText('Điều chỉnh giao diện')).toBeTruthy();
+  const elderlyMode = screen.getByRole('switch', { name: 'Chế độ người cao tuổi' });
+  expect(elderlyMode.props.accessibilityState.checked).toBe(false);
+  expect(screen.getByText(/tăng cỡ chữ trong toàn bộ ứng dụng/i)).toBeTruthy();
+  fireEvent.press(elderlyMode);
+  expect(onToggleElderlyMode).toHaveBeenCalledWith(true);
 });
 
 test('forgot password opens recovery from account settings', () => {

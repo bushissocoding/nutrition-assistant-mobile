@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import Text from '../../shared/components/ScalableText';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { calculateAdultBmi, NUTRIENTS, normalizeProfile } from '../profile/profile-model.cjs';

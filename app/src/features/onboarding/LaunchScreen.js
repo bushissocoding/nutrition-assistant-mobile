@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StatusBar, StyleSheet, TouchableOpacity, View } from 'react-native';
+import Text from '../../shared/components/ScalableText';
 import BrandMark from './BrandMark';
 
 const BLUE = '#245CFF';

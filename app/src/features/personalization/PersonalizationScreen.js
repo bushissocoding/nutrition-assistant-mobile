@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import Text from '../../shared/components/ScalableText';
+import TextInput from '../../shared/components/ScalableTextInput';
 import * as ImagePicker from 'expo-image-picker';
 import { colors, radius } from '../../theme/tokens';
 import { calculateAdultBmi, normalizeProfile } from '../profile/profile-model.cjs';

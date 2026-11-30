@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import Text from './ScalableText';
 import { colors, radius, spacing } from '../../theme/tokens';
 
 const ROW_HEIGHT = 52;
