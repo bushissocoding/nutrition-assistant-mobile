@@ -107,10 +107,15 @@ test('account data can be exported and account deletion requires the destructive
   const onDeleteAccount = jest.fn().mockResolvedValue(undefined);
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const screen = render(<SettingsScreen screen="settings-delete" onExportAccount={onExportAccount} onDeleteAccount={onDeleteAccount} />);
-  fireEvent.press(screen.getByRole('button', { name: 'Xuất dữ liệu của tôi' }));
+  const exportButton = screen.getByRole('button', { name: 'Xuất dữ liệu của tôi' });
+  const exportStyle = StyleSheet.flatten(exportButton.props.style);
+  fireEvent.press(exportButton);
   expect(onExportAccount).toHaveBeenCalledTimes(1);
   const deleteButton = screen.getByRole('button', { name: 'Xóa tài khoản vĩnh viễn' });
-  expect(StyleSheet.flatten(deleteButton.props.style)).toMatchObject({ minHeight: 60, paddingHorizontal: 16, alignSelf: 'stretch' });
+  const deleteStyle = StyleSheet.flatten(deleteButton.props.style);
+  const dimensions = style => ({ width: style.width, height: style.height, paddingHorizontal: style.paddingHorizontal, alignSelf: style.alignSelf });
+  expect(dimensions(deleteStyle)).toEqual(dimensions(exportStyle));
+  expect(dimensions(exportStyle)).toEqual({ width: '80%', height: 60, paddingHorizontal: 12, alignSelf: 'center' });
   fireEvent.press(deleteButton);
   const destructiveAction = alert.mock.calls[0][2].find(action => action.style === 'destructive');
   await destructiveAction.onPress();
