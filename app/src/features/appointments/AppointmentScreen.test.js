@@ -57,7 +57,10 @@ test('loads a truthful empty directory and does not show synthetic doctors or fe
   await waitFor(() => expect(screen.getByText('Chưa có nhà cung cấp đã xác minh.')).toBeTruthy());
   expect(screen.queryByText(/PGS\.TS\./)).toBeNull();
   expect(screen.queryByText(/giá minh họa/)).toBeNull();
-  expect(screen.getByText('Đăng ký cung cấp dịch vụ')).toBeTruthy();
+  expect(screen.getByText('Đặt khám')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Lịch hẹn' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Đăng ký cung cấp dịch vụ' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Xem lịch hẹn của tôi' })).toBeNull();
 });
 
 test('returns to Home when the appointment list was opened directly', () => {
@@ -76,7 +79,7 @@ test('returns from appointments to the booking page when the list was opened ins
   expect(screen.getByText('Lịch hẹn của tôi')).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Quay lại' }));
 
-  expect(screen.getByText('Bác sĩ dinh dưỡng')).toBeTruthy();
+  expect(screen.getByText('Đặt khám')).toBeTruthy();
   expect(onBack).not.toHaveBeenCalled();
 });
 

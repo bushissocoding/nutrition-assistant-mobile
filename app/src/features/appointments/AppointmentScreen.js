@@ -345,7 +345,7 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
 
   function renderProviderList() {
     return <>
-      <ScreenHeader title="Bác sĩ dinh dưỡng" onBack={onBack} rightLabel="Lịch hẹn" onRight={() => setPage('appointments')} />
+      <ScreenHeader title="Đặt khám" onBack={onBack} rightLabel="Lịch hẹn" onRight={() => setPage('appointments')} />
       <View style={styles.searchRow}><TextInput accessibilityLabel="Tìm bác sĩ hoặc chuyên khoa" value={query} onChangeText={setQuery} onSubmitEditing={() => setAppliedQuery(query.trim())} placeholder="Tìm theo tên hoặc chuyên khoa…" style={[styles.input, styles.searchRowInput]} returnKeyType="search" maxLength={100} /><PrimaryButton title="Tìm" onPress={() => setAppliedQuery(query.trim())} /></View>
       <View style={styles.filterRow}>{[['', 'Tất cả'], ['Dinh dưỡng', 'Dinh dưỡng'], ['Dinh dưỡng lâm sàng', 'Lâm sàng']].map(([value, label]) => <TouchableOpacity key={value} accessibilityRole="button" accessibilityState={{ selected: specialty === value }} style={[styles.chip, specialty === value && styles.chipOn]} onPress={() => setSpecialty(value)}><Text style={[styles.chipText, specialty === value && styles.chipTextOn]}>{label}</Text></TouchableOpacity>)}</View>
       <Text style={styles.notice}>Chỉ hiển thị nhà cung cấp đã được nhà vận hành xác minh. Thông tin này không thay thế đánh giá y tế.</Text>
@@ -356,8 +356,6 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
         <Text style={styles.fee}>{Number(item.feeVnd).toLocaleString('vi-VN')} ₫ / lượt · do nhà cung cấp khai báo</Text>
         <View style={styles.buttonRow}><PrimaryButton title={`Xem chi tiết ${item.displayName}`} onPress={() => { setSelectedProvider(item); setPage('detail'); }} secondary /><PrimaryButton title={`Chọn lịch của ${item.displayName}`} onPress={() => { setSelectedProvider(item); setSelectedDate(localDateKey(new Date())); setPage('schedule'); }} /></View>
       </View>) : <EmptyState title="Chưa có nhà cung cấp đã xác minh." detail="Danh bạ sẽ có nội dung sau khi nhà vận hành kiểm tra và phê duyệt hồ sơ thật." />}
-      <PrimaryButton title="Đăng ký cung cấp dịch vụ" secondary onPress={() => setPage('provider')} />
-      <PrimaryButton title="Xem lịch hẹn của tôi" secondary onPress={() => setPage('appointments')} />
     </>;
   }
 
