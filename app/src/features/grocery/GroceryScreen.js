@@ -338,7 +338,7 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
     <View style={styles.header}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.backButton} onPress={() => onBack?.()}><Text style={styles.backGlyph}>‹</Text></TouchableOpacity>
-      <View style={styles.headerCopy}><Text accessibilityRole="header" style={styles.title}>Nguyên liệu</Text><Text style={styles.subtitle}>Kho nhà & danh sách đi chợ</Text></View>
+      <View style={styles.headerCopy}><Text accessibilityRole="header" style={styles.title}>Nguyên liệu</Text></View>
     </View>
     <Text style={styles.disclaimer}>Kho nhà và danh sách đi chợ thuộc tài khoản hiện tại. Tra cứu thực phẩm đang tạm dừng trong khi chờ xác nhận quyền sử dụng dữ liệu của Viện Dinh dưỡng; tên tự nhập chỉ dùng để theo dõi kho.</Text>
 
@@ -445,7 +445,6 @@ const styles = StyleSheet.create({
   header: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 9 },
   backButton: { width: 37, height: 48, justifyContent: 'center' }, backGlyph: { color: colors.primary, fontSize: 30 },
   headerCopy: { flex: 1 }, title: { color: colors.text, fontWeight: '800', fontSize: 21 },
-  subtitle: { color: colors.muted, fontSize: 13, marginTop: 1 },
   disclaimer: { color: colors.muted, fontSize: 14, lineHeight: 14, marginTop: 7 },
   pantrySummary: { backgroundColor: 'white', padding: 12, borderRadius: 16, borderWidth: 1, borderColor: '#EBEEF4', marginTop: 10 }, pantrySummaryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, pantrySummaryTitle: { color: colors.text, fontSize: 14, fontWeight: '900' }, pantrySummaryCopy: { color: colors.muted, fontSize: 14, marginTop: 4 }, needBadge: { backgroundColor: '#EEF3FF', paddingHorizontal: 9, paddingVertical: 6, borderRadius: 14 }, needBadgeText: { color: colors.primary, fontSize: 14, fontWeight: '800' }, pantryProgress: { height: 7, borderRadius: 5, overflow: 'hidden', backgroundColor: '#E9EDF5', marginTop: 10 }, pantryProgressFill: { height: '100%', borderRadius: 5, backgroundColor: colors.primary },
   pantryList: { gap: 7 }, pantryRow: { minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 9, borderRadius: 13, borderWidth: 1, borderColor: '#EEF0F4', backgroundColor: 'white' }, pantryState: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E7EEFF' }, pantryStateText: { color: colors.primary, fontSize: 19, fontWeight: '900' }, pantryCopy: { flex: 1, minWidth: 0 }, pantryName: { color: colors.text, fontSize: 14, fontWeight: '800' }, pantryHint: { color: colors.muted, fontSize: 12, lineHeight: 16, marginTop: 4 }, amountControls: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 4, borderWidth: 1, borderColor: '#EAF0FF', borderRadius: 12 }, amountButton: { minWidth: 38, minHeight: 40, borderRadius: 10, backgroundColor: '#F1F5FF', alignItems: 'center', justifyContent: 'center' }, amountButtonText: { color: colors.text, fontSize: 19, fontWeight: '900' }, amountValue: { color: colors.text, fontSize: 12, fontWeight: '800', minWidth: 48, textAlign: 'center' },

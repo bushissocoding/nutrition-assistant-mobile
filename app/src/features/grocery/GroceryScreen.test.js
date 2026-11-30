@@ -70,6 +70,7 @@ test('shows finite loading then the no-list empty state without sample rows', as
   expect(screen.queryByText('+')).toBeNull();
   expect(screen.queryByText('＋')).toBeNull();
   expect(screen.getByText('Thêm nguyên liệu')).toBeTruthy();
+  expect(screen.queryByText('Kho nhà & danh sách đi chợ')).toBeNull();
 });
 
 test('shows load error and retries the current-list request', async () => {
