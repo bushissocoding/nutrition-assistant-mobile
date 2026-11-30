@@ -116,22 +116,27 @@ test('shows an error instead of empty state and retries the selected historical 
 });
 
 test('ignores a late response after the user selects a different calendar day', async () => {
-  const now = new Date();
-  const targets = getLocalWeek(now).filter(day => day.date !== formatLocalDateKey(now)).slice(0, 2);
-  let resolveFirst;
-  api.getMyMealEntries.mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve; }))
-    .mockImplementationOnce(async ({ date }) => ({ date, items: [
-      { id: 'newest-entry', mealType: 'LUNCH', foodName: 'Ngày vừa chọn', nutrients: { energyKcal: 110 } },
-    ], totals }));
-  const screen = render(<HomeScreen onNavigate={jest.fn()} />);
+  jest.useFakeTimers({ now: new Date(2026, 10, 25, 12) });
+  try {
+    const now = new Date();
+    const targets = getLocalWeek(now).filter(day => day.date !== formatLocalDateKey(now)).slice(0, 2);
+    let resolveFirst;
+    api.getMyMealEntries.mockImplementationOnce(() => new Promise(resolve => { resolveFirst = resolve; }))
+      .mockImplementationOnce(async ({ date }) => ({ date, items: [
+        { id: 'newest-entry', mealType: 'LUNCH', foodName: 'Ngày vừa chọn', nutrients: { energyKcal: 110 } },
+      ], totals }));
+    const screen = render(<HomeScreen onNavigate={jest.fn()} />);
 
-  fireEvent.press(screen.getByRole('tab', { name: `${targets[0].label} ${targets[0].dateObject.getDate()}` }));
-  fireEvent.press(screen.getByRole('tab', { name: `${targets[1].label} ${targets[1].dateObject.getDate()}` }));
-  await waitFor(() => expect(screen.getByText('Ngày vừa chọn')).toBeTruthy());
+    fireEvent.press(screen.getByRole('tab', { name: `${targets[0].label} ${targets[0].dateObject.getDate()}` }));
+    fireEvent.press(screen.getByRole('tab', { name: `${targets[1].label} ${targets[1].dateObject.getDate()}` }));
+    await waitFor(() => expect(screen.getByText('Ngày vừa chọn')).toBeTruthy());
 
-  resolveFirst({ date: targets[0].date, hasEntries: true, items: [
-    { id: 'stale-entry', mealType: 'LUNCH', foodName: 'Ngày cũ', nutrients: { energyKcal: 90 } },
-  ], totals });
-  await waitFor(() => expect(screen.queryByText('Ngày cũ')).toBeNull());
-  expect(screen.getByText('Ngày vừa chọn')).toBeTruthy();
+    resolveFirst({ date: targets[0].date, hasEntries: true, items: [
+      { id: 'stale-entry', mealType: 'LUNCH', foodName: 'Ngày cũ', nutrients: { energyKcal: 90 } },
+    ], totals });
+    await waitFor(() => expect(screen.queryByText('Ngày cũ')).toBeNull());
+    expect(screen.getByText('Ngày vừa chọn')).toBeTruthy();
+  } finally {
+    jest.useRealTimers();
+  }
 });
