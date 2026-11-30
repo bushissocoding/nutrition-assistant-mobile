@@ -76,7 +76,8 @@ test('returns from appointments to the booking page when the list was opened ins
   const screen = render(<AppointmentScreen initialView="appointments" onBack={onBack} />);
 
   fireEvent.press(screen.getByRole('button', { name: 'Lịch hẹn' }));
-  expect(screen.getByText('Lịch hẹn của tôi')).toBeTruthy();
+  expect(screen.getByText('Lịch hẹn')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Tìm nhà cung cấp đã xác minh' })).toBeNull();
   fireEvent.press(screen.getByRole('button', { name: 'Quay lại' }));
 
   expect(screen.getByText('Đặt khám')).toBeTruthy();
