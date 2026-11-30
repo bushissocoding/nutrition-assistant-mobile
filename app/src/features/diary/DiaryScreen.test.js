@@ -77,7 +77,8 @@ async function pressLabel(screen, label) {
 }
 
 async function openAddFood(screen) {
-  await press(screen, '＋ Thêm món');
+  await screen.findByRole('button', { name: 'Thêm món ăn' });
+  await press(screen, 'Thêm món ăn');
 }
 
 async function changeText(screen, placeholder, value) {
@@ -101,6 +102,9 @@ test('shows the empty state and lets the user retry a failed day load', async ()
   await waitFor(() => expect(screen.getByText('API đang ngoại tuyến.')).toBeTruthy());
   await press(screen, 'Thử tải lại');
   await waitFor(() => expect(screen.getByText('Chưa có món nào trong ngày này.')).toBeTruthy());
+  expect(screen.queryByText('＋ Thêm món')).toBeNull();
+  expect(screen.queryByText('＋')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Thêm món ăn' })).toBeTruthy();
 });
 
 test('ignores a late response for a day the user has already left', async () => {

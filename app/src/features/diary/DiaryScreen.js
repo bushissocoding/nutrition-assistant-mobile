@@ -498,7 +498,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       <Text style={styles.disclaimer}>Nhật ký được lưu trong tài khoản và chỉ hiển thị cho bạn. Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.</Text>
     </View>
 
-    <View style={styles.timelineHeading}><Text style={styles.heading}>Lịch trình bữa ăn</Text><TouchableOpacity accessibilityRole="button" onPress={openAddFood}><Text style={styles.link}>＋ Thêm món</Text></TouchableOpacity></View>
+    <View style={styles.timelineHeading}><Text style={styles.heading}>Lịch trình bữa ăn</Text></View>
     <Text style={styles.small}>Các món đã ghi ({entries.length})</Text>
     {listLoading && <View accessibilityRole="progressbar" style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.small}>Đang tải nhật ký…</Text></View>}
     {!!listError && <View style={styles.errorCard}><Text accessibilityRole="alert" style={styles.error}>{listError}</Text><TouchableOpacity style={styles.retryButton} onPress={() => setReloadCount(value => value + 1)}><Text style={styles.buttonText}>Thử tải lại</Text></TouchableOpacity></View>}
@@ -512,7 +512,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         </View>)}
       </View>;
     })}
-    {!listLoading && !listError && entries.length === 0 && <View style={styles.emptyDiary}><Text style={styles.emptyDiaryIcon}>＋</Text><Text style={styles.emptyDiaryTitle}>Chưa có món nào trong ngày này.</Text><Text style={styles.small}>Tìm một thực phẩm có nguồn và ghi lại khẩu phần của bạn.</Text><TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={openAddFood}><Text style={styles.primaryButtonText}>Thêm món ăn</Text></TouchableOpacity></View>}
+    {!listLoading && !listError && entries.length === 0 && <View style={styles.emptyDiary}><Text style={styles.emptyDiaryTitle}>Chưa có món nào trong ngày này.</Text><Text style={styles.small}>Tìm một thực phẩm có nguồn và ghi lại khẩu phần của bạn.</Text><TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={openAddFood}><Text style={styles.primaryButtonText}>Thêm món ăn</Text></TouchableOpacity></View>}
     {!!successMessage && <Text accessibilityLiveRegion="polite" style={styles.success}>{successMessage}</Text>}
     {!!mutationError && <Text accessibilityRole="alert" style={styles.error}>{mutationError}</Text>}
   </ScrollView>;
@@ -588,7 +588,6 @@ const styles = StyleSheet.create({
   errorCard: { backgroundColor: '#FFF1F0', padding: 12, borderRadius: radius.md, marginVertical: 8 },
   retryButton: { minHeight: 44, alignSelf: 'flex-start', backgroundColor: colors.primary, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, marginTop: 8 },
   emptyDiary: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: 18, padding: 18, marginTop: 12, borderWidth: 1, borderColor: colors.border },
-  emptyDiaryIcon: { width: 42, height: 42, textAlign: 'center', textAlignVertical: 'center', overflow: 'hidden', color: colors.primary, backgroundColor: colors.softBlue, borderRadius: 21, fontSize: 25 },
   emptyDiaryTitle: { color: colors.text, fontSize: 14, fontWeight: '800', marginTop: 9 },
   primaryButton: { minHeight: 48, backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', marginTop: 12, shadowColor: colors.primary, shadowOpacity: 0.2, shadowRadius: 5, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
   primaryButtonText: { color: 'white', fontSize: 13, fontWeight: '800' },
