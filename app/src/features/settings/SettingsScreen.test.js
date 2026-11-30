@@ -82,11 +82,32 @@ test('forgot password opens recovery from account settings', () => {
 test('password changes use the authenticated account service', async () => {
   const onUpdatePassword = jest.fn().mockResolvedValue({ status: 'updated' });
   const screen = render(<SettingsScreen screen="settings-password" onUpdatePassword={onUpdatePassword} />);
+  fireEvent.changeText(screen.getByLabelText('Mật khẩu hiện tại'), 'current-pass');
   fireEvent.changeText(screen.getByLabelText('Mật khẩu mới'), 'secure-pass');
   fireEvent.changeText(screen.getByLabelText('Xác nhận mật khẩu mới'), 'secure-pass');
   fireEvent.press(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
-  await waitFor(() => expect(onUpdatePassword).toHaveBeenCalledWith({ password: 'secure-pass', confirmPassword: 'secure-pass' }));
+  await waitFor(() => expect(onUpdatePassword).toHaveBeenCalledWith({ currentPassword: 'current-pass', password: 'secure-pass', confirmPassword: 'secure-pass' }));
   expect(await screen.findByText('Đã cập nhật mật khẩu.')).toBeTruthy();
+});
+
+test('requires the current password before submitting a password change', () => {
+  const onUpdatePassword = jest.fn();
+  const screen = render(<SettingsScreen screen="settings-password" onUpdatePassword={onUpdatePassword} />);
+  fireEvent.changeText(screen.getByLabelText('Mật khẩu mới'), 'secure-pass');
+  fireEvent.changeText(screen.getByLabelText('Xác nhận mật khẩu mới'), 'secure-pass');
+  fireEvent.press(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+
+  expect(onUpdatePassword).not.toHaveBeenCalled();
+  expect(screen.getByText('Vui lòng nhập mật khẩu hiện tại.')).toBeTruthy();
+});
+
+test('places the forgot-password link below confirmation and aligns it to the left', () => {
+  const screen = render(<SettingsScreen screen="settings-password" onForgotPassword={jest.fn()} />);
+  const forgotButton = screen.getByRole('button', { name: 'Quên mật khẩu?' });
+
+  expect(screen.getByLabelText('Mật khẩu hiện tại')).toBeTruthy();
+  expect(StyleSheet.flatten(forgotButton.props.style).alignSelf).toBe('flex-start');
+  expect(screen.getByLabelText('Xác nhận mật khẩu mới')).toBeTruthy();
 });
 
 test('recovery phone is shown only after the OTP verification action succeeds', async () => {
