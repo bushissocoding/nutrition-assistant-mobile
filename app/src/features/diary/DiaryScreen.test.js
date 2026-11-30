@@ -113,9 +113,12 @@ test('ignores a late response for a day the user has already left', async () => 
   const nextEntry = { ...savedEntry, id: 'next-day-entry', foodName: 'Món ngày kế tiếp' };
   api.getMyMealEntries.mockReturnValueOnce(previousDay).mockResolvedValueOnce({ items: [nextEntry], hasEntries: true, totals: nextEntry.nutrients });
   const screen = renderDiary();
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(tomorrow)}`;
 
   await act(async () => {
-    fireEvent.press(screen.getByLabelText('Ngày sau'));
+    fireEvent.press(screen.getByLabelText(tomorrowLabel));
     for (let index = 0; index < 3; index += 1) await Promise.resolve();
   });
   await waitFor(() => expect(screen.getByText('Món ngày kế tiếp')).toBeTruthy());
@@ -130,6 +133,8 @@ test('loads the selected date from the visible week strip', async () => {
   const targetDate = `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`;
   const label = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(tomorrow)}`;
   const screen = renderDiary();
+  expect(screen.queryByLabelText('Ngày trước')).toBeNull();
+  expect(screen.queryByLabelText('Ngày sau')).toBeNull();
 
   await act(async () => {
     fireEvent.press(screen.getByLabelText(label));
@@ -137,6 +142,26 @@ test('loads the selected date from the visible week strip', async () => {
   });
 
   await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({ date: targetDate, timeZone: testTimeZone }));
+});
+
+test('opens a calendar from the date label and loads a date outside the week strip', async () => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const todayLabel = `${new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(new Date(`${today}T12:00:00`))}, ${today.slice(8, 10)}/${today.slice(5, 7)}/${today.slice(0, 4)}`;
+  const target = new Date(now.getFullYear(), now.getMonth() + 1, 15, 12);
+  const pad = value => String(value).padStart(2, '0');
+  const targetDate = `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}`;
+  const targetLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(target)}, ${pad(target.getDate())}/${pad(target.getMonth() + 1)}/${target.getFullYear()}`;
+  const screen = renderDiary();
+
+  expect(screen.getByText(todayLabel)).toBeTruthy();
+  await press(screen, todayLabel);
+  expect(screen.getByText('Chọn ngày')).toBeTruthy();
+  await pressLabel(screen, 'Tháng sau');
+  await pressLabel(screen, targetLabel);
+
+  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({ date: targetDate, timeZone: testTimeZone }));
+  expect(screen.queryByText('Chọn ngày')).toBeNull();
 });
 
 test('shows catalog version, food source, units and serving limits in search results', async () => {
