@@ -90,7 +90,9 @@ test('shows a finite loading state while the selected day is loading', async () 
   api.getMyMealEntries.mockReturnValue(new Promise(resolve => { finishLoad = resolve; }));
   const screen = render(<DiaryScreen />);
 
-  expect(screen.getByText(/Nhật ký được lưu trong tài khoản và chỉ hiển thị cho bạn/)).toBeTruthy();
+  expect(screen.queryByText(/Dữ liệu đã ghi/)).toBeNull();
+  expect(screen.queryByText(/Nhật ký được lưu/)).toBeNull();
+  expect(screen.getByText('Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.')).toBeTruthy();
   expect(screen.getByText('Đang tải nhật ký…')).toBeTruthy();
   await act(async () => finishLoad(emptyDiary));
 });

@@ -533,10 +533,10 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     </ScrollView>
 
     <View style={styles.summaryCard}>
-      <View style={styles.summaryHeader}><View style={styles.summaryAccent} /><Text style={styles.summaryTitle}>Chỉ số dinh dưỡng hôm nay</Text><View style={styles.targetBadge}><Text style={styles.targetBadgeText}>Theo dữ liệu đã ghi</Text></View></View>
+      <View style={styles.summaryHeader}><View style={styles.summaryAccent} /><Text style={styles.summaryTitle}>Chỉ số dinh dưỡng hôm nay</Text></View>
       <MacroSummary totals={totals} />
       <View style={styles.summaryFooter}><View><Text style={styles.summaryCaption}>Đã nạp năng lượng</Text><Text style={styles.summaryValue}>{displayValue(totals.energyKcal)} kcal</Text></View><View style={styles.summarySeparator} /><View><Text style={styles.summaryCaption}>Chất xơ · Natri</Text><Text style={styles.summarySubValue}>{displayValue(totals.fiberG)} g · {displayValue(totals.sodiumMg)} mg</Text></View></View>
-      <Text style={styles.disclaimer}>Nhật ký được lưu trong tài khoản và chỉ hiển thị cho bạn. Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.</Text>
+      <Text style={styles.disclaimer}>Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.</Text>
     </View>
 
     <View style={styles.timelineHeading}><Text style={styles.heading}>Lịch trình bữa ăn</Text></View>
@@ -601,8 +601,6 @@ const styles = StyleSheet.create({
   summaryHeader: { flexDirection: 'row', alignItems: 'center', minHeight: 32 },
   summaryAccent: { width: 5, height: 18, borderRadius: 4, backgroundColor: colors.primary, marginRight: 8 },
   summaryTitle: { flex: 1, color: colors.text, fontWeight: '800', fontSize: 14 },
-  targetBadge: { maxWidth: 104, paddingHorizontal: 9, paddingVertical: 6, backgroundColor: '#EFF5FF', borderRadius: radius.pill },
-  targetBadgeText: { color: colors.primary, fontSize: 10, fontWeight: '700' },
   macroGrid: { flexDirection: 'row', gap: 6, marginTop: 13 },
   macroItem: { flex: 1, minWidth: 0, padding: 8, borderRadius: 12, backgroundColor: '#F7F9FD' },
   macroName: { color: colors.muted, fontSize: 10 },
