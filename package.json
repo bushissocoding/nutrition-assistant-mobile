@@ -21,7 +21,10 @@
     "test:ui": "jest --runInBand",
     "catalog:validate": "node server/scripts/import-food-catalog.js --input server/data/foods.json --check --allow-legacy",
     "catalog:fixture": "node server/scripts/import-food-catalog.js --input server/data/fixtures/synthetic-foods.json --check",
-    "catalog:import": "node server/scripts/import-food-catalog.js"
+    "catalog:import": "node server/scripts/import-food-catalog.js",
+    "database:audit": "python3 server/scripts/audit-database.py",
+    "catalog:database:audit": "node server/scripts/prepare-database-catalog.js --input database/data/Nutrition/vdd_mon_an.json",
+    "catalog:database:prepare": "node server/scripts/prepare-database-catalog.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

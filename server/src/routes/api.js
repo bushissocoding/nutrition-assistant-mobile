@@ -17,10 +17,11 @@ const { createChatRouter } = require('./chat');
 const { createHealthRecordRouter } = require('./health-records');
 const { createNotificationRouter } = require('./notifications');
 const { createPersonalizationRouter } = require('./personalization');
+const { createDatabaseBrowserRouter, createDatabaseBrowserUnavailableRouter } = require('./database-browser');
 const { PENDING_DATASET_MESSAGE } = require('../services/food-source');
 const { unavailable } = require('../services/sourced-meal-plans');
 
-function createApiRouter({ foods, mealTemplates, catalog }, demoContext, { authMiddleware, deleteAccount, foodSource, careBookingRepository, paymentRepository, payosGateway, payosConfig, requireCurrentConsent, chatRepository, assistantProvider, healthRecordRepository, notificationRepository, personalizationRepository } = {}) {
+function createApiRouter({ foods, mealTemplates, catalog }, demoContext, { authMiddleware, deleteAccount, foodSource, databaseBrowser, careBookingRepository, paymentRepository, payosGateway, payosConfig, requireCurrentConsent, chatRepository, assistantProvider, healthRecordRepository, notificationRepository, personalizationRepository } = {}) {
   const hasStoreMethods = ['readCollection', 'updateCollection', 'writeCollection']
     .every(method => typeof demoContext?.store?.[method] === 'function');
   if (!hasStoreMethods || typeof demoContext.requireScope !== 'function') {
@@ -28,6 +29,7 @@ function createApiRouter({ foods, mealTemplates, catalog }, demoContext, { authM
   }
 
   const router = express.Router();
+  router.use('/datasets', databaseBrowser ? createDatabaseBrowserRouter(databaseBrowser) : createDatabaseBrowserUnavailableRouter());
   router.use((req, _res, next) => {
     req.demoContext = demoContext;
     return next();

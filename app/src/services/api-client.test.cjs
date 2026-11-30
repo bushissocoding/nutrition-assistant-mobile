@@ -65,6 +65,21 @@ test('exposes the existing API methods with their original v1 paths and payloads
   ]);
 });
 
+test('exposes the development dataset browser endpoints with bounded query parameters', async () => {
+  const calls = [];
+  const api = createApiMethods({ async request(path, options) { calls.push({ path, options }); return { items: [] }; } });
+  await api.getDatasetIndex();
+  await api.searchDatasetNutrition({ q: 'chuối khô', limit: 20, offset: 10 });
+  await api.searchDatasetRecipes({ q: 'mực hấp', limit: 30, offset: 0 });
+  await api.searchDatasetPrices({ q: 'meiji', category: 'Sữa tươi', limit: 25, offset: 50 });
+  assert.deepEqual(calls, [
+    { path: '/api/v1/datasets', options: undefined },
+    { path: '/api/v1/datasets/nutrition?q=chu%E1%BB%91i+kh%C3%B4&limit=20&offset=10', options: undefined },
+    { path: '/api/v1/datasets/recipes?q=m%E1%BB%B1c+h%E1%BA%A5p&limit=30&offset=0', options: undefined },
+    { path: '/api/v1/datasets/prices?q=meiji&limit=25&offset=50&category=S%E1%BB%AFa+t%C6%B0%C6%A1i', options: undefined },
+  ]);
+});
+
 test('account diary and report methods require bearer authentication without demo namespaces', async () => {
   const calls = [];
   const api = createApiMethods({ async request(path, options) { calls.push({ path, options }); return null; } });
