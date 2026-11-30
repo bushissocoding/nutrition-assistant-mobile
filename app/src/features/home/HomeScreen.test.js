@@ -8,13 +8,14 @@ import { formatLocalDateKey, getLocalWeek } from '../diary/diary-history.cjs';
 jest.mock('../../services/api', () => ({ api: { getMyMealEntries: jest.fn() } }));
 
 const totals = { energyKcal: 195, proteinG: 9, carbohydrateG: 22, fatG: 4, fiberG: 3, sodiumMg: 100 };
+const calendarToday = new Date(2026, 10, 25, 12);
 
 beforeEach(() => {
   api.getMyMealEntries.mockReset();
   api.getMyMealEntries.mockImplementation(async ({ date }) => ({ date, items: [], hasEntries: false, totals: null }));
 });
 
-test('shows the eight designed shortcuts and routes them to their matching features', () => {
+test('shows the designed shortcuts and routes them to their matching features', () => {
   const onNavigate = jest.fn();
   const screen = render(<HomeScreen onNavigate={onNavigate} />);
 
@@ -22,6 +23,7 @@ test('shows the eight designed shortcuts and routes them to their matching featu
   expect(screen.getByRole('button', { name: 'Lịch hẹn' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Hồ sơ y tế' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Thực đơn' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Kho dữ liệu' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Nhật ký' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Đi chợ' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Cá nhân hóa' })).toBeTruthy();
@@ -31,6 +33,9 @@ test('shows the eight designed shortcuts and routes them to their matching featu
   expect(StyleSheet.flatten(screen.getByLabelText('Tìm món ăn và ghi nhật ký').props.style).flex).toBe(1);
   expect(screen.getByRole('button', { name: 'Mở báo cáo tổng quát' })).toBeTruthy();
   expect(screen.getByText('▥')).toBeTruthy();
+
+  fireEvent.press(screen.getByRole('button', { name: 'Kho dữ liệu' }));
+  expect(onNavigate).toHaveBeenCalledWith('database');
 
   fireEvent.press(screen.getByRole('button', { name: 'Đi chợ' }));
   expect(onNavigate).toHaveBeenCalledWith('grocery');
@@ -90,7 +95,7 @@ test('uses the signed-in profile name instead of a fixed sample identity', () =>
 });
 
 test('loads the selected local calendar date and shows its API diary response', async () => {
-  const screen = render(<HomeScreen onNavigate={jest.fn()} diary={[
+  const screen = render(<HomeScreen onNavigate={jest.fn()} today={calendarToday} diary={[
     { id: 'meal-1', mealType: 'BREAKFAST', foodName: 'Cơm gạo lứt', nutrients: { energyKcal: 195 } },
   ]} />);
 
@@ -98,7 +103,7 @@ test('loads the selected local calendar date and shows its API diary response', 
   expect(screen.getByText('195 kcal')).toBeTruthy();
   expect(screen.getAllByText('Chưa ghi món ăn')).toHaveLength(2);
 
-  const now = new Date();
+  const now = calendarToday;
   const target = getLocalWeek(now).find(day => day.date !== formatLocalDateKey(now));
   api.getMyMealEntries.mockResolvedValueOnce({ date: target.date, hasEntries: true, items: [
     { id: 'history-entry', mealType: 'LUNCH', foodName: 'Canh bí đỏ', nutrients: { energyKcal: 85 } },
@@ -111,8 +116,8 @@ test('loads the selected local calendar date and shows its API diary response', 
 });
 
 test('shows an error instead of empty state and retries the selected historical date', async () => {
-  const screen = render(<HomeScreen onNavigate={jest.fn()} />);
-  const now = new Date();
+  const screen = render(<HomeScreen onNavigate={jest.fn()} today={calendarToday} />);
+  const now = calendarToday;
   const target = getLocalWeek(now).find(day => day.date !== formatLocalDateKey(now));
   api.getMyMealEntries.mockRejectedValueOnce(new Error('API đang ngoại tuyến.'));
   fireEvent.press(screen.getByRole('tab', { name: `${target.label} ${target.dateObject.getDate()}` }));

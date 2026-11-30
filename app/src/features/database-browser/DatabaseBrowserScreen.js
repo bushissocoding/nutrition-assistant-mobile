@@ -1,0 +1,217 @@
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { api } from '../../services/api';
+import { colors, radius, spacing } from '../../theme/tokens';
+
+const tabs = [
+  { key: 'nutrition', label: 'Dinh dưỡng' },
+  { key: 'recipes', label: 'Công thức' },
+  { key: 'prices', label: 'Giá WinMart' },
+];
+const LIMIT = 30;
+const formatAmount = value => Number.isFinite(value) ? value.toLocaleString('vi-VN', { maximumFractionDigits: 2 }) : '—';
+const formatPrice = value => Number.isFinite(value) ? `${Math.round(value).toLocaleString('vi-VN')} ₫` : 'Chưa có giá';
+
+function DatasetTabs({ active, counts, onChange }) {
+  return <View accessibilityRole="tablist" style={styles.tabs}>
+    {tabs.map(tab => <TouchableOpacity key={tab.key} accessibilityRole="tab" accessibilityState={{ selected: active === tab.key }} style={[styles.tab, active === tab.key && styles.tabActive]} onPress={() => onChange(tab.key)}>
+      <Text style={[styles.tabText, active === tab.key && styles.tabTextActive]}>{tab.label}{Number.isSafeInteger(counts?.[tab.key]) ? ` · ${counts[tab.key].toLocaleString('vi-VN')}` : ''}</Text>
+    </TouchableOpacity>)}
+  </View>;
+}
+
+function NutritionCard({ item }) {
+  const components = item.components.filter(component => component.amount !== null);
+  return <View style={styles.card}>
+    <Text accessibilityRole="header" style={styles.cardTitle}>{item.name}</Text>
+    <Text style={styles.meta}>Mã {item.code || '—'}{item.nameEnglish ? ` · ${item.nameEnglish}` : ''}</Text>
+    {item.description ? <Text style={styles.body}>{item.description}</Text> : null}
+    <View style={styles.componentList}>{components.map((component, index) => <Text key={`${component.key}-${index}`} style={styles.component}>{component.name || component.key}: {formatAmount(component.amount)} {component.unit}</Text>)}</View>
+    <Text style={styles.source}>Nguồn: {item.source.name} · {item.source.url} · dòng {item.sourceRow} · bản {item.source.snapshot.slice(0, 12)}</Text>
+  </View>;
+}
+
+function RecipeCard({ item }) {
+  const rating = item.ratingSummary;
+  return <View style={styles.card}>
+    <Text accessibilityRole="header" style={styles.cardTitle}>{item.name}</Text>
+    <Text style={styles.meta}>{item.dishType || 'Món ăn'}{item.servingSize ? ` · ${item.servingSize}` : ''}{item.cookingTimeMinutes ? ` · ${item.cookingTimeMinutes} phút` : ''}</Text>
+    {item.description ? <Text style={styles.body}>{item.description}</Text> : null}
+    <Text style={styles.sectionTitle}>Nguyên liệu</Text>
+    <Text style={styles.body}>{item.ingredients || 'Không có dữ liệu nguyên liệu.'}</Text>
+    <Text style={styles.sectionTitle}>Cách làm</Text>
+    <Text style={styles.body}>{item.cookingMethod || 'Không có hướng dẫn.'}</Text>
+    <Text style={styles.nutrition}>Dinh dưỡng nguồn ghi: {formatAmount(item.nutritionAsPublished.energyKcal)} kcal · đạm {formatAmount(item.nutritionAsPublished.proteinG)} g · béo {formatAmount(item.nutritionAsPublished.fatG)} g</Text>
+    <Text style={styles.meta}>Khẩu phần của các chỉ số dinh dưỡng chưa được ghi rõ.</Text>
+    {rating ? <Text style={styles.meta}>Tổng hợp điểm trong bộ dữ liệu: {rating.average}/5 · {rating.count.toLocaleString('vi-VN')} lượt (có thể gồm giá trị được điền).</Text> : null}
+    <Text style={styles.source}>Nguồn: {item.source.name} · {item.source.url} · bản {item.source.snapshot.slice(0, 12)}</Text>
+  </View>;
+}
+
+function PriceCard({ item }) {
+  return <View style={styles.card}>
+    <Text accessibilityRole="header" style={styles.cardTitle}>{item.name || 'Sản phẩm WinMart'}</Text>
+    <Text style={styles.price}>{formatPrice(item.effectivePriceVnd)}</Text>
+    <Text style={styles.meta}>{item.category}{item.subcategory ? ` · ${item.subcategory}` : ''}</Text>
+    <Text style={styles.body}>Mã hàng: {item.sku || '—'} · Quy cách: {formatAmount(item.packageAmount)} {item.packageBaseUnit || item.packageUnit || ''}</Text>
+    {item.pricePer100BaseUnitsVnd !== null ? <Text style={styles.body}>{formatPrice(item.pricePer100BaseUnitsVnd)} / 100 {item.packageBaseUnit}</Text> : null}
+    <Text style={styles.source}>Nguồn: {item.source.name} · {item.source.url} · bản {item.source.snapshot.slice(0, 12)} · ngày thu thập không có trong tệp</Text>
+  </View>;
+}
+
+export default function DatabaseBrowserScreen({ onBack }) {
+  const [index, setIndex] = useState(null);
+  const [activeTab, setActiveTab] = useState('nutrition');
+  const [query, setQuery] = useState('');
+  const [submittedQuery, setSubmittedQuery] = useState('');
+  const [activeCategory, setActiveCategory] = useState('');
+  const [items, setItems] = useState([]);
+  const [pagination, setPagination] = useState(null);
+  const [loadedKey, setLoadedKey] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState('');
+  const [retryVersion, setRetryVersion] = useState(0);
+  const requestId = useRef(0);
+  const currentKey = `${activeTab}\u0000${submittedQuery}\u0000${activeCategory}`;
+  const visibleItems = loadedKey === currentKey ? items : [];
+  const visiblePagination = loadedKey === currentKey ? pagination : null;
+
+  useEffect(() => {
+    let active = true;
+    api.getDatasetIndex().then(result => { if (active) setIndex(result); })
+      .catch(loadError => { if (active) setError(loadError?.message || 'Không tải được thông tin bộ dữ liệu.'); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    const currentRequest = ++requestId.current;
+    setLoading(true);
+    setLoadingMore(false);
+    setError('');
+    setItems([]);
+    setPagination(null);
+    const options = { q: submittedQuery, limit: LIMIT, offset: 0, category: activeCategory };
+    const load = activeTab === 'nutrition' ? api.searchDatasetNutrition(options)
+      : activeTab === 'recipes' ? api.searchDatasetRecipes(options)
+        : api.searchDatasetPrices(options);
+    load.then(result => {
+      if (requestId.current !== currentRequest) return;
+      if (!result || !Array.isArray(result.items) || !result.pagination) throw new Error('Máy chủ trả về dữ liệu không đúng định dạng.');
+      setItems(result.items);
+      setPagination(result.pagination);
+      setLoadedKey(currentKey);
+    }).catch(loadError => {
+      if (requestId.current === currentRequest) setError(loadError?.message || 'Không tải được dữ liệu.');
+    }).finally(() => { if (requestId.current === currentRequest) setLoading(false); });
+    return () => { if (requestId.current === currentRequest) requestId.current += 1; };
+  }, [activeTab, activeCategory, submittedQuery, retryVersion]);
+
+  async function loadMore() {
+    if (!pagination?.hasMore || loadingMore) return;
+    const request = requestId.current;
+    setLoadingMore(true);
+    setError('');
+    try {
+      const options = { q: submittedQuery, limit: LIMIT, offset: pagination.offset + pagination.limit, category: activeCategory };
+      const result = activeTab === 'nutrition' ? await api.searchDatasetNutrition(options)
+        : activeTab === 'recipes' ? await api.searchDatasetRecipes(options)
+          : await api.searchDatasetPrices(options);
+      if (requestId.current !== request) return;
+      if (!Array.isArray(result?.items) || !result.pagination) throw new Error('Máy chủ trả về dữ liệu không đúng định dạng.');
+      setItems(current => [...current, ...result.items]);
+      setPagination(result.pagination);
+    } catch (loadError) {
+      if (requestId.current === request) setError(loadError?.message || 'Không tải được thêm dữ liệu.');
+    } finally { if (requestId.current === request) setLoadingMore(false); }
+  }
+
+  function chooseTab(tab) {
+    setActiveTab(tab);
+    setActiveCategory('');
+    setQuery('');
+    setSubmittedQuery('');
+  }
+
+  function submitSearch() {
+    const normalized = query.trim();
+    setSubmittedQuery(normalized);
+    if (normalized === submittedQuery) setRetryVersion(value => value + 1);
+  }
+
+  const categories = Array.isArray(index?.priceCategories) ? index.priceCategories : [];
+  return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <View style={styles.header}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back} onPress={onBack}><Text style={styles.backText}>‹</Text></TouchableOpacity>
+      <Text accessibilityRole="header" style={styles.title}>Kho dữ liệu</Text>
+    </View>
+    <View style={styles.notice}>
+      <Text style={styles.noticeTitle}>Dữ liệu tham khảo trong prototype</Text>
+      <Text style={styles.noticeText}>{index?.notice || 'Dữ liệu được giữ theo các tệp người dùng cung cấp; chỉ dùng để xem và tra cứu.'}</Text>
+      <Text style={styles.noticeText}>Các chỉ số dinh dưỡng công thức và giá chỉ hiển thị theo nguồn. Chúng không được dùng để tạo thực đơn cá nhân, tính khẩu phần hay đánh giá ngân sách.</Text>
+    </View>
+    <DatasetTabs active={activeTab} counts={index?.counts} onChange={chooseTab} />
+
+    <View style={styles.searchRow}>
+      <TextInput accessibilityLabel="Tìm trong bộ dữ liệu" value={query} onChangeText={setQuery} onSubmitEditing={submitSearch} placeholder={activeTab === 'prices' ? 'Tìm sản phẩm hoặc mã hàng' : 'Tìm theo tên'} style={styles.searchInput} maxLength={100} returnKeyType="search" />
+      <TouchableOpacity accessibilityRole="button" style={styles.searchButton} onPress={submitSearch}><Text style={styles.searchButtonText}>Tìm</Text></TouchableOpacity>
+    </View>
+
+    {activeTab === 'prices' && categories.length > 0 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
+      <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: !activeCategory }} style={[styles.categoryChip, !activeCategory && styles.categoryChipActive]} onPress={() => setActiveCategory('')}><Text style={[styles.categoryText, !activeCategory && styles.categoryTextActive]}>Tất cả</Text></TouchableOpacity>
+      {categories.map(category => <TouchableOpacity key={category.slug || category.name} accessibilityRole="button" accessibilityState={{ selected: activeCategory === category.name }} style={[styles.categoryChip, activeCategory === category.name && styles.categoryChipActive]} onPress={() => setActiveCategory(category.name)}><Text style={[styles.categoryText, activeCategory === category.name && styles.categoryTextActive]}>{category.name}</Text></TouchableOpacity>)}
+    </ScrollView> : null}
+
+    {!!error && <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text><TouchableOpacity accessibilityRole="button" style={styles.retryButton} onPress={() => setRetryVersion(value => value + 1)}><Text style={styles.retryText}>Thử lại</Text></TouchableOpacity></View>}
+    {loading ? <ActivityIndicator accessibilityLabel="Đang tải dữ liệu" style={styles.loader} color={colors.primary} /> : null}
+    {!loading && !error && visibleItems.length === 0 ? <Text style={styles.empty}>Không tìm thấy dữ liệu phù hợp.</Text> : null}
+    {visibleItems.map(item => activeTab === 'nutrition' ? <NutritionCard key={item.id} item={item} /> : activeTab === 'recipes' ? <RecipeCard key={item.id} item={item} /> : <PriceCard key={`${item.id}-${item.sourceRow}`} item={item} />)}
+    {!loading && visiblePagination?.hasMore ? <TouchableOpacity accessibilityRole="button" style={styles.moreButton} disabled={loadingMore} onPress={loadMore}>{loadingMore ? <ActivityIndicator color="white" /> : <Text style={styles.moreText}>Tải thêm ({items.length}/{visiblePagination.total.toLocaleString('vi-VN')})</Text>}</TouchableOpacity> : null}
+    <Text style={styles.version}>Bản dữ liệu: {index?.version || 'đang tải'}</Text>
+  </ScrollView>;
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.surface },
+  content: { padding: spacing.md, paddingBottom: 48 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
+  back: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
+  backText: { color: colors.primaryDark, fontSize: 29, lineHeight: 34 },
+  title: { color: colors.text, fontSize: 23, fontWeight: '800' },
+  notice: { borderRadius: radius.md, backgroundColor: '#FFF7E6', padding: spacing.md, marginBottom: spacing.md, gap: 6 },
+  noticeTitle: { color: '#855900', fontWeight: '800', fontSize: 14 },
+  noticeText: { color: '#6E5730', fontSize: 12, lineHeight: 18 },
+  tabs: { flexDirection: 'row', gap: 6, marginBottom: spacing.md },
+  tab: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, borderRadius: radius.sm, backgroundColor: '#EFF2F8' },
+  tabActive: { backgroundColor: colors.primary },
+  tabText: { color: colors.text, fontSize: 11, textAlign: 'center', fontWeight: '700' },
+  tabTextActive: { color: 'white' },
+  searchRow: { flexDirection: 'row', gap: 8, marginBottom: spacing.sm },
+  searchInput: { flex: 1, minHeight: 48, borderRadius: radius.sm, paddingHorizontal: 12, backgroundColor: '#F1F5FF', color: colors.text, fontSize: 14 },
+  searchButton: { minWidth: 60, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary },
+  searchButtonText: { color: 'white', fontWeight: '800' },
+  categoryRow: { gap: 7, paddingVertical: 7, paddingBottom: 11 },
+  categoryChip: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, paddingHorizontal: 12, paddingVertical: 7, backgroundColor: 'white' },
+  categoryChipActive: { backgroundColor: colors.softBlue, borderColor: colors.primary },
+  categoryText: { color: colors.text, fontSize: 12 },
+  categoryTextActive: { color: colors.primaryDark, fontWeight: '800' },
+  card: { borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: 'white', padding: spacing.md, marginTop: spacing.sm },
+  cardTitle: { color: colors.text, fontSize: 17, lineHeight: 23, fontWeight: '800' },
+  meta: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 4 },
+  body: { color: colors.text, fontSize: 13, lineHeight: 19, marginTop: 7 },
+  componentList: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 9 },
+  component: { color: colors.primaryDark, backgroundColor: colors.softBlue, borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 5, fontSize: 12 },
+  source: { color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 10 },
+  sectionTitle: { color: colors.text, fontSize: 13, fontWeight: '800', marginTop: 10 },
+  nutrition: { color: colors.primaryDark, fontSize: 12, lineHeight: 18, fontWeight: '700', marginTop: 10 },
+  price: { color: colors.primaryDark, fontSize: 20, fontWeight: '900', marginTop: 5 },
+  loader: { marginTop: 36 },
+  empty: { textAlign: 'center', color: colors.muted, marginTop: 30 },
+  errorBox: { backgroundColor: '#FFF0EF', borderRadius: radius.sm, padding: spacing.md, marginTop: spacing.sm },
+  errorText: { color: '#8D2D26', fontSize: 13 },
+  retryButton: { alignSelf: 'flex-start', marginTop: 9, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: '#FADBD8', borderRadius: radius.pill },
+  retryText: { color: '#8D2D26', fontWeight: '800', fontSize: 12 },
+  moreButton: { minHeight: 46, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, borderRadius: radius.sm, marginTop: spacing.md },
+  moreText: { color: 'white', fontWeight: '800' },
+  version: { textAlign: 'center', color: colors.muted, fontSize: 10, marginTop: spacing.md },
+});

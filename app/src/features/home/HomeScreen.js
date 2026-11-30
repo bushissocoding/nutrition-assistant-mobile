@@ -12,6 +12,7 @@ const shortcuts = [
   ['▣', 'Lịch hẹn', 'appointments-list'],
   ['▤', 'Hồ sơ y tế', 'medical-record'],
   ['⚒', 'Thực đơn', 'planner'],
+  ['⌕', 'Kho dữ liệu', 'database'],
   ['☷', 'Nhật ký', 'diary'],
   ['♧', 'Đi chợ', 'grocery'],
   ['◉', 'Cá nhân hóa', 'personalization'],
@@ -29,8 +30,8 @@ function displayInitials(value) {
   return parts.slice(0, 2).map(part => Array.from(part)[0]?.toLocaleUpperCase('vi')).join('') || 'TA';
 }
 
-export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, diaryError = '', diaryLoading = false, onRetryDiary, plan, profile, account }) {
-  const today = useMemo(() => new Date(), []);
+export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, diaryError = '', diaryLoading = false, onRetryDiary, plan, profile, account, today: todayOverride }) {
+  const today = useMemo(() => todayOverride ? new Date(todayOverride) : new Date(), [todayOverride]);
   const todayKey = formatLocalDateKey(today);
   const timeZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', []);
   const [selectedDate, setSelectedDate] = useState(todayKey);

@@ -1,0 +1,247 @@
+[
+  {
+    "parent_category": "Sữa các loại",
+    "sub_category": "Sữa Tươi",
+    "slug": "sua-tuoi--c0133"
+  },
+  {
+    "parent_category": "Sữa các loại",
+    "sub_category": "Sữa Hạt - Sữa Đậu",
+    "slug": "sua-hat-sua-dau--c0134"
+  },
+  {
+    "parent_category": "Sữa các loại",
+    "sub_category": "Sữa Bột",
+    "slug": "sua-bot--c0135"
+  },
+  {
+    "parent_category": "Sữa các loại",
+    "sub_category": "Bơ Sữa - Phô Mai",
+    "slug": "bo-sua-pho-mai--c0138"
+  },
+  {
+    "parent_category": "Sữa các loại",
+    "sub_category": "Sữa đặc",
+    "slug": "sua-dac--c01161"
+  },
+  {
+    "parent_category": "Sữa các loại",
+    "sub_category": "Sữa Chua - Váng Sữa",
+    "slug": "sua-chua-vang-sua--c01169"
+  },
+  {
+    "parent_category": "Rau - Củ - Trái Cây",
+    "sub_category": "Rau Lá",
+    "slug": "rau-la--c01167"
+  },
+  {
+    "parent_category": "Rau - Củ - Trái Cây",
+    "sub_category": "Củ, Quả",
+    "slug": "cu-qua--c01168"
+  },
+  {
+    "parent_category": "Rau - Củ - Trái Cây",
+    "sub_category": "Trái cây tươi",
+    "slug": "trai-cay-tuoi--c01173"
+  },
+  {
+    "parent_category": "Thịt - Hải Sản Tươi",
+    "sub_category": "Thịt",
+    "slug": "thit--c0111"
+  },
+  {
+    "parent_category": "Thịt - Hải Sản Tươi",
+    "sub_category": "Hải Sản",
+    "slug": "hai-san--c0113"
+  },
+  {
+    "parent_category": "Bánh Kẹo",
+    "sub_category": "Bánh Xốp - Bánh Quy",
+    "slug": "banh-xop-banh-quy--c0127"
+  },
+  {
+    "parent_category": "Bánh Kẹo",
+    "sub_category": "Kẹo - Chocolate",
+    "slug": "keo-chocolate--c0128"
+  },
+  {
+    "parent_category": "Bánh Kẹo",
+    "sub_category": "Bánh Snack",
+    "slug": "banh-snack--c0129"
+  },
+  {
+    "parent_category": "Bánh Kẹo",
+    "sub_category": "Hạt - Trái Cây Sấy Khô",
+    "slug": "hat-trai-cay-say-kho--c0130"
+  },
+  {
+    "parent_category": "Đồ uống có cồn",
+    "sub_category": "Bia",
+    "slug": "bia--c01135"
+  },
+  {
+    "parent_category": "Đồ Uống - Giải Khát",
+    "sub_category": "Cà Phê",
+    "slug": "ca-phe--c01162"
+  },
+  {
+    "parent_category": "Đồ Uống - Giải Khát",
+    "sub_category": "Nước Suối",
+    "slug": "nuoc-suoi--c01163"
+  },
+  {
+    "parent_category": "Đồ Uống - Giải Khát",
+    "sub_category": "Nước Ngọt",
+    "slug": "nuoc-ngot--c01164"
+  },
+  {
+    "parent_category": "Đồ Uống - Giải Khát",
+    "sub_category": "Trà - Các Loại Khác",
+    "slug": "tra-cac-loai-khac--c0141"
+  },
+  {
+    "parent_category": "Mì - Thực Phẩm Ăn Liền",
+    "sub_category": "Mì",
+    "slug": "mi--c01145"
+  },
+  {
+    "parent_category": "Mì - Thực Phẩm Ăn Liền",
+    "sub_category": "Miến - Hủ Tíu - Bánh Canh",
+    "slug": "mien-hu-tiu-banh-canh--c01148"
+  },
+  {
+    "parent_category": "Mì - Thực Phẩm Ăn Liền",
+    "sub_category": "Cháo",
+    "slug": "chao--c01146"
+  },
+  {
+    "parent_category": "Mì - Thực Phẩm Ăn Liền",
+    "sub_category": "Phở - Bún",
+    "slug": "pho-bun--c01147"
+  },
+  {
+    "parent_category": "Thực Phẩm Khô",
+    "sub_category": "Gạo - Nông Sản Khô",
+    "slug": "gao-nong-san-kho--c0120"
+  },
+  {
+    "parent_category": "Thực Phẩm Khô",
+    "sub_category": "Ngũ Cốc - Yến Mạch",
+    "slug": "ngu-coc-yen-mach--c0122"
+  },
+  {
+    "parent_category": "Thực Phẩm Khô",
+    "sub_category": "Thực Phẩm Đóng Hộp",
+    "slug": "thuc-pham-dong-hop--c0123"
+  },
+  {
+    "parent_category": "Thực Phẩm Khô",
+    "sub_category": "Rong Biển - Tảo Biển",
+    "slug": "rong-bien-tao-bien--c0124"
+  },
+  {
+    "parent_category": "Thực Phẩm Khô",
+    "sub_category": "Bột Các Loại",
+    "slug": "bot-cac-loai--c0125"
+  },
+  {
+    "parent_category": "Thực Phẩm Khô",
+    "sub_category": "Thực Phẩm Chay",
+    "slug": "thuc-pham-chay--c01166"
+  },
+  {
+    "parent_category": "Thực Phẩm Chế Biến",
+    "sub_category": "Bánh mì",
+    "slug": "banh-mi--c0115"
+  },
+  {
+    "parent_category": "Thực Phẩm Chế Biến",
+    "sub_category": "Xúc xích - Thịt Nguội",
+    "slug": "xuc-xich-thit-nguoi--c0156"
+  },
+  {
+    "parent_category": "Thực Phẩm Chế Biến",
+    "sub_category": "Bánh bao",
+    "slug": "banh-bao--c01156"
+  },
+  {
+    "parent_category": "Thực Phẩm Chế Biến",
+    "sub_category": "Kim chi",
+    "slug": "kim-chi--c01157"
+  },
+  {
+    "parent_category": "Thực Phẩm Chế Biến",
+    "sub_category": "Thực Phẩm Chế Biến Khác",
+    "slug": "thuc-pham-che-bien-khac--c0114"
+  },
+  {
+    "parent_category": "Gia vị",
+    "sub_category": "Dầu Ăn",
+    "slug": "dau-an--c01149"
+  },
+  {
+    "parent_category": "Gia vị",
+    "sub_category": "Nước Mắm - Nước Chấm",
+    "slug": "nuoc-mam-nuoc-cham--c01150"
+  },
+  {
+    "parent_category": "Gia vị",
+    "sub_category": "Đường",
+    "slug": "duong--c01151"
+  },
+  {
+    "parent_category": "Gia vị",
+    "sub_category": "Nước Tương",
+    "slug": "nuoc-tuong--c01152"
+  },
+  {
+    "parent_category": "Gia vị",
+    "sub_category": "Hạt Nêm",
+    "slug": "hat-nem--c01153"
+  },
+  {
+    "parent_category": "Gia vị",
+    "sub_category": "Tương Các Loại",
+    "slug": "tuong-cac-loai--c01154"
+  },
+  {
+    "parent_category": "Gia vị",
+    "sub_category": "Gia Vị Khác",
+    "slug": "gia-vi-khac--c01155"
+  },
+  {
+    "parent_category": "Thực Phẩm Đông Lạnh",
+    "sub_category": "Hải Sản Đông Lạnh",
+    "slug": "hai-san-dong-lanh--c0157"
+  },
+  {
+    "parent_category": "Thực Phẩm Đông Lạnh",
+    "sub_category": "Thịt Đông Lạnh",
+    "slug": "thit-dong-lanh--c01158"
+  },
+  {
+    "parent_category": "Thực Phẩm Đông Lạnh",
+    "sub_category": "Chả Giò",
+    "slug": "cha-gio--c01159"
+  },
+  {
+    "parent_category": "Thực Phẩm Đông Lạnh",
+    "sub_category": "Cá - Bò Viên",
+    "slug": "ca-bo-vien--c01160"
+  },
+  {
+    "parent_category": "Thực Phẩm Đông Lạnh",
+    "sub_category": "Thực Phẩm Đông Lạnh Khác",
+    "slug": "thuc-pham-dong-lanh-khac--c0158"
+  },
+  {
+    "parent_category": "Trứng - Đậu Hũ",
+    "sub_category": "Trứng",
+    "slug": "trung--c01165"
+  },
+  {
+    "parent_category": "Trứng - Đậu Hũ",
+    "sub_category": "Đậu hũ",
+    "slug": "dau-hu--c01138"
+  }
+]

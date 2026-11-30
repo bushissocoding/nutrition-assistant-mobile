@@ -10,6 +10,7 @@ import DiaryScreen from '../features/diary/DiaryScreen';
 import GroceryScreen from '../features/grocery/GroceryScreen';
 import HomeScreen from '../features/home/HomeScreen';
 import MealPlanScreen from '../features/meal-planning/MealPlanScreen';
+import DatabaseBrowserScreen from '../features/database-browser/DatabaseBrowserScreen';
 import ProfileScreen from '../features/profile/ProfileScreen';
 import PaymentMethodsScreen from '../features/profile/PaymentMethodsScreen';
 import WelcomeScreen from '../features/onboarding/WelcomeScreen';
@@ -424,6 +425,7 @@ function AppShellContent() {
 
   let content;
   if (screen === 'home') content = <HomeScreen onNavigate={navigate} diary={diary} diaryTotals={diaryTotals} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} profile={profile} account={account} />;
+  else if (screen === routes.database) content = <DatabaseBrowserScreen onBack={() => setScreen('home')} />;
   else if (screen === 'planner') content = <MealPlanScreen profile={profile} initialPlan={plan} onBack={() => setScreen('home')} onOpenProfile={() => openProfileSetup('planner')} onOpenGrocery={openGrocery} onPlanGenerated={setPlan} />;
   else if (screen === 'grocery') content = <GroceryScreen savedPlanId={groceryPlanId} onBack={() => setScreen(groceryReturn)} />;
   else if (screen === 'diary') content = <DiaryScreen onTodayDataLoaded={updateTodayDiary} onDiaryMutation={() => setDiaryHydrationVersion(value => value + 1)} onBack={() => setScreen(diaryReturn)} />;

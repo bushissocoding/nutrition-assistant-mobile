@@ -159,6 +159,12 @@ function createApiMethods(apiClient) {
     throw new TypeError('API methods require a shared client.');
   }
   const request = apiClient.request.bind(apiClient);
+  const datasetQuery = ({ q = '', limit = 30, offset = 0, category = '' } = {}) => new URLSearchParams({
+    ...(q ? { q } : {}),
+    limit: String(limit),
+    offset: String(offset),
+    ...(category ? { category } : {}),
+  }).toString();
   return {
     generateMealPlan: payload => request('/api/v1/meal-plans/generate', { method: 'POST', body: JSON.stringify(payload) }),
     calculateNutrition: items => request('/api/v1/nutrition/calculate', { method: 'POST', body: JSON.stringify({ items }) }),
@@ -169,6 +175,10 @@ function createApiMethods(apiClient) {
       const recordId = recordParts.join(':');
       return request(`/api/v1/foods/${encodeURIComponent(sourceId)}/${encodeURIComponent(recordId)}`, { signal });
     },
+    getDatasetIndex: () => request('/api/v1/datasets'),
+    searchDatasetNutrition: options => request(`/api/v1/datasets/nutrition?${datasetQuery(options)}`),
+    searchDatasetRecipes: options => request(`/api/v1/datasets/recipes?${datasetQuery(options)}`),
+    searchDatasetPrices: options => request(`/api/v1/datasets/prices?${datasetQuery(options)}`),
     calculateSourcedNutrition: (items, signal) => request('/api/v1/nutrition/calculate-sourced', { method: 'POST', signal, body: JSON.stringify({ items }) }),
     createMealEntry: (payload, idempotencyKey) => request('/api/v1/meal-entries', {
       demo: true,
