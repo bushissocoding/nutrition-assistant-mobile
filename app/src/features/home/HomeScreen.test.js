@@ -72,6 +72,16 @@ test('opens account-bounded month options and changes Home month without navigat
   expect(onNavigate).not.toHaveBeenCalled();
 });
 
+test('closes the month list when tapping outside it', () => {
+  const screen = render(<HomeScreen onNavigate={jest.fn()} />);
+
+  fireEvent.press(screen.getByRole('button', { name: 'Tháng đang chọn' }));
+  expect(screen.getByTestId('dropdown-menu').props.accessibilityLabel).toBe('Chọn tháng');
+  fireEvent.press(screen.getByRole('button', { name: 'Đóng danh sách lựa chọn' }));
+
+  expect(screen.queryByTestId('dropdown-menu')).toBeNull();
+});
+
 test('uses the signed-in profile name instead of a fixed sample identity', () => {
   const screen = render(<HomeScreen onNavigate={jest.fn()} profile={{ username: 'Linh Nguyen' }} account={{ email: 'sample@example.test' }} />);
   expect(screen.getByText('Linh Nguyen')).toBeTruthy();

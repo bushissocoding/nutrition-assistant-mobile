@@ -65,9 +65,9 @@ export default function DropdownMenu({ visible, title, options, selectedValue, a
 
   const menuStyle = placement || { top: SCREEN_GUTTER, left: SCREEN_GUTTER, width: 220 };
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-    <View style={styles.overlay}>
-      <Pressable testID="dropdown-backdrop" accessibilityRole="button" accessibilityLabel="Đóng danh sách lựa chọn" style={styles.backdrop} onPress={onClose} />
-      <View testID="dropdown-menu" accessibilityRole="menu" accessibilityLabel={title} style={[styles.menu, menuStyle]}>
+    <View testID="dropdown-overlay" style={styles.overlay} collapsable={false}>
+      <Pressable testID="dropdown-backdrop" accessibilityRole="button" accessibilityLabel="Đóng danh sách lựa chọn" style={styles.backdrop} onPress={onClose} pointerEvents="auto" collapsable={false} />
+      <View testID="dropdown-menu" accessibilityRole="menu" accessibilityLabel={title} style={[styles.menu, menuStyle]} pointerEvents="box-none">
         <ScrollView
           ref={optionsRef}
           testID="dropdown-options"

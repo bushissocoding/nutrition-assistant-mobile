@@ -57,3 +57,36 @@ test('closes when the user taps outside the option list', () => {
   fireEvent.press(screen.getByRole('button', { name: 'Đóng danh sách lựa chọn' }));
   expect(onClose).toHaveBeenCalledTimes(1);
 });
+
+test('keeps the full-screen dismiss target mounted and lets empty menu space pass taps through', () => {
+  const screen = render(<DropdownMenu
+    visible
+    title="Chọn tháng"
+    selectedValue="2024-1"
+    options={[{ value: '2024-1', label: 'Month 1' }, { value: '2024-2', label: 'Month 2' }]}
+    onClose={jest.fn()}
+  />);
+
+  expect(screen.getByTestId('dropdown-overlay').props.collapsable).toBe(false);
+  expect(screen.getByTestId('dropdown-backdrop').props.pointerEvents).toBe('auto');
+  expect(screen.getByTestId('dropdown-backdrop').props.collapsable).toBe(false);
+  expect(screen.getByTestId('dropdown-menu').props.pointerEvents).toBe('box-none');
+});
+
+test('removes the list after a tap on the outside dismiss target', () => {
+  function ControlledDropdown() {
+    const [visible, setVisible] = React.useState(true);
+    return <DropdownMenu
+      visible={visible}
+      title="Chọn ngày báo cáo"
+      selectedValue="today"
+      options={[{ value: 'today', label: 'Hôm nay' }]}
+      onClose={() => setVisible(false)}
+    />;
+  }
+
+  const screen = render(<ControlledDropdown />);
+  fireEvent.press(screen.getByRole('button', { name: 'Đóng danh sách lựa chọn' }));
+
+  expect(screen.queryByTestId('dropdown-menu')).toBeNull();
+});
