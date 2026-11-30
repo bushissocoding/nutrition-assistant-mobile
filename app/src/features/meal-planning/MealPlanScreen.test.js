@@ -124,7 +124,8 @@ test('opens a recipe detail from a generated meal and returns to the schedule', 
   expect(screen.getByText('Cơm trắng')).toBeTruthy();
   expect(screen.getByText('100 g')).toBeTruthy();
   expect(screen.getByText('1. Dùng cơm đã nấu chín.')).toBeTruthy();
-  fireEvent.press(screen.getByRole('button', { name: 'Quay lại thực đơn' }));
+  expect(screen.queryByRole('button', { name: 'Quay lại thực đơn' })).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'Quay lại lịch ăn' }));
   expect(screen.getByText('Thực đơn')).toBeTruthy();
 });
 

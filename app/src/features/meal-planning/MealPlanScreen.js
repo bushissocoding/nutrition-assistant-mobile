@@ -469,7 +469,6 @@ function RecipeView({ meal, onBack, isSample = false }) {
     {isSample
       ? <Text style={styles.sampleNotice}>Đây là nội dung minh họa, không phải thực đơn cá nhân hay tư vấn dinh dưỡng.</Text>
       : <Text style={styles.recipeDisclaimer}>Giá trị dinh dưỡng mang tính tham khảo; không phải chỉ định điều trị.</Text>}
-    <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={onBack}><Text style={styles.secondaryText}>Quay lại thực đơn</Text></TouchableOpacity>
   </ScrollView>;
 }
 
