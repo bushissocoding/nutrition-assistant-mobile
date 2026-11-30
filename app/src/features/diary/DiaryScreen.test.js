@@ -97,6 +97,17 @@ test('shows a finite loading state while the selected day is loading', async () 
   await act(async () => finishLoad(emptyDiary));
 });
 
+test('shows fiber in the daily summary without sodium', async () => {
+  api.getMyMealEntries.mockResolvedValue(savedDiary);
+  const screen = renderDiary();
+
+  await screen.findByText('Cơm trắng');
+
+  expect(screen.getByText('Chất xơ')).toBeTruthy();
+  expect(screen.getByText('0.5 g')).toBeTruthy();
+  expect(screen.queryByText(/Natri|1 mg/)).toBeNull();
+});
+
 test('shows the empty state and lets the user retry a failed day load', async () => {
   api.getMyMealEntries.mockRejectedValueOnce(new Error('API đang ngoại tuyến.')).mockResolvedValueOnce(emptyDiary);
   const screen = renderDiary();

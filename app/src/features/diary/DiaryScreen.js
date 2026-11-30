@@ -535,7 +535,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     <View style={styles.summaryCard}>
       <View style={styles.summaryHeader}><View style={styles.summaryAccent} /><Text style={styles.summaryTitle}>Chỉ số dinh dưỡng hôm nay</Text></View>
       <MacroSummary totals={totals} />
-      <View style={styles.summaryFooter}><View><Text style={styles.summaryCaption}>Đã nạp năng lượng</Text><Text style={styles.summaryValue}>{displayValue(totals.energyKcal)} kcal</Text></View><View style={styles.summarySeparator} /><View><Text style={styles.summaryCaption}>Chất xơ · Natri</Text><Text style={styles.summarySubValue}>{displayValue(totals.fiberG)} g · {displayValue(totals.sodiumMg)} mg</Text></View></View>
+      <View style={styles.summaryFooter}><View><Text style={styles.summaryCaption}>Đã nạp năng lượng</Text><Text style={styles.summaryValue}>{displayValue(totals.energyKcal)} kcal</Text></View><View style={styles.summarySeparator} /><View><Text style={styles.summaryCaption}>Chất xơ</Text><Text style={styles.summarySubValue}>{displayValue(totals.fiberG)} g</Text></View></View>
       <Text style={styles.disclaimer}>Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.</Text>
     </View>
 
