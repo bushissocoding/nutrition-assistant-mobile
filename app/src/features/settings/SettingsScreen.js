@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import Text from '../../shared/components/ScalableText';
+import TextInput from '../../shared/components/ScalableTextInput';
 import { colors, radius } from '../../theme/tokens';
 import { api } from '../../services/api';
 import { registerPushDevice } from '../../services/push-notifications';
@@ -22,13 +24,14 @@ const helpQuestions = [
 ];
 
 const settingsRows = [
-  ['♧', 'Cài đặt thông báo', 'settings-notifications', ''],
-  ['⚿', 'Quản lý mật khẩu', 'settings-password', ''],
-  ['☎', 'Số điện thoại khôi phục', 'settings-phone', ''],
-  ['♙', 'Xóa tài khoản', 'settings-delete', ''],
+  ['♧', 'Cài đặt thông báo', 'settings-notifications', 'Tùy chỉnh cách nhận thông báo'],
+  ['Aa', 'Điều chỉnh giao diện', 'settings-display', 'Chọn cỡ chữ dễ đọc hơn'],
+  ['⚿', 'Quản lý mật khẩu', 'settings-password', 'Cập nhật mật khẩu tài khoản'],
+  ['☎', 'Số điện thoại khôi phục', 'settings-phone', 'Quản lý số điện thoại đã xác minh'],
+  ['♙', 'Xóa tài khoản', 'settings-delete', 'Xuất dữ liệu hoặc gửi yêu cầu xóa'],
 ];
 
-export default function SettingsScreen({ screen = 'settings', account, phone, consentRecord, busy = false, onNavigate, onBack, onReviewConsent, onWithdrawConsent, onForgotPassword, onUpdatePassword, onRequestPhoneLink, onVerifyPhoneLink, onDeleteAccount, onExportAccount }) {
+export default function SettingsScreen({ screen = 'settings', account, phone, consentRecord, busy = false, elderlyMode = false, elderlyModeBusy = false, elderlyModeLoading = false, elderlyModeError = '', onToggleElderlyMode, onNavigate, onBack, onReviewConsent, onWithdrawConsent, onForgotPassword, onUpdatePassword, onRequestPhoneLink, onVerifyPhoneLink, onDeleteAccount, onExportAccount }) {
   const [notificationPreferences, setNotificationPreferences] = useState(defaultNotificationPreferences);
   const [notificationLoading, setNotificationLoading] = useState(false);
   const [notificationBusy, setNotificationBusy] = useState('');
@@ -37,19 +40,17 @@ export default function SettingsScreen({ screen = 'settings', account, phone, co
   const [phoneInput, setPhoneInput] = useState(phone || '');
   const [phoneCode, setPhoneCode] = useState('');
   const [awaitingPhoneCode, setAwaitingPhoneCode] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [feedback, setFeedback] = useState('');
   const [faq, setFaq] = useState(-1);
   const [tab, setTab] = useState('faq');
   const [faqCategory, setFaqCategory] = useState('popular');
-  const [faqSearch, setFaqSearch] = useState('');
   const [expandedContact, setExpandedContact] = useState('');
-  const title = ({ settings: 'Cài đặt', 'settings-notifications': 'Cài đặt thông báo', 'settings-password': 'Quản lý mật khẩu', 'settings-phone': 'Số điện thoại khôi phục', 'settings-delete': 'Xóa tài khoản', 'settings-privacy': 'Chính sách và quyền riêng tư', 'settings-help': 'Trung tâm hỗ trợ' })[screen] || 'Cài đặt';
+  const title = ({ settings: 'Cài đặt', 'settings-notifications': 'Cài đặt thông báo', 'settings-display': 'Điều chỉnh giao diện', 'settings-password': 'Quản lý mật khẩu', 'settings-phone': 'Số điện thoại khôi phục', 'settings-delete': 'Xóa tài khoản', 'settings-privacy': 'Chính sách và quyền riêng tư', 'settings-help': 'Trung tâm hỗ trợ' })[screen] || 'Cài đặt';
   const visibleHelpQuestions = helpQuestions.filter(item => {
-    const matchesCategory = faqCategory === 'popular' ? item.category === 'popular' : item.category === faqCategory;
-    const searchContent = `${item.question} ${item.answer}`.toLocaleLowerCase('vi');
-    return matchesCategory && searchContent.includes(faqSearch.trim().toLocaleLowerCase('vi'));
+    return faqCategory === 'popular' ? item.category === 'popular' : item.category === faqCategory;
   });
 
   useEffect(() => {
@@ -84,12 +85,13 @@ export default function SettingsScreen({ screen = 'settings', account, phone, co
     finally { setNotificationBusy(''); }
   }
   async function validatePassword() {
+    if (!currentPassword) { setFeedback('Vui lòng nhập mật khẩu hiện tại.'); return; }
     if (newPassword.length < 8) { setFeedback('Mật khẩu cần có ít nhất 8 ký tự.'); return; }
     if (newPassword !== confirmPassword) { setFeedback('Mật khẩu xác nhận chưa khớp.'); return; }
     try {
       if (typeof onUpdatePassword !== 'function') throw new Error('Dịch vụ đổi mật khẩu chưa được cấu hình.');
-      await onUpdatePassword({ password: newPassword, confirmPassword });
-      setNewPassword(''); setConfirmPassword(''); setFeedback('Đã cập nhật mật khẩu.');
+      await onUpdatePassword({ currentPassword, password: newPassword, confirmPassword });
+      setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); setFeedback('Đã cập nhật mật khẩu.');
     } catch (error) { setFeedback(error?.message || 'Không thể đổi mật khẩu lúc này.'); }
   }
   async function requestPhoneCode() {
@@ -117,11 +119,17 @@ export default function SettingsScreen({ screen = 'settings', account, phone, co
   return <ScrollView style={styles.screen} contentContainerStyle={screen === 'settings-help' ? styles.helpContent : styles.content} keyboardShouldPersistTaps="handled">
     {screen === 'settings-help' ? <View style={styles.helpHero}>
       <View style={styles.helpHeroTop}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.helpBack} onPress={onBack}><Text style={styles.helpBackText}>‹</Text></TouchableOpacity><Text accessibilityRole="header" style={styles.helpTitle}>Trung Tâm Hỗ Trợ</Text><View style={styles.helpHeaderSpace} /></View>
-      <View style={styles.helpSearch}><Text style={styles.helpSearchIcon}>⌕</Text><TextInput accessibilityLabel="Tìm kiếm trợ giúp" value={faqSearch} onChangeText={setFaqSearch} placeholder="Tìm kiếm..." placeholderTextColor="#B5C9FF" style={styles.helpSearchInput} returnKeyType="search" /></View>
     </View> : <View style={styles.header}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back} onPress={onBack}><Text style={styles.backText}>‹</Text></TouchableOpacity><Text accessibilityRole="header" style={styles.title}>{title}</Text><View style={styles.headerSpace} /></View>}
     {screen === 'settings' && <>
-      {settingsRows.map(([icon, label, route]) => <TouchableOpacity accessibilityRole="button" key={route} style={styles.menuRow} onPress={() => onNavigate?.(route)}><Text style={styles.menuIcon}>{icon}</Text><View style={styles.menuCopy}><Text style={styles.menuTitle}>{label}</Text></View><Text style={styles.arrow}>›</Text></TouchableOpacity>)}
-      <View style={styles.demoBox}><Text style={styles.demoTitle}>TÀI KHOẢN</Text><Text style={styles.copy}>{account?.email || 'Đã đăng nhập'}</Text><Text style={styles.copy}>Hồ sơ cá nhân được tải từ API theo phiên đăng nhập hiện tại.</Text></View>
+      <Text style={styles.sectionHeading}>Tùy chọn tài khoản</Text>
+      {settingsRows.map(([icon, label, route, hint]) => <TouchableOpacity accessibilityRole="button" key={route} style={styles.menuRow} onPress={() => onNavigate?.(route)}><View style={styles.menuIconWrap}><Text style={styles.menuIcon}>{icon}</Text></View><View style={styles.menuCopy}><Text style={styles.menuTitle}>{label}</Text><Text style={styles.menuHint}>{hint}</Text></View><Text style={styles.arrow}>›</Text></TouchableOpacity>)}
+    </>}
+    {screen === 'settings-display' && <>
+      <Text style={styles.sectionHeading}>Trợ năng</Text>
+      <SettingToggle label="Chế độ người cao tuổi" hint="Tăng cỡ chữ trong toàn bộ ứng dụng để nội dung dễ đọc hơn." value={elderlyMode} disabled={elderlyModeLoading || elderlyModeBusy} onPress={() => onToggleElderlyMode?.(!elderlyMode)} />
+      <View style={styles.previewCard}><Text style={styles.previewLabel}>Xem trước</Text><Text style={styles.previewText}>Chữ lớn giúp nội dung trong ứng dụng dễ đọc hơn.</Text></View>
+      {!!elderlyModeLoading && <Text style={styles.copy}>Đang tải tùy chọn giao diện đã lưu…</Text>}
+      {!!elderlyModeError && <Text accessibilityRole="alert" style={styles.feedback}>{elderlyModeError}</Text>}
     </>}
     {screen === 'settings-notifications' && <>
       {!account?.id ? <View style={styles.notice}><Text>Hãy đăng nhập để quản lý tùy chọn thông báo theo tài khoản.</Text></View> : <>
@@ -143,9 +151,10 @@ export default function SettingsScreen({ screen = 'settings', account, phone, co
     </>}
     {screen === 'settings-password' && <>
       <Text style={styles.notice}>Mật khẩu được cập nhật qua dịch vụ tài khoản. Không chia sẻ mật khẩu hoặc mã xác minh.</Text>
-      <TouchableOpacity accessibilityRole="button" style={styles.forgotButton} onPress={onForgotPassword}><Text style={styles.forgotText}>Quên mật khẩu?</Text></TouchableOpacity>
+      <Input label="Mật khẩu hiện tại" value={currentPassword} setValue={setCurrentPassword} placeholder="Nhập mật khẩu hiện tại" secureTextEntry />
       <Input label="Mật khẩu mới" value={newPassword} setValue={setNewPassword} placeholder="Tối thiểu 8 ký tự" secureTextEntry />
       <Input label="Xác nhận mật khẩu mới" value={confirmPassword} setValue={setConfirmPassword} placeholder="••••••••" secureTextEntry />
+      <TouchableOpacity accessibilityRole="button" style={styles.forgotButton} onPress={onForgotPassword}><Text style={styles.forgotText}>Quên mật khẩu?</Text></TouchableOpacity>
       {!!feedback && <Text accessibilityRole="alert" style={styles.feedback}>{feedback}</Text>}
       <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} style={styles.primary} onPress={validatePassword}><Text style={styles.primaryText}>{busy ? 'Đang cập nhật…' : 'Đổi mật khẩu'}</Text></TouchableOpacity>
     </>}
@@ -162,8 +171,8 @@ export default function SettingsScreen({ screen = 'settings', account, phone, co
       <Text accessibilityRole="header" style={styles.deleteHeading}>Xóa dữ liệu tài khoản</Text>
       <Text style={styles.copy}>Tài khoản: {account?.email || 'đang đăng nhập'}. Yêu cầu xóa sẽ dừng truy cập và xóa dữ liệu tài khoản qua API. Các phần xóa đang chờ được giữ để thử lại.</Text>
       {!!feedback && <Text accessibilityRole="alert" style={styles.feedback}>{feedback}</Text>}
-      <TouchableOpacity accessibilityRole="button" disabled={busy} style={styles.primary} onPress={onExportAccount}><Text style={styles.primaryText}>Xuất dữ liệu của tôi</Text></TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" disabled={busy} style={[styles.primary, { backgroundColor: colors.danger }]} onPress={confirmDeleteAccount}><Text style={styles.primaryText}>Xóa tài khoản vĩnh viễn</Text></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" disabled={busy} style={[styles.primary, styles.accountAction]} onPress={onExportAccount}><Text style={styles.primaryText}>Xuất dữ liệu của tôi</Text></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" disabled={busy} style={[styles.primary, styles.accountAction, { backgroundColor: colors.danger }]} onPress={confirmDeleteAccount}><Text style={styles.primaryText}>Xóa tài khoản vĩnh viễn</Text></TouchableOpacity>
     </View>}
     {screen === 'settings-privacy' && <View style={styles.policy}>
       <Text style={styles.policyDate}>THÔNG TIN DỊCH VỤ · V1</Text>
@@ -210,15 +219,15 @@ function Input({ label, value, setValue, placeholder, secureTextEntry }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.surface }, content: { paddingHorizontal: 17, paddingTop: 12, paddingBottom: 112 }, helpContent: { paddingBottom: 112 },
-  header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }, back: { width: 48, height: 48, justifyContent: 'center' }, backText: { color: colors.primary, fontSize: 31 }, title: { color: colors.primary, fontSize: 20, fontWeight: '800' }, headerSpace: { width: 38 },
-  menuRow: { minHeight: 78, flexDirection: 'row', alignItems: 'center', gap: 14, borderBottomWidth: 1, borderBottomColor: colors.border }, menuIcon: { width: 34, color: colors.primary, textAlign: 'center', fontSize: 25 }, menuCopy: { flex: 1 }, menuTitle: { color: colors.text, fontSize: 16, fontWeight: '700' }, menuHint: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 4 }, arrow: { color: colors.primary, fontSize: 27 },
-  demoBox: { marginTop: 20, borderRadius: 13, padding: 16, backgroundColor: '#F2F5FD' }, demoTitle: { color: colors.primaryDark, fontSize: 13, fontWeight: '900', letterSpacing: 0.5 }, copy: { color: colors.muted, fontSize: 14, lineHeight: 21, marginTop: 8 }, sectionHeading: { color: colors.primaryDark, fontSize: 14, fontWeight: '900', marginTop: 16 },
-  toggleRow: { minHeight: 82, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderColor: colors.border }, toggleCopy: { flex: 1, paddingRight: 14 }, track: { width: 51, height: 30, borderRadius: 16, justifyContent: 'center', padding: 4, backgroundColor: '#D8DFEE' }, trackOn: { backgroundColor: colors.primary }, thumb: { width: 22, height: 22, borderRadius: 12, backgroundColor: 'white' }, thumbOn: { alignSelf: 'flex-end' }, notice: { backgroundColor: '#FFF7E6', color: colors.warning, borderRadius: 11, padding: 14, marginTop: 17, fontSize: 14, lineHeight: 21 },
-  field: { marginTop: 16 }, label: { color: colors.text, fontSize: 15, fontWeight: '800', marginBottom: 8 }, input: { minHeight: 56, backgroundColor: '#EAF0FF', borderRadius: 13, paddingHorizontal: 15, color: colors.text, fontSize: 16 }, forgotButton: { minHeight: 48, alignSelf: 'flex-end', justifyContent: 'center', paddingHorizontal: 4 }, forgotText: { color: colors.primary, textDecorationLine: 'underline', fontSize: 14, fontWeight: '700' }, feedback: { color: colors.warning, fontSize: 14, lineHeight: 20, marginTop: 12 }, primary: { minHeight: 56, backgroundColor: colors.primary, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', marginTop: 22 }, primaryText: { color: 'white', fontSize: 16, fontWeight: '800' },
-  policy: { padding: 16, backgroundColor: '#FBFCFF', borderRadius: 13 }, policyDate: { color: colors.muted, fontSize: 12, fontWeight: '800' }, policyHeading: { color: colors.primaryDark, fontSize: 17, fontWeight: '800', marginTop: 18 }, policyCopy: { color: colors.text, fontSize: 14, lineHeight: 21, marginTop: 8 }, receiptCard: { padding: 13, marginTop: 8, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }, receiptAction: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' }, receiptLink: { color: colors.primary, fontSize: 13, fontWeight: '800' }, receiptWithdraw: { minHeight: 46, justifyContent: 'center', alignSelf: 'flex-start' }, receiptWithdrawText: { color: colors.danger, fontSize: 13, fontWeight: '800' },
-  helpHero: { paddingHorizontal: 30, paddingTop: 8, paddingBottom: 18, backgroundColor: colors.primary }, helpHeroTop: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, helpBack: { width: 42, minHeight: 48, justifyContent: 'center' }, helpBackText: { color: 'white', fontSize: 32 }, helpTitle: { flex: 1, color: 'white', fontSize: 20, fontWeight: '800', textAlign: 'center' }, helpHeaderSpace: { width: 42 }, helpSearch: { height: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, marginTop: 18, borderRadius: radius.pill, backgroundColor: 'white' }, helpSearchIcon: { color: colors.primary, fontSize: 24 }, helpSearchInput: { flex: 1, minWidth: 0, paddingHorizontal: 9, color: colors.text, fontSize: 14 },
+  screen: { flex: 1, backgroundColor: colors.canvas }, content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 112 }, helpContent: { paddingBottom: 112 },
+  header: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }, back: { width: 44, height: 48, justifyContent: 'center' }, backText: { color: colors.primary, fontSize: 31 }, title: { flex: 1, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' }, headerSpace: { width: 44 },
+  menuRow: { minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, marginTop: 8, borderRadius: 15, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }, menuIconWrap: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softBlue }, menuIcon: { color: colors.primary, textAlign: 'center', fontSize: 20, fontWeight: '800' }, menuCopy: { flex: 1 }, menuTitle: { color: colors.text, fontSize: 16, fontWeight: '700' }, menuHint: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 3 }, arrow: { color: colors.primary, fontSize: 27 },
+  copy: { color: colors.muted, fontSize: 14, lineHeight: 21, marginTop: 8 }, sectionHeading: { color: colors.primaryDark, fontSize: 14, fontWeight: '900', marginTop: 8, marginBottom: 4 },
+  toggleRow: { minHeight: 88, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 15, backgroundColor: colors.surface, paddingHorizontal: 14, marginTop: 8 }, toggleCopy: { flex: 1, paddingRight: 14 }, track: { width: 51, height: 30, borderRadius: 16, justifyContent: 'center', padding: 4, backgroundColor: '#D8DFEE' }, trackOn: { backgroundColor: colors.primary }, thumb: { width: 22, height: 22, borderRadius: 12, backgroundColor: 'white' }, thumbOn: { alignSelf: 'flex-end' }, previewCard: { borderWidth: 1, borderColor: colors.border, borderRadius: 15, padding: 16, marginTop: 18, backgroundColor: colors.surface }, previewLabel: { color: colors.muted, fontSize: 13, fontWeight: '800' }, previewText: { color: colors.text, fontSize: 16, lineHeight: 24, marginTop: 8 }, notice: { backgroundColor: '#FFF7E6', color: colors.warning, borderRadius: 11, padding: 14, marginTop: 17, fontSize: 14, lineHeight: 21 },
+  field: { marginTop: 16 }, label: { color: colors.text, fontSize: 15, fontWeight: '800', marginBottom: 8 }, input: { minHeight: 56, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 13, paddingHorizontal: 15, color: colors.text, fontSize: 16 }, forgotButton: { minHeight: 48, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 4 }, forgotText: { color: colors.primary, textDecorationLine: 'underline', fontSize: 14, fontWeight: '700' }, feedback: { color: colors.warning, fontSize: 14, lineHeight: 20, marginTop: 12 }, primary: { minHeight: 56, backgroundColor: colors.primary, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', marginTop: 22 }, primaryText: { color: 'white', fontSize: 16, fontWeight: '800' },
+  policy: { padding: 16, backgroundColor: colors.surface, borderRadius: 15, borderWidth: 1, borderColor: colors.border }, policyDate: { color: colors.muted, fontSize: 12, fontWeight: '800' }, policyHeading: { color: colors.primaryDark, fontSize: 17, fontWeight: '800', marginTop: 18 }, policyCopy: { color: colors.text, fontSize: 14, lineHeight: 21, marginTop: 8 }, receiptCard: { padding: 13, marginTop: 8, borderRadius: 12, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border }, receiptAction: { minHeight: 48, justifyContent: 'center', alignSelf: 'flex-start' }, receiptLink: { color: colors.primary, fontSize: 13, fontWeight: '800' }, receiptWithdraw: { minHeight: 46, justifyContent: 'center', alignSelf: 'flex-start' }, receiptWithdrawText: { color: colors.danger, fontSize: 13, fontWeight: '800' },
+  helpHero: { paddingHorizontal: 30, paddingTop: 8, paddingBottom: 18, backgroundColor: colors.primary }, helpHeroTop: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, helpBack: { width: 42, minHeight: 48, justifyContent: 'center' }, helpBackText: { color: 'white', fontSize: 32 }, helpTitle: { flex: 1, color: 'white', fontSize: 20, fontWeight: '800', textAlign: 'center' }, helpHeaderSpace: { width: 42 },
   helpTabs: { flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 15 }, helpTab: { minHeight: 46, flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: '#CCD8FF' }, helpTabActive: { backgroundColor: colors.primary }, helpTabText: { color: colors.primaryDark, fontSize: 15, fontWeight: '700' }, helpTabTextActive: { color: 'white' }, faqCategories: { flexDirection: 'row', gap: 8, marginBottom: 12 }, faqCategory: { minHeight: 32, flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: '#CCD8FF' }, faqCategoryActive: { backgroundColor: colors.primary }, faqCategoryText: { color: colors.primaryDark, fontSize: 12, fontWeight: '700' }, faqCategoryTextActive: { color: 'white' }, faqRow: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 7, borderRadius: 14, backgroundColor: '#EEF2FF' }, faqTop: { flexDirection: 'row', alignItems: 'center' }, faqQuestion: { flex: 1, color: colors.text, fontSize: 13, fontWeight: '600', lineHeight: 18 }, faqArrow: { color: colors.primary, fontSize: 22, marginLeft: 8 }, helpEmpty: { color: colors.muted, fontSize: 14, lineHeight: 20, paddingVertical: 12 },
   contactList: { marginTop: 24 }, contactRow: { minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 12 }, contactIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: '#CCD8FF' }, contactIconText: { color: colors.primary, fontSize: 22, fontWeight: '800' }, contactLabel: { flex: 1, color: colors.text, fontSize: 16, fontWeight: '600' }, contactArrow: { color: colors.primary, fontSize: 24, paddingHorizontal: 3 }, contactDescription: { color: colors.muted, fontSize: 13, lineHeight: 19, paddingLeft: 52, paddingBottom: 12 }, contactCard: { padding: 16, backgroundColor: '#F5F7FC', borderRadius: 13 },
-  deleteCard: { alignItems: 'center', padding: 20, marginTop: 16, backgroundColor: '#FFFFFF', borderRadius: 18 }, deleteIcon: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#FFF1F0', alignItems: 'center', justifyContent: 'center' }, deleteIconText: { color: colors.danger, fontSize: 30, fontWeight: '900' }, deleteHeading: { color: colors.text, textAlign: 'center', fontSize: 20, fontWeight: '800', marginTop: 18 },
+  deleteCard: { alignItems: 'center', padding: 20, marginTop: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 18 }, deleteIcon: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#FFF1F0', alignItems: 'center', justifyContent: 'center' }, deleteIconText: { color: colors.danger, fontSize: 30, fontWeight: '900' }, deleteHeading: { color: colors.text, textAlign: 'center', fontSize: 20, fontWeight: '800', marginTop: 18 }, accountAction: { width: '80%', height: 60, alignSelf: 'center', paddingHorizontal: 12 },
 });

@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import Text from '../../shared/components/ScalableText';
+import TextInput from '../../shared/components/ScalableTextInput';
 import { colors, radius, spacing } from '../../theme/tokens';
 import { formatDateOfBirth, isValidProfileName, normalizeProfileName, parseDateOfBirthInput } from './profile-model.cjs';
 

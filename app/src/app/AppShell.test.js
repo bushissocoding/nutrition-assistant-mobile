@@ -39,7 +39,10 @@ jest.mock('../features/dashboard/DashboardScreen', () => {
   const RN = require('react-native');
   return function MockDashboard() { return <RN.Text>Weekly report</RN.Text>; };
 });
-jest.mock('../features/diary/DiaryScreen', () => () => null);
+jest.mock('../features/diary/DiaryScreen', () => {
+  const RN = require('react-native');
+  return function MockDiary({ onBack }) { return <><RN.Text>Diary screen mock</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Diary back</RN.Text></RN.Pressable></>; };
+});
 jest.mock('../features/grocery/GroceryScreen', () => () => null);
 jest.mock('../features/meal-planning/MealPlanScreen', () => {
   const RN = require('react-native');
@@ -51,7 +54,7 @@ jest.mock('../features/home/HomeScreen', () => {
 });
 jest.mock('../features/profile/ProfileScreen', () => {
   const RN = require('react-native');
-  return function MockProfile({ account, profile, onExitDemo, onSaveProfile, onNavigate }) { return <><RN.Text>{account?.email}</RN.Text><RN.Pressable onPress={onExitDemo}><RN.Text>Sign out</RN.Text></RN.Pressable><RN.Pressable onPress={() => onSaveProfile({ ...profile, username: 'Khang Updated', age: 17 })}><RN.Text>Save personal details</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings')}><RN.Text>Open account settings</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('profile-payment-methods')}><RN.Text>Open payment methods</RN.Text></RN.Pressable></>; };
+  return function MockProfile({ account, profile, onExitDemo, onSaveProfile, onNavigate }) { return <><RN.Text>{account?.email}</RN.Text><RN.Pressable onPress={onExitDemo}><RN.Text>Sign out</RN.Text></RN.Pressable><RN.Pressable onPress={() => onSaveProfile({ ...profile, username: 'Khang Updated', age: 17 })}><RN.Text>Save personal details</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings')}><RN.Text>Open account settings</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('profile-payment-methods')}><RN.Text>Open payment methods</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('diary')}><RN.Text>Open diary</RN.Text></RN.Pressable></>; };
 });
 jest.mock('../features/profile/PaymentMethodsScreen', () => {
   const RN = require('react-native');
@@ -124,11 +127,13 @@ test('appointment list returns to the route that opened it', async () => {
 
   await press(screen, 'Open appointment list');
   expect(screen.getByText('Appointment view: appointments-list')).toBeTruthy();
+  expect(screen.queryAllByRole('tab')).toHaveLength(0);
   await press(screen, 'Appointment back');
   await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
 
   await press(screen, 'Open appointments');
   expect(screen.getByText('Appointment view: appointments')).toBeTruthy();
+  expect(screen.queryAllByRole('tab')).toHaveLength(0);
   await press(screen, 'Open appointments list');
   expect(screen.getByText('Appointment view: appointments-list')).toBeTruthy();
   await press(screen, 'Appointment back');
@@ -147,6 +152,18 @@ test('meal plan opens as a focused screen without tabs and returns Home', async 
   expect(screen.getAllByRole('tab')).toHaveLength(4);
 });
 
+test('meal diary returns to the screen that opened it', async () => {
+  const screen = render(<AppShell />);
+  await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
+
+  await press(screen, 'Open profile');
+  await press(screen, 'Open diary');
+  expect(screen.getByText('Diary screen mock')).toBeTruthy();
+
+  await press(screen, 'Diary back');
+  expect(screen.getByText('user@example.test')).toBeTruthy();
+});
+
 test('saves personal profile edits through the account profile API', async () => {
   const screen = render(<AppShell />);
   await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
@@ -163,6 +180,7 @@ test('settings subpages return to Settings, then Settings returns to the opening
   await press(screen, 'Open profile');
   await press(screen, 'Open account settings');
   expect(screen.getByText('Account settings mock')).toBeTruthy();
+  expect(screen.queryAllByRole('tab')).toHaveLength(0);
 
   await press(screen, 'Open password settings');
   expect(screen.getByText('Password settings mock')).toBeTruthy();
@@ -241,7 +259,7 @@ test('Home help shortcut opens the support center and can return Home', async ()
   expect(StyleSheet.flatten(screen.getByTestId('app-page-content').props.style).paddingTop).toBe(32);
   expect(StyleSheet.flatten(screen.getByTestId('app-page-content').props.style).backgroundColor).toBe(colors.primary);
   expect(screen.UNSAFE_getByType(StatusBar).props.barStyle).toBe('light-content');
-  expect(screen.getAllByRole('tab')).toHaveLength(4);
+  expect(screen.queryAllByRole('tab')).toHaveLength(0);
   await press(screen, 'Close help center');
   expect(screen.getByText('Account Home')).toBeTruthy();
 });

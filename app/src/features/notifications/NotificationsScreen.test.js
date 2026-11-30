@@ -39,6 +39,16 @@ test('loads persisted account notifications, filters unread state, marks one rea
   expect(Notifications.addNotificationReceivedListener).toHaveBeenCalledTimes(1);
 });
 
+test('uses the reference inbox labels and provides a return action', async () => {
+  const onBack = jest.fn();
+  const screen = render(<NotificationsScreen accountId="account-1" onBack={onBack} />);
+
+  expect(await screen.findByText('Tin Mới')).toBeTruthy();
+  expect(screen.getByRole('header', { name: 'Hôm nay' })).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Quay lại' }));
+  expect(onBack).toHaveBeenCalledTimes(1);
+});
+
 test('marks every notice read through the account API', async () => {
   const screen = render(<NotificationsScreen accountId="account-1" />);
   expect(await screen.findByText('Lịch hẹn có cập nhật')).toBeTruthy();

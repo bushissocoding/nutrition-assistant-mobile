@@ -103,6 +103,21 @@ test('opens the seven-day date list and updates the report cards for a selected 
   expect(screen.getByRole('button', { name: `Chọn ngày báo cáo: ${yesterdayLabel}` })).toBeTruthy();
 });
 
+test('closes the report day and metric lists when tapping outside either list', async () => {
+  const screen = render(<DashboardScreen />);
+  await waitFor(() => expect(api.getMyNutritionReport).toHaveBeenCalled());
+
+  fireEvent.press(screen.getByRole('button', { name: 'Chọn ngày báo cáo: Hôm nay' }));
+  expect(screen.getByTestId('dropdown-menu').props.accessibilityLabel).toBe('Chọn ngày báo cáo');
+  fireEvent.press(screen.getByRole('button', { name: 'Đóng danh sách lựa chọn' }));
+  expect(screen.queryByTestId('dropdown-menu')).toBeNull();
+
+  fireEvent.press(screen.getByRole('button', { name: 'Chỉ số đang xem: Protein' }));
+  expect(screen.getByTestId('dropdown-menu').props.accessibilityLabel).toBe('Chọn chỉ số');
+  fireEvent.press(screen.getByRole('button', { name: 'Đóng danh sách lựa chọn' }));
+  expect(screen.queryByTestId('dropdown-menu')).toBeNull();
+});
+
 test('shows a failed account report and retries the complete history request', async () => {
   api.getMyNutritionReport.mockRejectedValueOnce(new Error('API đang ngoại tuyến.'));
   const screen = render(<DashboardScreen />);

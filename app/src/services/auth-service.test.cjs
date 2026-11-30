@@ -72,13 +72,34 @@ test('phone linking requires a verified phone-change OTP result', async () => {
 
 test('account settings update the password only in a live session', async () => {
   const noSession = createAuthService({ client: { auth: fakeAuth() } });
-  await assert.rejects(noSession.updatePassword({ password: 'secure-pass', confirmPassword: 'secure-pass' }), error => error.code === 'SESSION_UNAVAILABLE');
+  await assert.rejects(noSession.updatePassword({ currentPassword: 'current-pass', password: 'secure-pass', confirmPassword: 'secure-pass' }), error => error.code === 'SESSION_UNAVAILABLE');
 
-  const auth = fakeAuth({ async getSession() { return { data: { session: { access_token: 'synthetic-token' } }, error: null }; } });
+  const auth = fakeAuth({
+    async getSession() { return { data: { session: { access_token: 'synthetic-token' } }, error: null }; },
+    async getUser() { return { data: { user: { id: 'synthetic-user', email: 'person@example.test' } }, error: null }; },
+  });
   const service = createAuthService({ client: { auth } });
-  assert.deepEqual(await service.updatePassword({ password: 'secure-pass', confirmPassword: 'secure-pass' }), { status: 'updated' });
-  assert.deepEqual(auth.calls.map(call => call[0]), ['updateUser']);
-  assert.deepEqual(auth.calls[0][1], { password: 'secure-pass' });
+  assert.deepEqual(await service.updatePassword({ currentPassword: 'current-pass', password: 'secure-pass', confirmPassword: 'secure-pass' }), { status: 'updated' });
+  assert.deepEqual(auth.calls.map(call => call[0]), ['signInWithPassword', 'updateUser']);
+  assert.deepEqual(auth.calls[0][1], { email: 'person@example.test', password: 'current-pass' });
+  assert.deepEqual(auth.calls[1][1], { password: 'secure-pass' });
+});
+
+test('requires the current password in the account service', async () => {
+  const service = createAuthService({ client: { auth: fakeAuth() } });
+  await assert.rejects(service.updatePassword({ password: 'secure-pass', confirmPassword: 'secure-pass' }), error => error.code === 'CURRENT_PASSWORD_REQUIRED');
+});
+
+test('rejects a password change when the current password is incorrect', async () => {
+  const auth = fakeAuth({
+    async getSession() { return { data: { session: { access_token: 'synthetic-token' } }, error: null }; },
+    async getUser() { return { data: { user: { id: 'synthetic-user', email: 'person@example.test' } }, error: null }; },
+    async signInWithPassword(input) { this.calls.push(['signInWithPassword', input]); return { data: {}, error: new Error('invalid credentials') }; },
+  });
+  const service = createAuthService({ client: { auth } });
+
+  await assert.rejects(service.updatePassword({ currentPassword: 'wrong-pass', password: 'secure-pass', confirmPassword: 'secure-pass' }), error => error.code === 'CURRENT_PASSWORD_INVALID');
+  assert.deepEqual(auth.calls.map(call => call[0]), ['signInWithPassword']);
 });
 
 test('auth user DTO preserves verified phone and account creation time', async () => {

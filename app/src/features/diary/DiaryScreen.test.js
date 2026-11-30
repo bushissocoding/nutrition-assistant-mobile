@@ -45,6 +45,15 @@ function renderDiary() {
   return render(<DiaryScreen />);
 }
 
+test('provides a back action from the diary overview', () => {
+  const onBack = jest.fn();
+  const screen = render(<DiaryScreen onBack={onBack} />);
+
+  fireEvent.press(screen.getByRole('button', { name: 'Quay lại' }));
+
+  expect(onBack).toHaveBeenCalledTimes(1);
+});
+
 test.each([
   [4, 'SNACK'], [5, 'BREAKFAST'], [10, 'BREAKFAST'], [11, 'LUNCH'],
   [14, 'LUNCH'], [15, 'SNACK'], [16, 'SNACK'], [17, 'DINNER'],
@@ -68,7 +77,8 @@ async function pressLabel(screen, label) {
 }
 
 async function openAddFood(screen) {
-  await press(screen, '＋ Thêm món');
+  await screen.findByRole('button', { name: 'Thêm món ăn' });
+  await press(screen, 'Thêm món ăn');
 }
 
 async function changeText(screen, placeholder, value) {
@@ -80,9 +90,22 @@ test('shows a finite loading state while the selected day is loading', async () 
   api.getMyMealEntries.mockReturnValue(new Promise(resolve => { finishLoad = resolve; }));
   const screen = render(<DiaryScreen />);
 
-  expect(screen.getByText(/Nhật ký được lưu trong tài khoản và chỉ hiển thị cho bạn/)).toBeTruthy();
+  expect(screen.queryByText(/Dữ liệu đã ghi/)).toBeNull();
+  expect(screen.queryByText(/Nhật ký được lưu/)).toBeNull();
+  expect(screen.getByText('Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.')).toBeTruthy();
   expect(screen.getByText('Đang tải nhật ký…')).toBeTruthy();
   await act(async () => finishLoad(emptyDiary));
+});
+
+test('shows fiber in the daily summary without sodium', async () => {
+  api.getMyMealEntries.mockResolvedValue(savedDiary);
+  const screen = renderDiary();
+
+  await screen.findByText('Cơm trắng');
+
+  expect(screen.getByText('Chất xơ')).toBeTruthy();
+  expect(screen.getByText('0.5 g')).toBeTruthy();
+  expect(screen.queryByText(/Natri|1 mg/)).toBeNull();
 });
 
 test('shows the empty state and lets the user retry a failed day load', async () => {
@@ -92,6 +115,9 @@ test('shows the empty state and lets the user retry a failed day load', async ()
   await waitFor(() => expect(screen.getByText('API đang ngoại tuyến.')).toBeTruthy());
   await press(screen, 'Thử tải lại');
   await waitFor(() => expect(screen.getByText('Chưa có món nào trong ngày này.')).toBeTruthy());
+  expect(screen.queryByText('＋ Thêm món')).toBeNull();
+  expect(screen.queryByText('＋')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Thêm món ăn' })).toBeTruthy();
 });
 
 test('ignores a late response for a day the user has already left', async () => {
@@ -100,9 +126,12 @@ test('ignores a late response for a day the user has already left', async () => 
   const nextEntry = { ...savedEntry, id: 'next-day-entry', foodName: 'Món ngày kế tiếp' };
   api.getMyMealEntries.mockReturnValueOnce(previousDay).mockResolvedValueOnce({ items: [nextEntry], hasEntries: true, totals: nextEntry.nutrients });
   const screen = renderDiary();
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const tomorrowLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(tomorrow)}`;
 
   await act(async () => {
-    fireEvent.press(screen.getByLabelText('Ngày sau'));
+    fireEvent.press(screen.getByLabelText(tomorrowLabel));
     for (let index = 0; index < 3; index += 1) await Promise.resolve();
   });
   await waitFor(() => expect(screen.getByText('Món ngày kế tiếp')).toBeTruthy());
@@ -117,6 +146,8 @@ test('loads the selected date from the visible week strip', async () => {
   const targetDate = `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`;
   const label = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(tomorrow)}`;
   const screen = renderDiary();
+  expect(screen.queryByLabelText('Ngày trước')).toBeNull();
+  expect(screen.queryByLabelText('Ngày sau')).toBeNull();
 
   await act(async () => {
     fireEvent.press(screen.getByLabelText(label));
@@ -124,6 +155,27 @@ test('loads the selected date from the visible week strip', async () => {
   });
 
   await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({ date: targetDate, timeZone: testTimeZone }));
+});
+
+test('opens a calendar from the date label and loads a date outside the week strip', async () => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const todayLabel = `${new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(new Date(`${today}T12:00:00`))}, ${today.slice(8, 10)}/${today.slice(5, 7)}/${today.slice(0, 4)}`;
+  const target = new Date(now.getFullYear(), now.getMonth() + 1, 15, 12);
+  const pad = value => String(value).padStart(2, '0');
+  const targetDate = `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}`;
+  const targetLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(target)}, ${pad(target.getDate())}/${pad(target.getMonth() + 1)}/${target.getFullYear()}`;
+  const screen = renderDiary();
+
+  expect(screen.getByText(todayLabel)).toBeTruthy();
+  expect(screen.queryByText(`${today} · ${testTimeZone}`)).toBeNull();
+  await press(screen, todayLabel);
+  expect(screen.getByText('Chọn ngày')).toBeTruthy();
+  await pressLabel(screen, 'Tháng sau');
+  await pressLabel(screen, targetLabel);
+
+  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({ date: targetDate, timeZone: testTimeZone }));
+  expect(screen.queryByText('Chọn ngày')).toBeNull();
 });
 
 test('shows catalog version, food source, units and serving limits in search results', async () => {
@@ -151,6 +203,15 @@ test('shows catalog version, food source, units and serving limits in search res
   await press(screen, 'Synthetic food');
   await press(screen, 'Xem khẩu phần (1) →');
   expect(screen.getByText(/Dữ liệu nguồn theo 100 g/)).toBeTruthy();
+});
+
+test('hides the decorative question mark in the add-meal screen', async () => {
+  const screen = renderDiary();
+
+  await openAddFood(screen);
+
+  expect(screen.getByText('Ghi nhận bữa ăn')).toBeTruthy();
+  expect(screen.queryByText('?')).toBeNull();
 });
 
 test('preserves the form on create failure and retries the same intent with the same key', async () => {

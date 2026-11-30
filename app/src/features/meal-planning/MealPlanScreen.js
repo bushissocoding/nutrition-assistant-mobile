@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import Text from '../../shared/components/ScalableText';
+import TextInput from '../../shared/components/ScalableTextInput';
 import { api } from '../../services/api';
 import { NUTRIENTS } from '../profile/profile-model.cjs';
 import { colors, radius, spacing } from '../../theme/tokens';
@@ -467,7 +469,6 @@ function RecipeView({ meal, onBack, isSample = false }) {
     {isSample
       ? <Text style={styles.sampleNotice}>Đây là nội dung minh họa, không phải thực đơn cá nhân hay tư vấn dinh dưỡng.</Text>
       : <Text style={styles.recipeDisclaimer}>Giá trị dinh dưỡng mang tính tham khảo; không phải chỉ định điều trị.</Text>}
-    <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={onBack}><Text style={styles.secondaryText}>Quay lại thực đơn</Text></TouchableOpacity>
   </ScrollView>;
 }
 

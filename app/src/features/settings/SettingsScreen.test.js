@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
-import { Alert } from 'react-native';
+import { Alert, StyleSheet } from 'react-native';
 import { api } from '../../services/api';
 import { registerPushDevice } from '../../services/push-notifications';
 import SettingsScreen from './SettingsScreen';
@@ -47,14 +47,29 @@ test('rolls push opt-in back if the device cannot be registered', async () => {
   expect(screen.getByRole('switch', { name: 'Gửi tới thiết bị này' }).props.accessibilityState.checked).toBe(false);
 });
 
-test('settings main screen follows the three reference destinations', () => {
+test('settings main screen groups account controls and opens notification settings', () => {
   const onNavigate = jest.fn();
   const screen = render(<SettingsScreen onNavigate={onNavigate} />);
   fireEvent.press(screen.getByRole('button', { name: /Cài đặt thông báo/ }));
   expect(onNavigate).toHaveBeenCalledWith('settings-notifications');
   expect(screen.getByText('Quản lý mật khẩu')).toBeTruthy();
+  expect(screen.getByText('Điều chỉnh giao diện')).toBeTruthy();
   expect(screen.getByText('Xóa tài khoản')).toBeTruthy();
   expect(screen.queryByText('Chính sách và quyền riêng tư')).toBeNull();
+  expect(screen.queryByText('TÀI KHOẢN ĐANG DÙNG')).toBeNull();
+  expect(screen.queryByText(/Hồ sơ cá nhân được tải từ API/)).toBeNull();
+});
+
+test('display settings expose an accessible elderly mode switch that updates app typography', () => {
+  const onToggleElderlyMode = jest.fn();
+  const screen = render(<SettingsScreen screen="settings-display" elderlyMode={false} onToggleElderlyMode={onToggleElderlyMode} />);
+
+  expect(screen.getByText('Điều chỉnh giao diện')).toBeTruthy();
+  const elderlyMode = screen.getByRole('switch', { name: 'Chế độ người cao tuổi' });
+  expect(elderlyMode.props.accessibilityState.checked).toBe(false);
+  expect(screen.getByText(/tăng cỡ chữ trong toàn bộ ứng dụng/i)).toBeTruthy();
+  fireEvent.press(elderlyMode);
+  expect(onToggleElderlyMode).toHaveBeenCalledWith(true);
 });
 
 test('forgot password opens recovery from account settings', () => {
@@ -67,11 +82,32 @@ test('forgot password opens recovery from account settings', () => {
 test('password changes use the authenticated account service', async () => {
   const onUpdatePassword = jest.fn().mockResolvedValue({ status: 'updated' });
   const screen = render(<SettingsScreen screen="settings-password" onUpdatePassword={onUpdatePassword} />);
+  fireEvent.changeText(screen.getByLabelText('Mật khẩu hiện tại'), 'current-pass');
   fireEvent.changeText(screen.getByLabelText('Mật khẩu mới'), 'secure-pass');
   fireEvent.changeText(screen.getByLabelText('Xác nhận mật khẩu mới'), 'secure-pass');
   fireEvent.press(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
-  await waitFor(() => expect(onUpdatePassword).toHaveBeenCalledWith({ password: 'secure-pass', confirmPassword: 'secure-pass' }));
+  await waitFor(() => expect(onUpdatePassword).toHaveBeenCalledWith({ currentPassword: 'current-pass', password: 'secure-pass', confirmPassword: 'secure-pass' }));
   expect(await screen.findByText('Đã cập nhật mật khẩu.')).toBeTruthy();
+});
+
+test('requires the current password before submitting a password change', () => {
+  const onUpdatePassword = jest.fn();
+  const screen = render(<SettingsScreen screen="settings-password" onUpdatePassword={onUpdatePassword} />);
+  fireEvent.changeText(screen.getByLabelText('Mật khẩu mới'), 'secure-pass');
+  fireEvent.changeText(screen.getByLabelText('Xác nhận mật khẩu mới'), 'secure-pass');
+  fireEvent.press(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+
+  expect(onUpdatePassword).not.toHaveBeenCalled();
+  expect(screen.getByText('Vui lòng nhập mật khẩu hiện tại.')).toBeTruthy();
+});
+
+test('places the forgot-password link below confirmation and aligns it to the left', () => {
+  const screen = render(<SettingsScreen screen="settings-password" onForgotPassword={jest.fn()} />);
+  const forgotButton = screen.getByRole('button', { name: 'Quên mật khẩu?' });
+
+  expect(screen.getByLabelText('Mật khẩu hiện tại')).toBeTruthy();
+  expect(StyleSheet.flatten(forgotButton.props.style).alignSelf).toBe('flex-start');
+  expect(screen.getByLabelText('Xác nhận mật khẩu mới')).toBeTruthy();
 });
 
 test('recovery phone is shown only after the OTP verification action succeeds', async () => {
@@ -92,9 +128,16 @@ test('account data can be exported and account deletion requires the destructive
   const onDeleteAccount = jest.fn().mockResolvedValue(undefined);
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const screen = render(<SettingsScreen screen="settings-delete" onExportAccount={onExportAccount} onDeleteAccount={onDeleteAccount} />);
-  fireEvent.press(screen.getByRole('button', { name: 'Xuất dữ liệu của tôi' }));
+  const exportButton = screen.getByRole('button', { name: 'Xuất dữ liệu của tôi' });
+  const exportStyle = StyleSheet.flatten(exportButton.props.style);
+  fireEvent.press(exportButton);
   expect(onExportAccount).toHaveBeenCalledTimes(1);
-  fireEvent.press(screen.getByRole('button', { name: 'Xóa tài khoản vĩnh viễn' }));
+  const deleteButton = screen.getByRole('button', { name: 'Xóa tài khoản vĩnh viễn' });
+  const deleteStyle = StyleSheet.flatten(deleteButton.props.style);
+  const dimensions = style => ({ width: style.width, height: style.height, paddingHorizontal: style.paddingHorizontal, alignSelf: style.alignSelf });
+  expect(dimensions(deleteStyle)).toEqual(dimensions(exportStyle));
+  expect(dimensions(exportStyle)).toEqual({ width: '80%', height: 60, paddingHorizontal: 12, alignSelf: 'center' });
+  fireEvent.press(deleteButton);
   const destructiveAction = alert.mock.calls[0][2].find(action => action.style === 'destructive');
   await destructiveAction.onPress();
   await waitFor(() => expect(onDeleteAccount).toHaveBeenCalledTimes(1));
@@ -107,20 +150,16 @@ test('help questions expand to show the prototype service boundary', () => {
   expect(screen.getByText(/không chẩn đoán hoặc điều trị/i)).toBeTruthy();
 });
 
-test('shows the reference help center header, searchable FAQ categories, and filtered questions', () => {
+test('shows help center tabs and FAQ categories without a search field', () => {
   const screen = render(<SettingsScreen screen="settings-help" />);
 
   expect(screen.getByText('Trung Tâm Hỗ Trợ')).toBeTruthy();
-  expect(screen.getByLabelText('Tìm kiếm trợ giúp')).toBeTruthy();
+  expect(screen.queryByLabelText('Tìm kiếm trợ giúp')).toBeNull();
   expect(screen.getByRole('tab', { name: 'Hỏi đáp' }).props.accessibilityState.selected).toBe(true);
   expect(screen.getByRole('button', { name: 'Phổ biến' })).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Dịch vụ' }));
   expect(screen.getByText('Tôi có thể đặt lịch với nhà cung cấp không?')).toBeTruthy();
   expect(screen.queryByText('Ứng dụng có tư vấn y tế không?')).toBeNull();
-
-  fireEvent.changeText(screen.getByLabelText('Tìm kiếm trợ giúp'), 'đặt lịch');
-  expect(screen.getByText('Tôi có thể đặt lịch với nhà cung cấp không?')).toBeTruthy();
-  expect(screen.queryByText('Tôi có thể chụp ảnh kết quả xét nghiệm không?')).toBeNull();
 });
 
 test('shows expandable website and Facebook rows with their current setup status', () => {

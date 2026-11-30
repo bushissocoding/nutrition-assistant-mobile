@@ -67,6 +67,10 @@ test('shows finite loading then the no-list empty state without sample rows', as
   await waitFor(() => expect(screen.getByText('Chưa có danh sách đi chợ đã lưu.')).toBeTruthy());
   expect(screen.queryByText('Cơm trắng')).toBeNull();
   expect(screen.queryByText(/Danh sách minh họa/)).toBeNull();
+  expect(screen.queryByText('+')).toBeNull();
+  expect(screen.queryByText('＋')).toBeNull();
+  expect(screen.getByText('Thêm nguyên liệu')).toBeTruthy();
+  expect(screen.queryByText('Kho nhà & danh sách đi chợ')).toBeNull();
 });
 
 test('shows load error and retries the current-list request', async () => {

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import Text from '../../shared/components/ScalableText';
+import TextInput from '../../shared/components/ScalableTextInput';
 import { api } from '../../services/api';
 import CroppedReferenceImage from '../../shared/components/CroppedReferenceImage';
 import { suggestMealType } from './diary-meal-type.cjs';
@@ -47,6 +49,32 @@ function shiftDate(date, days) {
   const shifted = new Date(`${date}T12:00:00.000Z`);
   shifted.setUTCDate(shifted.getUTCDate() + days);
   return shifted.toISOString().slice(0, 10);
+}
+
+function dateKey(date) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function dateFromKey(value) {
+  return new Date(`${value}T12:00:00`);
+}
+
+function formatDiaryDate(value) {
+  const [year, month, day] = value.split('-');
+  const weekday = new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(dateFromKey(value));
+  return `${weekday}, ${day}/${month}/${year}`;
+}
+
+function getCalendarDates(monthKey) {
+  const month = dateFromKey(monthKey);
+  const firstDay = new Date(month.getFullYear(), month.getMonth(), 1, 12);
+  const mondayOffset = (firstDay.getDay() + 6) % 7;
+  const firstCell = new Date(month.getFullYear(), month.getMonth(), 1 - mondayOffset, 12);
+  return Array.from({ length: 42 }, (_, index) => {
+    const date = new Date(firstCell);
+    date.setDate(firstCell.getDate() + index);
+    return { key: dateKey(date), inMonth: date.getMonth() === month.getMonth() };
+  });
 }
 
 function localTimestamp(date, time) {
@@ -144,7 +172,7 @@ function MacroSummary({ totals }) {
   })}</View>;
 }
 
-export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation }) {
+export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack }) {
   const [initialDateTime] = useState(getDeviceDateTime);
   const [selectedDate, setSelectedDate] = useState(initialDateTime.date);
   const [time, setTime] = useState(initialDateTime.time);
@@ -173,9 +201,13 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation }) {
   const [mutationLoading, setMutationLoading] = useState(false);
   const [mutationError, setMutationError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const [datePickerVisible, setDatePickerVisible] = useState(false);
+  const [pickerMonth, setPickerMonth] = useState(() => `${initialDateTime.date.slice(0, 7)}-01`);
   const loadSequence = useRef(0);
   const createIntent = useRef(null);
   const weekDates = Array.from({ length: 7 }, (_, index) => shiftDate(selectedDate, index - 3));
+  const calendarDates = getCalendarDates(pickerMonth);
+  const calendarMonthLabel = new Intl.DateTimeFormat('vi-VN', { month: 'long', year: 'numeric' }).format(dateFromKey(pickerMonth));
 
   useEffect(() => {
     const sequence = ++loadSequence.current;
@@ -344,9 +376,20 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation }) {
     ]);
   }
 
-  function changeDate(days) {
-    setSelectedDate(date => shiftDate(date, days));
-    clearDateFeedback();
+  function openDatePicker() {
+    const date = dateFromKey(selectedDate);
+    setPickerMonth(dateKey(new Date(date.getFullYear(), date.getMonth(), 1, 12)));
+    setDatePickerVisible(true);
+  }
+
+  function changePickerMonth(months) {
+    const month = dateFromKey(pickerMonth);
+    setPickerMonth(dateKey(new Date(month.getFullYear(), month.getMonth() + months, 1, 12)));
+  }
+
+  function chooseCalendarDate(date) {
+    selectDate(date);
+    setDatePickerVisible(false);
   }
 
   function selectDate(date) {
@@ -384,7 +427,6 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation }) {
       <View style={styles.addHeader}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={addStep === 'portion' ? 'Quay lại kết quả tìm kiếm' : 'Quay lại nhật ký'} onPress={back} style={styles.backButton}><Text style={styles.backArrow}>‹</Text></TouchableOpacity>
         <Text accessibilityRole="header" style={styles.addTitle}>{addStep === 'portion' ? 'Chi tiết món ăn' : 'Ghi nhận bữa ăn'}</Text>
-        <View style={styles.headerBadge}><Text style={styles.headerBadgeText}>?</Text></View>
       </View>
       <View style={styles.mealContext}>
         <View style={styles.contextIcon}><Text style={styles.contextGlyph}>♜</Text></View>
@@ -468,11 +510,15 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation }) {
   }
 
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-    <Text accessibilityRole="header" style={styles.title}>Nhật ký bữa ăn</Text>
+    <View style={styles.pageHeader}>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.pageBackButton} onPress={onBack}><Text style={styles.pageBackArrow}>‹</Text></TouchableOpacity>
+      <Text accessibilityRole="header" style={styles.title}>Nhật ký bữa ăn</Text>
+      <View style={styles.pageHeaderSpace} />
+    </View>
     <View style={styles.dayRow}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ngày trước" style={styles.dayButton} onPress={() => changeDate(-1)}><Text style={styles.dayArrow}>‹</Text></TouchableOpacity>
-      <View style={styles.dayLabel}><Text style={styles.dayHeading}>{new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${selectedDate}T12:00:00`))}</Text><Text style={styles.small}>{selectedDate} · {timeZone}</Text></View>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Ngày sau" style={styles.dayButton} onPress={() => changeDate(1)}><Text style={styles.dayArrow}>›</Text></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Chọn ngày ${formatDiaryDate(selectedDate)}`} accessibilityHint="Mở lịch để chọn ngày bất kỳ" style={styles.dayPickerButton} onPress={openDatePicker}>
+        <Text style={styles.dayHeading}>{formatDiaryDate(selectedDate)}</Text>
+      </TouchableOpacity>
     </View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.weekStrip}>
       {weekDates.map(date => {
@@ -486,13 +532,13 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation }) {
     </ScrollView>
 
     <View style={styles.summaryCard}>
-      <View style={styles.summaryHeader}><View style={styles.summaryAccent} /><Text style={styles.summaryTitle}>Chỉ số dinh dưỡng hôm nay</Text><View style={styles.targetBadge}><Text style={styles.targetBadgeText}>Theo dữ liệu đã ghi</Text></View></View>
+      <View style={styles.summaryHeader}><View style={styles.summaryAccent} /><Text style={styles.summaryTitle}>Chỉ số dinh dưỡng hôm nay</Text></View>
       <MacroSummary totals={totals} />
-      <View style={styles.summaryFooter}><View><Text style={styles.summaryCaption}>Đã nạp năng lượng</Text><Text style={styles.summaryValue}>{displayValue(totals.energyKcal)} kcal</Text></View><View style={styles.summarySeparator} /><View><Text style={styles.summaryCaption}>Chất xơ · Natri</Text><Text style={styles.summarySubValue}>{displayValue(totals.fiberG)} g · {displayValue(totals.sodiumMg)} mg</Text></View></View>
-      <Text style={styles.disclaimer}>Nhật ký được lưu trong tài khoản và chỉ hiển thị cho bạn. Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.</Text>
+      <View style={styles.summaryFooter}><View><Text style={styles.summaryCaption}>Đã nạp năng lượng</Text><Text style={styles.summaryValue}>{displayValue(totals.energyKcal)} kcal</Text></View><View style={styles.summarySeparator} /><View><Text style={styles.summaryCaption}>Chất xơ</Text><Text style={styles.summarySubValue}>{displayValue(totals.fiberG)} g</Text></View></View>
+      <Text style={styles.disclaimer}>Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.</Text>
     </View>
 
-    <View style={styles.timelineHeading}><Text style={styles.heading}>Lịch trình bữa ăn</Text><TouchableOpacity accessibilityRole="button" onPress={openAddFood}><Text style={styles.link}>＋ Thêm món</Text></TouchableOpacity></View>
+    <View style={styles.timelineHeading}><Text style={styles.heading}>Lịch trình bữa ăn</Text></View>
     <Text style={styles.small}>Các món đã ghi ({entries.length})</Text>
     {listLoading && <View accessibilityRole="progressbar" style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.small}>Đang tải nhật ký…</Text></View>}
     {!!listError && <View style={styles.errorCard}><Text accessibilityRole="alert" style={styles.error}>{listError}</Text><TouchableOpacity style={styles.retryButton} onPress={() => setReloadCount(value => value + 1)}><Text style={styles.buttonText}>Thử tải lại</Text></TouchableOpacity></View>}
@@ -506,16 +552,45 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation }) {
         </View>)}
       </View>;
     })}
-    {!listLoading && !listError && entries.length === 0 && <View style={styles.emptyDiary}><Text style={styles.emptyDiaryIcon}>＋</Text><Text style={styles.emptyDiaryTitle}>Chưa có món nào trong ngày này.</Text><Text style={styles.small}>Tìm một thực phẩm có nguồn và ghi lại khẩu phần của bạn.</Text><TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={openAddFood}><Text style={styles.primaryButtonText}>Thêm món ăn</Text></TouchableOpacity></View>}
+    {!listLoading && !listError && entries.length === 0 && <View style={styles.emptyDiary}><Text style={styles.emptyDiaryTitle}>Chưa có món nào trong ngày này.</Text><Text style={styles.small}>Tìm một thực phẩm có nguồn và ghi lại khẩu phần của bạn.</Text><TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={openAddFood}><Text style={styles.primaryButtonText}>Thêm món ăn</Text></TouchableOpacity></View>}
     {!!successMessage && <Text accessibilityLiveRegion="polite" style={styles.success}>{successMessage}</Text>}
     {!!mutationError && <Text accessibilityRole="alert" style={styles.error}>{mutationError}</Text>}
+    <Modal visible={datePickerVisible} transparent animationType="slide" onRequestClose={() => setDatePickerVisible(false)}>
+      <View style={styles.datePickerBackdrop}>
+        <View style={StyleSheet.absoluteFill} />
+        <View style={styles.datePickerSheet}>
+          <View style={styles.datePickerTitleRow}>
+            <Text accessibilityRole="header" style={styles.datePickerTitle}>Chọn ngày</Text>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Đóng lịch chọn ngày" style={styles.datePickerClose} onPress={() => setDatePickerVisible(false)}><Text style={styles.datePickerCloseText}>×</Text></TouchableOpacity>
+          </View>
+          <View style={styles.calendarMonthRow}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Tháng trước" style={styles.calendarMonthButton} onPress={() => changePickerMonth(-1)}><Text style={styles.calendarMonthArrow}>‹</Text></TouchableOpacity>
+            <Text accessibilityRole="header" style={styles.calendarMonthTitle}>{calendarMonthLabel}</Text>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Tháng sau" style={styles.calendarMonthButton} onPress={() => changePickerMonth(1)}><Text style={styles.calendarMonthArrow}>›</Text></TouchableOpacity>
+          </View>
+          <View style={styles.calendarGrid}>
+            {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(day => <Text key={day} style={styles.calendarWeekday}>{day}</Text>)}
+            {calendarDates.map(({ key, inMonth }) => {
+              const selected = key === selectedDate;
+              return <TouchableOpacity key={key} accessibilityRole="button" accessibilityLabel={`Chọn ${formatDiaryDate(key)}`} accessibilityState={{ selected }} style={[styles.calendarDay, selected && styles.calendarDaySelected]} onPress={() => chooseCalendarDate(key)}>
+                <Text style={[styles.calendarDayText, !inMonth && styles.calendarDayOutside, selected && styles.calendarDayTextSelected]}>{Number(key.slice(-2))}</Text>
+              </TouchableOpacity>;
+            })}
+          </View>
+        </View>
+      </View>
+    </Modal>
   </ScrollView>;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F7F9FD' },
   content: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 134 },
-  title: { color: colors.text, fontSize: 21, fontWeight: '800', marginTop: 7 },
+  pageHeader: { minHeight: 53, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
+  pageBackButton: { width: 42, height: 44, justifyContent: 'center' },
+  pageBackArrow: { color: colors.primary, fontSize: 32, lineHeight: 35 },
+  pageHeaderSpace: { width: 42 },
+  title: { flex: 1, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' },
   disclaimer: { backgroundColor: '#F7F9FD', color: colors.muted, paddingVertical: 7, fontSize: 11, lineHeight: 16, marginTop: 8 },
   catalogNotice: { backgroundColor: '#FFF7E6', padding: 11, borderRadius: radius.sm, marginTop: 10 },
   catalogNoticeTitle: { color: colors.warning, fontSize: 13, lineHeight: 18, fontWeight: '800' },
@@ -525,8 +600,6 @@ const styles = StyleSheet.create({
   summaryHeader: { flexDirection: 'row', alignItems: 'center', minHeight: 32 },
   summaryAccent: { width: 5, height: 18, borderRadius: 4, backgroundColor: colors.primary, marginRight: 8 },
   summaryTitle: { flex: 1, color: colors.text, fontWeight: '800', fontSize: 14 },
-  targetBadge: { maxWidth: 104, paddingHorizontal: 9, paddingVertical: 6, backgroundColor: '#EFF5FF', borderRadius: radius.pill },
-  targetBadgeText: { color: colors.primary, fontSize: 10, fontWeight: '700' },
   macroGrid: { flexDirection: 'row', gap: 6, marginTop: 13 },
   macroItem: { flex: 1, minWidth: 0, padding: 8, borderRadius: 12, backgroundColor: '#F7F9FD' },
   macroName: { color: colors.muted, fontSize: 10 },
@@ -543,10 +616,25 @@ const styles = StyleSheet.create({
   heading: { color: colors.text, fontSize: 16, fontWeight: '800' },
   small: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 4 },
   dayRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, marginBottom: 5 },
-  dayButton: { width: 35, height: 40, alignItems: 'center', justifyContent: 'center' },
-  dayArrow: { color: colors.text, fontSize: 29, lineHeight: 32 },
-  dayLabel: { alignItems: 'center', flex: 1 },
-  dayHeading: { color: colors.text, fontWeight: '800', fontSize: 14, textTransform: 'capitalize' },
+  dayPickerButton: { minHeight: 44, flex: 1, alignItems: 'center', justifyContent: 'center' },
+  dayHeading: { color: colors.text, fontWeight: '800', fontSize: 14, textTransform: 'capitalize', textAlign: 'center' },
+  datePickerBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(13, 32, 64, 0.35)' },
+  datePickerSheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28 },
+  datePickerTitleRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  datePickerTitle: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  datePickerClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  datePickerCloseText: { color: colors.muted, fontSize: 28, lineHeight: 32 },
+  calendarMonthRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  calendarMonthButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  calendarMonthArrow: { color: colors.primary, fontSize: 28, lineHeight: 32 },
+  calendarMonthTitle: { color: colors.text, fontSize: 15, fontWeight: '800', textTransform: 'capitalize' },
+  calendarGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  calendarWeekday: { width: '14.2857%', height: 36, color: colors.muted, textAlign: 'center', textAlignVertical: 'center', fontSize: 12, fontWeight: '700' },
+  calendarDay: { width: '14.2857%', height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
+  calendarDaySelected: { backgroundColor: colors.primary },
+  calendarDayText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  calendarDayOutside: { color: colors.muted, opacity: 0.55 },
+  calendarDayTextSelected: { color: colors.surface, fontWeight: '800' },
   weekStrip: { width: '100%', justifyContent: 'space-between', gap: 5, paddingVertical: 5, paddingHorizontal: 4, paddingBottom: 11, backgroundColor: colors.surface, borderRadius: 17, borderWidth: 1, borderColor: '#E7EDF6' },
   dateChip: { width: 39, minHeight: 55, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   dateChipSelected: { backgroundColor: colors.primary, shadowColor: colors.primary, shadowOpacity: 0.24, shadowRadius: 5, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
@@ -578,7 +666,6 @@ const styles = StyleSheet.create({
   errorCard: { backgroundColor: '#FFF1F0', padding: 12, borderRadius: radius.md, marginVertical: 8 },
   retryButton: { minHeight: 44, alignSelf: 'flex-start', backgroundColor: colors.primary, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, marginTop: 8 },
   emptyDiary: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: 18, padding: 18, marginTop: 12, borderWidth: 1, borderColor: colors.border },
-  emptyDiaryIcon: { width: 42, height: 42, textAlign: 'center', textAlignVertical: 'center', overflow: 'hidden', color: colors.primary, backgroundColor: colors.softBlue, borderRadius: 21, fontSize: 25 },
   emptyDiaryTitle: { color: colors.text, fontSize: 14, fontWeight: '800', marginTop: 9 },
   primaryButton: { minHeight: 48, backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', marginTop: 12, shadowColor: colors.primary, shadowOpacity: 0.2, shadowRadius: 5, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
   primaryButtonText: { color: 'white', fontSize: 13, fontWeight: '800' },
@@ -586,8 +673,6 @@ const styles = StyleSheet.create({
   backButton: { width: 42, height: 44, justifyContent: 'center' },
   backArrow: { color: colors.text, fontSize: 32, lineHeight: 35 },
   addTitle: { flex: 1, color: colors.text, fontSize: 17, fontWeight: '800' },
-  headerBadge: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  headerBadgeText: { color: 'white', fontWeight: '800', fontSize: 16 },
   mealContext: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 12, backgroundColor: colors.surface, borderRadius: 17, marginTop: 5, marginBottom: 10, borderWidth: 1, borderColor: '#EEF1F6' },
   contextIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
   contextGlyph: { color: colors.primary, fontSize: 21 },

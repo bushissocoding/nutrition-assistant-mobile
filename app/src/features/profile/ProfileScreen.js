@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import Text from '../../shared/components/ScalableText';
 import { colors, radius } from '../../theme/tokens';
 import PersonalInfoScreen from './PersonalInfoScreen';
 
@@ -30,7 +31,7 @@ export default function ProfileScreen({ profile, account, onSaveProfile, onNavig
         <ProfileLink icon="♙" label="Thông tin cá nhân" onPress={() => setShowPersonalInfo(true)} />
         <ProfileLink icon="▣" label="Phương thức thanh toán" onPress={() => onNavigate?.('profile-payment-methods')} />
         <ProfileLink icon="▢" label="Chính sách và quyền riêng tư" onPress={() => onNavigate?.('settings-privacy')} />
-        <ProfileLink icon="⚙" label="Cài đặt tài khoản" onPress={() => onNavigate?.('settings')} />
+        <ProfileLink icon="⚙" label="Cài đặt" onPress={() => onNavigate?.('settings')} />
         <ProfileLink icon="?" label="Hỗ trợ" onPress={() => onNavigate?.('settings-help')} />
         <ProfileLink icon="↪" label="Đăng xuất" onPress={() => setShowExitConfirm(true)} />
       </View>

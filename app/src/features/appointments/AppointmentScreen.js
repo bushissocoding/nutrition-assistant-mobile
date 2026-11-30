@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Linking, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Linking, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import Text from '../../shared/components/ScalableText';
+import TextInput from '../../shared/components/ScalableTextInput';
 import { api } from '../../services/api';
 import { colors, radius } from '../../theme/tokens';
 
@@ -343,7 +345,7 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
 
   function renderProviderList() {
     return <>
-      <ScreenHeader title="Bác sĩ dinh dưỡng" onBack={onBack} rightLabel="Lịch hẹn" onRight={() => setPage('appointments')} />
+      <ScreenHeader title="Đặt khám" onBack={onBack} rightLabel="Lịch hẹn" onRight={() => setPage('appointments')} />
       <View style={styles.searchRow}><TextInput accessibilityLabel="Tìm bác sĩ hoặc chuyên khoa" value={query} onChangeText={setQuery} onSubmitEditing={() => setAppliedQuery(query.trim())} placeholder="Tìm theo tên hoặc chuyên khoa…" style={[styles.input, styles.searchRowInput]} returnKeyType="search" maxLength={100} /><PrimaryButton title="Tìm" onPress={() => setAppliedQuery(query.trim())} /></View>
       <View style={styles.filterRow}>{[['', 'Tất cả'], ['Dinh dưỡng', 'Dinh dưỡng'], ['Dinh dưỡng lâm sàng', 'Lâm sàng']].map(([value, label]) => <TouchableOpacity key={value} accessibilityRole="button" accessibilityState={{ selected: specialty === value }} style={[styles.chip, specialty === value && styles.chipOn]} onPress={() => setSpecialty(value)}><Text style={[styles.chipText, specialty === value && styles.chipTextOn]}>{label}</Text></TouchableOpacity>)}</View>
       <Text style={styles.notice}>Chỉ hiển thị nhà cung cấp đã được nhà vận hành xác minh. Thông tin này không thay thế đánh giá y tế.</Text>
@@ -354,8 +356,6 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
         <Text style={styles.fee}>{Number(item.feeVnd).toLocaleString('vi-VN')} ₫ / lượt · do nhà cung cấp khai báo</Text>
         <View style={styles.buttonRow}><PrimaryButton title={`Xem chi tiết ${item.displayName}`} onPress={() => { setSelectedProvider(item); setPage('detail'); }} secondary /><PrimaryButton title={`Chọn lịch của ${item.displayName}`} onPress={() => { setSelectedProvider(item); setSelectedDate(localDateKey(new Date())); setPage('schedule'); }} /></View>
       </View>) : <EmptyState title="Chưa có nhà cung cấp đã xác minh." detail="Danh bạ sẽ có nội dung sau khi nhà vận hành kiểm tra và phê duyệt hồ sơ thật." />}
-      <PrimaryButton title="Đăng ký cung cấp dịch vụ" secondary onPress={() => setPage('provider')} />
-      <PrimaryButton title="Xem lịch hẹn của tôi" secondary onPress={() => setPage('appointments')} />
     </>;
   }
 
@@ -415,7 +415,7 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
 
   function renderAppointments() {
     return <>
-      <ScreenHeader title="Lịch hẹn của tôi" onBack={initialPage === 'appointments' ? onBack : () => setPage('providers')} rightLabel="Đặt lịch" onRight={() => setPage('providers')} />
+      <ScreenHeader title="Lịch hẹn" onBack={initialPage === 'appointments' ? onBack : () => setPage('providers')} rightLabel="Đặt lịch" onRight={() => setPage('providers')} />
       <View style={styles.filterRow}>{['Sắp tới', 'Đã khám', 'Đã hủy'].map(tab => <TouchableOpacity key={tab} accessibilityRole="button" accessibilityState={{ selected: appointmentTab === tab }} style={[styles.chip, appointmentTab === tab && styles.chipOn]} onPress={() => setAppointmentTab(tab)}><Text style={[styles.chipText, appointmentTab === tab && styles.chipTextOn]}>{tab}</Text></TouchableOpacity>)}</View>
       {appointmentsLoading && appointments.length === 0 ? <Loading label="Đang tải lịch hẹn…" /> : appointmentsError ? <ErrorState error={appointmentsError} onRetry={() => setDataVersion(value => value + 1)} /> : visibleAppointments.length ? visibleAppointments.map(appointment => <View key={appointment.id}>
         <AppointmentCard appointment={appointment} />
@@ -427,7 +427,6 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
       </View>) : <EmptyState title={appointmentTab === 'Sắp tới' ? 'Chưa có lịch hẹn sắp tới.' : `Chưa có lịch ở mục “${appointmentTab}”.`} detail="Lịch hẹn được tải từ tài khoản của bạn." />}
       <InlineMessage error={actionError} />
       {appointmentsPage.hasMore && <PrimaryButton title="Tải thêm lịch hẹn" onPress={loadMoreAppointments} loading={appointmentsLoading} secondary />}
-      <PrimaryButton title="Tìm nhà cung cấp đã xác minh" onPress={() => setPage('providers')} secondary />
     </>;
   }
 

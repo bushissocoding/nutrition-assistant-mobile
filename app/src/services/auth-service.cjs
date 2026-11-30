@@ -123,11 +123,17 @@ function createAuthService({ client, callbackUrl = () => '', parseUrl = value =>
       return { status: 'verification-required' };
     },
 
-    async updatePassword({ password, confirmPassword }) {
+    async updatePassword({ currentPassword, password, confirmPassword }) {
+      if (typeof currentPassword !== 'string' || !currentPassword) throw safeError('CURRENT_PASSWORD_REQUIRED', 'Nhập mật khẩu hiện tại.');
       if (!validatePassword(password, confirmPassword)) throw safeError('INVALID_PASSWORD', 'Mật khẩu cần 8–72 ký tự và phải khớp xác nhận.');
       const auth = requireClient(client);
       const { data: sessionData, error: sessionError } = await auth.getSession();
       if (sessionError || !sessionData?.session?.access_token) throw safeError('SESSION_UNAVAILABLE', 'Hãy đăng nhập lại trước khi đổi mật khẩu.');
+      const { data: userData, error: userError } = await auth.getUser();
+      const email = userData?.user?.email;
+      if (userError || typeof email !== 'string' || !email) throw safeError('ACCOUNT_EMAIL_UNAVAILABLE', 'Không thể xác minh tài khoản lúc này. Hãy đăng nhập lại.');
+      const { error: passwordError } = await auth.signInWithPassword({ email, password: currentPassword });
+      if (passwordError) throw safeError('CURRENT_PASSWORD_INVALID', 'Mật khẩu hiện tại không chính xác.');
       const { data, error } = await auth.updateUser({ password });
       if (error || !data?.user?.id) throw safeError('PASSWORD_UPDATE_FAILED', 'Không thể cập nhật mật khẩu. Hãy thử lại sau.');
       return { status: 'updated' };
