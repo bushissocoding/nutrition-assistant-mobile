@@ -3,13 +3,12 @@ import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import MealPlanScreen from './MealPlanScreen';
 import { api } from '../../services/api';
-import { dateInWeek, weekdayIndex, toDateKey } from './menu-week-model.cjs';
+import { dateInWeek, getWeekDates, weekdayIndex, toDateKey } from './menu-week-model.cjs';
 
 jest.mock('../../services/api', () => ({
   api: {
     createMyMealPlan: jest.fn(),
     getMyMealPlans: jest.fn(),
-    getMyPersonalization: jest.fn(),
   },
 }));
 
@@ -48,9 +47,6 @@ const persistedPlan = {
 beforeEach(() => {
   jest.clearAllMocks();
   api.getMyMealPlans.mockResolvedValue({ items: [] });
-  api.getMyPersonalization.mockResolvedValue({
-    preferences: { dietaryVariety: 'varied', foodPreferences: ['Vietnamese', 'easy_cook'] },
-  });
 });
 
 afterEach(() => {
@@ -102,15 +98,36 @@ test('matches the meal reference and opens the food detail layout', async () => 
 test('switches between the current and next week while preserving the weekday', async () => {
   const today = new Date();
   const nextDate = dateInWeek(today, 'next', weekdayIndex(today));
-  const screen = render(<MealPlanScreen profile={profile} />);
+  const onWeeklyMenusChange = jest.fn();
+  const screen = render(<MealPlanScreen onWeeklyMenusChange={onWeeklyMenusChange} />);
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+  const nextWeekKeys = getWeekDates(today, 'next').map(toDateKey);
+  await waitFor(() => {
+    expect(onWeeklyMenusChange.mock.calls.some(([menus]) =>
+      nextWeekKeys.every(key => Array.isArray(menus?.[key]?.plan) && menus[key].plan.length > 0),
+    )).toBe(true);
+  });
 
   fireEvent.press(screen.getByRole('button', { name: 'Tuần sau' }));
   expect(screen.getByRole('button', { name: 'Tuần sau' }).props.accessibilityState.selected).toBe(true);
   expect(screen.getByRole('button', { name: 'Tuần này' }).props.accessibilityState.selected).toBe(false);
   expect(screen.getByText('TUẦN SAU')).toBeTruthy();
-  expect(screen.getByText('Chưa có thực đơn cho ngày này')).toBeTruthy();
+  expect(screen.getByText('Trứng và bánh mì')).toBeTruthy();
+  expect(screen.getByText('Thực đơn mẫu minh họa')).toBeTruthy();
+  expect(screen.queryByText('Chưa có thực đơn cho ngày này')).toBeNull();
+  expect(screen.queryByText('Tạo thực đơn')).toBeNull();
+  expect(api.createMyMealPlan).not.toHaveBeenCalled();
 
+  for (const date of getWeekDates(today, 'next')) {
+    const accessibleDate = date.toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' });
+    fireEvent.press(screen.getByRole('button', { name: accessibleDate }));
+    expect(screen.getByRole('button', { name: 'Xem công thức Trứng và bánh mì' })).toBeTruthy();
+  }
+
+  fireEvent.press(screen.getByRole('button', {
+    name: nextDate.toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }),
+  }));
   const selectedDay = screen.getAllByRole('button').find(button =>
     button.props.accessibilityState?.selected
     && button.props.accessibilityLabel?.includes(String(nextDate.getDate()))
@@ -173,6 +190,22 @@ test('normal menu actions enter an edit mode with meal checkboxes, counted delet
   await waitFor(() => expect(onWeeklyMenusChange).toHaveBeenCalled());
 });
 
+test('keeps the prepared menu non-creatable after every item is removed', async () => {
+  const screen = render(<MealPlanScreen profile={profile} />);
+  fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
+  screen.getAllByRole('checkbox').forEach(checkbox => fireEvent.press(checkbox));
+  fireEvent.press(screen.getByRole('button', { name: 'Xóa (2)' }));
+  await act(async () => {
+    fireEvent.press(screen.getByRole('button', { name: 'Xóa 2 món đã chọn' }));
+  });
+
+  expect(screen.getByText('Bạn chưa có món trong ngày này')).toBeTruthy();
+  expect(screen.queryByText('Tạo thực đơn')).toBeNull();
+  expect(screen.queryByText('＋ Tạo')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Xác nhận chỉnh sửa' })).toBeTruthy();
+  await waitFor(() => expect(api.createMyMealPlan).not.toHaveBeenCalled());
+});
+
 test('restores the latest saved plan into today when the screen opens', async () => {
   api.getMyMealPlans.mockResolvedValue({
     items: [{ ...persistedPlan.savedPlan, plan: generatedPlan }],
@@ -183,4 +216,3 @@ test('restores the latest saved plan into today when the screen opens', async ()
   expect(api.getMyMealPlans).toHaveBeenCalledWith({ limit: 20, offset: 0 });
   expect(screen.queryByText('Thực đơn mẫu minh họa')).toBeNull();
 });
-

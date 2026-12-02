@@ -452,7 +452,7 @@ function AppShellContent() {
   let content;
   if (screen === 'home') content = <HomeScreen onNavigate={navigate} diary={diary} diaryTotals={diaryTotals} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} profile={profile} account={account} />;
   else if (screen === routes.database) content = <DatabaseBrowserScreen onBack={() => setScreen('home', 'back')} />;
-  else if (screen === 'planner') content = <MealPlanScreen profile={profile} initialPlan={plan} weeklyMenus={weeklyMenus} onWeeklyMenusChange={setWeeklyMenus} onBack={() => setScreen('home', 'back')} onOpenProfile={() => openProfileSetup('planner')} onOpenGrocery={openGrocery} onPlanGenerated={setPlan} />;
+  else if (screen === 'planner') content = <MealPlanScreen initialPlan={plan} weeklyMenus={weeklyMenus} onWeeklyMenusChange={setWeeklyMenus} onBack={() => setScreen('home', 'back')} onOpenGrocery={openGrocery} />;
   else if (screen === 'grocery') content = <GroceryScreen savedPlanId={groceryPlanId} onBack={() => setScreen(groceryReturn, 'back')} />;
   else if (screen === 'diary') content = <DiaryScreen onTodayDataLoaded={updateTodayDiary} onDiaryMutation={() => setDiaryHydrationVersion(value => value + 1)} onBack={() => setScreen(diaryReturn, 'back')} />;
   else if (screen === 'dashboard') content = <DashboardScreen profile={profile} diary={diary} diaryTotals={diaryTotals} diaryHasEntries={diaryHasEntries} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} />;

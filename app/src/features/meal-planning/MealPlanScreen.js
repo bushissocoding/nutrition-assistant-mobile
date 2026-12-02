@@ -1,6 +1,6 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import { api } from '../../services/api';
 import { colors, radius, spacing } from '../../theme/tokens';
@@ -52,15 +52,6 @@ const MACRONUTRIENTS = [
   { key: 'fiberG', label: 'Chất xơ', unit: 'g', displayMaximum: 35 },
   { key: 'carbohydrateG', label: 'Glucid', unit: 'g', displayMaximum: 220 },
 ];
-const PREFERENCE_LABELS = {
-  vegetarian: 'ăn chay',
-  low_sugar: 'ít đường',
-  low_salt: 'ít muối',
-  mild: 'không cay',
-  Vietnamese: 'món Việt',
-  easy_cook: 'dễ nấu',
-};
-
 function hasOwn(object, key) {
   return Object.prototype.hasOwnProperty.call(object, key);
 }
@@ -278,9 +269,6 @@ function RecipeView({ meal, onBack, isSample }) {
 }
 
 export default function MealPlanScreen({
-  profile,
-  onOpenProfile,
-  onPlanGenerated,
   initialPlan,
   weeklyMenus: weeklyMenusFromShell = EMPTY_WEEKLY_MENUS,
   onWeeklyMenusChange,
@@ -296,23 +284,21 @@ export default function MealPlanScreen({
     if (!hasOwn(menus, todayKey) && isDisplayablePlan(initialPlan) && !isPlanAlreadyScheduled(menus, initialPlan)) {
       menus[todayKey] = initialPlan;
     }
+    for (const date of [...getWeekDates(today, 'current'), ...getWeekDates(today, 'next')]) {
+      const dateKey = toDateKey(date);
+      if (!hasOwn(menus, dateKey)) menus[dateKey] = SAMPLE_PLAN;
+    }
     return menus;
   });
   const [selectedMeal, setSelectedMeal] = useState(null);
   const [editing, setEditing] = useState(false);
   const [selectedForDeletion, setSelectedForDeletion] = useState([]);
   const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [retryable, setRetryable] = useState(false);
   const [restoreError, setRestoreError] = useState('');
-  const [personalization, setPersonalization] = useState(null);
   const [carouselOffset, setCarouselOffset] = useState(0);
   const [carouselViewport, setCarouselViewport] = useState(0);
   const [carouselContent, setCarouselContent] = useState(0);
   const carouselRef = useRef(null);
-  const planIntent = useRef(null);
-  const generatedPlan = useRef(null);
   const previousMenusProp = useRef(weeklyMenusFromShell);
 
   useEffect(() => {
@@ -323,9 +309,9 @@ export default function MealPlanScreen({
   }, [weeklyMenusFromShell]);
 
   useEffect(() => {
-    if (!isDisplayablePlan(initialPlan) || initialPlan === generatedPlan.current) return;
+    if (!isDisplayablePlan(initialPlan)) return;
     setWeeklyMenus(current => {
-      if (hasOwn(current, todayKey) || isPlanAlreadyScheduled(current, initialPlan)) return current;
+      if (current[todayKey] !== SAMPLE_PLAN || isPlanAlreadyScheduled(current, initialPlan)) return current;
       return { ...current, [todayKey]: initialPlan };
     });
   }, [initialPlan, todayKey]);
@@ -335,17 +321,9 @@ export default function MealPlanScreen({
   }, [onWeeklyMenusChange, weeklyMenus]);
 
   useEffect(() => {
-    let active = true;
-    api.getMyPersonalization().then(data => {
-      if (active && data?.preferences) setPersonalization(data.preferences);
-    }).catch(() => {
-      if (active) setPersonalization(null);
-    });
-    return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
-    if (isDisplayablePlan(initialPlan) || isDisplayablePlan(weeklyMenusFromShell?.[todayKey])) return undefined;
+    const currentShellMenu = weeklyMenusFromShell?.[todayKey];
+    if (isDisplayablePlan(initialPlan)
+      || (currentShellMenu !== SAMPLE_PLAN && isDisplayablePlan(currentShellMenu))) return undefined;
     let active = true;
     Promise.resolve()
       .then(() => api.getMyMealPlans({ limit: 20, offset: 0 }))
@@ -353,17 +331,18 @@ export default function MealPlanScreen({
         if (!active) return;
         const saved = (Array.isArray(data?.items) ? data.items : []).find(item => isDisplayablePlan(item?.plan));
         if (!saved) return;
+        const restored = {
+          ...saved.plan,
+          savedPlan: {
+            id: saved.id,
+            createdAt: saved.createdAt,
+            catalogVersion: saved.catalogVersion,
+            profileUpdatedAt: saved.profileUpdatedAt,
+          },
+        };
         setWeeklyMenus(current => {
-          if (hasOwn(current, todayKey)) return current;
-          const restored = {
-            ...saved.plan,
-            savedPlan: {
-              id: saved.id,
-              createdAt: saved.createdAt,
-              catalogVersion: saved.catalogVersion,
-              profileUpdatedAt: saved.profileUpdatedAt,
-            },
-          };
+          if (hasOwn(current, todayKey) && current[todayKey] !== SAMPLE_PLAN) return current;
+          if (isPlanAlreadyScheduled(current, restored)) return current;
           return { ...current, [todayKey]: restored };
         });
       })
@@ -371,19 +350,14 @@ export default function MealPlanScreen({
         if (active) setRestoreError(requestError?.message || 'Không tải được thực đơn đã lưu.');
       });
     return () => { active = false; };
-  }, [initialPlan, todayKey, weeklyMenusFromShell]);
+  }, [initialPlan, todayKey]);
 
   const weekDates = useMemo(() => getWeekDates(new Date(), mode), [mode, todayKey]);
   const selectedDate = weekDates.find(date => toDateKey(date) === selectedDateKey)
     || new Date(selectedDateKey + 'T00:00:00');
   const selectedIndex = weekdayIndex(selectedDate);
   const editable = isDateEditable(mode, selectedDate, today);
-  const menuExists = hasOwn(weeklyMenus, selectedDateKey);
-  const activePlan = menuExists
-    ? weeklyMenus[selectedDateKey]
-    : selectedDateKey === todayKey
-      ? (isDisplayablePlan(initialPlan) && !isPlanAlreadyScheduled(weeklyMenus, initialPlan) ? initialPlan : SAMPLE_PLAN)
-      : null;
+  const activePlan = weeklyMenus[selectedDateKey] || SAMPLE_PLAN;
   const activeMeals = Array.isArray(activePlan?.plan) ? activePlan.plan : [];
   const hasMeals = activeMeals.length > 0;
   const isSample = activePlan === SAMPLE_PLAN;
@@ -403,8 +377,6 @@ export default function MealPlanScreen({
     setDeleteDialogVisible(false);
     setSelectedForDeletion([]);
     setEditing(false);
-    setError('');
-    setRetryable(false);
     setCarouselOffset(0);
     carouselRef.current?.scrollTo({ x: 0, animated: false });
   }
@@ -436,59 +408,6 @@ export default function MealPlanScreen({
     setMenuForDate(selectedDateKey, removeMenuItems(activePlan, selectedForDeletion));
     setSelectedForDeletion([]);
     setDeleteDialogVisible(false);
-  }
-
-  async function generatePlan() {
-    if (!editable || loading) return;
-    if (profile?.mode === 'healthy' && profile.redFlags?.length) {
-      setRetryable(false);
-      setError('Có dấu hiệu cần được nhân viên y tế đánh giá. Ứng dụng không tạo thực đơn trong trường hợp này.');
-      return;
-    }
-    if (profile?.mode === 'patient' && (!profile.medicalLimitsConfirmed || Object.keys(profile.hardLimits || {}).length === 0)) {
-      setRetryable(false);
-      setError('Hồ sơ cần có ít nhất một giới hạn dinh dưỡng đã đối chiếu với bác sĩ. Hãy cập nhật hồ sơ trước.');
-      return;
-    }
-
-    const targetDateKey = selectedDateKey;
-    const request = {
-      contractVersion: 1,
-      dietaryVariety: personalization?.dietaryVariety || 'balanced',
-      preferences: (personalization?.foodPreferences || []).map(value => PREFERENCE_LABELS[value]).filter(Boolean).join('; ').slice(0, 200),
-    };
-    const signature = targetDateKey + ':' + JSON.stringify(request) + ':' + (profile?.updatedAt || '');
-    if (planIntent.current?.signature !== signature) {
-      planIntent.current = {
-        signature,
-        key: 'plan-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12),
-      };
-    }
-
-    setLoading(true);
-    setError('');
-    setRetryable(false);
-    try {
-      const data = await api.createMyMealPlan(request, planIntent.current.key);
-      if (isDisplayablePlan(data)) {
-        setMenuForDate(targetDateKey, data);
-        generatedPlan.current = data;
-        if (targetDateKey === todayKey) onPlanGenerated?.(data);
-        planIntent.current = null;
-      } else if (data?.status === 'infeasible') {
-        setError(data.infeasibility?.message || 'Chưa có thực đơn khả thi cho ngày này.');
-      } else if (data?.status === 'unavailable') {
-        setError(data.unavailability?.message || 'Dữ liệu hiện chưa đủ để tạo thực đơn.');
-      } else {
-        setError('API trả về trạng thái thực đơn không hợp lệ. Hãy thử lại.');
-        setRetryable(true);
-      }
-    } catch (requestError) {
-      setError(requestError?.message || 'Không kết nối được API.');
-      setRetryable(true);
-    } finally {
-      setLoading(false);
-    }
   }
 
   if (selectedMeal) {
@@ -529,8 +448,6 @@ export default function MealPlanScreen({
                   setEditing(false);
                   setSelectedForDeletion([]);
                   setDeleteDialogVisible(false);
-                  setError('');
-                  setRetryable(false);
                   setCarouselOffset(0);
                   carouselRef.current?.scrollTo({ x: 0, animated: false });
                 }}
@@ -574,13 +491,6 @@ export default function MealPlanScreen({
 
         {!editable && <View style={styles.readOnlyNotice}><Text style={styles.readOnlyIcon}>⌑</Text><Text style={styles.readOnlyText}>Ngày đã qua — chỉ xem, không thể chỉnh sửa thực đơn.</Text></View>}
         {restoreError ? <Text accessibilityRole="alert" style={styles.error}>{restoreError}</Text> : null}
-        {error ? (
-          <View accessibilityRole="alert" style={styles.errorCard}>
-            <Text style={styles.error}>{error}</Text>
-            {retryable && editable && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Thử lại tạo thực đơn" onPress={generatePlan}><Text style={styles.retryText}>Thử lại</Text></TouchableOpacity>}
-            {profile?.mode === 'patient' && <TouchableOpacity accessibilityRole="button" onPress={onOpenProfile}><Text style={styles.retryText}>Cập nhật hồ sơ</Text></TouchableOpacity>}
-          </View>
-        ) : null}
 
         {hasMeals ? (
           <>
@@ -641,25 +551,20 @@ export default function MealPlanScreen({
         ) : (
           <View style={styles.emptyState}>
             <View style={styles.emptyIllustration}><Text style={styles.emptyGlyph}>🍽️</Text></View>
-            <Text accessibilityRole="header" style={styles.emptyHeading}>
-              {menuExists ? 'Chưa có món trong thực đơn' : 'Chưa có thực đơn cho ngày này'}
-            </Text>
+            <Text accessibilityRole="header" style={styles.emptyHeading}>Bạn chưa có món trong ngày này</Text>
             <Text style={styles.emptyText}>
-              {editable
-                ? 'Bạn có thể tạo thực đơn cho ngày đang chọn. Dị ứng và giới hạn dinh dưỡng đã lưu vẫn được áp dụng.'
-                : 'Ngày này chưa có thực đơn được lưu.'}
+              {editing ? 'Bạn đã bỏ hết món. Nhấn Xác nhận để kết thúc chỉnh sửa.' : 'Thực đơn ngày này hiện chưa có món.'}
             </Text>
             {!editable && <Text style={styles.readOnlyText}>Ngày đã qua — chế độ chỉ xem.</Text>}
-            {editable && (
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel="Tạo thực đơn cho ngày này"
-                disabled={loading}
-                onPress={generatePlan}
-                style={[styles.primaryButton, loading && styles.actionDisabled]}
-              >
-                {loading ? <ActivityIndicator color={colors.surface} /> : <Text style={styles.primaryButtonText}>Tạo thực đơn</Text>}
-              </TouchableOpacity>
+            {editing && (
+              <View style={[styles.editActions, styles.emptyEditActions]}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Xóa (0)" accessibilityState={{ disabled: true }} disabled style={[styles.deleteButton, styles.actionDisabled]}>
+                  <Text style={styles.deleteButtonText}>Xóa (0)</Text>
+                </TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Xác nhận chỉnh sửa" onPress={finishEditing} style={styles.confirmEditButton}>
+                  <Text style={styles.confirmEditText}>Xác nhận</Text>
+                </TouchableOpacity>
+              </View>
             )}
           </View>
         )}
@@ -753,6 +658,7 @@ const styles = StyleSheet.create({
   deleteButton: { minWidth: 80, minHeight: 42, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: '#F2C7C4', backgroundColor: '#FFF8F7' },
   deleteButtonText: { color: colors.danger, fontSize: 12, fontWeight: '800' },
   editActions: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm, marginBottom: spacing.md },
+  emptyEditActions: { marginTop: spacing.md, marginBottom: 0 },
   confirmEditButton: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.primary },
   confirmEditText: { color: colors.surface, fontSize: 13, fontWeight: '800' },
   actionDisabled: { opacity: 0.45 },
@@ -789,11 +695,7 @@ const styles = StyleSheet.create({
   emptyGlyph: { fontSize: 36 },
   emptyHeading: { color: colors.text, fontSize: 16, fontWeight: '800', textAlign: 'center' },
   emptyText: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: spacing.sm },
-  primaryButton: { minHeight: 46, minWidth: 180, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: spacing.xl, marginTop: spacing.lg },
-  primaryButtonText: { color: colors.surface, fontSize: 14, fontWeight: '800' },
-  errorCard: { borderRadius: radius.sm, backgroundColor: '#FFF8F7', padding: spacing.md, marginBottom: spacing.sm },
   error: { color: colors.danger, fontSize: 13, lineHeight: 19, marginBottom: spacing.xs },
-  retryText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800', paddingVertical: spacing.xs },
   disclaimer: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: spacing.md },
   modalBackdrop: { flex: 1, justifyContent: 'center', padding: spacing.lg, backgroundColor: 'rgba(20, 30, 48, 0.38)' },
   deleteDialog: { maxHeight: '82%', padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.surface },
