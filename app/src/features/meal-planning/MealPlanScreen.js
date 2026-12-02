@@ -116,25 +116,38 @@ function ingredientIllustration(portion) {
   return '🥣';
 }
 
-function MealCard({ meal, onPress }) {
+function MealCard({ meal, onPress, editing, checked, onToggleSelection }) {
   return (
-    <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityLabel={'Xem công thức ' + meal.name}
-      style={styles.mealCard}
-      onPress={onPress}
-      activeOpacity={0.86}
-    >
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.mealPhoto}>
-        <Text style={styles.mealPhotoGlyph}>{mealIllustration(meal)}</Text>
-      </View>
-      <Text style={styles.mealSlot} numberOfLines={1}>{meal.slot || 'Bữa ăn'}</Text>
-      <Text style={styles.mealName} numberOfLines={2}>{meal.name}</Text>
-      <View style={styles.mealFacts}>
-        <Text style={styles.mealFact}>Calories <Text style={styles.mealFactValue}>{meal.nutrients?.energyKcal ?? '—'} kcal</Text></Text>
-        <Text style={styles.mealFact}>Time <Text style={styles.mealFactValue}>{meal.preparationTimeMinutes || meal.cookTimeMinutes || '—'} phút</Text></Text>
-      </View>
-    </TouchableOpacity>
+    <View style={[styles.mealCard, editing && styles.mealCardEditing]}>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={'Xem công thức ' + meal.name}
+        style={styles.mealCardContent}
+        onPress={onPress}
+        activeOpacity={0.86}
+      >
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.mealPhoto}>
+          <Text style={styles.mealPhotoGlyph}>{mealIllustration(meal)}</Text>
+        </View>
+        <Text style={styles.mealSlot} numberOfLines={1}>{meal.slot || 'Bữa ăn'}</Text>
+        <Text style={styles.mealName} numberOfLines={2}>{meal.name}</Text>
+        <View style={styles.mealFacts}>
+          <Text style={styles.mealFact}>Calories <Text style={styles.mealFactValue}>{meal.nutrients?.energyKcal ?? '—'} kcal</Text></Text>
+          <Text style={styles.mealFact}>Time <Text style={styles.mealFactValue}>{meal.preparationTimeMinutes || meal.cookTimeMinutes || '—'} phút</Text></Text>
+        </View>
+      </TouchableOpacity>
+      {editing && (
+        <TouchableOpacity
+          accessibilityRole="checkbox"
+          accessibilityLabel={'Chọn món ' + (meal.slot || 'Bữa ăn') + ' · ' + meal.name}
+          accessibilityState={{ checked }}
+          onPress={onToggleSelection}
+          style={[styles.mealCheckbox, checked && styles.checkboxChecked]}
+        >
+          {checked && <Text style={styles.checkboxCheck}>✓</Text>}
+        </TouchableOpacity>
+      )}
+    </View>
   );
 }
 
@@ -270,6 +283,7 @@ export default function MealPlanScreen({
   initialPlan,
   weeklyMenus: weeklyMenusFromShell = EMPTY_WEEKLY_MENUS,
   onWeeklyMenusChange,
+  onOpenGrocery,
   onBack,
 }) {
   const today = new Date();
@@ -284,6 +298,7 @@ export default function MealPlanScreen({
     return menus;
   });
   const [selectedMeal, setSelectedMeal] = useState(null);
+  const [editing, setEditing] = useState(false);
   const [selectedForDeletion, setSelectedForDeletion] = useState([]);
   const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -386,6 +401,7 @@ export default function MealPlanScreen({
     setSelectedDateKey(toDateKey(dateInWeek(new Date(), nextMode, dayIndex)));
     setDeleteDialogVisible(false);
     setSelectedForDeletion([]);
+    setEditing(false);
     setError('');
     setRetryable(false);
     setCarouselOffset(0);
@@ -393,8 +409,14 @@ export default function MealPlanScreen({
   }
 
   function openDeleteDialog() {
-    setSelectedForDeletion([]);
+    if (!selectedForDeletion.length) return;
     setDeleteDialogVisible(true);
+  }
+
+  function finishEditing() {
+    setEditing(false);
+    setSelectedForDeletion([]);
+    setDeleteDialogVisible(false);
   }
 
   function toggleDeleteSelection(id) {
@@ -499,6 +521,9 @@ export default function MealPlanScreen({
                 accessibilityState={{ selected: key === selectedDateKey }}
                 onPress={() => {
                   setSelectedDateKey(key);
+                  setEditing(false);
+                  setSelectedForDeletion([]);
+                  setDeleteDialogVisible(false);
                   setError('');
                   setRetryable(false);
                   setCarouselOffset(0);
@@ -518,26 +543,28 @@ export default function MealPlanScreen({
             <Text accessibilityRole="header" style={styles.sectionTitle}>Thực đơn trong ngày</Text>
             <Text style={styles.selectedDate}>{selectedDateLabel(selectedDate)}</Text>
           </View>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel={hasMeals ? 'Tạo lại thực đơn cho ngày này' : 'Tạo thực đơn cho ngày này'}
-            accessibilityState={{ disabled: !editable || loading }}
-            disabled={!editable || loading}
-            onPress={generatePlan}
-            style={[styles.createButton, (!editable || loading) && styles.actionDisabled]}
-          >
-            {loading ? <ActivityIndicator size="small" color={colors.primary} /> : <Text style={styles.createButtonText}>{hasMeals ? 'Tạo lại' : '＋ Tạo'}</Text>}
-          </TouchableOpacity>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Xóa món trong ngày"
-            accessibilityState={{ disabled: !editable || !hasMeals }}
-            disabled={!editable || !hasMeals}
-            onPress={openDeleteDialog}
-            style={[styles.deleteButton, (!editable || !hasMeals) && styles.actionDisabled]}
-          >
-            <Text style={styles.deleteButtonText}>Xóa</Text>
-          </TouchableOpacity>
+          {!editing ? (
+            <>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Chỉnh sửa thực đơn"
+                accessibilityState={{ disabled: !editable || !hasMeals }}
+                disabled={!editable || !hasMeals}
+                onPress={() => setEditing(true)}
+                style={[styles.editButton, (!editable || !hasMeals) && styles.actionDisabled]}
+              >
+                <Text style={styles.editButtonText}>Chỉnh sửa</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Đi chợ"
+                onPress={() => onOpenGrocery?.(activePlan?.savedPlan?.id)}
+                style={styles.groceryButton}
+              >
+                <Text style={styles.groceryButtonText}>Đi chợ</Text>
+              </TouchableOpacity>
+            </>
+          ) : null}
         </View>
 
         {!editable && <View style={styles.readOnlyNotice}><Text style={styles.readOnlyIcon}>⌑</Text><Text style={styles.readOnlyText}>Ngày đã qua — chỉ xem, không thể chỉnh sửa thực đơn.</Text></View>}
@@ -565,13 +592,40 @@ export default function MealPlanScreen({
               onScroll={event => setCarouselOffset(event.nativeEvent.contentOffset.x)}
               contentContainerStyle={styles.mealCarousel}
             >
-              {activeMeals.map((meal, index) => (
-                <MealCard key={String(meal.id || meal.slot || index) + ':' + index} meal={meal} onPress={() => setSelectedMeal({ meal, isSample })} />
-              ))}
+              {activeMeals.map((meal, index) => {
+                const id = getMenuItemId(meal, index);
+                return (
+                  <MealCard
+                    key={String(meal.id || meal.slot || index) + ':' + index}
+                    meal={meal}
+                    editing={editing}
+                    checked={selectedForDeletion.includes(id)}
+                    onToggleSelection={() => toggleDeleteSelection(id)}
+                    onPress={() => setSelectedMeal({ meal, isSample })}
+                  />
+                );
+              })}
             </ScrollView>
             <View accessibilityLabel="Tiến độ danh sách món ăn" accessibilityRole="progressbar" style={styles.carouselTrack}>
               <View style={[styles.carouselProgress, { width: (carouselProgress * 100) + '%' }]} />
             </View>
+            {editing && (
+              <View style={styles.editActions}>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={'Xóa (' + selectedForDeletion.length + ')'}
+                  accessibilityState={{ disabled: selectedForDeletion.length === 0 }}
+                  disabled={selectedForDeletion.length === 0}
+                  onPress={openDeleteDialog}
+                  style={[styles.deleteButton, !selectedForDeletion.length && styles.actionDisabled]}
+                >
+                  <Text style={styles.deleteButtonText}>Xóa ({selectedForDeletion.length})</Text>
+                </TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Xác nhận chỉnh sửa" onPress={finishEditing} style={styles.confirmEditButton}>
+                  <Text style={styles.confirmEditText}>Xác nhận</Text>
+                </TouchableOpacity>
+              </View>
+            )}
             <NutritionTracker plan={activePlan} />
             {(isSample || activePlan?.limitations?.length > 0) && (
               <Text style={styles.disclaimer}>
@@ -687,17 +741,25 @@ const styles = StyleSheet.create({
   sectionHeadingCopy: { flex: 1, minWidth: 0 },
   sectionTitle: { color: colors.text, fontSize: 15, lineHeight: 19, fontWeight: '800' },
   selectedDate: { color: colors.muted, fontSize: 12, marginTop: 2, textTransform: 'capitalize' },
-  createButton: { minWidth: 62, minHeight: 38, paddingHorizontal: spacing.sm, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.softBlue },
-  createButtonText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' },
-  deleteButton: { minWidth: 48, minHeight: 38, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: '#F2C7C4', backgroundColor: '#FFF8F7' },
+  editButton: { minHeight: 38, paddingHorizontal: spacing.sm, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.softBlue },
+  editButtonText: { color: colors.primaryDark, fontSize: 11, fontWeight: '800' },
+  groceryButton: { minHeight: 38, paddingHorizontal: spacing.sm, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.primary },
+  groceryButtonText: { color: colors.surface, fontSize: 11, fontWeight: '800' },
+  deleteButton: { minWidth: 80, minHeight: 42, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: '#F2C7C4', backgroundColor: '#FFF8F7' },
   deleteButtonText: { color: colors.danger, fontSize: 12, fontWeight: '800' },
+  editActions: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm, marginBottom: spacing.md },
+  confirmEditButton: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.primary },
+  confirmEditText: { color: colors.surface, fontSize: 13, fontWeight: '800' },
   actionDisabled: { opacity: 0.45 },
   readOnlyNotice: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.sm, backgroundColor: colors.canvas },
   readOnlyIcon: { color: colors.muted, fontSize: 17, fontWeight: '700' },
   readOnlyText: { flex: 1, color: colors.muted, fontSize: 12, lineHeight: 17 },
   sampleBadge: { alignSelf: 'flex-start', color: colors.primaryDark, backgroundColor: colors.softBlue, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radius.pill, fontSize: 11, fontWeight: '700', marginBottom: spacing.xs },
   mealCarousel: { gap: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.sm },
-  mealCard: { width: 180, minHeight: 220, alignItems: 'center', backgroundColor: colors.surface, paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: spacing.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, shadowColor: '#1D2C49', shadowOpacity: 0.12, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  mealCard: { position: 'relative', width: 180, minHeight: 220, alignItems: 'center', backgroundColor: colors.surface, paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: spacing.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, shadowColor: '#1D2C49', shadowOpacity: 0.12, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  mealCardEditing: { borderColor: colors.primary },
+  mealCardContent: { width: '100%', flex: 1, alignItems: 'center' },
+  mealCheckbox: { position: 'absolute', top: 8, right: 8, width: 23, height: 23, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.muted, borderRadius: 5, backgroundColor: colors.surface },
   mealPhoto: { width: 112, height: 112, alignItems: 'center', justifyContent: 'center', borderRadius: 56, backgroundColor: colors.canvas, marginBottom: spacing.sm },
   mealPhotoGlyph: { fontSize: 57 },
   mealSlot: { color: colors.text, fontSize: 14, fontWeight: '800', textAlign: 'center' },
