@@ -510,7 +510,11 @@ export default function MealPlanScreen({
           <Text style={styles.weekEyebrow}>{weekLabel}</Text>
           <Text style={styles.weekRange}>{weekRangeLabel(weekDates)}</Text>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.weekdays} accessibilityLabel="Chọn ngày trong tuần">
+        <View
+          testID="weekday-strip"
+          accessibilityLabel="Chọn ngày trong tuần"
+          style={styles.weekdays}
+        >
           {weekDates.map((date, index) => {
             const key = toDateKey(date);
             const past = mode === 'current' && key < todayKey;
@@ -537,7 +541,7 @@ export default function MealPlanScreen({
               </TouchableOpacity>
             );
           })}
-        </ScrollView>
+        </View>
 
         <View style={styles.sectionHeading}>
           <View style={styles.sectionHeadingCopy}>
@@ -731,8 +735,8 @@ const styles = StyleSheet.create({
   weekHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.sm },
   weekEyebrow: { color: colors.muted, fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
   weekRange: { color: colors.muted, fontSize: 12, fontWeight: '600' },
-  weekdays: { flexDirection: 'row', gap: spacing.xs, paddingBottom: spacing.md },
-  dayChip: { width: 41, minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  weekdays: { width: '100%', flexDirection: 'row', gap: spacing.xs, paddingBottom: spacing.md },
+  dayChip: { flex: 1, minWidth: 0, minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   dayChipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
   dayChipPast: { opacity: 0.62 },
   dayChipName: { color: colors.muted, fontSize: 10, fontWeight: '700' },

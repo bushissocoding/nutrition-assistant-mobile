@@ -67,6 +67,12 @@ test('matches the meal reference and opens the food detail layout', async () => 
     left: 0,
     right: 0,
   }));
+  const weekdayStrip = screen.getByTestId('weekday-strip');
+  expect(weekdayStrip.props.style).toEqual(expect.objectContaining({ flexDirection: 'row', width: '100%' }));
+  expect(weekdayStrip.props.children).toHaveLength(7);
+  expect(weekdayStrip.props.children[0].props.style).toEqual(expect.arrayContaining([
+    expect.objectContaining({ flex: 1 }),
+  ]));
   expect(screen.getByRole('button', { name: 'Tuần này' }).props.accessibilityState.selected).toBe(true);
   expect(screen.getByText('Trứng và bánh mì')).toBeTruthy();
   expect(screen.getByText('Tô salad')).toBeTruthy();
