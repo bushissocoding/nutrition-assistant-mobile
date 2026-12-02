@@ -25,7 +25,7 @@ const generatedPlan = {
       name: 'Cơm trứng và bắp cải',
       instructions: ['Dùng cơm đã nấu chín.'],
       portions: [{ foodId: 'rice-steamed', food: 'Cơm trắng', grams: 100 }],
-      nutrients: { energyKcal: 130, proteinG: 2.7, carbohydrateG: 28.2, fatG: 0.3 },
+      nutrients: { energyKcal: 130, proteinG: 2.7, carbohydrateG: 28.2, fatG: 0.3, fiberG: 1.2 },
     },
     {
       id: 'lunch',
@@ -33,10 +33,10 @@ const generatedPlan = {
       name: 'Tô salad',
       instructions: ['Trộn các nguyên liệu vừa đủ cho một phần ăn.'],
       portions: [{ foodId: 'tomato', food: 'Cà chua', grams: 80 }],
-      nutrients: { energyKcal: 300, proteinG: 10, carbohydrateG: 45, fatG: 8 },
+      nutrients: { energyKcal: 300, proteinG: 10, carbohydrateG: 45, fatG: 8, fiberG: 4.3 },
     },
   ],
-  dailyTotals: { energyKcal: 430, proteinG: 12.7, carbohydrateG: 73.2, fatG: 8.3 },
+  dailyTotals: { energyKcal: 430, proteinG: 12.7, carbohydrateG: 73.2, fatG: 8.3, fiberG: 5.5 },
   limitations: ['Gợi ý demo; không phải tư vấn điều trị.'],
   metadata: { catalogVersion: 'catalog-1', algorithmVersion: 'meal-planner-v2' },
 };
@@ -72,6 +72,14 @@ test('matches the meal reference and opens the food detail layout', async () => 
   expect(screen.getByText('Tô salad')).toBeTruthy();
   expect(screen.getByText('Calories Tracker')).toBeTruthy();
   expect(screen.getByText('Macronutrient tracking')).toBeTruthy();
+  expect(screen.getByText('Protein')).toBeTruthy();
+  expect(screen.getByText('43 g')).toBeTruthy();
+  expect(screen.getByText('Lipid')).toBeTruthy();
+  expect(screen.getByText('41 g')).toBeTruthy();
+  expect(screen.getByText('Chất xơ')).toBeTruthy();
+  expect(screen.getByText('5 g')).toBeTruthy();
+  expect(screen.getByText('Glucid')).toBeTruthy();
+  expect(screen.getByText('115 g')).toBeTruthy();
   expect(screen.getByText('Thực đơn mẫu minh họa')).toBeTruthy();
 
   fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Trứng và bánh mì' }));

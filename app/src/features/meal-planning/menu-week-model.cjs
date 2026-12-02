@@ -57,7 +57,7 @@ function removeMenuItems(plan, selectedMealIds) {
   if (!plan || !Array.isArray(plan.plan)) return plan;
   const selected = new Set(selectedMealIds || []);
   const meals = plan.plan.filter((meal, index) => !selected.has(getMenuItemId(meal, index)));
-  const nutrientKeys = ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG'];
+  const nutrientKeys = ['energyKcal', 'proteinG', 'fatG', 'fiberG', 'carbohydrateG'];
   const dailyTotals = { ...plan.dailyTotals };
 
   for (const key of nutrientKeys) {

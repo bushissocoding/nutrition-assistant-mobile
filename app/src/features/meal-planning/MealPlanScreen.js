@@ -29,7 +29,7 @@ const SAMPLE_PLAN = {
         { foodId: 'sample-bread', food: 'Bánh mì', grams: 38 },
         { foodId: 'sample-tomato', food: 'Cà chua', grams: 90 },
       ],
-      nutrients: { energyKcal: 458, proteinG: 18, carbohydrateG: 47, fatG: 19 },
+      nutrients: { energyKcal: 458, proteinG: 18, carbohydrateG: 47, fatG: 19, fiberG: 2 },
     },
     {
       id: 'reference-lunch',
@@ -37,19 +37,20 @@ const SAMPLE_PLAN = {
       name: 'Tô salad',
       preparationTimeMinutes: 20,
       portions: [],
-      nutrients: { energyKcal: 600, proteinG: 25, carbohydrateG: 68, fatG: 22 },
+      nutrients: { energyKcal: 600, proteinG: 25, carbohydrateG: 68, fatG: 22, fiberG: 3 },
     },
   ],
-  dailyTotals: { energyKcal: 1058, proteinG: 43, carbohydrateG: 115, fatG: 41 },
+  dailyTotals: { energyKcal: 1058, proteinG: 43, carbohydrateG: 115, fatG: 41, fiberG: 5 },
   metadata: {},
 };
 
 const EMPTY_WEEKLY_MENUS = Object.freeze({});
 const WEEKDAY_SHORT = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 const MACRONUTRIENTS = [
-  { key: 'proteinG', label: 'Đạm', unit: 'g', displayMaximum: 60 },
-  { key: 'carbohydrateG', label: 'Tinh bột', unit: 'g', displayMaximum: 220 },
-  { key: 'fatG', label: 'Chất béo', unit: 'g', displayMaximum: 60 },
+  { key: 'proteinG', label: 'Protein', unit: 'g', displayMaximum: 60 },
+  { key: 'fatG', label: 'Lipid', unit: 'g', displayMaximum: 60 },
+  { key: 'fiberG', label: 'Chất xơ', unit: 'g', displayMaximum: 35 },
+  { key: 'carbohydrateG', label: 'Glucid', unit: 'g', displayMaximum: 220 },
 ];
 const PREFERENCE_LABELS = {
   vegetarian: 'ăn chay',

@@ -37,17 +37,17 @@ describe('menu week model', () => {
     const plan = {
       status: 'feasible',
       metadata: { catalogVersion: 'catalog-1' },
-      dailyTotals: { energyKcal: 430, proteinG: 12, carbohydrateG: 70, fatG: 9 },
+      dailyTotals: { energyKcal: 430, proteinG: 12, carbohydrateG: 70, fatG: 9, fiberG: 5 },
       plan: [
-        { id: 'breakfast', slot: 'Bữa sáng', name: 'Trứng và bánh mì', nutrients: { energyKcal: 130, proteinG: 2, carbohydrateG: 25, fatG: 1 } },
-        { id: 'lunch', slot: 'Bữa trưa', name: 'Tô salad', nutrients: { energyKcal: 300, proteinG: 10, carbohydrateG: 45, fatG: 8 } },
+        { id: 'breakfast', slot: 'Bữa sáng', name: 'Trứng và bánh mì', nutrients: { energyKcal: 130, proteinG: 2, carbohydrateG: 25, fatG: 1, fiberG: 2 } },
+        { id: 'lunch', slot: 'Bữa trưa', name: 'Tô salad', nutrients: { energyKcal: 300, proteinG: 10, carbohydrateG: 45, fatG: 8, fiberG: 3 } },
       ],
     };
 
     const updated = removeMenuItems(plan, ['breakfast']);
     expect(updated.plan).toEqual([plan.plan[1]]);
     expect(updated.metadata).toEqual(plan.metadata);
-    expect(updated.dailyTotals).toEqual({ energyKcal: 300, proteinG: 10, carbohydrateG: 45, fatG: 8 });
+    expect(updated.dailyTotals).toEqual({ energyKcal: 300, proteinG: 10, carbohydrateG: 45, fatG: 8, fiberG: 3 });
     expect(getMenuItemId({ slot: 'Bữa tối', name: 'Canh bí' }, 2)).toBe('Bữa tối:Canh bí:2');
   });
 });
