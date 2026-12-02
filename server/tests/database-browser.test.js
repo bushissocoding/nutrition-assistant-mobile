@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const { loadDatabaseBrowser, mapSnapshotNutrition, parseCsv } = require('../src/services/database-browser');
 const { createDatabaseBrowserRouter, parseListQuery } = require('../src/routes/database-browser');
+const { validateHospitalDietDataset } = require('../scripts/validate-hospital-diets');
 
 async function withServer(t, browser) {
   const app = express();
@@ -25,7 +26,9 @@ test('local browser indexes aligned datasets and every recipe/price points to an
   const browser = loadDatabaseBrowser();
   assert.deepEqual(browser.index.counts, {
     nutrition: 1024, recipes: 1024, prices: 1024, exactPriceMatches: 2, generatedPriceEstimates: 1022, priceCategories: 13,
+    hospitalDiets: 8, hospitalDietExpectedTotal: 103,
   });
+  assert.equal(browser.index.hospitalDietGroups.length, 4);
 
   const food = browser.searchNutrition('chuối khô')[0];
   assert.equal(food.name, 'Chuối khô');
@@ -115,4 +118,60 @@ test('dataset API pages the three supplied data tables and rejects malformed que
   const invalid = await fetch(`${base}/nutrition?q=x`);
   assert.equal(invalid.status, 400);
   assert.equal((await invalid.json()).code, 'INVALID_DATASET_QUERY');
+});
+
+test('hospital diet search filters disease groups and non-unspecified condition types', () => {
+  const browser = loadDatabaseBrowser();
+  assert.equal(browser.searchHospitalDiets('DD01-X')[0].code, 'DD01-X');
+  assert.ok(browser.searchHospitalDiets('', { conditionType: 'hypertension' }).every(record => record.conditionTypes.includes('hypertension')));
+  assert.ok(browser.searchHospitalDiets('', { category: 'bệnh thận' }).length > 0);
+});
+
+test('hospital diet API is paginated and rejects invalid conditionType inputs', async t => {
+  const base = await withServer(t, loadDatabaseBrowser());
+  const response = await fetch(`${base}/hospital-diets?conditionType=diabetes&limit=1`);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.items.length, 1);
+  assert.equal(body.pagination.total, 1);
+  for (const condition of ['unspecified', 'unknown', '']) {
+    const invalid = await fetch(`${base}/hospital-diets?conditionType=${encodeURIComponent(condition)}`);
+    assert.equal(invalid.status, 400);
+    assert.equal((await invalid.json()).code, 'INVALID_DATASET_CONDITION');
+  }
+  const invalidArray = await fetch(`${base}/hospital-diets?conditionType=diabetes&conditionType=hypertension`);
+  assert.equal(invalidArray.status, 400);
+  assert.equal((await invalidArray.json()).code, 'INVALID_DATASET_CONDITION');
+});
+
+test('hospital diet validator rejects duplicates, invalid conditions, ranges, unsafe planner eligibility, and mismatched units', () => {
+  const dataset = JSON.parse(require('node:fs').readFileSync(require('node:path').resolve(__dirname, '../../database/data/hospital-diets/hospital_diets.json'), 'utf8'));
+  assert.equal(validateHospitalDietDataset(dataset), true);
+  const duplicate = structuredClone(dataset);
+  duplicate.records[1].id = duplicate.records[0].id;
+  assert.throws(() => validateHospitalDietDataset(duplicate), /duplicate/i);
+  const duplicateCode = structuredClone(dataset);
+  duplicateCode.records[1].code = duplicateCode.records[0].code;
+  assert.throws(() => validateHospitalDietDataset(duplicateCode), /duplicate code/i);
+  const condition = structuredClone(dataset);
+  condition.records[0].conditionTypes = ['unspecified'];
+  assert.throws(() => validateHospitalDietDataset(condition), /condition/i);
+  const range = structuredClone(dataset);
+  range.records[0].guidelines.energyKcal = { min: 2200, max: 1800, unit: 'kcal' };
+  assert.throws(() => validateHospitalDietDataset(range), /minimum cannot exceed maximum/i);
+  const negative = structuredClone(dataset);
+  negative.records[0].demoPrefillExample.limits.energyKcal.min = -1;
+  assert.throws(() => validateHospitalDietDataset(negative), /non-negative/i);
+  const percentage = structuredClone(dataset);
+  percentage.records[0].guidelines.macros.carbohydrate = { min: 101, max: null, unit: '% energy' };
+  assert.throws(() => validateHospitalDietDataset(percentage), /0\.\.100/i);
+  const planner = structuredClone(dataset);
+  planner.records[0].review.plannerEligible = true;
+  assert.throws(() => validateHospitalDietDataset(planner), /plannerEligible|planner/i);
+  const units = structuredClone(dataset);
+  units.records[0].demoPrefillExample.limits.energyKcal = { max: 2000, unit: 'mg' };
+  assert.throws(() => validateHospitalDietDataset(units), /unit|energyKcal/i);
+  const unverifiedHardLimit = structuredClone(dataset);
+  unverifiedHardLimit.records[0].appHardLimitSuggestions = { energyKcal: { max: 2000, unit: 'kcal' } };
+  assert.throws(() => validateHospitalDietDataset(unverifiedHardLimit), /must be empty/i);
 });

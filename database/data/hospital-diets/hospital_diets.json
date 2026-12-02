@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 1,
+  "catalogScope": "hospital-diet-guidelines",
+  "expectedTotalCodes": 103,
+  "coverageStatus": "starter-chronic-subset",
+  "sourceDocument": {
+    "title": "Quyết định 2879/QĐ-BYT",
+    "decisionNumber": "2879/QĐ-BYT",
+    "issuedDate": "2006-08-10",
+    "relatedRegulation": "18/2020/TT-BYT",
+    "rightsStatus": "pending-verification",
+    "sourceUrl": null,
+    "note": "Source PDF, page references, code mappings, and reuse rights are pending verification."
+  },
+  "records": [
+    {
+      "id": "dd01-x-diabetes",
+      "code": "DD01-X",
+      "codeStatus": "verified-code",
+      "name": "Chế độ ăn đái tháo đường (mã cần đối chiếu nội dung)",
+      "diseaseGroup": "diabetes",
+      "diseaseGroupLabel": "Đái tháo đường",
+      "conditionTypes": ["diabetes"],
+      "ageGroup": "unspecified",
+      "feedingRoute": "oral",
+      "dietConsistency": "unspecified",
+      "provenance": {"documentNumber":"2879/QĐ-BYT","page":null,"section":null,"tableRef":null,"extractedBy":null,"note":"Mã được cung cấp trong yêu cầu; tên và hướng dẫn cần đối chiếu PDF."},
+      "review": {"status":"pending-source-verification","reviewedBy":null,"reviewedOn":null,"plannerEligible":false},
+      "guidelines": {"energyKcal":null,"macros":{"protein":{"min":null,"max":null,"unit":"g/kg/day"},"carbohydrate":{"min":null,"max":null,"unit":"% energy"},"fat":{"min":null,"max":null,"unit":"% energy"}},"fiberG":null,"sodiumMg":null,"fluidMl":null,"allowedFoods":[],"restrictedOrAvoidedFoods":[],"mealDistributionNote":null,"contraindicationsOrExceptions":[]},
+      "appHardLimitSuggestions": {},
+      "demoPrefillExample": {"disclaimer":"Giá trị số tổng hợp chỉ để minh họa giao diện prefill; không phải giới hạn y khoa hoặc giá trị đã xác minh từ Quyết định 2879/QĐ-BYT.","limits":{"energyKcal":{"min":1800,"max":2200,"unit":"kcal"},"carbohydrateG":{"max":250,"unit":"g"}}}
+    },
+    {
+      "id": "hypertension-provisional",
+      "code": null,
+      "codeStatus": "provisional-pending-2879-pdf",
+      "name": "Tăng huyết áp (bản ghi minh họa chờ đối chiếu)",
+      "diseaseGroup": "hypertension",
+      "diseaseGroupLabel": "Tăng huyết áp",
+      "conditionTypes": ["hypertension"],
+      "ageGroup": "unspecified","feedingRoute":"oral","dietConsistency":"unspecified",
+      "provenance":{"documentNumber":"2879/QĐ-BYT","page":null,"section":null,"tableRef":null,"extractedBy":null,"note":"Bản ghi provisional; mã và hướng dẫn chưa xác minh."},
+      "review":{"status":"pending-source-verification","reviewedBy":null,"reviewedOn":null,"plannerEligible":false},
+      "guidelines":{"energyKcal":null,"macros":{"protein":{"min":null,"max":null,"unit":"g/kg/day"},"carbohydrate":{"min":null,"max":null,"unit":"% energy"},"fat":{"min":null,"max":null,"unit":"% energy"}},"fiberG":null,"sodiumMg":null,"fluidMl":null,"allowedFoods":[],"restrictedOrAvoidedFoods":[],"mealDistributionNote":null,"contraindicationsOrExceptions":[]},
+      "appHardLimitSuggestions":{},"demoPrefillExample":{"disclaimer":"Giá trị số tổng hợp chỉ để minh họa giao diện prefill; không phải giới hạn y khoa hoặc giá trị đã xác minh từ Quyết định 2879/QĐ-BYT.","limits":{"energyKcal":{"min":1800,"max":2200,"unit":"kcal"},"sodiumMg":{"max":2000,"unit":"mg"}}}
+    },
+    {
+      "id":"heart-failure-stage-1-2-provisional","code":null,"codeStatus":"provisional-pending-2879-pdf","name":"Suy tim độ I–II (bản ghi minh họa chờ đối chiếu)","diseaseGroup":"heart-failure","diseaseGroupLabel":"Suy tim","conditionTypes":["heart-failure-stage-1-2"],"ageGroup":"unspecified","feedingRoute":"oral","dietConsistency":"unspecified",
+      "provenance":{"documentNumber":"2879/QĐ-BYT","page":null,"section":null,"tableRef":null,"extractedBy":null,"note":"Bản ghi provisional; mã và hướng dẫn chưa xác minh."},"review":{"status":"pending-source-verification","reviewedBy":null,"reviewedOn":null,"plannerEligible":false},
+      "guidelines":{"energyKcal":null,"macros":{"protein":{"min":null,"max":null,"unit":"g/kg/day"},"carbohydrate":{"min":null,"max":null,"unit":"% energy"},"fat":{"min":null,"max":null,"unit":"% energy"}},"fiberG":null,"sodiumMg":null,"fluidMl":null,"allowedFoods":[],"restrictedOrAvoidedFoods":[],"mealDistributionNote":null,"contraindicationsOrExceptions":[]},"appHardLimitSuggestions":{},"demoPrefillExample":{"disclaimer":"Giá trị số tổng hợp chỉ để minh họa giao diện prefill; không phải giới hạn y khoa hoặc giá trị đã xác minh từ Quyết định 2879/QĐ-BYT.","limits":{"energyKcal":{"min":1800,"max":2200,"unit":"kcal"},"sodiumMg":{"max":2000,"unit":"mg"}}}
+    },
+    {
+      "id":"heart-failure-stage-3-provisional","code":null,"codeStatus":"provisional-pending-2879-pdf","name":"Suy tim độ III (bản ghi minh họa chờ đối chiếu)","diseaseGroup":"heart-failure","diseaseGroupLabel":"Suy tim","conditionTypes":["heart-failure-stage-3"],"ageGroup":"unspecified","feedingRoute":"oral","dietConsistency":"unspecified",
+      "provenance":{"documentNumber":"2879/QĐ-BYT","page":null,"section":null,"tableRef":null,"extractedBy":null,"note":"Bản ghi provisional; mã và hướng dẫn chưa xác minh."},"review":{"status":"pending-source-verification","reviewedBy":null,"reviewedOn":null,"plannerEligible":false},
+      "guidelines":{"energyKcal":null,"macros":{"protein":{"min":null,"max":null,"unit":"g/kg/day"},"carbohydrate":{"min":null,"max":null,"unit":"% energy"},"fat":{"min":null,"max":null,"unit":"% energy"}},"fiberG":null,"sodiumMg":null,"fluidMl":null,"allowedFoods":[],"restrictedOrAvoidedFoods":[],"mealDistributionNote":null,"contraindicationsOrExceptions":[]},"appHardLimitSuggestions":{},"demoPrefillExample":{"disclaimer":"Giá trị số tổng hợp chỉ để minh họa giao diện prefill; không phải giới hạn y khoa hoặc giá trị đã xác minh từ Quyết định 2879/QĐ-BYT.","limits":{"energyKcal":{"min":1800,"max":2200,"unit":"kcal"},"sodiumMg":{"max":2000,"unit":"mg"}}}
+    },
+    {
+      "id":"heart-failure-stage-4-provisional","code":null,"codeStatus":"provisional-pending-2879-pdf","name":"Suy tim độ IV (bản ghi minh họa chờ đối chiếu)","diseaseGroup":"heart-failure","diseaseGroupLabel":"Suy tim","conditionTypes":["heart-failure-stage-4"],"ageGroup":"unspecified","feedingRoute":"oral","dietConsistency":"unspecified",
+      "provenance":{"documentNumber":"2879/QĐ-BYT","page":null,"section":null,"tableRef":null,"extractedBy":null,"note":"Bản ghi provisional; mã và hướng dẫn chưa xác minh."},"review":{"status":"pending-source-verification","reviewedBy":null,"reviewedOn":null,"plannerEligible":false},
+      "guidelines":{"energyKcal":null,"macros":{"protein":{"min":null,"max":null,"unit":"g/kg/day"},"carbohydrate":{"min":null,"max":null,"unit":"% energy"},"fat":{"min":null,"max":null,"unit":"% energy"}},"fiberG":null,"sodiumMg":null,"fluidMl":null,"allowedFoods":[],"restrictedOrAvoidedFoods":[],"mealDistributionNote":null,"contraindicationsOrExceptions":[]},"appHardLimitSuggestions":{},"demoPrefillExample":{"disclaimer":"Giá trị số tổng hợp chỉ để minh họa giao diện prefill; không phải giới hạn y khoa hoặc giá trị đã xác minh từ Quyết định 2879/QĐ-BYT.","limits":{"energyKcal":{"min":1800,"max":2200,"unit":"kcal"},"sodiumMg":{"max":2000,"unit":"mg"}}}
+    },
+    {
+      "id":"acute-kidney-disease-provisional","code":null,"codeStatus":"provisional-pending-2879-pdf","name":"Bệnh thận cấp (bản ghi minh họa chờ đối chiếu)","diseaseGroup":"kidney-disease","diseaseGroupLabel":"Bệnh thận","conditionTypes":["acute-kidney-disease"],"ageGroup":"unspecified","feedingRoute":"oral","dietConsistency":"unspecified",
+      "provenance":{"documentNumber":"2879/QĐ-BYT","page":null,"section":null,"tableRef":null,"extractedBy":null,"note":"Bản ghi provisional; mã và hướng dẫn chưa xác minh."},"review":{"status":"pending-source-verification","reviewedBy":null,"reviewedOn":null,"plannerEligible":false},
+      "guidelines":{"energyKcal":null,"macros":{"protein":{"min":null,"max":null,"unit":"g/kg/day"},"carbohydrate":{"min":null,"max":null,"unit":"% energy"},"fat":{"min":null,"max":null,"unit":"% energy"}},"fiberG":null,"sodiumMg":null,"fluidMl":null,"allowedFoods":[],"restrictedOrAvoidedFoods":[],"mealDistributionNote":null,"contraindicationsOrExceptions":[]},"appHardLimitSuggestions":{},"demoPrefillExample":{"disclaimer":"Giá trị số tổng hợp chỉ để minh họa giao diện prefill; không phải giới hạn y khoa hoặc giá trị đã xác minh từ Quyết định 2879/QĐ-BYT.","limits":{"energyKcal":{"min":1800,"max":2200,"unit":"kcal"},"sodiumMg":{"max":2000,"unit":"mg"}}}
+    },
+    {
+      "id":"chronic-kidney-disease-stage-1-2-provisional","code":null,"codeStatus":"provisional-pending-2879-pdf","name":"Bệnh thận mạn giai đoạn 1–2 (bản ghi minh họa chờ đối chiếu)","diseaseGroup":"kidney-disease","diseaseGroupLabel":"Bệnh thận","conditionTypes":["chronic-kidney-disease-stage-1-2"],"ageGroup":"unspecified","feedingRoute":"oral","dietConsistency":"unspecified",
+      "provenance":{"documentNumber":"2879/QĐ-BYT","page":null,"section":null,"tableRef":null,"extractedBy":null,"note":"Bản ghi provisional; mã và hướng dẫn chưa xác minh."},"review":{"status":"pending-source-verification","reviewedBy":null,"reviewedOn":null,"plannerEligible":false},
+      "guidelines":{"energyKcal":null,"macros":{"protein":{"min":null,"max":null,"unit":"g/kg/day"},"carbohydrate":{"min":null,"max":null,"unit":"% energy"},"fat":{"min":null,"max":null,"unit":"% energy"}},"fiberG":null,"sodiumMg":null,"fluidMl":null,"allowedFoods":[],"restrictedOrAvoidedFoods":[],"mealDistributionNote":null,"contraindicationsOrExceptions":[]},"appHardLimitSuggestions":{},"demoPrefillExample":{"disclaimer":"Giá trị số tổng hợp chỉ để minh họa giao diện prefill; không phải giới hạn y khoa hoặc giá trị đã xác minh từ Quyết định 2879/QĐ-BYT.","limits":{"energyKcal":{"min":1800,"max":2200,"unit":"kcal"},"sodiumMg":{"max":2000,"unit":"mg"}}}
+    },
+    {
+      "id":"chronic-kidney-disease-stage-3-4-provisional","code":null,"codeStatus":"provisional-pending-2879-pdf","name":"Bệnh thận mạn giai đoạn 3–4 (bản ghi minh họa chờ đối chiếu)","diseaseGroup":"kidney-disease","diseaseGroupLabel":"Bệnh thận","conditionTypes":["chronic-kidney-disease-stage-3-4"],"ageGroup":"unspecified","feedingRoute":"oral","dietConsistency":"unspecified",
+      "provenance":{"documentNumber":"2879/QĐ-BYT","page":null,"section":null,"tableRef":null,"extractedBy":null,"note":"Bản ghi provisional; mã và hướng dẫn chưa xác minh."},"review":{"status":"pending-source-verification","reviewedBy":null,"reviewedOn":null,"plannerEligible":false},
+      "guidelines":{"energyKcal":null,"macros":{"protein":{"min":null,"max":null,"unit":"g/kg/day"},"carbohydrate":{"min":null,"max":null,"unit":"% energy"},"fat":{"min":null,"max":null,"unit":"% energy"}},"fiberG":null,"sodiumMg":null,"fluidMl":null,"allowedFoods":[],"restrictedOrAvoidedFoods":[],"mealDistributionNote":null,"contraindicationsOrExceptions":[]},"appHardLimitSuggestions":{},"demoPrefillExample":{"disclaimer":"Giá trị số tổng hợp chỉ để minh họa giao diện prefill; không phải giới hạn y khoa hoặc giá trị đã xác minh từ Quyết định 2879/QĐ-BYT.","limits":{"energyKcal":{"min":1800,"max":2200,"unit":"kcal"},"sodiumMg":{"max":2000,"unit":"mg"}}}
+    }
+  ]
+}

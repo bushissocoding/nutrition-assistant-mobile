@@ -25,6 +25,12 @@ The generator is [`scripts/generate-aligned-food-data.js`](scripts/generate-alig
 
 The user-directed educational-browser exception is recorded in [`docs/exceptions/database-browser-education.md`](../docs/exceptions/database-browser-education.md). The browser displays source attribution, source-row references and local file hashes. It does not mark sources as licensed or promote them into the serving food catalog.
 
+## Hospital diet guideline intake
+
+`data/hospital-diets/hospital_diets.json` is a provenance-tracked starter catalog with room for 103 codes. It references Quyết định 2879/QĐ-BYT (2006-08-10) and Thông tư 18/2020/TT-BYT; source rights and PDF page/table references remain pending verification. The starter includes DD01-X and provisional chronic-condition records. Unverified clinical guideline fields and hard-limit suggestions remain null or empty. Clearly labeled `demoPrefillExample` values are synthetic UI fixtures only, not verified source limits or medical advice. `data/hospital-diets/LICENSE.md` records the pending-rights boundary. Validate the file with `npm run hospital-diets:validate`.
+
+In development/test, the read-only `GET /api/v1/datasets/hospital-diets` endpoint supports bounded `q`, `limit`, `offset`, disease-group/label `category`, and validated `conditionType` filters. The dataset is not merged into the food catalog or meal planner; production keeps the dataset browser unavailable.
+
 ## Prepare a nutrition candidate after permission and review
 
 1. Preserve the authorized original JSON. Resolve duplicate identities/components in a reviewed input revision with a change record; do not silently discard conflicting rows. Record its SHA-256 from the audit.

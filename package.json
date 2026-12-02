@@ -23,6 +23,7 @@
     "catalog:fixture": "node server/scripts/import-food-catalog.js --input server/data/fixtures/synthetic-foods.json --check",
     "catalog:import": "node server/scripts/import-food-catalog.js",
     "database:audit": "python3 server/scripts/audit-database.py",
+    "hospital-diets:validate": "node server/scripts/validate-hospital-diets.js",
     "catalog:database:audit": "node server/scripts/prepare-database-catalog.js --input database/data/Nutrition/vdd_mon_an.json",
     "catalog:database:prepare": "node server/scripts/prepare-database-catalog.js"
   },
