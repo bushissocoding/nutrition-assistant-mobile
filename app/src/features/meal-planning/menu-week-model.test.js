@@ -4,6 +4,7 @@ import {
   getWeekDates,
   isDateEditable,
   removeMenuItems,
+  replaceMenuItemsWithSuggestions,
   toDateKey,
   weekdayIndex,
 } from './menu-week-model.cjs';
@@ -49,5 +50,43 @@ describe('menu week model', () => {
     expect(updated.metadata).toEqual(plan.metadata);
     expect(updated.dailyTotals).toEqual({ energyKcal: 300, proteinG: 10, carbohydrateG: 45, fatG: 8, fiberG: 3 });
     expect(getMenuItemId({ slot: 'Bữa tối', name: 'Canh bí' }, 2)).toBe('Bữa tối:Canh bí:2');
+  });
+
+  test('replaces checked meals with unused candidates in the same slot and recomputes totals', () => {
+    const plan = {
+      metadata: { catalogVersion: 'catalog-1' },
+      dailyTotals: { energyKcal: 430, proteinG: 12, carbohydrateG: 70, fatG: 9, fiberG: 5 },
+      plan: [
+        { id: 'breakfast', slot: 'Bữa sáng', name: 'Trứng và bánh mì', nutrients: { energyKcal: 130, proteinG: 2, carbohydrateG: 25, fatG: 1, fiberG: 2 } },
+        { id: 'lunch', slot: 'Bữa trưa', name: 'Tô salad', nutrients: { energyKcal: 300, proteinG: 10, carbohydrateG: 45, fatG: 8, fiberG: 3 } },
+      ],
+    };
+    const candidatesBySlot = {
+      'Bữa sáng': [
+        { id: 'breakfast', slot: 'Bữa sáng', name: 'Trứng và bánh mì' },
+        { id: 'oatmeal', slot: 'Bữa sáng', name: 'Yến mạch chuối', nutrients: { energyKcal: 250, proteinG: 7, carbohydrateG: 45, fatG: 5, fiberG: 6 } },
+      ],
+    };
+
+    const result = replaceMenuItemsWithSuggestions(plan, ['breakfast'], [], candidatesBySlot);
+
+    expect(result.plan.plan.map(meal => meal.name)).toEqual(['Yến mạch chuối', 'Tô salad']);
+    expect(result.excludedMeals).toEqual([plan.plan[0]]);
+    expect(result.plan.metadata).toEqual(plan.metadata);
+    expect(result.plan.dailyTotals).toEqual({ energyKcal: 550, proteinG: 17, carbohydrateG: 90, fatG: 13, fiberG: 9 });
+  });
+
+  test('does not reuse previously deleted meals or partially change a plan without a suitable candidate', () => {
+    const plan = { plan: [{ id: 'oatmeal', slot: 'Bữa sáng', name: 'Yến mạch chuối' }] };
+    const excludedMeals = [{ id: 'breakfast', slot: 'Bữa sáng', name: 'Trứng và bánh mì' }];
+    const candidatesBySlot = {
+      'Bữa sáng': [
+        { id: 'breakfast', slot: 'Bữa sáng', name: 'Trứng và bánh mì' },
+        { id: 'oatmeal', slot: 'Bữa sáng', name: 'Yến mạch chuối' },
+      ],
+    };
+
+    expect(replaceMenuItemsWithSuggestions(plan, ['oatmeal'], excludedMeals, candidatesBySlot)).toBeNull();
+    expect(plan.plan).toEqual([{ id: 'oatmeal', slot: 'Bữa sáng', name: 'Yến mạch chuối' }]);
   });
 });

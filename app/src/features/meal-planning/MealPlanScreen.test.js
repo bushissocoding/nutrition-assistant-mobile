@@ -170,9 +170,13 @@ test('normal menu actions enter an edit mode with meal checkboxes, counted delet
   expect(onOpenGrocery).toHaveBeenCalledTimes(1);
 
   fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
-  expect(screen.getByRole('button', { name: 'Xác nhận chỉnh sửa' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Quay lại, hủy thay đổi' })).toBeTruthy();
   expect(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Cơm trứng và bắp cải' }).props.accessibilityState.checked).toBe(false);
   expect(screen.getByRole('button', { name: 'Xóa (0)' }).props.accessibilityState.disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Xác nhận thực đơn' })).toBeTruthy();
+  expect(screen.getByTestId('edit-actions').props.children.map(button => button.props.accessibilityLabel)).toEqual([
+    'Quay lại, hủy thay đổi', 'Xóa (0)', 'Xác nhận thực đơn',
+  ]);
 
   fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Cơm trứng và bắp cải' }));
   expect(screen.getByRole('button', { name: 'Xóa (1)' })).toBeTruthy();
@@ -184,29 +188,98 @@ test('normal menu actions enter an edit mode with meal checkboxes, counted delet
     fireEvent.press(screen.getByRole('button', { name: 'Xóa 1 món đã chọn' }));
   });
 
+  expect(screen.getByRole('button', { name: 'Xem công thức Yến mạch chuối' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Xem công thức Cơm trứng và bắp cải' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Xem công thức Tô salad' })).toBeTruthy();
   expect(screen.getAllByText('300 kcal').length).toBeGreaterThan(0);
-  expect(screen.getByRole('button', { name: 'Xác nhận chỉnh sửa' })).toBeTruthy();
-  fireEvent.press(screen.getByRole('button', { name: 'Xác nhận chỉnh sửa' }));
+  expect(screen.getByRole('button', { name: 'Quay lại, hủy thay đổi' })).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Xác nhận thực đơn' }));
   expect(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' })).toBeTruthy();
   await waitFor(() => expect(onWeeklyMenusChange).toHaveBeenCalled());
 });
 
-test('keeps the prepared menu non-creatable after every item is removed', async () => {
-  const screen = render(<MealPlanScreen profile={profile} />);
+test('back cancels draft deletions without changing the day menu', async () => {
+  const onWeeklyMenusChange = jest.fn();
+  const screen = render(<MealPlanScreen profile={profile} onWeeklyMenusChange={onWeeklyMenusChange} />);
   fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
-  screen.getAllByRole('checkbox').forEach(checkbox => fireEvent.press(checkbox));
-  fireEvent.press(screen.getByRole('button', { name: 'Xóa (2)' }));
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Trứng và bánh mì' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Xóa (1)' }));
   await act(async () => {
-    fireEvent.press(screen.getByRole('button', { name: 'Xóa 2 món đã chọn' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Xóa 1 món đã chọn' }));
   });
 
-  expect(screen.getByText('Bạn chưa có món trong ngày này')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Xem công thức Yến mạch chuối' })).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Quay lại, hủy thay đổi' }));
+  expect(screen.getByRole('button', { name: 'Xem công thức Trứng và bánh mì' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Xem công thức Yến mạch chuối' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' })).toBeTruthy();
+  expect(onWeeklyMenusChange.mock.calls.some(([menus]) =>
+    Object.values(menus || {}).some(menu => menu?.plan?.some(meal => meal.id === 'suggestion-breakfast-oatmeal')),
+  )).toBe(false);
+});
+
+test('suggests a different meal after each deletion and reports when no suitable replacement remains', async () => {
+  const screen = render(<MealPlanScreen profile={profile} />);
+  fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
+  async function deleteBreakfast(name) {
+    fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · ' + name }));
+    fireEvent.press(screen.getByRole('button', { name: 'Xóa (1)' }));
+    await act(async () => {
+      fireEvent.press(screen.getByRole('button', { name: 'Xóa 1 món đã chọn' }));
+    });
+  }
+
+  await deleteBreakfast('Trứng và bánh mì');
+  expect(screen.getByRole('button', { name: 'Xem công thức Yến mạch chuối' })).toBeTruthy();
+  await deleteBreakfast('Yến mạch chuối');
+  expect(screen.getByRole('button', { name: 'Xem công thức Sữa chua trái cây' })).toBeTruthy();
+  await deleteBreakfast('Sữa chua trái cây');
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Không có thực đơn phù hợp để thay thế món đã chọn. Thực đơn chưa thay đổi.');
+  expect(screen.getByRole('button', { name: 'Xem công thức Sữa chua trái cây' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Quay lại, hủy thay đổi' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Xác nhận thực đơn' })).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Quay lại, hủy thay đổi' }));
   expect(screen.queryByText('Tạo thực đơn')).toBeNull();
   expect(screen.queryByText('＋ Tạo')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Xác nhận chỉnh sửa' })).toBeTruthy();
   await waitFor(() => expect(api.createMyMealPlan).not.toHaveBeenCalled());
+});
+
+test('confirm saves the draft menu to the selected day', async () => {
+  const onWeeklyMenusChange = jest.fn();
+  const screen = render(<MealPlanScreen profile={profile} onWeeklyMenusChange={onWeeklyMenusChange} />);
+  fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Trứng và bánh mì' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Xóa (1)' }));
+  await act(async () => {
+    fireEvent.press(screen.getByRole('button', { name: 'Xóa 1 món đã chọn' }));
+  });
+  fireEvent.press(screen.getByRole('button', { name: 'Xác nhận thực đơn' }));
+
+  await waitFor(() => expect(onWeeklyMenusChange.mock.calls.some(([menus]) =>
+    Object.values(menus || {}).some(menu => menu?.plan?.some(meal => meal.id === 'suggestion-breakfast-oatmeal')),
+  )).toBe(true));
+  expect(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' })).toBeTruthy();
+});
+
+test.each([
+  ['allergies', { ...profile, allergies: ['sữa'] }],
+  ['patient mode', { ...profile, mode: 'patient' }],
+  ['hard limits', { ...profile, hardLimits: { energyKcal: { max: 500 } } }],
+])('does not suggest a replacement when %s are not covered by the local candidates', async (_constraint, constrainedProfile) => {
+  const screen = render(<MealPlanScreen profile={constrainedProfile} />);
+  fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Trứng và bánh mì' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Xóa (1)' }));
+  await act(async () => {
+    fireEvent.press(screen.getByRole('button', { name: 'Xóa 1 món đã chọn' }));
+  });
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Không có thực đơn phù hợp để thay thế món đã chọn. Thực đơn chưa thay đổi.');
+  expect(screen.getByRole('button', { name: 'Xem công thức Trứng và bánh mì' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Xem công thức Yến mạch chuối' })).toBeNull();
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Trứng và bánh mì' }));
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 test('restores the latest saved plan into today when the screen opens', async () => {

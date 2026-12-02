@@ -70,4 +70,71 @@ function removeMenuItems(plan, selectedMealIds) {
   return { ...plan, plan: meals, dailyTotals };
 }
 
-module.exports = { dateInWeek, getMenuItemId, getWeekDates, isDateEditable, removeMenuItems, toDateKey, weekdayIndex };
+function normalizedMealName(meal) {
+  return String(meal?.name || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('vi')
+    .trim();
+}
+
+function replaceMenuItemsWithSuggestions(plan, selectedMealIds, excludedMeals = [], candidatesBySlot = {}) {
+  if (!plan || !Array.isArray(plan.plan) || !selectedMealIds?.length) return null;
+
+  const selectedIds = new Set(selectedMealIds);
+  const selectedMeals = plan.plan.filter((meal, index) => selectedIds.has(getMenuItemId(meal, index)));
+  if (!selectedMeals.length) return null;
+
+  const nextExcludedMeals = [...excludedMeals, ...selectedMeals];
+  const retainedMeals = plan.plan.filter((meal, index) => !selectedIds.has(getMenuItemId(meal, index)));
+  const usedIds = new Set(retainedMeals.map((meal, index) => getMenuItemId(meal, index)));
+  const usedNames = new Set(retainedMeals.map(normalizedMealName));
+
+  for (const meal of nextExcludedMeals) {
+    usedIds.add(getMenuItemId(meal, 0));
+    usedNames.add(normalizedMealName(meal));
+  }
+
+  const replacements = new Map();
+  for (const meal of selectedMeals) {
+    const candidates = Array.isArray(candidatesBySlot[meal.slot]) ? candidatesBySlot[meal.slot] : [];
+    const candidate = candidates.find((option, index) => {
+      const id = getMenuItemId(option, index);
+      const name = normalizedMealName(option);
+      return option?.slot === meal.slot && id && name && !usedIds.has(id) && !usedNames.has(name);
+    });
+    if (!candidate) return null;
+    const candidateIndex = candidates.indexOf(candidate);
+    usedIds.add(getMenuItemId(candidate, candidateIndex));
+    usedNames.add(normalizedMealName(candidate));
+    replacements.set(meal, candidate);
+  }
+
+  const updatedMeals = plan.plan.map((meal, index) => (
+    selectedIds.has(getMenuItemId(meal, index)) ? replacements.get(meal) : meal
+  ));
+  const nutrientKeys = ['energyKcal', 'proteinG', 'fatG', 'fiberG', 'carbohydrateG'];
+  const dailyTotals = { ...plan.dailyTotals };
+  for (const key of nutrientKeys) {
+    const values = updatedMeals.map(meal => meal?.nutrients?.[key]);
+    dailyTotals[key] = values.every(Number.isFinite)
+      ? values.reduce((sum, value) => sum + value, 0)
+      : null;
+  }
+
+  return {
+    plan: { ...plan, plan: updatedMeals, dailyTotals },
+    excludedMeals: nextExcludedMeals,
+  };
+}
+
+module.exports = {
+  dateInWeek,
+  getMenuItemId,
+  getWeekDates,
+  isDateEditable,
+  removeMenuItems,
+  replaceMenuItemsWithSuggestions,
+  toDateKey,
+  weekdayIndex,
+};

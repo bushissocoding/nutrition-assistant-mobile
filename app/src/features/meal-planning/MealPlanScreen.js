@@ -9,7 +9,7 @@ import {
   getMenuItemId,
   getWeekDates,
   isDateEditable,
-  removeMenuItems,
+  replaceMenuItemsWithSuggestions,
   toDateKey,
   weekdayIndex,
 } from './menu-week-model.cjs';
@@ -42,6 +42,62 @@ const SAMPLE_PLAN = {
   ],
   dailyTotals: { energyKcal: 1058, proteinG: 43, carbohydrateG: 115, fatG: 41, fiberG: 5 },
   metadata: {},
+};
+
+const SUGGESTED_MEALS_BY_SLOT = {
+  'Bữa sáng': [
+    {
+      id: 'suggestion-breakfast-oatmeal',
+      slot: 'Bữa sáng',
+      name: 'Yến mạch chuối',
+      preparationTimeMinutes: 10,
+      instructions: ['Nấu yến mạch mềm rồi dùng cùng chuối cắt lát.'],
+      portions: [
+        { foodId: 'sample-oats', food: 'Yến mạch', grams: 40 },
+        { foodId: 'sample-banana', food: 'Chuối', grams: 60 },
+      ],
+      nutrients: { energyKcal: 320, proteinG: 8, carbohydrateG: 55, fatG: 7, fiberG: 6 },
+    },
+    {
+      id: 'suggestion-breakfast-yogurt',
+      slot: 'Bữa sáng',
+      name: 'Sữa chua trái cây',
+      preparationTimeMinutes: 5,
+      instructions: ['Dùng sữa chua cùng phần trái cây đã chuẩn bị.'],
+      portions: [
+        { foodId: 'sample-yogurt', food: 'Sữa chua', grams: 100 },
+        { foodId: 'sample-fruit', food: 'Trái cây', grams: 80 },
+      ],
+      nutrients: { energyKcal: 280, proteinG: 10, carbohydrateG: 38, fatG: 8, fiberG: 4 },
+    },
+  ],
+  'Bữa trưa': [
+    {
+      id: 'suggestion-lunch-tofu',
+      slot: 'Bữa trưa',
+      name: 'Đậu phụ rau củ',
+      preparationTimeMinutes: 20,
+      instructions: ['Nấu đậu phụ cùng rau củ đã sơ chế.'],
+      portions: [
+        { foodId: 'sample-tofu', food: 'Đậu phụ', grams: 100 },
+        { foodId: 'sample-vegetables', food: 'Rau củ', grams: 120 },
+      ],
+      nutrients: { energyKcal: 360, proteinG: 20, carbohydrateG: 36, fatG: 14, fiberG: 8 },
+    },
+    {
+      id: 'suggestion-lunch-fish',
+      slot: 'Bữa trưa',
+      name: 'Cơm cá và rau xanh',
+      preparationTimeMinutes: 25,
+      instructions: ['Dùng cá và rau xanh cùng cơm đã nấu chín.'],
+      portions: [
+        { foodId: 'sample-fish', food: 'Cá', grams: 90 },
+        { foodId: 'sample-rice', food: 'Cơm trắng', grams: 100 },
+        { foodId: 'sample-greens', food: 'Rau xanh', grams: 80 },
+      ],
+      nutrients: { energyKcal: 410, proteinG: 27, carbohydrateG: 48, fatG: 11, fiberG: 5 },
+    },
+  ],
 };
 
 const EMPTY_WEEKLY_MENUS = Object.freeze({});
@@ -266,6 +322,7 @@ function RecipeView({ meal, onBack, isSample }) {
 }
 
 export default function MealPlanScreen({
+  profile,
   initialPlan,
   weeklyMenus: weeklyMenusFromShell = EMPTY_WEEKLY_MENUS,
   onWeeklyMenusChange,
@@ -289,9 +346,12 @@ export default function MealPlanScreen({
   });
   const [selectedMeal, setSelectedMeal] = useState(null);
   const [editing, setEditing] = useState(false);
+  const [editDraftPlan, setEditDraftPlan] = useState(null);
+  const [excludedMeals, setExcludedMeals] = useState([]);
   const [selectedForDeletion, setSelectedForDeletion] = useState([]);
   const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
   const [restoreError, setRestoreError] = useState('');
+  const [suggestionError, setSuggestionError] = useState('');
   const [carouselOffset, setCarouselOffset] = useState(0);
   const [carouselViewport, setCarouselViewport] = useState(0);
   const [carouselContent, setCarouselContent] = useState(0);
@@ -354,7 +414,7 @@ export default function MealPlanScreen({
     || new Date(selectedDateKey + 'T00:00:00');
   const selectedIndex = weekdayIndex(selectedDate);
   const editable = isDateEditable(mode, selectedDate, today);
-  const activePlan = weeklyMenus[selectedDateKey] || SAMPLE_PLAN;
+  const activePlan = (editing && editDraftPlan) || weeklyMenus[selectedDateKey] || SAMPLE_PLAN;
   const activeMeals = Array.isArray(activePlan?.plan) ? activePlan.plan : [];
   const hasMeals = activeMeals.length > 0;
   const isSample = activePlan === SAMPLE_PLAN;
@@ -371,9 +431,7 @@ export default function MealPlanScreen({
     const dayIndex = selectedIndex;
     setMode(nextMode);
     setSelectedDateKey(toDateKey(dateInWeek(new Date(), nextMode, dayIndex)));
-    setDeleteDialogVisible(false);
-    setSelectedForDeletion([]);
-    setEditing(false);
+    cancelEditing();
     setCarouselOffset(0);
     carouselRef.current?.scrollTo({ x: 0, animated: false });
   }
@@ -383,28 +441,61 @@ export default function MealPlanScreen({
     setDeleteDialogVisible(true);
   }
 
-  function finishEditing() {
+  function startEditing() {
+    setEditDraftPlan(activePlan);
+    setExcludedMeals([]);
+    setSuggestionError('');
+    setEditing(true);
+  }
+
+  function cancelEditing() {
     setEditing(false);
+    setEditDraftPlan(null);
+    setExcludedMeals([]);
     setSelectedForDeletion([]);
     setDeleteDialogVisible(false);
+    setSuggestionError('');
+  }
+
+  function confirmEditing() {
+    if (!editable || !editDraftPlan) return;
+    setMenuForDate(selectedDateKey, editDraftPlan);
+    cancelEditing();
   }
 
   function toggleDeleteSelection(id) {
+    setSuggestionError('');
     setSelectedForDeletion(current => current.includes(id)
       ? current.filter(selectedId => selectedId !== id)
       : [...current, id]);
   }
 
   function toggleAllDeleteSelection() {
+    setSuggestionError('');
     const ids = activeMeals.map((meal, index) => getMenuItemId(meal, index));
     setSelectedForDeletion(current => current.length === ids.length ? [] : ids);
   }
 
   function confirmDelete() {
-    if (!editable || !selectedForDeletion.length || !activePlan) return;
-    setMenuForDate(selectedDateKey, removeMenuItems(activePlan, selectedForDeletion));
+    if (!editable || !selectedForDeletion.length || !editDraftPlan) return;
+    const hasUnsupportedProfileConstraints = profile?.mode === 'patient'
+      || Object.keys(profile?.hardLimits || {}).length > 0
+      || (profile?.allergies?.length || 0) > 0;
+    const result = hasUnsupportedProfileConstraints
+      ? null
+      : replaceMenuItemsWithSuggestions(editDraftPlan, selectedForDeletion, excludedMeals, SUGGESTED_MEALS_BY_SLOT);
+    if (!result) {
+      setSuggestionError('Không có thực đơn phù hợp để thay thế món đã chọn. Thực đơn chưa thay đổi.');
+      setDeleteDialogVisible(false);
+      return;
+    }
+    setEditDraftPlan(result.plan);
+    setExcludedMeals(result.excludedMeals);
     setSelectedForDeletion([]);
     setDeleteDialogVisible(false);
+    setSuggestionError('');
+    setCarouselOffset(0);
+    carouselRef.current?.scrollTo({ x: 0, animated: false });
   }
 
   if (selectedMeal) {
@@ -442,9 +533,7 @@ export default function MealPlanScreen({
                 accessibilityState={{ selected: key === selectedDateKey }}
                 onPress={() => {
                   setSelectedDateKey(key);
-                  setEditing(false);
-                  setSelectedForDeletion([]);
-                  setDeleteDialogVisible(false);
+                  cancelEditing();
                   setCarouselOffset(0);
                   carouselRef.current?.scrollTo({ x: 0, animated: false });
                 }}
@@ -469,7 +558,7 @@ export default function MealPlanScreen({
                 accessibilityLabel="Chỉnh sửa thực đơn"
                 accessibilityState={{ disabled: !editable || !hasMeals }}
                 disabled={!editable || !hasMeals}
-                onPress={() => setEditing(true)}
+                onPress={startEditing}
                 style={[styles.editButton, (!editable || !hasMeals) && styles.actionDisabled]}
               >
                 <Text style={styles.editButtonText}>Chỉnh sửa</Text>
@@ -488,6 +577,7 @@ export default function MealPlanScreen({
 
         {!editable && <View style={styles.readOnlyNotice}><Text style={styles.readOnlyIcon}>⌑</Text><Text style={styles.readOnlyText}>Ngày đã qua — chỉ xem, không thể chỉnh sửa thực đơn.</Text></View>}
         {restoreError ? <Text accessibilityRole="alert" style={styles.error}>{restoreError}</Text> : null}
+        {suggestionError ? <Text accessibilityRole="alert" style={styles.error}>{suggestionError}</Text> : null}
 
         {hasMeals ? (
           <>
@@ -521,7 +611,10 @@ export default function MealPlanScreen({
               <View style={[styles.carouselProgress, { width: (carouselProgress * 100) + '%' }]} />
             </View>
             {editing && (
-              <View style={styles.editActions}>
+              <View testID="edit-actions" style={styles.editActions}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại, hủy thay đổi" onPress={cancelEditing} style={styles.cancelEditButton}>
+                  <Text style={styles.cancelEditText}>Quay lại</Text>
+                </TouchableOpacity>
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel={'Xóa (' + selectedForDeletion.length + ')'}
@@ -532,8 +625,8 @@ export default function MealPlanScreen({
                 >
                   <Text style={styles.deleteButtonText}>Xóa ({selectedForDeletion.length})</Text>
                 </TouchableOpacity>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Xác nhận chỉnh sửa" onPress={finishEditing} style={styles.confirmEditButton}>
-                  <Text style={styles.confirmEditText}>Xác nhận</Text>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Xác nhận thực đơn" onPress={confirmEditing} style={styles.confirmEditButton}>
+                  <Text style={styles.confirmEditText}>Xác nhận thực đơn</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -553,12 +646,15 @@ export default function MealPlanScreen({
             </Text>
             {!editable && <Text style={styles.readOnlyText}>Ngày đã qua — chế độ chỉ xem.</Text>}
             {editing && (
-              <View style={[styles.editActions, styles.emptyEditActions]}>
+              <View testID="edit-actions" style={[styles.editActions, styles.emptyEditActions]}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại, hủy thay đổi" onPress={cancelEditing} style={styles.cancelEditButton}>
+                  <Text style={styles.cancelEditText}>Quay lại</Text>
+                </TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel="Xóa (0)" accessibilityState={{ disabled: true }} disabled style={[styles.deleteButton, styles.actionDisabled]}>
                   <Text style={styles.deleteButtonText}>Xóa (0)</Text>
                 </TouchableOpacity>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Xác nhận chỉnh sửa" onPress={finishEditing} style={styles.confirmEditButton}>
-                  <Text style={styles.confirmEditText}>Xác nhận</Text>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Xác nhận thực đơn" onPress={confirmEditing} style={styles.confirmEditButton}>
+                  <Text style={styles.confirmEditText}>Xác nhận thực đơn</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -650,12 +746,14 @@ const styles = StyleSheet.create({
   editButtonText: { color: colors.primaryDark, fontSize: 11, fontWeight: '800' },
   groceryButton: { minHeight: 38, paddingHorizontal: spacing.sm, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.primary },
   groceryButtonText: { color: colors.surface, fontSize: 11, fontWeight: '800' },
-  deleteButton: { minWidth: 80, minHeight: 42, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: '#F2C7C4', backgroundColor: '#FFF8F7' },
+  deleteButton: { flex: 1, minWidth: 0, minHeight: 42, paddingHorizontal: spacing.xs, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: '#F2C7C4', backgroundColor: '#FFF8F7' },
   deleteButtonText: { color: colors.danger, fontSize: 12, fontWeight: '800' },
-  editActions: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm, marginBottom: spacing.md },
+  editActions: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.xs, marginBottom: spacing.md },
   emptyEditActions: { marginTop: spacing.md, marginBottom: 0 },
-  confirmEditButton: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.primary },
-  confirmEditText: { color: colors.surface, fontSize: 13, fontWeight: '800' },
+  cancelEditButton: { flex: 1, minWidth: 0, minHeight: 42, paddingHorizontal: spacing.xs, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.softBlue },
+  cancelEditText: { color: colors.primaryDark, fontSize: 11, fontWeight: '800' },
+  confirmEditButton: { flex: 1, minWidth: 0, minHeight: 42, paddingHorizontal: spacing.xs, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.primary },
+  confirmEditText: { color: colors.surface, fontSize: 11, lineHeight: 14, fontWeight: '800', textAlign: 'center' },
   actionDisabled: { opacity: 0.45 },
   readOnlyNotice: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.sm, backgroundColor: colors.canvas },
   readOnlyIcon: { color: colors.muted, fontSize: 17, fontWeight: '700' },
