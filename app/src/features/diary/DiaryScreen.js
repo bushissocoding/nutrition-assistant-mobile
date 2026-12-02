@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import TextInput from '../../shared/components/ScalableTextInput';
+import MotionPressable from '../../shared/components/MotionPressable';
+import ModalTransitionView from '../../shared/components/ModalTransitionView';
 import { api } from '../../services/api';
 import CroppedReferenceImage from '../../shared/components/CroppedReferenceImage';
 import { suggestMealType } from './diary-meal-type.cjs';
@@ -560,29 +562,29 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     {!listLoading && !listError && entries.length === 0 && <View style={styles.emptyDiary}><Text style={styles.emptyDiaryTitle}>Chưa có món nào trong ngày này.</Text><Text style={styles.small}>Tìm một thực phẩm có nguồn và ghi lại khẩu phần của bạn.</Text><TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={openAddFood}><Text style={styles.primaryButtonText}>Thêm món ăn</Text></TouchableOpacity></View>}
     {!!successMessage && <Text accessibilityLiveRegion="polite" style={styles.success}>{successMessage}</Text>}
     {!!mutationError && <Text accessibilityRole="alert" style={styles.error}>{mutationError}</Text>}
-    <Modal visible={datePickerVisible} transparent animationType="slide" onRequestClose={() => setDatePickerVisible(false)}>
+    <Modal visible={datePickerVisible} transparent animationType="fade" onRequestClose={() => setDatePickerVisible(false)}>
       <View style={styles.datePickerBackdrop}>
         <View style={StyleSheet.absoluteFill} />
-        <View style={styles.datePickerSheet}>
+        <ModalTransitionView visible={datePickerVisible} variant="sheet" style={styles.datePickerSheet}>
           <View style={styles.datePickerTitleRow}>
             <Text accessibilityRole="header" style={styles.datePickerTitle}>Chọn ngày</Text>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Đóng lịch chọn ngày" style={styles.datePickerClose} onPress={() => setDatePickerVisible(false)}><Text style={styles.datePickerCloseText}>×</Text></TouchableOpacity>
+            <MotionPressable accessibilityRole="button" accessibilityLabel="Đóng lịch chọn ngày" haptic="selection" pressScale={0.92} style={styles.datePickerClose} onPress={() => setDatePickerVisible(false)}><Text style={styles.datePickerCloseText}>×</Text></MotionPressable>
           </View>
           <View style={styles.calendarMonthRow}>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Tháng trước" style={styles.calendarMonthButton} onPress={() => changePickerMonth(-1)}><Text style={styles.calendarMonthArrow}>‹</Text></TouchableOpacity>
+            <MotionPressable accessibilityRole="button" accessibilityLabel="Tháng trước" haptic="selection" pressScale={0.92} style={styles.calendarMonthButton} onPress={() => changePickerMonth(-1)}><Text style={styles.calendarMonthArrow}>‹</Text></MotionPressable>
             <Text accessibilityRole="header" style={styles.calendarMonthTitle}>{calendarMonthLabel}</Text>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Tháng sau" style={styles.calendarMonthButton} onPress={() => changePickerMonth(1)}><Text style={styles.calendarMonthArrow}>›</Text></TouchableOpacity>
+            <MotionPressable accessibilityRole="button" accessibilityLabel="Tháng sau" haptic="selection" pressScale={0.92} style={styles.calendarMonthButton} onPress={() => changePickerMonth(1)}><Text style={styles.calendarMonthArrow}>›</Text></MotionPressable>
           </View>
           <View style={styles.calendarGrid}>
             {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(day => <Text key={day} style={styles.calendarWeekday}>{day}</Text>)}
             {calendarDates.map(({ key, inMonth }) => {
               const selected = key === selectedDate;
-              return <TouchableOpacity key={key} accessibilityRole="button" accessibilityLabel={`Chọn ${formatDiaryDate(key)}`} accessibilityState={{ selected }} style={[styles.calendarDay, selected && styles.calendarDaySelected]} onPress={() => chooseCalendarDate(key)}>
+              return <MotionPressable key={key} accessibilityRole="button" accessibilityLabel={`Chọn ${formatDiaryDate(key)}`} accessibilityState={{ selected }} haptic="selection" pressScale={0.92} style={[styles.calendarDay, selected && styles.calendarDaySelected]} onPress={() => chooseCalendarDate(key)}>
                 <Text style={[styles.calendarDayText, !inMonth && styles.calendarDayOutside, selected && styles.calendarDayTextSelected]}>{Number(key.slice(-2))}</Text>
-              </TouchableOpacity>;
+              </MotionPressable>;
             })}
           </View>
-        </View>
+        </ModalTransitionView>
       </View>
     </Modal>
   </ScrollView>;

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const { createAccountGroceryRouter, createCustomPantryFoodId } = require('../src/routes/account-grocery');
+const { createAccountGroceryRouter } = require('../src/routes/account-grocery');
 
 const user = { id: '7f35a680-01cf-4db5-b92c-ea734130c17c' };
 const savedPlanId = '82b4fefe-81fd-44f1-8be0-905e33f10b16';
@@ -67,22 +67,19 @@ test('pantry writes use a verified nguồn thử nghiệm detail record instead 
   assert.deepEqual(shoppingCall.item.source, createCall.item.source);
 });
 
-test('custom pantry names are safely labeled unverified and receive stable identifiers', async () => {
-  let createCall;
+test('custom free-text pantry names are rejected in favor of catalog foods', async () => {
   let providerCalls = 0;
-  const repository = { async createPantryItem(input) { createCall = input; return { item: { id: 'pantry-custom', ...input.item }, replayed: false }; } };
+  const repository = { async createPantryItem() { throw new Error('must not be called'); } };
   await withServer(createAccountGroceryRouter({ repository, foodSource: { async getFood() { providerCalls += 1; } }, requireCurrentConsent: consent }), async base => {
-    const created = await fetch(`${base}/pantry`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ customName: '  Rau   muống ', amount: 2, unit: 'bunch' }) });
-    assert.equal(created.status, 201);
-    const result = await created.json();
-    assert.equal(result.item.name, 'Rau muống');
-    assert.equal(result.item.source.id, 'USER-ENTERED');
-    assert.equal(result.item.catalogVersion, 'user-entered-v1');
+    const rejected = await fetch(`${base}/pantry`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ customName: 'Rau muống tự nhập', amount: 2, unit: 'bunch' }),
+    });
+    assert.equal(rejected.status, 400);
+    assert.equal((await rejected.json()).code, 'VALIDATION_ERROR');
   });
   assert.equal(providerCalls, 0);
-  assert.match(createCall.item.foodId, /^custom:[a-f0-9]{64}$/);
-  assert.equal(createCall.item.foodId, createCustomPantryFoodId('Rau muống'));
-  assert.equal(createCustomPantryFoodId('Rau   muống'), createCustomPantryFoodId(' rau muống '));
 });
 
 test('shopping mutations constrain owner and parent identifiers and allow only supported patch fields', async () => {
@@ -124,4 +121,50 @@ test('pantry pages are bounded, report total rows and preserve account filters f
     ['get', { db: { scoped: true }, userId: user.id, itemId: item.id }],
     ['food', { db: { scoped: true }, userId: user.id, foodId: 'synthetic-test-source:12345' }],
   ]);
+});
+
+test('manual shopping lists require catalog foods and enforce food measurement units on create and patch', async () => {
+  const calls = [];
+  const manualList = { id: 'list-manual', sourcePlanId: null, isCurrent: true, items: [{ id: '82b4fefe-81fd-44f1-8be0-905e33f10b16', foodId: 'vietnam-nin:VEG-1', name: 'Rau muống', amount: 2, unit: 'bunch', purchased: false }] };
+  const spinach = {
+    id: 'vietnam-nin:VEG-1',
+    name: 'Rau muống',
+    measurement: { group: 'leafy_vegetable', categoryLabel: 'Rau lá', defaultUnit: 'bunch', allowedUnits: ['bunch', 'g', 'kg', 'pack'] },
+    source: { id: 'vietnam-nin', recordId: 'VEG-1', edition: 'online lookup snapshot' },
+    catalogVersion: 'local-1',
+  };
+  const repository = {
+    async createManual(input) { calls.push(['createManual', input]); return { list: { ...manualList, items: [] }, replayed: false }; },
+    async addShoppingItem(input) { calls.push(['addShoppingItem', input]); return { id: 'item-spinach', ...input.item }; },
+    async getCurrent() { return manualList; },
+    async updateShoppingItem(input) { calls.push(['updateShoppingItem', input]); return { ...manualList.items[0], ...input.patch }; },
+  };
+  await withServer(createAccountGroceryRouter({ repository, foodSource: { async getFood(id) { assert.equal(id, 'VEG-1'); return spinach; } }, requireCurrentConsent: consent }), async base => {
+    const badMode = await fetch(`${base}/shopping-list`, { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': 'grocery-manual-1' }, body: JSON.stringify({ mode: 'other' }) });
+    assert.equal(badMode.status, 400);
+    const created = await fetch(`${base}/shopping-list`, { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': 'grocery-manual-1' }, body: JSON.stringify({ mode: 'manual' }) });
+    assert.equal(created.status, 201);
+    assert.deepEqual(await created.json(), { list: { ...manualList, items: [] }, replayed: false });
+
+    const rejectedCustom = await fetch(`${base}/shopping-list/items`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ customName: 'Món tự nhập', amount: 1, unit: 'piece' }) });
+    assert.equal(rejectedCustom.status, 400);
+
+    const badUnit = await fetch(`${base}/shopping-list/items`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ foodId: spinach.id, amount: 250, unit: 'ml' }) });
+    assert.equal(badUnit.status, 400);
+    assert.equal((await badUnit.json()).code, 'INVALID_MEASUREMENT_UNIT');
+
+    const badPatchUnit = await fetch(`${base}/shopping-list/items/82b4fefe-81fd-44f1-8be0-905e33f10b16`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ amount: 1, unit: 'l' }) });
+    assert.equal(badPatchUnit.status, 400);
+    assert.equal((await badPatchUnit.json()).code, 'INVALID_MEASUREMENT_UNIT');
+
+    const itemRes = await fetch(`${base}/shopping-list/items`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ foodId: spinach.id, amount: 2, unit: 'bunch' }) });
+    assert.equal(itemRes.status, 201);
+    const itemBody = await itemRes.json();
+    assert.equal(itemBody.item.name, 'Rau muống');
+    assert.equal(itemBody.item.unit, 'bunch');
+    assert.equal(itemBody.item.purchased, false);
+    assert.equal(itemBody.item.source.id, 'vietnam-nin');
+  });
+  assert.deepEqual(calls[0], ['createManual', { db: { scoped: true }, userId: user.id, requestKey: 'grocery-manual-1' }]);
+  assert.equal(calls[1][1].item.foodId, spinach.id);
 });

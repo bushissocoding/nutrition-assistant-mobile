@@ -22,6 +22,9 @@ plugins {
   id("expo-autolinking-settings")
 }
 
+// Android's settings directory is nested under the Expo project root.
+expoAutolinking.projectRoot = new File(rootDir, "..")
+
 extensions.configure(com.facebook.react.ReactSettingsExtension) { ex ->
   if (System.getenv('EXPO_USE_COMMUNITY_AUTOLINKING') == '1') {
     ex.autolinkLibrariesFromCommand()

@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { classifyFoodMeasurement } = require('./food-measurement');
 
 const DEFAULT_DATA_DIRECTORY = path.resolve(__dirname, '../../..', 'database/data');
 const NIN_URL = 'https://chuyentrang.viendinhduong.vn/viewfilenew/vi/thu-vien-sach-chuyen-nganh/189/1.html';
@@ -250,16 +251,25 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     notice: `Có ${recipes.length.toLocaleString('vi-VN')} bản nháp công thức tạo tự động; ${priceRecords.filter(price => price.priceKind === 'generated-category-estimate').length.toLocaleString('vi-VN')} trong ${prices.length.toLocaleString('vi-VN')} giá là khoảng ước tính minh họa, còn ${prices.filter(price => price.priceKind === 'observed-exact-name-match').length.toLocaleString('vi-VN')} quan sát WinMart chưa rõ ngày chụp. Các bản ghi được nối bằng mã dòng dinh dưỡng nhưng chưa được thẩm định; không dùng để tính dinh dưỡng, lập thực đơn hoặc tính ngân sách.`,
   });
   const nutritionBySourceRecordId = new Map();
+  const catalogFoods = [];
+  const categoryCounts = new Map();
   for (const [rowIndex, row] of nutritionRows.entries()) {
     const browseRecord = nutrition[rowIndex];
     const recordId = browseRecord.id.replace(/^nin-/, '');
     const sourceReference = `sha256:${nutritionSource.snapshot}#/database/data/Nutrition/vdd_mon_an.json/${rowIndex}`;
     const mapped = mapSnapshotNutrition(row.nutritional_components, sourceReference);
-    nutritionBySourceRecordId.set(recordId, {
+    const measurement = classifyFoodMeasurement({
+      name: browseRecord.name,
+      nameEnglish: browseRecord.nameEnglish,
+      categoryId: browseRecord.categoryId,
+    });
+    const foodRecord = {
       id: `vietnam-nin:${recordId}`,
       name: browseRecord.name,
       nameEnglish: browseRecord.nameEnglish,
       categoryId: browseRecord.categoryId,
+      category: measurement.categoryLabel,
+      measurement,
       basis: { amount: 100, unit: 'g', ediblePortion: true },
       nutrition: { values: mapped.values },
       dataType: 'NIN online lookup snapshot',
@@ -278,8 +288,21 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
         note: 'Cơ sở 100 g phần ăn được theo trang tra cứu của Viện; phiên bản sách của bản scrape chưa được xác nhận. Giá trị ngoài phạm vi hỗ trợ được để trống, không tự sửa.',
       },
       catalogVersion: index.version,
-    });
+    };
+    nutritionBySourceRecordId.set(recordId, foodRecord);
+    catalogFoods.push({ browse: browseRecord, food: foodRecord });
+    const existingCategory = categoryCounts.get(measurement.group);
+    if (existingCategory) {
+      existingCategory.count += 1;
+    } else {
+      categoryCounts.set(measurement.group, {
+        key: measurement.group,
+        label: measurement.categoryLabel,
+        count: 1,
+      });
+    }
   }
+  const catalogCategories = [...categoryCounts.values()].sort((left, right) => right.count - left.count);
 
   function search(collection, query, predicate = () => true) {
     const needle = normalizeSearch(query);
@@ -299,6 +322,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
       return search(prices, query, item => !categoryKey || normalizeSearch(item.category) === categoryKey || normalizeSearch(item.subcategory) === categoryKey || normalizeSearch(item.categorySlug) === categoryKey);
     },
     createNutritionFoodSource() {
+      const snapshotLimitations = ['Khẩu phần mặc định là 100 g phần ăn được theo cổng tra cứu của Viện; edition sách trong snapshot chưa xác định.', 'Dưỡng chất thiếu hoặc ngoài phạm vi kiểm tra hiển thị là chưa có dữ liệu; không được xem là 0.', 'Không dùng snapshot này để tạo thực đơn cá nhân hoặc đánh giá dị ứng.'];
       return Object.freeze({
         async search(query, { page = 1 } = {}) {
           const matches = search(nutrition, query);
@@ -311,7 +335,38 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
             catalogVersion: index.version,
             environmentScope: index.environmentScope,
             notice: index.notice,
-            limitations: ['Khẩu phần mặc định là 100 g phần ăn được theo cổng tra cứu của Viện; edition sách trong snapshot chưa xác định.', 'Dưỡng chất thiếu hoặc ngoài phạm vi kiểm tra hiển thị là chưa có dữ liệu; không được xem là 0.', 'Không dùng snapshot này để tạo thực đơn cá nhân hoặc đánh giá dị ứng.'],
+            limitations: snapshotLimitations,
+          };
+        },
+        async listCatalog({ query = '', category = '', page = 1, pageSize = FOOD_PAGE_SIZE } = {}) {
+          const needle = normalizeSearch(query);
+          const categoryNeedle = normalizeSearch(category);
+          const matches = catalogFoods.filter(({ browse, food }) => {
+            const categoryMatch = !categoryNeedle
+              || food.measurement.group === category
+              || normalizeSearch(food.measurement.categoryLabel) === categoryNeedle;
+            if (!categoryMatch) return false;
+            if (!needle) return true;
+            return normalizeSearch([
+              browse.name,
+              browse.nameEnglish,
+              browse.code,
+              food.category,
+            ].filter(Boolean).join(' ')).includes(needle);
+          });
+          const safePageSize = Math.max(1, Math.min(60, Number(pageSize) || FOOD_PAGE_SIZE));
+          const start = (page - 1) * safePageSize;
+          return {
+            items: matches.slice(start, start + safePageSize).map(entry => entry.food),
+            page,
+            pageSize: safePageSize,
+            count: matches.length,
+            totalCatalogCount: catalogFoods.length,
+            categories: catalogCategories,
+            catalogVersion: index.version,
+            environmentScope: index.environmentScope,
+            notice: index.notice,
+            limitations: snapshotLimitations,
           };
         },
         async getFood(recordId) {

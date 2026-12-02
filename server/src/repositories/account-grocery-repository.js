@@ -105,6 +105,21 @@ function createAccountGroceryRepository() {
       return { list, replayed: false };
     },
 
+    async createManual({ db, userId, requestKey }) {
+      if (!validIdempotencyKey(requestKey)) throw new AccountGroceryRepositoryError('Cần Idempotency-Key dài 8–128 ký tự ASCII.', 400, 'INVALID_IDEMPOTENCY_KEY');
+      const replay = await existingRequest(db, userId, requestKey, null);
+      if (replay) return replay;
+      const { data, error } = await db.rpc('create_manual_shopping_list', { p_request_key: requestKey });
+      if (error) {
+        const concurrent = error.code === '23505' ? await existingRequest(db, userId, requestKey, null) : null;
+        if (concurrent) return concurrent;
+        throw mapRpcError(error);
+      }
+      const list = await loadList(db, await findList(db, userId, { id: typeof data === 'string' ? data : data?.id }));
+      if (!list) throw new AccountGroceryRepositoryError('Danh sách vừa tạo chưa thể tải lại.');
+      return { list, replayed: false };
+    },
+
     async addShoppingItem({ db, userId, item }) {
       const current = await getCurrent(db, userId);
       if (!current) throw new AccountGroceryRepositoryError('Hãy tạo danh sách đi chợ từ một thực đơn trước.', 409, 'SHOPPING_LIST_REQUIRED');

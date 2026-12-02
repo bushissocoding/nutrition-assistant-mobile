@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Text from './ScalableText';
+import MotionPressable from './MotionPressable';
+import ModalTransitionView from './ModalTransitionView';
 import { colors, radius, spacing } from '../../theme/tokens';
+import { motionOffsets } from '../../theme/motion';
 
 const ROW_HEIGHT = 52;
 const MAX_VISIBLE_OPTIONS = 5;
@@ -67,7 +70,7 @@ export default function DropdownMenu({ visible, title, options, selectedValue, a
   return <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
     <View testID="dropdown-overlay" style={styles.overlay} collapsable={false}>
       <Pressable testID="dropdown-backdrop" accessibilityRole="button" accessibilityLabel="Đóng danh sách lựa chọn" style={styles.backdrop} onTouchStart={onClose} onPress={onClose} pointerEvents="auto" collapsable={false} />
-      <View testID="dropdown-menu" accessibilityRole="menu" accessibilityLabel={title} style={[styles.menu, menuStyle]} pointerEvents="box-none">
+      <ModalTransitionView visible={visible} variant="popover" testID="dropdown-menu" accessibilityRole="menu" accessibilityLabel={title} style={[styles.menu, menuStyle]} pointerEvents="box-none">
         <ScrollView
           ref={optionsRef}
           testID="dropdown-options"
@@ -78,20 +81,23 @@ export default function DropdownMenu({ visible, title, options, selectedValue, a
         >
           {options.map(option => {
             const selected = option.value === selectedValue;
-            return <TouchableOpacity
+            return <MotionPressable
               key={option.value}
               accessibilityRole="button"
               accessibilityLabel={option.accessibilityLabel || option.label}
               accessibilityState={{ selected }}
+              haptic="selection"
+              pressScale={motionOffsets.pressScaleRow}
+              pressOpacity={0.78}
               style={[styles.option, selected && styles.optionSelected]}
               onPress={() => selectOption(option.value)}
             >
               <Text style={[styles.optionText, selected && styles.optionTextSelected]}>{option.label}</Text>
               {selected && <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.check}>✓</Text>}
-            </TouchableOpacity>;
+            </MotionPressable>;
           })}
         </ScrollView>
-      </View>
+      </ModalTransitionView>
     </View>
   </Modal>;
 }

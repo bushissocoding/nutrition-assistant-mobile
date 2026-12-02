@@ -29,6 +29,7 @@ test('exposes the existing API methods with their original v1 paths and payloads
   const plan = { servings: 2, allergies: ['peanut'] };
   const foods = await api.getFoods('rau muống');
   await api.searchSourcedFoods('beans', { page: 2 });
+  await api.browseFoodCatalog({ query: 'cà chua', category: 'vegetable_produce', page: 2, pageSize: 20 });
   await api.getSourcedFood('synthetic-test-source:12345');
   await api.calculateSourcedNutrition([{ foodId: 'synthetic-test-source:12345', grams: 100 }]);
   await api.calculateNutrition([{ foodId: 'food-1', grams: 150 }]);
@@ -48,6 +49,7 @@ test('exposes the existing API methods with their original v1 paths and payloads
   assert.deepEqual(calls, [
     { path: '/api/v1/foods?q=rau%20mu%E1%BB%91ng', options: undefined },
     { path: '/api/v1/foods/search?q=beans&page=2', options: { signal: undefined } },
+    { path: '/api/v1/foods/catalog?q=c%C3%A0+chua&category=vegetable_produce&page=2&pageSize=20', options: { signal: undefined } },
     { path: '/api/v1/foods/synthetic-test-source/12345', options: { signal: undefined } },
     { path: '/api/v1/nutrition/calculate-sourced', options: { method: 'POST', signal: undefined, body: JSON.stringify({ items: [{ foodId: 'synthetic-test-source:12345', grams: 100 }] }) } },
     { path: '/api/v1/nutrition/calculate', options: { method: 'POST', body: '{"items":[{"foodId":"food-1","grams":150}]}' } },
@@ -313,6 +315,8 @@ test('account pantry and shopping-list methods use authenticated /me routes with
   }
   assert.equal(calls[1].options.headers['Idempotency-Key'], 'grocery-intent-1');
   assert.deepEqual(JSON.parse(calls[1].options.body), { savedPlanId: '82b4fefe-81fd-44f1-8be0-905e33f10b16' });
+  await api.createMyShoppingList(null, 'grocery-manual-1');
+  assert.deepEqual(JSON.parse(calls[4].options.body), { mode: 'manual' });
 });
 
 test('care booking and provider workspace methods use authenticated account routes and stable booking idempotency', async () => {

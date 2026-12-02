@@ -1,11 +1,52 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
+import MotionPressable from '../../shared/components/MotionPressable';
 import { api } from '../../services/api';
 import { colors, radius, spacing } from '../../theme/tokens';
+import { motionCurves, motionDurations, useReducedMotion } from '../../theme/motion';
 import DropdownMenu from '../../shared/components/DropdownMenu';
 import { formatLocalDateKey, getRecentLocalDays, loadDiaryHistory } from '../diary/diary-history.cjs';
 import { NUTRIENTS } from '../profile/profile-model.cjs';
+
+const MAX_BAR_HEIGHT = 170;
+const viDateFormatter = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+const AnimatedChartBar = memo(function AnimatedChartBar({ height, reducedMotion }) {
+  const clamped = Math.min(MAX_BAR_HEIGHT, Math.max(0, height));
+  const targetTranslateY = MAX_BAR_HEIGHT - clamped;
+  const translateY = useRef(new Animated.Value(reducedMotion ? targetTranslateY : MAX_BAR_HEIGHT)).current;
+
+  useEffect(() => {
+    if (reducedMotion) {
+      translateY.setValue(targetTranslateY);
+      return undefined;
+    }
+    const animation = Animated.timing(translateY, {
+      toValue: targetTranslateY,
+      duration: motionDurations.chart,
+      easing: motionCurves.easeOut,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [reducedMotion, targetTranslateY, translateY]);
+
+  return (
+    <View style={styles.chartBarMask}>
+      <Animated.View
+        testID="chart-bar"
+        style={[
+          styles.chartBar,
+          {
+            height: MAX_BAR_HEIGHT,
+            transform: [{ translateY }],
+          },
+        ]}
+      />
+    </View>
+  );
+});
 
 const metrics = [
   { key: 'proteinG', label: 'Protein', unit: 'g', icon: '♧' },
@@ -58,6 +99,7 @@ export default function DashboardScreen({ profile, diaryTotals = {}, diary = [],
     return () => { active = false; };
   }, []);
 
+  const reducedMotion = useReducedMotion();
   const hasTodayEntries = diaryHasEntries || diary.length > 0;
   const selectedDay = week.find(day => day.date === selectedDate) || week[week.length - 1];
   const selectedDayReport = history.byDate[selectedDay.date];
@@ -67,9 +109,9 @@ export default function DashboardScreen({ profile, diaryTotals = {}, diary = [],
   const selectedDayError = selectedDay.current ? diaryError : history.errorsByDate[selectedDay.date];
   const selectedDateLabel = selectedDay.current
     ? 'Hôm nay'
-    : new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(selectedDay.dateObject);
+    : viDateFormatter.format(selectedDay.dateObject);
   const dateOptions = week.map(day => {
-    const dateLabel = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(day.dateObject);
+    const dateLabel = viDateFormatter.format(day.dateObject);
     return { value: day.date, label: day.current ? `Hôm nay · ${dateLabel}` : dateLabel };
   });
   const chartValues = week.map(day => {
@@ -99,9 +141,9 @@ export default function DashboardScreen({ profile, diaryTotals = {}, diary = [],
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
     <View style={styles.header}>
       <Text accessibilityRole="header" style={styles.title}>Chỉ số</Text>
-      <TouchableOpacity ref={datePickerRef} accessibilityRole="button" accessibilityLabel={`Chọn ngày báo cáo: ${selectedDateLabel}`} style={styles.todayButton} onPress={() => setDatePickerVisible(true)}>
+      <MotionPressable ref={datePickerRef} accessibilityRole="button" accessibilityLabel={`Chọn ngày báo cáo: ${selectedDateLabel}`} haptic="selection" pressScale={0.96} style={styles.todayButton} onPress={() => setDatePickerVisible(true)}>
         <Text style={styles.todayText}>{selectedDateLabel}　⌄</Text>
-      </TouchableOpacity>
+      </MotionPressable>
     </View>
 
     <View style={styles.metricGrid}>
@@ -137,9 +179,9 @@ export default function DashboardScreen({ profile, diaryTotals = {}, diary = [],
 
     <View style={styles.chartHeading}>
       <Text accessibilityRole="header" style={styles.chartTitle}>Biểu đồ 7 ngày gần nhất</Text>
-      <TouchableOpacity ref={metricPickerRef} accessibilityRole="button" accessibilityLabel={`Chỉ số đang xem: ${activeMetric.label}`} style={styles.metricPicker} onPress={() => setMetricPickerVisible(true)}>
+      <MotionPressable ref={metricPickerRef} accessibilityRole="button" accessibilityLabel={`Chỉ số đang xem: ${activeMetric.label}`} haptic="selection" pressScale={0.96} style={styles.metricPicker} onPress={() => setMetricPickerVisible(true)}>
         <Text style={styles.metricPickerText}>{activeMetric.label}　⌄</Text>
-      </TouchableOpacity>
+      </MotionPressable>
     </View>
 
     <View style={styles.chartCard}>
@@ -150,13 +192,13 @@ export default function DashboardScreen({ profile, diaryTotals = {}, diary = [],
             const value = chartValues[index];
             const dayFailed = day.current ? Boolean(diaryError) : Boolean(history.errorsByDate[day.date]);
             const dayHasEntries = day.current ? hasTodayEntries : Boolean(history.byDate[day.date]?.hasEntries);
-            const height = value !== null && value > 0 ? Math.max(8, value / chartMaximum * 170) : 0;
+            const height = value !== null && value > 0 ? Math.max(8, value / chartMaximum * MAX_BAR_HEIGHT) : 0;
             const dayDescription = `${activeMetric.label} ${day.date}: ${value === null ? dayFailed ? 'không tải được' : 'chưa có dữ liệu dưỡng chất' : !dayHasEntries ? 'chưa ghi món' : `${rounded(value)} ${activeMetric.unit}`}`;
             return <View key={day.key} accessible accessibilityLabel={dayDescription} style={styles.chartColumn}>
               <View style={styles.chartTrack}>
                 {value === null && dayFailed ? <Text testID="chart-unavailable" style={styles.chartMissing}>!</Text> : null}
                 {value === null && !dayFailed ? <Text style={styles.chartMissing}>—</Text> : null}
-                {!!height && <View testID="chart-bar" style={[styles.chartBar, { height }]} />}
+                {!!height && <AnimatedChartBar height={height} reducedMotion={reducedMotion} />}
               </View>
               <Text style={[styles.dayLabel, day.current && styles.dayLabelCurrent]}>{day.label} {day.dateObject.getDate()}</Text>
             </View>;
@@ -166,7 +208,7 @@ export default function DashboardScreen({ profile, diaryTotals = {}, diary = [],
       {historyLoading || diaryLoading ? <Text accessibilityLiveRegion="polite" style={styles.chartNotice}>Đang tải nhật ký 7 ngày gần nhất…</Text> : null}
       {!historyLoading && !diaryLoading && failedDateCount > 0 ? <View>
         <Text accessibilityRole="alert" style={styles.chartNotice}>Không tải được dữ liệu của {failedDateCount} ngày. Các ngày đã tải vẫn được giữ lại.</Text>
-        <TouchableOpacity accessibilityRole="button" style={styles.retryButton} onPress={() => { setRetryVersion(value => value + 1); if (diaryError) onRetryDiary?.(); }}><Text style={styles.retryText}>Tải lại lịch sử</Text></TouchableOpacity>
+        <MotionPressable accessibilityRole="button" haptic="light" style={styles.retryButton} onPress={() => { setRetryVersion(value => value + 1); if (diaryError) onRetryDiary?.(); }}><Text style={styles.retryText}>Tải lại lịch sử</Text></MotionPressable>
       </View> : null}
       {!historyLoading && !diaryLoading && failedDateCount === 0 && !hasEntries ? <Text style={styles.chartNotice}>Chưa có món ăn nào được ghi trong 7 ngày gần nhất.</Text> : null}
     </View>
@@ -231,6 +273,7 @@ const styles = StyleSheet.create({
   chartColumns: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-around' },
   chartColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
   chartTrack: { height: 177, width: 28, justifyContent: 'flex-end', alignItems: 'center' },
+  chartBarMask: { height: MAX_BAR_HEIGHT, width: 28, overflow: 'hidden', borderRadius: 9 },
   chartBar: { width: 28, borderRadius: 9, backgroundColor: '#56C1F5' },
   chartMissing: { color: colors.warning, fontSize: 18, fontWeight: '900' },
   dayLabel: { color: colors.muted, fontSize: 13, marginTop: 7, textTransform: 'capitalize' },

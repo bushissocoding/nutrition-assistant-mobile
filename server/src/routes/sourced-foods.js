@@ -15,6 +15,27 @@ function parseFoodSearch(query, rawPage) {
   return { query: query.trim(), page: Number(rawPage) };
 }
 
+function parseFoodCatalogQuery(query, category, rawPage, rawPageSize) {
+  if (typeof query !== 'string' || query.trim().length > 100) {
+    throw new FoodSourceError('INVALID_FOOD_QUERY', 'Từ khóa tối đa 100 ký tự.');
+  }
+  if (typeof category !== 'string' || category.trim().length > 64) {
+    throw new FoodSourceError('INVALID_FOOD_QUERY', 'Danh mục món ăn không hợp lệ.');
+  }
+  if (typeof rawPage !== 'string' || !/^\d{1,3}$/.test(rawPage) || Number(rawPage) < 1 || Number(rawPage) > 100) {
+    throw new FoodSourceError('INVALID_FOOD_PAGE', 'Trang tìm kiếm phải là số từ 1 đến 100.');
+  }
+  if (typeof rawPageSize !== 'string' || !/^\d{1,2}$/.test(rawPageSize) || Number(rawPageSize) < 1 || Number(rawPageSize) > 60) {
+    throw new FoodSourceError('INVALID_FOOD_PAGE', 'Số món mỗi trang phải từ 1 đến 60.');
+  }
+  return {
+    query: query.trim(),
+    category: category.trim(),
+    page: Number(rawPage),
+    pageSize: Number(rawPageSize),
+  };
+}
+
 function sendFoodSourceError(res, error) {
   if (error?.code === 'INVALID_FOOD_QUERY' || error?.code === 'INVALID_FOOD_PAGE' || error?.code === 'INVALID_FOOD_ID') {
     return res.status(400).json({ error: error.message, code: error.code });
@@ -33,6 +54,21 @@ function createSourcedFoodRouter({ foodSource } = {}) {
     try {
       const normalized = parseFoodSearch(query, rawPage);
       if (!foodSource) throw new FoodSourceError('FOOD_SOURCE_UNAVAILABLE');
+      return res.json(await foodSource.search(normalized.query, { page: normalized.page }));
+    } catch (error) { return sendFoodSourceError(res, error); }
+  });
+
+  router.get('/foods/catalog', async (req, res) => {
+    const query = typeof req.query.q === 'string' ? req.query.q : '';
+    const category = typeof req.query.category === 'string' ? req.query.category : '';
+    const rawPage = req.query.page === undefined ? '1' : req.query.page;
+    const rawPageSize = req.query.pageSize === undefined ? '30' : req.query.pageSize;
+    try {
+      const normalized = parseFoodCatalogQuery(query, category, rawPage, rawPageSize);
+      if (!foodSource) throw new FoodSourceError('FOOD_SOURCE_UNAVAILABLE');
+      if (typeof foodSource.listCatalog === 'function') {
+        return res.json(await foodSource.listCatalog(normalized));
+      }
       return res.json(await foodSource.search(normalized.query, { page: normalized.page }));
     } catch (error) { return sendFoodSourceError(res, error); }
   });

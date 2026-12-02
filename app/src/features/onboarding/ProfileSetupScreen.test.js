@@ -95,3 +95,55 @@ test('skipping optional steps preserves existing allergy exclusions and safety f
 
   expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ allergies: ['tôm'], redFlags: ['chestPain'] }));
 });
+
+test('updates weight and height in decimal increments when swiping the rulers', () => {
+  const onComplete = jest.fn();
+  const screen = render(
+    <ProfileSetupScreen
+      initialProfile={{ username: 'patient_1', age: '28', activityLevel: 'moderate' }}
+      onComplete={onComplete}
+    />,
+  );
+  const scrollEvent = x => ({
+    nativeEvent: {
+      contentOffset: { x, y: 0 },
+      contentSize: { width: 60000, height: 74 },
+      layoutMeasurement: { width: 320, height: 74 },
+    },
+  });
+
+  fireEvent.press(screen.getByText('Bỏ qua'));
+
+  const weightRuler = screen.getByTestId('weight-ruler');
+  fireEvent(weightRuler, 'scrollBeginDrag');
+  fireEvent.scroll(weightRuler, scrollEvent((61.3 - 2) / 0.1 * 12));
+  fireEvent(weightRuler, 'scrollEndDrag', { nativeEvent: { contentOffset: { x: (61.3 - 2) / 0.1 * 12, y: 0 }, velocity: { x: 0 } } });
+  expect(screen.getByLabelText('Cân nặng tính bằng kilogram').props.value).toBe('61.3');
+
+  fireEvent(weightRuler, 'scrollBeginDrag');
+  fireEvent.scroll(weightRuler, scrollEvent((59.7 - 2) / 0.1 * 12));
+  fireEvent(weightRuler, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: (59.7 - 2) / 0.1 * 12, y: 0 } } });
+  expect(screen.getByLabelText('Cân nặng tính bằng kilogram').props.value).toBe('59.7');
+
+  fireEvent.press(screen.getByRole('button', { name: 'Tăng một đơn vị' }));
+  expect(screen.getByLabelText('Cân nặng tính bằng kilogram').props.value).toBe('60.7');
+
+  fireEvent.press(screen.getByText(/Tiếp tục/));
+
+  const heightRuler = screen.getByTestId('height-ruler');
+  fireEvent(heightRuler, 'scrollBeginDrag');
+  fireEvent.scroll(heightRuler, scrollEvent((165.5 - 50) / 0.5 * 14));
+  fireEvent(heightRuler, 'scrollEndDrag', { nativeEvent: { contentOffset: { x: (165.5 - 50) / 0.5 * 14, y: 0 }, velocity: { x: 0 } } });
+  expect(screen.getByLabelText('Chiều cao tính bằng centimet').props.value).toBe('165.5');
+
+  fireEvent.press(screen.getByText(/Tiếp tục/));
+  fireEvent.press(screen.getByText(/Tiếp tục/));
+  fireEvent.press(screen.getByText('Bỏ qua'));
+  fireEvent.press(screen.getByText('Bỏ qua'));
+  fireEvent.press(screen.getByText('Bỏ qua'));
+
+  expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({
+    weightKg: '60.7',
+    heightCm: '165.5',
+  }));
+});
