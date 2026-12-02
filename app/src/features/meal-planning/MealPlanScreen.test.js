@@ -82,7 +82,10 @@ test('matches the meal reference and opens the food detail layout', async () => 
   expect(screen.getByText('5 g')).toBeTruthy();
   expect(screen.getByText('Glucid')).toBeTruthy();
   expect(screen.getByText('115 g')).toBeTruthy();
-  expect(screen.getByText('Thực đơn mẫu minh họa')).toBeTruthy();
+  expect(screen.queryByText('Thực đơn mẫu minh họa')).toBeNull();
+  expect(screen.queryByText(/Các thanh chỉ dùng mốc/)).toBeNull();
+  expect(screen.queryByText(/Số liệu minh họa,/)).toBeNull();
+  expect(screen.queryByText(/Thông tin dinh dưỡng chỉ mang tính tham khảo/)).toBeNull();
 
   fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Trứng và bánh mì' }));
   expect(screen.getByRole('header', { name: 'FOOD' })).toBeTruthy();
@@ -114,7 +117,7 @@ test('switches between the current and next week while preserving the weekday', 
   expect(screen.getByRole('button', { name: 'Tuần này' }).props.accessibilityState.selected).toBe(false);
   expect(screen.getByText('TUẦN SAU')).toBeTruthy();
   expect(screen.getByText('Trứng và bánh mì')).toBeTruthy();
-  expect(screen.getByText('Thực đơn mẫu minh họa')).toBeTruthy();
+  expect(screen.queryByText('Thực đơn mẫu minh họa')).toBeNull();
   expect(screen.queryByText('Chưa có thực đơn cho ngày này')).toBeNull();
   expect(screen.queryByText('Tạo thực đơn')).toBeNull();
   expect(api.createMyMealPlan).not.toHaveBeenCalled();

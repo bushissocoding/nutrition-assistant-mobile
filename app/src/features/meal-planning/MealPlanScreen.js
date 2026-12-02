@@ -182,9 +182,6 @@ function NutritionTracker({ plan }) {
           accessibilityLabel={item.label + ', mốc minh họa'}
         />
       ))}
-      <Text style={styles.trackerDisclaimer}>
-        Các thanh chỉ dùng mốc minh họa để trình bày, không phải mục tiêu cá nhân hay tư vấn y tế.
-      </Text>
     </View>
   );
 }
@@ -494,7 +491,6 @@ export default function MealPlanScreen({
 
         {hasMeals ? (
           <>
-            {isSample && <Text style={styles.sampleBadge}>Thực đơn mẫu minh họa</Text>}
             <ScrollView
               ref={carouselRef}
               horizontal
@@ -542,9 +538,9 @@ export default function MealPlanScreen({
               </View>
             )}
             <NutritionTracker plan={activePlan} />
-            {(isSample || activePlan?.limitations?.length > 0) && (
+            {!isSample && activePlan?.limitations?.length > 0 && (
               <Text style={styles.disclaimer}>
-                {isSample ? 'Số liệu minh họa, không được cá nhân hóa và không phải tư vấn dinh dưỡng.' : activePlan.limitations.join(' ')}
+                {activePlan.limitations.join(' ')}
               </Text>
             )}
           </>
@@ -568,7 +564,6 @@ export default function MealPlanScreen({
             )}
           </View>
         )}
-        <Text style={styles.disclaimer}>Thông tin dinh dưỡng chỉ mang tính tham khảo, không thay thế tư vấn y tế.</Text>
       </ScrollView>
 
       <Modal visible={deleteDialogVisible} transparent animationType="fade" onRequestClose={() => setDeleteDialogVisible(false)}>
@@ -665,7 +660,6 @@ const styles = StyleSheet.create({
   readOnlyNotice: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.sm, backgroundColor: colors.canvas },
   readOnlyIcon: { color: colors.muted, fontSize: 17, fontWeight: '700' },
   readOnlyText: { flex: 1, color: colors.muted, fontSize: 12, lineHeight: 17 },
-  sampleBadge: { alignSelf: 'flex-start', color: colors.primaryDark, backgroundColor: colors.softBlue, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, borderRadius: radius.pill, fontSize: 11, fontWeight: '700', marginBottom: spacing.xs },
   mealCarousel: { gap: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.sm },
   mealCard: { position: 'relative', width: 180, minHeight: 220, alignItems: 'center', backgroundColor: colors.surface, paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: spacing.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, shadowColor: '#1D2C49', shadowOpacity: 0.12, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   mealCardEditing: { borderColor: colors.primary },
@@ -689,7 +683,6 @@ const styles = StyleSheet.create({
   metricValue: { color: colors.text, fontSize: 10, fontWeight: '700' },
   progressTrack: { height: 13, borderRadius: radius.pill, backgroundColor: '#D8D8D8', overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.primary },
-  trackerDisclaimer: { color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: spacing.xs },
   emptyState: { alignItems: 'center', borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.xl, paddingVertical: spacing.xxl, marginTop: spacing.md, backgroundColor: colors.surface },
   emptyIllustration: { width: 74, height: 74, alignItems: 'center', justifyContent: 'center', borderRadius: 37, backgroundColor: colors.softBlue, marginBottom: spacing.md },
   emptyGlyph: { fontSize: 36 },
