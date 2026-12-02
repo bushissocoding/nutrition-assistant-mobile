@@ -18,7 +18,8 @@ const CORE_NUTRIENTS = Object.freeze({
 const FOOD_PAGE_SIZE = 30;
 
 function sha256(bytes) {
-  return createHash('sha256').update(bytes).digest('hex');
+  const text = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes);
+  return createHash('sha256').update(text.replace(/\r\n/g, '\n'), 'utf8').digest('hex');
 }
 
 function parseCsv(bytes) {

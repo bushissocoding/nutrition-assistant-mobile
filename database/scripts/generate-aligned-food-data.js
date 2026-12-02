@@ -38,7 +38,8 @@ const PRICE_REFERENCES = Object.freeze([
 ]);
 
 function sha256(bytes) {
-  return createHash('sha256').update(bytes).digest('hex');
+  const text = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes);
+  return createHash('sha256').update(text.replace(/\r\n/g, '\n'), 'utf8').digest('hex');
 }
 
 function normalize(value) {
