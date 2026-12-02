@@ -62,6 +62,11 @@ test('matches the meal reference and opens the food detail layout', async () => 
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
   expect(screen.getByRole('header', { name: 'Thực Đơn' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: 'Thực Đơn' }).props.style).toEqual(expect.objectContaining({
+    position: 'absolute',
+    left: 0,
+    right: 0,
+  }));
   expect(screen.getByRole('button', { name: 'Hiện tại' }).props.accessibilityState.selected).toBe(true);
   expect(screen.getByText('Trứng và bánh mì')).toBeTruthy();
   expect(screen.getByText('Tô salad')).toBeTruthy();

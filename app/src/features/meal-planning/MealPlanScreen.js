@@ -667,7 +667,7 @@ const styles = StyleSheet.create({
   header: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headerBack: { width: 34, minHeight: 44, alignItems: 'flex-start', justifyContent: 'center' },
   headerBackText: { color: colors.primary, fontSize: 34, lineHeight: 38 },
-  title: { flex: 1, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' },
+  title: { position: 'absolute', left: 0, right: 0, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' },
   weekSelector: { flexDirection: 'row', alignItems: 'center', width: 110, padding: 2, borderRadius: radius.pill, backgroundColor: colors.softBlue },
   weekOption: { flex: 1, minHeight: 28, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, paddingHorizontal: 2 },
   weekOptionSelected: { backgroundColor: colors.surface, shadowColor: '#1D2C49', shadowOpacity: 0.1, shadowRadius: 3, elevation: 1 },
