@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const { loadDatabaseBrowser, mapSnapshotNutrition, parseCsv, buildRatingSummaries } = require('../src/services/database-browser');
+const { loadDatabaseBrowser, mapSnapshotNutrition, parseCsv } = require('../src/services/database-browser');
 const { createDatabaseBrowserRouter, parseListQuery } = require('../src/routes/database-browser');
 
 async function withServer(t, browser) {
@@ -21,37 +21,36 @@ test('CSV reader handles UTF-8 BOM, quoted commas, escaped quotes, and multiline
   assert.throws(() => parseCsv('id,text\n1,"unfinished'), /inside a quoted field/);
 });
 
-test('local browser indexes all supplied tables and searches without returning rating user IDs', () => {
+test('local browser indexes aligned datasets and every recipe/price points to an exact nutrition record', () => {
   const browser = loadDatabaseBrowser();
-  assert.deepEqual(browser.index.counts, { nutrition: 1024, recipes: 4000, ratings: 182678, prices: 2150, priceCategories: 49 });
+  assert.deepEqual(browser.index.counts, {
+    nutrition: 1024, recipes: 1024, prices: 1024, exactPriceMatches: 2, generatedPriceEstimates: 1022, priceCategories: 13,
+  });
 
   const food = browser.searchNutrition('chuối khô')[0];
   assert.equal(food.name, 'Chuối khô');
   assert.equal(food.components[0].unit, 'Kcal');
   assert.equal(food.source.id, 'vietnam-nin-lookup-scrape');
 
-  const recipe = browser.searchRecipes('mực ống hấp củ đậu')[0];
-  assert.equal(recipe.sourceRecordId, '0');
-  assert.ok(recipe.ratingSummary.count > 0);
-  assert.equal(Object.hasOwn(recipe, 'userId'), false);
-  assert.equal(JSON.stringify(recipe).includes('userId'), false);
+  const nutritionIds = new Set(browser.searchNutrition('').map(item => `vietnam-nin:${item.id.replace(/^nin-/, '')}`));
+  const recipe = browser.searchRecipes('Cơm gà')[0];
+  assert.equal(recipe.nutritionFoodCode, 'SFF-121033');
+  assert.equal(recipe.nutritionFoodId, 'vietnam-nin:SFF-121033-918');
+  assert.equal(recipe.status, 'draft');
+  assert.ok(nutritionIds.has(recipe.nutritionFoodId));
+  for (const row of browser.searchRecipes('')) assert.ok(nutritionIds.has(row.nutritionFoodId));
+  for (const row of browser.searchPrices('')) assert.ok(nutritionIds.has(row.nutritionFoodId));
 
-  const product = browser.searchPrices('meiji')[0];
-  assert.equal(product.effectivePriceVnd, 92000);
+  const product = browser.searchPrices('Củ đậu')[0];
+  assert.equal(product.effectivePriceVnd, 29900);
+  assert.equal(product.nutritionFoodCode, 'VPF-000201');
+  assert.equal(product.priceKind, 'observed-exact-name-match');
   assert.equal(product.source.id, 'winmart-price-scrape');
+  const estimate = browser.searchPrices('Chuối khô')[0];
+  assert.equal(estimate.priceKind, 'generated-category-estimate');
+  assert.equal(estimate.effectivePriceVnd, null);
+  assert.equal(estimate.budgetEligible, false);
   assert.ok(browser.index.sources.every(source => /^[a-f0-9]{64}$/.test(source.snapshot)));
-});
-
-test('rating aggregation contains only validated per-food sums and counts', () => {
-  const summary = buildRatingSummaries([
-    { userId: 'private-a', foodId: 'food-a', rating: '2.5' },
-    { userId: 'private-b', foodId: 'food-a', rating: '4.5' },
-    { userId: 'private-c', foodId: 'food-a', rating: 'not-a-number' },
-    { userId: 'private-d', foodId: 'food-b', rating: '6' },
-  ]);
-  assert.deepEqual(summary.get('food-a'), { total: 7, count: 2 });
-  assert.equal(summary.has('food-b'), false);
-  assert.equal(JSON.stringify([...summary]), '[["food-a",{"total":7,"count":2}]]');
 });
 
 test('nutrition snapshot source maps only supported components and keeps unknown values missing', async () => {
@@ -93,7 +92,9 @@ test('dataset API pages the three supplied data tables and rejects malformed que
   const base = await withServer(t, browser);
   const manifest = await fetch(base);
   assert.equal(manifest.status, 200);
-  assert.equal((await manifest.json()).counts.recipes, 4000);
+  const manifestBody = await manifest.json();
+  assert.equal(manifestBody.counts.recipes, 1024);
+  assert.equal(manifestBody.counts.generatedPriceEstimates, 1022);
 
   const nutrition = await fetch(`${base}/nutrition?q=${encodeURIComponent('chuối khô')}&limit=1&offset=0`);
   const nutritionBody = await nutrition.json();
@@ -101,11 +102,15 @@ test('dataset API pages the three supplied data tables and rejects malformed que
   assert.equal(nutritionBody.items.length, 1);
   assert.equal(nutritionBody.pagination.total, 1);
 
-  const recipes = await fetch(`${base}/recipes?q=${encodeURIComponent('mực ống hấp củ đậu')}&limit=1`);
-  assert.equal((await recipes.json()).items[0].sourceRecordId, '0');
+  const recipes = await fetch(`${base}/recipes?q=${encodeURIComponent('Cơm gà')}&limit=1`);
+  const recipeBody = await recipes.json();
+  assert.equal(recipeBody.items[0].nutritionFoodCode, 'SFF-121033');
+  assert.equal(recipeBody.items[0].nutritionFoodId, 'vietnam-nin:SFF-121033-918');
 
-  const prices = await fetch(`${base}/prices?q=meiji&limit=1`);
-  assert.equal((await prices.json()).items[0].effectivePriceVnd, 92000);
+  const prices = await fetch(`${base}/prices?q=Củ đậu&limit=1`);
+  const priceBody = await prices.json();
+  assert.equal(priceBody.items[0].effectivePriceVnd, 29900);
+  assert.equal(priceBody.items[0].nutritionFoodCode, 'VPF-000201');
 
   const invalid = await fetch(`${base}/nutrition?q=x`);
   assert.equal(invalid.status, 400);

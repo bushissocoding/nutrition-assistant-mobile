@@ -15,8 +15,8 @@ CC BY 4.0 permits sharing and adaptation, including commercial use, with attribu
 ## Per-dataset license files
 
 - [`Nutrition/LICENSE.md`](Nutrition/LICENSE.md) — Nutrition snapshot files (`vdd_mon_an.json`, `vdd_mon_an.csv`)
-- [`price/LICENSE.md`](price/LICENSE.md) — Retail price and category snapshot files (`winmart_prices.json`, `winmart_prices.csv`, `winmart_categories.json`)
-- [`recipe/LICENSE.md`](recipe/LICENSE.md) — Raw and cleaned ViFoodRec recipe and rating files (`Raw Dataset/*.csv`, `Clean Dataset/*.csv`)
+- [`price/LICENSE.md`](price/LICENSE.md) — Generated estimate ranges plus the retained exact-name WinMart observations and category snapshot
+- [`recipe/LICENSE.md`](recipe/LICENSE.md) — Original generated recipe drafts; upstream recipe exports are excluded and removed from the current checkout
 
 ## Material not covered by this grant
 
@@ -25,11 +25,11 @@ The CC BY 4.0 grant above does **not** license third-party content or rights in 
 | Files | Excluded material / current status |
 |---|---|
 | `Nutrition/vdd_mon_an.json` and `Nutrition/vdd_mon_an.csv` | Food records, nutrition values, and image links retrieved from `viendinhduong.vn` (`../food_data_scrape.py`), attributed to the National Institute of Nutrition (Viện Dinh dưỡng, Bộ Y tế Việt Nam). The exact source edition and permission to copy or redistribute remain unverified. |
-| `recipe/Raw Dataset/food_dataset_cookyweb.csv` | Recipe text, images/links (`image.cooky.vn`), and other source material attributed to Cooky (`cooky.vn`) and upstream ViFoodRec compilation. No redistribution grant is recorded here. |
-| `recipe/Raw Dataset/food_dataset_mnmnweb.csv` | Recipe text, images/links (`monngonmoingay.com`), and other source material attributed to Món Ngon Mỗi Ngày (`monngonmoingay.com`) and upstream ViFoodRec compilation. No redistribution grant is recorded here. |
-| `recipe/Clean Dataset/foods.csv` | Upstream ViFoodRec recipe compilation (Chi Thanh Dang, Thuy Hong Thi Dang, and Quoc An Tran Huynh) and source material inherited from `monngonmoingay.com`, plus any separately authored cleaning or arrangement. The license covers only the contributor's own cleaning/arrangement to the extent those contributions are protectable and licensable. |
-| `recipe/Clean Dataset/ratings.csv` | Upstream ViFoodRec rating records (`userId`, `foodId`, `rating`) and any personal or pseudonymous information. This notice does not establish that the records are synthetic, that privacy rights are cleared, or that the source data may be redistributed. |
-| `price/winmart_prices.json`, `price/winmart_prices.csv`, and `price/winmart_categories.json` | Product descriptions, identifiers, images/links, prices, and category source material retrieved from WinMart (`winmart.vn`, `../winmart.py`) or other third parties. No redistribution grant is recorded here. |
+| Previous `recipe/Raw Dataset/*.csv` and `recipe/Clean Dataset/*.csv` exports | Upstream recipe text, images/links, and rating records attributed to Cooky, Món Ngon Mỗi Ngày and ViFoodRec. These files are removed from the current checkout; no redistribution grant is recorded here. |
+| `price/winmart_prices.json`, `price/winmart_prices.csv`, and `price/winmart_categories.json` | The two retained exact-name product observations and category metadata remain third-party WinMart material; no redistribution grant is recorded here. |
+| `Nutrition/vdd_mon_an.json` and `.csv` | Food names and row identifiers reused as reference labels in generated records remain covered by the nutrition-source rights status above; this notice does not grant rights in those upstream labels or nutrient values. |
+
+The project-generated recipe descriptions and low-confidence price estimate ranges in `recipe/generated_recipes.json` and `price/generated_prices.json` are covered only to the extent of the contributor-owned wording, template output and arrangement. The generated recipe's linked NIN name and code, and the two exact WinMart observations, are not relicensed by this notice. The price estimates are explicitly synthetic and must not be presented as retailer quotes.
 
 An absent or unverified third-party license is not replaced by this notice. Keep the repository's source attribution and access controls, and obtain and record the relevant source permission before publicly redistributing excluded material. A source permission should identify the exact snapshot/files and permitted actions; merely having a copy does not establish redistribution rights.
 

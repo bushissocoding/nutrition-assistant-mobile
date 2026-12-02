@@ -12,7 +12,7 @@ jest.mock('../../services/api', () => ({ api: {
 
 const index = {
   version: 'local-test-v1',
-  counts: { nutrition: 1024, recipes: 4000, prices: 2150 },
+  counts: { nutrition: 1024, recipes: 1024, prices: 1024, exactPriceMatches: 2, generatedPriceEstimates: 1022 },
   priceCategories: [{ name: 'Sữa tươi', parent: 'Sữa', slug: 'sua-tuoi' }],
   notice: 'Dữ liệu tham khảo trong prototype.',
 };
@@ -22,8 +22,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   api.getDatasetIndex.mockResolvedValue(index);
   api.searchDatasetNutrition.mockResolvedValue(page([{ id: 'nin-1', code: 'VPF-1', name: 'Chuối khô', sourceRow: 1, components: [{ key: 'nang-luong', name: 'Năng lượng', amount: 161, unit: 'Kcal' }], source: { name: 'Viện Dinh dưỡng', url: 'https://nutrition.example.test', snapshot: 'abc123456789' } }]));
-  api.searchDatasetRecipes.mockResolvedValue(page([{ id: 'recipe-1', name: 'Mực hấp', dishType: 'Món mặn', servingSize: '4 người', cookingTimeMinutes: 30, ingredients: 'Mực ống', cookingMethod: 'Hấp chín.', nutritionAsPublished: { energyKcal: 220, proteinG: 30, fatG: 4 }, ratingSummary: { average: 4.1, count: 54 }, source: { name: 'ViFoodRec', url: 'https://recipes.example.test', snapshot: 'def123456789' } }]));
-  api.searchDatasetPrices.mockResolvedValue(page([{ id: 'price-1', sku: '10196814G1', name: 'Sữa Meiji', category: 'Sữa', subcategory: 'Sữa tươi', effectivePriceVnd: 92000, packageAmount: 946, packageBaseUnit: 'ml', pricePer100BaseUnitsVnd: 9725.16, sourceRow: 1, source: { name: 'WinMart', url: 'https://winmart.example.test', snapshot: 'ghi123456789' } }]));
+  api.searchDatasetRecipes.mockResolvedValue(page([{ id: 'recipe-1', name: 'Mực hấp', nutritionFoodCode: 'VPF-000100', dishType: 'Gợi ý tạo tự động', servingSize: '1 phần mẫu', cookingTimeMinutes: 20, ingredients: [{ name: 'Mực hấp', amount: 200, unit: 'g' }], cookingMethod: 'Hấp chín.', nutritionUsage: 'Chỉ dùng để tra cứu.', status: 'draft', source: { name: 'Gợi ý công thức minh họa', generatedOn: '2026-12-02', snapshot: 'def123456789' } }]));
+  api.searchDatasetPrices.mockResolvedValue(page([{ id: 'price-1', sku: '10053939KG', name: 'Củ đậu', nutritionFoodCode: 'VPF-000201', category: 'Rau củ', priceKind: 'observed-exact-name-match', effectivePriceVnd: 29900, packageAmount: 1000, packageBaseUnit: 'g', pricePer100BaseUnitsVnd: 2990, sourceRow: 1, source: { name: 'WinMart', url: 'https://winmart.example.test', snapshot: 'ghi123456789' } }]));
 });
 
 test('browses nutrition records, recipe records, and retail price snapshots from the API', async () => {
@@ -31,25 +31,26 @@ test('browses nutrition records, recipe records, and retail price snapshots from
   expect(await screen.findByText('Chuối khô')).toBeTruthy();
   expect(screen.getByText('Năng lượng: 161 Kcal')).toBeTruthy();
   expect(screen.getByText(/https:\/\/nutrition\.example\.test/)).toBeTruthy();
-  expect(screen.getByText(/không được dùng để tạo thực đơn cá nhân/)).toBeTruthy();
+  expect(screen.getByText(/không được dùng để tạo thực đơn, tính dinh dưỡng/)).toBeTruthy();
 
   fireEvent.press(screen.getByRole('tab', { name: /Công thức/ }));
   expect(await screen.findByText('Mực hấp')).toBeTruthy();
-  expect(screen.getByText('Tổng hợp điểm trong bộ dữ liệu: 4.1/5 · 54 lượt (có thể gồm giá trị được điền).')).toBeTruthy();
+  expect(screen.getByText(/Thực phẩm liên kết: VPF-000100/)).toBeTruthy();
+  expect(screen.getByText(/Bản nháp tự động/)).toBeTruthy();
   expect(screen.getByText('Hấp chín.')).toBeTruthy();
 
-  fireEvent.press(screen.getByRole('tab', { name: /Giá WinMart/ }));
-  expect(await screen.findByText('Sữa Meiji')).toBeTruthy();
-  expect(screen.getByText('92.000 ₫')).toBeTruthy();
-  expect(screen.getByText('Sữa tươi')).toBeTruthy();
+  fireEvent.press(screen.getByRole('tab', { name: /Giá tham khảo/ }));
+  expect(await screen.findByText('Củ đậu')).toBeTruthy();
+  expect(screen.getByText('29.900 ₫')).toBeTruthy();
+  expect(screen.getByText(/Mã dinh dưỡng VPF-000201/)).toBeTruthy();
   expect(api.searchDatasetPrices).toHaveBeenLastCalledWith({ q: '', limit: 30, offset: 0, category: '' });
 });
 
 test('searches the selected table and exposes the price category filter', async () => {
   const screen = render(<DatabaseBrowserScreen onBack={jest.fn()} />);
   await screen.findByText('Chuối khô');
-  fireEvent.press(screen.getByRole('tab', { name: /Giá WinMart/ }));
-  await screen.findByText('Sữa Meiji');
+  fireEvent.press(screen.getByRole('tab', { name: /Giá tham khảo/ }));
+  await screen.findByText('Củ đậu');
   fireEvent.press(screen.getByRole('button', { name: 'Sữa tươi' }));
   await waitFor(() => expect(api.searchDatasetPrices).toHaveBeenLastCalledWith({ q: '', limit: 30, offset: 0, category: 'Sữa tươi' }));
   fireEvent.changeText(screen.getByLabelText('Tìm trong bộ dữ liệu'), 'meiji');
