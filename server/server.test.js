@@ -97,19 +97,24 @@ const scopedHeaders = extra => ({ 'content-type': 'application/json', 'X-Demo-Na
     assert.match(catalog.catalog.notice, /Viện Dinh dưỡng/);
     assert.match(catalog.catalog.notice, /quyền tái phân phối/);
 
-    const searchResponse = await fetch(`${base}/api/v1/foods/search?q=rau`);
-    assert.equal(searchResponse.status, 503);
-    assert.equal((await searchResponse.json()).code, 'FOOD_SOURCE_UNAVAILABLE');
-    const detailResponse = await fetch(`${base}/api/v1/foods/vietnam-nin/record-1`);
-    assert.equal(detailResponse.status, 503);
-    assert.equal((await detailResponse.json()).code, 'FOOD_SOURCE_UNAVAILABLE');
+    const searchResponse = await fetch(`${base}/api/v1/foods/search?q=${encodeURIComponent('chuối khô')}`);
+    const searchResult = await searchResponse.json();
+    assert.equal(searchResponse.status, 200);
+    assert.equal(searchResult.items[0].name, 'Chuối khô');
+    assert.equal(searchResult.environmentScope, 'development-and-test-only');
+    const detailResponse = await fetch(`${base}/api/v1/foods/vietnam-nin/VPF-000428-5`);
+    const detailResult = await detailResponse.json();
+    assert.equal(detailResponse.status, 200);
+    assert.equal(detailResult.food.id, 'vietnam-nin:VPF-000428-5');
 
     const calculationResponse = await fetch(`${base}/api/v1/nutrition/calculate-sourced`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ items: [{ foodId: 'vietnam-nin:record-1', grams: 100 }] }),
+      body: JSON.stringify({ items: [{ foodId: 'vietnam-nin:VPF-000428-5', grams: 50 }] }),
     });
-    assert.equal(calculationResponse.status, 503);
-    assert.equal((await calculationResponse.json()).code, 'FOOD_SOURCE_UNAVAILABLE');
+    const calculation = await calculationResponse.json();
+    assert.equal(calculationResponse.status, 200);
+    assert.equal(calculation.items[0].nutrients.energyKcal, 80.5);
+    assert.equal(calculation.items[0].nutrients.carbohydrateG, null);
     const invalidCalculation = await fetch(`${base}/api/v1/nutrition/calculate`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ items: [{ foodId: 'missing', grams: 10 }] }),

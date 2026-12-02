@@ -103,10 +103,10 @@ test('passes a feasible backend plan to the create-list flow and displays proven
   expect(api.createMyMealPlan.mock.calls[0][0]).not.toHaveProperty('hardLimits');
 });
 
-test('keeps food lookup and sourced calculations paused until NIN data rights are confirmed', () => {
+test('enables source food lookup and portion calculation while plan generation stays separate', () => {
   const screen = render(<MealPlanScreen profile={profile} />);
-  expect(screen.getByText(/Tra cứu và tính dinh dưỡng đang tạm dừng/)).toBeTruthy();
-  expect(screen.getByLabelText('Tìm thực phẩm').props.editable).toBe(false);
+  expect(screen.getByText(/snapshot nguồn trong môi trường phát triển/)).toBeTruthy();
+  expect(screen.getByLabelText('Tìm thực phẩm').props.editable).not.toBe(false);
   expect(api.searchSourcedFoods).not.toHaveBeenCalled();
   expect(api.calculateSourcedNutrition).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: 'Tính dinh dưỡng theo nguồn dữ liệu' }).props.accessibilityState?.disabled).toBe(true);

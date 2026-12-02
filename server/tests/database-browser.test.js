@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const { loadDatabaseBrowser, parseCsv, buildRatingSummaries } = require('../src/services/database-browser');
+const { loadDatabaseBrowser, mapSnapshotNutrition, parseCsv, buildRatingSummaries } = require('../src/services/database-browser');
 const { createDatabaseBrowserRouter, parseListQuery } = require('../src/routes/database-browser');
 
 async function withServer(t, browser) {
@@ -52,6 +52,31 @@ test('rating aggregation contains only validated per-food sums and counts', () =
   assert.deepEqual(summary.get('food-a'), { total: 7, count: 2 });
   assert.equal(summary.has('food-b'), false);
   assert.equal(JSON.stringify([...summary]), '[["food-a",{"total":7,"count":2}]]');
+});
+
+test('nutrition snapshot source maps only supported components and keeps unknown values missing', async () => {
+  const browser = loadDatabaseBrowser();
+  const source = browser.createNutritionFoodSource();
+  const result = await source.search('chuối khô');
+  const food = result.items[0];
+  assert.equal(food.id, 'vietnam-nin:VPF-000428-5');
+  assert.equal(food.basis.ediblePortion, true);
+  assert.equal(food.nutrition.values.energyKcal.value, 161);
+  assert.equal(food.nutrition.values.energyKcal.unit, 'kcal');
+  assert.equal(food.nutrition.values.carbohydrateG.value, null);
+  assert.equal(food.nutrition.values.carbohydrateG.status, 'missing');
+  assert.equal((await source.getFood('VPF-000428-5')).id, food.id);
+  assert.equal(result.environmentScope, 'development-and-test-only');
+
+  const mapped = mapSnapshotNutrition([
+    { key: 'nang-luong', amount: 140, unit_name: 'Kcal' },
+    { key: 'chat-dam', amount: 120, unit_name: 'g' },
+    { key: 'natri', amount: 500, unit_name: 'mg' },
+  ], 'sha256:fixture#/0');
+  assert.equal(mapped.values.energyKcal.value, 140);
+  assert.equal(mapped.values.proteinG.value, null);
+  assert.equal(mapped.values.proteinG.status, 'missing');
+  assert.equal(mapped.values.sodiumMg.value, 500);
 });
 
 test('dataset list query validates bounded search, pagination, and category values', () => {
