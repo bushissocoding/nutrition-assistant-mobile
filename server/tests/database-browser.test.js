@@ -1,8 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const express = require('express');
 const { loadDatabaseBrowser, mapSnapshotNutrition, parseCsv } = require('../src/services/database-browser');
 const { createDatabaseBrowserRouter, parseListQuery } = require('../src/routes/database-browser');
+
+const DATABASE_DATA = path.resolve(__dirname, '../../database/data');
 
 async function withServer(t, browser) {
   const app = express();
@@ -24,7 +28,7 @@ test('CSV reader handles UTF-8 BOM, quoted commas, escaped quotes, and multiline
 test('local browser indexes aligned datasets and every recipe/price points to an exact nutrition record', () => {
   const browser = loadDatabaseBrowser();
   assert.deepEqual(browser.index.counts, {
-    nutrition: 1024, recipes: 1024, prices: 1024, exactPriceMatches: 2, generatedPriceEstimates: 1022, priceCategories: 13,
+    nutrition: 1024, recipes: 1024, prices: 1024, exactPriceMatches: 2, priceEstimates: 1022, priceCategories: 13,
   });
 
   const food = browser.searchNutrition('chuối khô')[0];
@@ -47,10 +51,25 @@ test('local browser indexes aligned datasets and every recipe/price points to an
   assert.equal(product.priceKind, 'observed-exact-name-match');
   assert.equal(product.source.id, 'winmart-price-scrape');
   const estimate = browser.searchPrices('Chuối khô')[0];
-  assert.equal(estimate.priceKind, 'generated-category-estimate');
+  assert.equal(estimate.priceKind, 'category-estimate');
   assert.equal(estimate.effectivePriceVnd, null);
   assert.equal(estimate.budgetEligible, false);
   assert.ok(browser.index.sources.every(source => /^[a-f0-9]{64}$/.test(source.snapshot)));
+});
+
+test('CSV companions preserve all JSON records and encode nested values as JSON cells', () => {
+  const datasets = [
+    { json: 'recipe/food_recipes.json', csv: 'recipe/food_recipes.csv', nestedKey: 'ingredients' },
+    { json: 'price/food_prices.json', csv: 'price/food_prices.csv', nestedKey: 'source' },
+  ];
+  for (const dataset of datasets) {
+    const document = JSON.parse(fs.readFileSync(path.join(DATABASE_DATA, dataset.json), 'utf8'));
+    const rows = parseCsv(fs.readFileSync(path.join(DATABASE_DATA, dataset.csv)));
+    assert.equal(rows.length, document.records.length, dataset.csv);
+    const jsonColumn = JSON.stringify(document.records[0][dataset.nestedKey]);
+    assert.equal(rows[0][dataset.nestedKey], jsonColumn, dataset.csv);
+    assert.equal(rows[0].nutritionFoodId, document.records[0].nutritionFoodId, dataset.csv);
+  }
 });
 
 test('nutrition snapshot source maps only supported components and keeps unknown values missing', async () => {
@@ -94,7 +113,7 @@ test('dataset API pages the three supplied data tables and rejects malformed que
   assert.equal(manifest.status, 200);
   const manifestBody = await manifest.json();
   assert.equal(manifestBody.counts.recipes, 1024);
-  assert.equal(manifestBody.counts.generatedPriceEstimates, 1022);
+  assert.equal(manifestBody.counts.priceEstimates, 1022);
 
   const nutrition = await fetch(`${base}/nutrition?q=${encodeURIComponent('chuối khô')}&limit=1&offset=0`);
   const nutritionBody = await nutrition.json();

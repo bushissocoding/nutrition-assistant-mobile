@@ -5,12 +5,14 @@ const { parseCsv } = require('../../server/src/services/database-browser');
 
 const ROOT = path.resolve(__dirname, '../..');
 const DATA = path.join(ROOT, 'database/data');
-const GENERATED_ON = '2026-12-02';
+const CREATED_ON = '2026-12-02';
 const nutritionPath = path.join(DATA, 'Nutrition/vdd_mon_an.json');
 const pricesCsvPath = path.join(DATA, 'price/winmart_prices.csv');
 const pricesJsonPath = path.join(DATA, 'price/winmart_prices.json');
-const generatedPricesPath = path.join(DATA, 'price/generated_prices.json');
-const generatedRecipesPath = path.join(DATA, 'recipe/generated_recipes.json');
+const foodPricesPath = path.join(DATA, 'price/food_prices.json');
+const foodPricesCsvPath = path.join(DATA, 'price/food_prices.csv');
+const foodRecipesPath = path.join(DATA, 'recipe/food_recipes.json');
+const foodRecipesCsvPath = path.join(DATA, 'recipe/food_recipes.csv');
 
 const PRICE_BASELINES_VND_PER_100 = Object.freeze({
   produce: 7500,
@@ -143,29 +145,31 @@ function recipeDraft(food, group, rowIndex) {
     steps = [`Kiểm tra và sơ chế ${name} theo hướng dẫn bảo quản hoặc nhãn sản phẩm.`, 'Chia thành một phần dùng thử; có thể thêm thành phần phụ tùy chọn nếu phù hợp.', 'Dùng ngay sau khi chuẩn bị.'];
   }
   return {
-    id: `generated-recipe-${food.code}-${rowIndex + 1}`,
+    id: `recipe-${food.code}-${rowIndex + 1}`,
     nutritionFoodCode: food.code,
     nutritionFoodId,
     nutritionSourceRow: rowIndex + 1,
     name,
-    description: 'Bản nháp gợi ý do chương trình tạo từ tên thực phẩm; chưa được kiểm tra công thức hoặc khẩu phần.',
-    dishType: `Gợi ý tạo tự động · ${categoryLabel(group)}`,
+    description: 'Bản nháp gợi ý theo tên thực phẩm; công thức và khẩu phần chưa được kiểm tra.',
+    dishType: `Gợi ý minh họa · ${categoryLabel(group)}`,
     servingSize: '1 phần minh họa; khối lượng chưa được thẩm định',
     cookingTimeMinutes: method === 'fresh-serving' || method === 'serve' || method === 'assemble' ? 5 : 20,
     ingredients: [main, ...support],
     cookingMethod: steps.join(' '),
-    tags: ['generated-draft', group],
-    nutritionUsage: 'Chỉ liên kết tới mã thực phẩm để tra cứu; thành phần và cách làm tạo tự động không được dùng để tính dinh dưỡng.',
+    tags: ['draft', group],
+    nutritionUsage: 'Chỉ liên kết tới mã thực phẩm để tra cứu; thành phần và cách làm chưa được kiểm chứng nên không dùng để tính dinh dưỡng.',
     budgetUsage: 'Không dùng để tính ngân sách; các nguyên liệu phụ chưa có ánh xạ giá đầy đủ.',
     status: 'draft',
-    generatedBy: 'nutrition-assistant-template-v1',
-    source: { id: 'project-generated-recipes', name: 'Gợi ý công thức minh họa do dự án tạo', url: null, generatedOn: GENERATED_ON },
+    creationMethod: 'nutrition-assistant-template-v1',
+    source: { id: 'project-recipe-drafts', name: 'Gợi ý công thức minh họa do dự án', url: null, createdOn: CREATED_ON },
   };
 }
 
-function serializeCsv(rows, headers) {
+function serializeCsv(rows, headers = [...new Set(rows.flatMap(row => Object.keys(row)))]) {
   const escape = value => {
-    const text = String(value ?? '');
+    const text = value === null || value === undefined
+      ? ''
+      : typeof value === 'object' ? JSON.stringify(value) : String(value);
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
   return `${headers.join(',')}\n${rows.map(row => headers.map(header => escape(row[header])).join(',')).join('\n')}${rows.length ? '\n' : ''}`;
@@ -210,7 +214,7 @@ function main() {
     exactPricesByCode.set(`${food.code}-${rowIndex + 1}`, matches);
   }
 
-  const generatedPriceRecords = [];
+  const priceRecords = [];
   for (const [rowIndex, food] of nutrition.entries()) {
     const code = String(food.code).trim();
     const nutritionFoodId = `vietnam-nin:${code.replace(/[^A-Za-z0-9._-]/g, '-')}-${rowIndex + 1}`;
@@ -218,7 +222,7 @@ function main() {
     const exactMatches = exactPricesByCode.get(`${code}-${rowIndex + 1}`) || [];
     if (exactMatches.length) {
       for (const row of exactMatches) {
-        generatedPriceRecords.push({
+        priceRecords.push({
           id: `winmart-${String(row.sku || code).replace(/[^A-Za-z0-9._-]/g, '-')}`,
           nutritionFoodCode: code,
           nutritionFoodId,
@@ -248,14 +252,14 @@ function main() {
     }
 
     const estimate = estimateFor(group, code);
-    generatedPriceRecords.push({
-      id: `generated-price-${code}-${rowIndex + 1}`,
+    priceRecords.push({
+      id: `price-estimate-${code}-${rowIndex + 1}`,
       nutritionFoodCode: code,
       nutritionFoodId,
       nutritionSourceRow: rowIndex + 1,
       name: String(food.name_vi || food.name_en || 'Thực phẩm mẫu'),
       category: categoryLabel(group),
-      priceKind: 'generated-category-estimate',
+      priceKind: 'category-estimate',
       priceStatus: 'estimate-not-a-retail-quote',
       sku: null,
       packageAmount: 100,
@@ -267,11 +271,11 @@ function main() {
       estimateConfidence: 'low',
       budgetEligible: false,
       url: null,
-      source: { id: 'project-generated-price-estimate', name: 'Prototype category price estimate', generatedOn: GENERATED_ON },
+      source: { id: 'project-price-estimates', name: 'Prototype category price estimate', createdOn: CREATED_ON },
     });
   }
 
-  const generatedRecipeRecords = nutrition.map((food, rowIndex) => recipeDraft(food, classifyFood(food.name_vi || food.name_en), rowIndex));
+  const recipeRecords = nutrition.map((food, rowIndex) => recipeDraft(food, classifyFood(food.name_vi || food.name_en), rowIndex));
   const filteredPriceCsv = serializeCsv(exactPriceRows, headers);
   const retainedSourceRows = exactPriceRows.map(({ _sourceRow, ...row }) => row);
   const retainedPriceJson = retainedSourceRows.map(row => ({
@@ -288,33 +292,35 @@ function main() {
 
   fs.writeFileSync(pricesCsvPath, filteredPriceCsv);
   writeJson(pricesJsonPath, retainedPriceJson);
-  writeJson(generatedPricesPath, {
+  writeJson(foodPricesPath, {
     schemaVersion: 1,
-    generatedOn: GENERATED_ON,
+    createdOn: CREATED_ON,
     nutritionSnapshot: sha256(nutritionBytes),
     counts: {
       nutritionFoods: nutrition.length,
       exactObservedMatches: exactPriceRows.length,
-      generatedEstimates: generatedPriceRecords.length - exactPriceRows.length,
+      priceEstimates: priceRecords.length - exactPriceRows.length,
     },
     references: PRICE_REFERENCES,
-    notice: 'Only exact normalized name matches retain a supplied retailer observation. Every other value is a low-confidence generated range, not a current store quote, and is disabled for budget calculations.',
-    records: generatedPriceRecords,
+    notice: 'Only exact normalized name matches retain a supplied retailer observation. Every other value is a low-confidence category estimate, not a current store quote, and is disabled for budget calculations.',
+    records: priceRecords,
   });
-  writeJson(generatedRecipesPath, {
+  fs.writeFileSync(foodPricesCsvPath, serializeCsv(priceRecords));
+  writeJson(foodRecipesPath, {
     schemaVersion: 1,
-    generatedOn: GENERATED_ON,
+    createdOn: CREATED_ON,
     nutritionSnapshot: sha256(nutritionBytes),
-    counts: { nutritionFoods: nutrition.length, generatedDrafts: generatedRecipeRecords.length },
-    notice: 'Original draft suggestions generated from nutrition-record names with generic templates. They have not been reviewed and are not used for nutrient or budget calculations.',
-    records: generatedRecipeRecords,
+    counts: { nutritionFoods: nutrition.length, draftRecipes: recipeRecords.length },
+    notice: 'Original recipe suggestions based on nutrition-record names and generic templates. They have not been reviewed and are not used for nutrient or budget calculations.',
+    records: recipeRecords,
   });
+  fs.writeFileSync(foodRecipesCsvPath, serializeCsv(recipeRecords));
 
   console.log(JSON.stringify({
     nutritionFoods: nutrition.length,
-    recipesGenerated: generatedRecipeRecords.length,
+    draftRecipes: recipeRecords.length,
     exactPriceMatchesRetained: exactPriceRows.length,
-    estimatedPricesGenerated: generatedPriceRecords.length - exactPriceRows.length,
+    priceEstimates: priceRecords.length - exactPriceRows.length,
     retainedPriceRows: exactPriceRows.map(row => ({ name: row.name, sku: row.sku, sourceRow: row._sourceRow })),
   }, null, 2));
 }

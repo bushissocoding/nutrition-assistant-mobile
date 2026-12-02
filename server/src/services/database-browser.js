@@ -127,14 +127,14 @@ function createSource(id, name, url, snapshot, file, notes) {
   return { id, name, url, snapshot, file, notes };
 }
 
-function readGeneratedDataset(dataDirectory, relativePath, nutritionSnapshot) {
+function readNutritionLinkedDataset(dataDirectory, relativePath, nutritionSnapshot) {
   const bytes = readBytes(dataDirectory, relativePath);
   const document = JSON.parse(bytes.toString('utf8'));
   if (document?.schemaVersion !== 1 || !Array.isArray(document.records)) {
-    throw new Error(`${relativePath} must be a version 1 generated dataset with a records array.`);
+    throw new Error(`${relativePath} must be a version 1 aligned dataset with a records array.`);
   }
   if (document.nutritionSnapshot !== nutritionSnapshot) {
-    throw new Error(`${relativePath} was generated from a different nutrition snapshot. Regenerate aligned food data.`);
+    throw new Error(`${relativePath} uses a different nutrition snapshot. Rebuild aligned food data.`);
   }
   return { bytes, document };
 }
@@ -161,8 +161,8 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
   if (!Array.isArray(nutritionRows)) throw new Error('Nutrition snapshot must contain an array.');
 
   const nutritionSnapshot = sha256(nutritionBytes);
-  const recipeFile = readGeneratedDataset(dataDirectory, 'recipe/generated_recipes.json', nutritionSnapshot);
-  const priceFile = readGeneratedDataset(dataDirectory, 'price/generated_prices.json', nutritionSnapshot);
+  const recipeFile = readNutritionLinkedDataset(dataDirectory, 'recipe/food_recipes.json', nutritionSnapshot);
+  const priceFile = readNutritionLinkedDataset(dataDirectory, 'price/food_prices.json', nutritionSnapshot);
   const nutritionSource = createSource(
     'vietnam-nin-lookup-scrape',
     'Viện Dinh dưỡng Quốc gia Việt Nam — bảng tra cứu được người dùng thu thập',
@@ -172,19 +172,19 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     'Giữ nguyên thành phần và đơn vị từ tệp đầu vào; phiên bản sách và cơ sở khẩu phần của bản scrape chưa được xác nhận.'
   );
   const recipeSource = createSource(
-    'project-generated-recipes',
+    'project-recipe-drafts',
     'Gợi ý công thức minh họa do dự án tạo',
     null,
     sha256(recipeFile.bytes),
-    'database/data/recipe/generated_recipes.json',
-    'Các bản nháp do mẫu tạo từ tên thực phẩm; chưa được rà soát và không dùng để tính dưỡng chất.'
+    'database/data/recipe/food_recipes.json',
+    'Các bản nháp theo mẫu từ tên thực phẩm; chưa được rà soát và không dùng để tính dưỡng chất.'
   );
   const priceSource = createSource(
-    'project-generated-price-estimates',
-    'Ước tính giá minh họa do dự án tạo',
+    'project-price-estimates',
+    'Ước tính giá minh họa theo nhóm',
     null,
     sha256(priceFile.bytes),
-    'database/data/price/generated_prices.json',
+    'database/data/price/food_prices.json',
     'Khoảng giá có độ tin cậy thấp; không phải báo giá tại cửa hàng và không dùng để tính ngân sách.'
   );
 
@@ -209,8 +209,8 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
 
   const recipeRecords = recipeFile.document.records;
   const priceRecords = priceFile.document.records;
-  validateAlignedRecords(recipeRecords, nutrition, 'Generated recipes', { onePerFood: true });
-  validateAlignedRecords(priceRecords, nutrition, 'Generated prices', { onePerFood: true });
+  validateAlignedRecords(recipeRecords, nutrition, 'Recipe drafts', { onePerFood: true });
+  validateAlignedRecords(priceRecords, nutrition, 'Price estimates', { onePerFood: true });
   const recipes = recipeRecords.map(record => ({
     ...record,
     source: { ...record.source, snapshot: recipeSource.snapshot, file: recipeSource.file },
@@ -242,12 +242,12 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
       recipes: recipes.length,
       prices: prices.length,
       exactPriceMatches: prices.filter(price => price.priceKind === 'observed-exact-name-match').length,
-      generatedPriceEstimates: prices.filter(price => price.priceKind === 'generated-category-estimate').length,
+      priceEstimates: prices.filter(price => price.priceKind === 'category-estimate').length,
       priceCategories: priceCategories.length,
     },
     priceCategories,
     sources,
-    notice: `Có ${recipes.length.toLocaleString('vi-VN')} bản nháp công thức tạo tự động; ${priceRecords.filter(price => price.priceKind === 'generated-category-estimate').length.toLocaleString('vi-VN')} trong ${prices.length.toLocaleString('vi-VN')} giá là khoảng ước tính minh họa, còn ${prices.filter(price => price.priceKind === 'observed-exact-name-match').length.toLocaleString('vi-VN')} quan sát WinMart chưa rõ ngày chụp. Các bản ghi được nối bằng mã dòng dinh dưỡng nhưng chưa được thẩm định; không dùng để tính dinh dưỡng, lập thực đơn hoặc tính ngân sách.`,
+    notice: `Có ${recipes.length.toLocaleString('vi-VN')} bản nháp công thức minh họa; ${priceRecords.filter(price => price.priceKind === 'category-estimate').length.toLocaleString('vi-VN')} trong ${prices.length.toLocaleString('vi-VN')} giá là khoảng ước tính theo nhóm, còn ${prices.filter(price => price.priceKind === 'observed-exact-name-match').length.toLocaleString('vi-VN')} quan sát WinMart chưa rõ ngày chụp. Các bản ghi được nối bằng mã dòng dinh dưỡng nhưng chưa được thẩm định; không dùng để tính dinh dưỡng, lập thực đơn hoặc tính ngân sách.`,
   });
   const nutritionBySourceRecordId = new Map();
   for (const [rowIndex, row] of nutritionRows.entries()) {
@@ -328,4 +328,4 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
   });
 }
 
-module.exports = { DEFAULT_DATA_DIRECTORY, loadDatabaseBrowser, mapSnapshotNutrition, normalizeSearch, numberOrNull, parseCsv, readGeneratedDataset, validateAlignedRecords };
+module.exports = { DEFAULT_DATA_DIRECTORY, loadDatabaseBrowser, mapSnapshotNutrition, normalizeSearch, numberOrNull, parseCsv, readNutritionLinkedDataset, validateAlignedRecords };

@@ -4,18 +4,19 @@ The requesting contributor identifies the files in `database/data/price/` as the
 
 ## Covered files
 
-- `generated_prices.json` — original low-confidence estimate ranges and their template arrangement
+- `food_prices.json` — original low-confidence estimate ranges and their template arrangement
+- `food_prices.csv` — CSV representation of those records
 - `winmart_prices.json`
 - `winmart_prices.csv`
 - `winmart_categories.json`
 
 ## License for contributor-owned material
 
-The contributor licenses their original contributions to the generated estimate ranges and arrangement in `generated_prices.json` under the **Creative Commons Attribution 4.0 International (CC BY 4.0)** license (`CC-BY-4.0`):
+The contributor licenses their original contributions to the price estimate ranges and arrangement in `food_prices.json` and `food_prices.csv` under the **Creative Commons Attribution 4.0 International (CC BY 4.0)** license (`CC-BY-4.0`):
 
 - License deed: <https://creativecommons.org/licenses/by/4.0/>
 - Legal code: <https://creativecommons.org/licenses/by/4.0/legalcode>
-- Suggested attribution: **Nutrition Assistant dataset contributor, generated price estimates in `database/data/price/generated_prices.json`, CC BY 4.0.**
+- Suggested attribution: **Nutrition Assistant dataset contributor, price estimates in `database/data/price/food_prices.json`, CC BY 4.0.**
 
 ## Material not covered by this grant
 

@@ -37,7 +37,7 @@ function RecipeCard({ item }) {
     : String(item.ingredients || 'Không có dữ liệu nguyên liệu.');
   return <View style={styles.card}>
     <Text accessibilityRole="header" style={styles.cardTitle}>{item.name}</Text>
-    <Text style={styles.meta}>{item.dishType || 'Món ăn'}{item.servingSize ? ` · ${item.servingSize}` : ''}{item.cookingTimeMinutes ? ` · ${item.cookingTimeMinutes} phút` : ''} · Bản nháp tự động</Text>
+    <Text style={styles.meta}>{item.dishType || 'Món ăn'}{item.servingSize ? ` · ${item.servingSize}` : ''}{item.cookingTimeMinutes ? ` · ${item.cookingTimeMinutes} phút` : ''} · Bản nháp minh họa</Text>
     {item.description ? <Text style={styles.body}>{item.description}</Text> : null}
     <Text style={styles.meta}>Thực phẩm liên kết: {item.nutritionFoodCode || '—'}</Text>
     <Text style={styles.sectionTitle}>Nguyên liệu</Text>
@@ -45,12 +45,12 @@ function RecipeCard({ item }) {
     <Text style={styles.sectionTitle}>Cách làm</Text>
     <Text style={styles.body}>{item.cookingMethod || 'Không có hướng dẫn.'}</Text>
     <Text style={styles.meta}>{item.nutritionUsage || 'Nội dung nháp chưa được kiểm tra.'}</Text>
-    <Text style={styles.source}>Nguồn: {item.source.name} · tạo ngày {item.source.generatedOn || '—'} · bản {item.source.snapshot?.slice(0, 12) || '—'}</Text>
+    <Text style={styles.source}>Nguồn: {item.source.name} · tạo ngày {item.source.createdOn || '—'} · bản {item.source.snapshot?.slice(0, 12) || '—'}</Text>
   </View>;
 }
 
 function PriceCard({ item }) {
-  const isEstimate = item.priceKind === 'generated-category-estimate';
+  const isEstimate = item.priceKind === 'category-estimate';
   const estimate = item.priceEstimateRangeVnd;
   const observedPrice = item.effectivePriceVnd;
   const priceLabel = isEstimate && estimate
@@ -61,7 +61,7 @@ function PriceCard({ item }) {
     <Text style={styles.price}>{isEstimate ? 'Ước tính: ' : ''}{priceLabel}</Text>
     <Text style={styles.meta}>{item.category}{item.subcategory ? ` · ${item.subcategory}` : ''} · Mã dinh dưỡng {item.nutritionFoodCode || '—'}</Text>
     {isEstimate
-      ? <Text style={styles.body}>Khoảng giá minh họa tạo tự động; không phải giá tại cửa hàng và không dùng để tính ngân sách.</Text>
+      ? <Text style={styles.body}>Khoảng giá ước tính theo nhóm; không phải giá tại cửa hàng và không dùng để tính ngân sách.</Text>
       : <Text style={styles.body}>Mã hàng: {item.sku || '—'} · Quy cách: {formatAmount(item.packageAmount)} {item.packageBaseUnit || item.packageUnit || ''} · ngày chụp không có</Text>}
     {item.pricePer100BaseUnitsVnd !== null && item.pricePer100BaseUnitsVnd !== undefined ? <Text style={styles.body}>{formatPrice(item.pricePer100BaseUnitsVnd)} / 100 {item.packageBaseUnit}</Text> : null}
     <Text style={styles.source}>Nguồn: {item.source.name}{item.url ? ` · ${item.url}` : ''} · bản {item.source.snapshot?.slice(0, 12) || '—'}</Text>
@@ -157,7 +157,7 @@ export default function DatabaseBrowserScreen({ onBack }) {
     <View style={styles.notice}>
       <Text style={styles.noticeTitle}>Dữ liệu minh họa trong prototype</Text>
       <Text style={styles.noticeText}>{index?.notice || 'Dữ liệu được giữ theo các tệp người dùng cung cấp; chỉ dùng để xem và tra cứu.'}</Text>
-      <Text style={styles.noticeText}>Công thức tạo tự động chưa được kiểm tra. Giá ước tính không phải báo giá và không được dùng để tạo thực đơn, tính dinh dưỡng hoặc ngân sách.</Text>
+      <Text style={styles.noticeText}>Công thức là bản nháp chưa được kiểm tra. Giá ước tính không phải báo giá và không được dùng để tạo thực đơn, tính dinh dưỡng hoặc ngân sách.</Text>
     </View>
     <DatasetTabs active={activeTab} counts={index?.counts} onChange={chooseTab} />
 
