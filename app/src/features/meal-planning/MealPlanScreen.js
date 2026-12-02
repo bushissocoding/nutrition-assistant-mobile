@@ -202,8 +202,8 @@ function WeekModeSelector({ mode, onChange }) {
   return (
     <View accessibilityRole="tablist" accessibilityLabel="Chọn tuần" style={styles.weekSelector}>
       {[
-        { value: 'current', label: 'Hiện tại' },
-        { value: 'next', label: 'Tuần tới' },
+        { value: 'current', label: 'Tuần này' },
+        { value: 'next', label: 'Tuần sau' },
       ].map(option => (
         <TouchableOpacity
           accessibilityRole="button"
@@ -389,7 +389,7 @@ export default function MealPlanScreen({
   const isSample = activePlan === SAMPLE_PLAN;
   const carouselMax = Math.max(0, carouselContent - carouselViewport);
   const carouselProgress = carouselMax === 0 ? 1 : Math.min(1, (carouselOffset + carouselViewport) / carouselContent);
-  const weekLabel = mode === 'current' ? 'TUẦN HIỆN TẠI' : 'TUẦN TỚI';
+  const weekLabel = mode === 'current' ? 'TUẦN NÀY' : 'TUẦN SAU';
 
   function setMenuForDate(dateKey, menu) {
     setWeeklyMenus(current => ({ ...current, [dateKey]: menu }));

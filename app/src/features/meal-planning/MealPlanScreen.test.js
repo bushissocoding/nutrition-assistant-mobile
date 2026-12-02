@@ -67,7 +67,7 @@ test('matches the meal reference and opens the food detail layout', async () => 
     left: 0,
     right: 0,
   }));
-  expect(screen.getByRole('button', { name: 'Hiện tại' }).props.accessibilityState.selected).toBe(true);
+  expect(screen.getByRole('button', { name: 'Tuần này' }).props.accessibilityState.selected).toBe(true);
   expect(screen.getByText('Trứng và bánh mì')).toBeTruthy();
   expect(screen.getByText('Tô salad')).toBeTruthy();
   expect(screen.getByText('Calories Tracker')).toBeTruthy();
@@ -99,10 +99,10 @@ test('switches between the current and next week while preserving the weekday', 
   const screen = render(<MealPlanScreen profile={profile} />);
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
 
-  fireEvent.press(screen.getByRole('button', { name: 'Tuần tới' }));
-  expect(screen.getByRole('button', { name: 'Tuần tới' }).props.accessibilityState.selected).toBe(true);
-  expect(screen.getByRole('button', { name: 'Hiện tại' }).props.accessibilityState.selected).toBe(false);
-  expect(screen.getByText('TUẦN TỚI')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Tuần sau' }));
+  expect(screen.getByRole('button', { name: 'Tuần sau' }).props.accessibilityState.selected).toBe(true);
+  expect(screen.getByRole('button', { name: 'Tuần này' }).props.accessibilityState.selected).toBe(false);
+  expect(screen.getByText('TUẦN SAU')).toBeTruthy();
   expect(screen.getByText('Chưa có thực đơn cho ngày này')).toBeTruthy();
 
   const selectedDay = screen.getAllByRole('button').find(button =>
@@ -111,8 +111,8 @@ test('switches between the current and next week while preserving the weekday', 
     && button.props.accessibilityLabel?.includes('tháng'));
   expect(selectedDay).toBeTruthy();
 
-  fireEvent.press(screen.getByRole('button', { name: 'Hiện tại' }));
-  expect(screen.getByText('TUẦN HIỆN TẠI')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Tuần này' }));
+  expect(screen.getByText('TUẦN NÀY')).toBeTruthy();
   expect(screen.getByText('Trứng và bánh mì')).toBeTruthy();
 });
 
