@@ -1,0 +1,73 @@
+function asLocalDate(value) {
+  if (value instanceof Date) {
+    return new Date(value.getFullYear(), value.getMonth(), value.getDate());
+  }
+
+  if (typeof value === 'string') {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (match) return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  }
+
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) throw new TypeError('A valid local date is required.');
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function toDateKey(value) {
+  const date = asLocalDate(value);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function weekdayIndex(value) {
+  return (asLocalDate(value).getDay() + 6) % 7;
+}
+
+function getWeekDates(referenceDate, mode = 'current') {
+  const date = asLocalDate(referenceDate);
+  const monday = new Date(date);
+  monday.setDate(date.getDate() - weekdayIndex(date) + (mode === 'next' ? 7 : 0));
+  return Array.from({ length: 7 }, (_value, index) => {
+    const day = new Date(monday);
+    day.setDate(monday.getDate() + index);
+    return day;
+  });
+}
+
+function dateInWeek(referenceDate, mode, dayIndex) {
+  if (!Number.isInteger(dayIndex) || dayIndex < 0 || dayIndex > 6) {
+    throw new RangeError('Weekday index must be between 0 and 6.');
+  }
+  return getWeekDates(referenceDate, mode)[dayIndex];
+}
+
+function isDateEditable(mode, date, today = new Date()) {
+  if (mode === 'next') return true;
+  if (mode !== 'current') return false;
+  return toDateKey(date) >= toDateKey(today);
+}
+
+function getMenuItemId(meal, index) {
+  return String(meal?.id || `${meal?.slot || 'meal'}:${meal?.name || 'Món ăn'}:${index}`);
+}
+
+function removeMenuItems(plan, selectedMealIds) {
+  if (!plan || !Array.isArray(plan.plan)) return plan;
+  const selected = new Set(selectedMealIds || []);
+  const meals = plan.plan.filter((meal, index) => !selected.has(getMenuItemId(meal, index)));
+  const nutrientKeys = ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG'];
+  const dailyTotals = { ...plan.dailyTotals };
+
+  for (const key of nutrientKeys) {
+    const values = meals.map(meal => meal?.nutrients?.[key]);
+    dailyTotals[key] = values.every(Number.isFinite)
+      ? values.reduce((sum, value) => sum + value, 0)
+      : null;
+  }
+
+  return { ...plan, plan: meals, dailyTotals };
+}
+
+module.exports = { dateInWeek, getMenuItemId, getWeekDates, isDateEditable, removeMenuItems, toDateKey, weekdayIndex };
