@@ -8,13 +8,16 @@ jest.mock('../../services/api', () => ({ api: {
   searchDatasetNutrition: jest.fn(),
   searchDatasetRecipes: jest.fn(),
   searchDatasetPrices: jest.fn(),
+  searchDatasetHospitalDiets: jest.fn(),
 } }));
 
 const index = {
   version: 'local-test-v1',
   counts: { nutrition: 1024, recipes: 1024, prices: 1024, exactPriceMatches: 2, generatedPriceEstimates: 1022 },
   priceCategories: [{ name: 'Sữa tươi', parent: 'Sữa', slug: 'sua-tuoi' }],
+  hospitalDietGroups: [{ key: 'diabetes', label: 'Đái tháo đường', count: 1 }],
   notice: 'Dữ liệu tham khảo trong prototype.',
+  sources: [{ id: 'hospital-diet-guidelines', snapshot: 'hospitalindexhash123456' }],
 };
 const page = items => ({ items, pagination: { limit: 30, offset: 0, total: items.length, hasMore: false } });
 
@@ -24,6 +27,36 @@ beforeEach(() => {
   api.searchDatasetNutrition.mockResolvedValue(page([{ id: 'nin-1', code: 'VPF-1', name: 'Chuối khô', sourceRow: 1, components: [{ key: 'nang-luong', name: 'Năng lượng', amount: 161, unit: 'Kcal' }], source: { name: 'Viện Dinh dưỡng', url: 'https://nutrition.example.test', snapshot: 'abc123456789' } }]));
   api.searchDatasetRecipes.mockResolvedValue(page([{ id: 'recipe-1', name: 'Mực hấp', nutritionFoodCode: 'VPF-000100', dishType: 'Gợi ý tạo tự động', servingSize: '1 phần mẫu', cookingTimeMinutes: 20, ingredients: [{ name: 'Mực hấp', amount: 200, unit: 'g' }], cookingMethod: 'Hấp chín.', nutritionUsage: 'Chỉ dùng để tra cứu.', status: 'draft', source: { name: 'Gợi ý công thức minh họa', generatedOn: '2026-12-02', snapshot: 'def123456789' } }]));
   api.searchDatasetPrices.mockResolvedValue(page([{ id: 'price-1', sku: '10053939KG', name: 'Củ đậu', nutritionFoodCode: 'VPF-000201', category: 'Rau củ', priceKind: 'observed-exact-name-match', effectivePriceVnd: 29900, packageAmount: 1000, packageBaseUnit: 'g', pricePer100BaseUnitsVnd: 2990, sourceRow: 1, source: { name: 'WinMart', url: 'https://winmart.example.test', snapshot: 'ghi123456789' } }]));
+  api.searchDatasetHospitalDiets.mockResolvedValue(page([{ id: 'dd01-x-diabetes', code: 'DD01-X', codeStatus: 'verified-code', name: 'Chế độ ăn đái tháo đường', diseaseGroupLabel: 'Đái tháo đường', feedingRoute: 'oral', dietConsistency: 'unspecified', review: { status: 'pending-source-verification' }, guidelines: { energyKcal: null, macros: { protein: { min: null, max: null, unit: 'g/kg/day' } }, sodiumMg: null, allowedFoods: ['Rau'], restrictedOrAvoidedFoods: ['Nước ngọt'] }, provenance: { documentNumber: '2879/QĐ-BYT', page: null, section: null, note: 'Đang chờ đối chiếu PDF.' } }]));
+});
+
+test('browses and filters hospital diet guidelines without rendering null nutrients as zero', async () => {
+  const screen = render(<DatabaseBrowserScreen onBack={jest.fn()} />);
+  await screen.findByText('Chuối khô');
+  fireEvent.press(screen.getByRole('tab', { name: /Chế độ ăn BV/ }));
+  expect(await screen.findByText('Chế độ ăn đái tháo đường')).toBeTruthy();
+  expect(screen.getByText(/Năng lượng: Chưa có dữ liệu đối chiếu/)).toBeTruthy();
+  expect(screen.queryByText('0')).toBeNull();
+  expect(screen.getByText(/QĐ 2879\/QĐ-BYT · 10\/08\/2006/)).toBeTruthy();
+  expect(screen.getByText(/TT 18\/2020\/TT-BYT/)).toBeTruthy();
+  expect(screen.getByText(/snapshot hospitalinde/)).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Đái tháo đường' }));
+  await waitFor(() => expect(api.searchDatasetHospitalDiets).toHaveBeenLastCalledWith(expect.objectContaining({ category: 'diabetes' })));
+  fireEvent.changeText(screen.getByLabelText('Tìm trong bộ dữ liệu'), 'DD01-X');
+  fireEvent.press(screen.getByRole('button', { name: 'Tìm' }));
+  await waitFor(() => expect(api.searchDatasetHospitalDiets).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'DD01-X', category: 'diabetes' })));
+});
+
+test('formats PDF range objects, optional minerals, source page, and hospital search hint', async () => {
+  api.searchDatasetHospitalDiets.mockResolvedValue(page([{ id: 'dd01-x', code: 'DD01-X', codeStatus: 'verified-code', name: 'Chế độ ăn đái tháo đường', diseaseGroupLabel: 'Đái tháo đường', feedingRoute: 'oral', dietConsistency: 'unspecified', review: { status: 'source-verified-awaiting-clinical' }, guidelines: { energyKcal: { min: 1500, max: 1700, unit: 'kcal' }, sodiumMg: { max: 2000, unit: 'mg', comparator: '<=' }, kaliMg: { max: 2000, unit: 'mg', comparator: '<' }, phosphatMg: { min: 700, max: 1000, unit: 'mg' }, cholesterolMg: null, macros: {}, allowedFoods: [], restrictedOrAvoidedFoods: [] }, provenance: { page: 11, section: 'adult', note: '' } }]));
+  const screen = render(<DatabaseBrowserScreen onBack={jest.fn()} />);
+  fireEvent.press(screen.getByRole('tab', { name: /Chế độ ăn BV/ }));
+  expect(await screen.findByText('Chế độ ăn đái tháo đường')).toBeTruthy();
+  expect(screen.getByPlaceholderText('Tìm mã chế độ ăn, bệnh hoặc mục nguồn')).toBeTruthy();
+  expect(screen.getByText(/Năng lượng: 1\.500–1\.700 kcal/)).toBeTruthy();
+  expect(screen.getByText(/Natri: ≤2\.000 mg/)).toBeTruthy();
+  expect(screen.getByText(/Kali: <2\.000 mg · Phosphat: 700–1\.000 mg · Cholesterol: Chưa có dữ liệu đối chiếu/)).toBeTruthy();
+  expect(screen.getByText(/trang 11/)).toBeTruthy();
 });
 
 test('browses nutrition records, recipe records, and retail price snapshots from the API', async () => {

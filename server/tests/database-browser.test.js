@@ -26,9 +26,53 @@ test('local browser indexes aligned datasets and every recipe/price points to an
   const browser = loadDatabaseBrowser();
   assert.deepEqual(browser.index.counts, {
     nutrition: 1024, recipes: 1024, prices: 1024, exactPriceMatches: 2, generatedPriceEstimates: 1022, priceCategories: 13,
-    hospitalDiets: 8, hospitalDietExpectedTotal: 103,
+    hospitalDiets: 104, hospitalDietExpectedTotal: 104,
   });
-  assert.equal(browser.index.hospitalDietGroups.length, 4);
+  assert.ok(browser.index.hospitalDietGroups.length >= 10);
+  const diabetesDiet = browser.searchHospitalDiets('DD01-X')[0];
+  assert.equal(diabetesDiet.code, 'DD01-X');
+  assert.equal(diabetesDiet.provenance.page, 11);
+  assert.equal(diabetesDiet.review.status, 'source-verified-awaiting-clinical');
+  assert.deepEqual(diabetesDiet.guidelines.energyKcal, { min: 1500, max: 1700, unit: 'kcal' });
+  const hypertensionDiet = browser.searchHospitalDiets('TM01-X')[0];
+  assert.equal(hypertensionDiet.provenance.page, 17);
+  assert.deepEqual(hypertensionDiet.guidelines.kaliMg, { min: 4000, max: 5000, unit: 'mg' });
+  const kidneyDiet = browser.searchHospitalDiets('TN08-X')[0];
+  assert.equal(kidneyDiet.provenance.page, 6);
+  assert.equal(kidneyDiet.guidelines.macros.protein.max, 33);
+  assert.equal(kidneyDiet.guidelines.macros.protein.min, null);
+  assert.equal(kidneyDiet.guidelines.macros.protein.comparator, '<');
+  assert.equal(kidneyDiet.review.plannerEligible, false);
+  const findDiet = code => browser.searchHospitalDiets(code)[0];
+  const tm04 = findDiet('TM04-X');
+  assert.deepEqual(tm04.guidelines.macros.protein, { min: 50, max: 55, unit: 'g/day' });
+  assert.deepEqual(tm04.guidelines.sodiumMg, { min: null, max: 2000, unit: 'mg', comparator: '<=' });
+  const tn07 = findDiet('TN07-X');
+  assert.deepEqual(tn07.guidelines.macros.protein, { min: 40, max: 44, unit: 'g/day' });
+  assert.deepEqual(tn07.guidelines.sodiumMg, { min: null, max: 2000, unit: 'mg', comparator: '<' });
+  assert.deepEqual(findDiet('DD03-X').guidelines.sodiumMg, { min: null, max: 2000, unit: 'mg', comparator: '<=' });
+  for (const record of require('../../database/data/hospital-diets/hospital_diets.json').records) {
+    for (const range of Object.values(record.demoPrefillExample?.limits || {})) {
+      assert.ok(range.min !== null || range.max !== null, `${record.code} has an empty demo limit`);
+    }
+  }
+  assert.deepEqual(browser.searchHospitalDiets('BT01-X')[0].guidelines.energyKcal, { min: 1800, max: 1900, unit: 'kcal' });
+  assert.equal(browser.searchHospitalDiets('BT01-X')[0].provenance.sourceCodeRaw, 'BT02-X');
+  assert.equal(browser.searchHospitalDiets('VT05-X')[0].provenance.sourceCodeRaw, 'VT06-X');
+  assert.equal(browser.searchHospitalDiets('TH4-X')[0].ageSpecificProvenance['4'].sourceCodeRaw, '4TH2-X');
+  assert.equal(browser.searchHospitalDiets('TH4-X')[0].ageSpecificProvenance['5'].sourceCodeRaw, '5TH3-X');
+  assert.equal(browser.searchHospitalDiets('GM3-X')[0].ageSpecificProvenance['4'].sourceCodeRaw, '4GM1-X');
+  assert.equal(browser.searchHospitalDiets('GM6-X')[0].ageSpecificProvenance['3'].sourceCodeRaw, '3GM1-X');
+  assert.equal(browser.searchHospitalDiets('TN5-X')[0].ageSpecificProvenance['5'].sourceCodeRaw, '53TN5-X');
+  const pediatricNephrotic = browser.searchHospitalDiets('PED-TN10-X')[0];
+  assert.equal(pediatricNephrotic.ageGroup, 'pediatric');
+  assert.equal(pediatricNephrotic.provenance.sourceCodeRaw, '3TN10-X');
+  const dietDocument = require('../../database/data/hospital-diets/hospital_diets.json');
+  assert.equal(dietDocument.sourceDocument.totalPages, 81);
+  assert.match(dietDocument.sourceDocument.sha256, /^[a-f0-9]{64}$/);
+  assert.equal(dietDocument.records.filter(item => item.ageGroup === 'adult').length, 67);
+  assert.equal(dietDocument.records.filter(item => item.ageGroup === 'pediatric').length, 37);
+  assert.ok(browser.searchHospitalDiets('adult').some(item => item.code === 'DD01-X'));
 
   const food = browser.searchNutrition('chuối khô')[0];
   assert.equal(food.name, 'Chuối khô');
@@ -54,6 +98,19 @@ test('local browser indexes aligned datasets and every recipe/price points to an
   assert.equal(estimate.effectivePriceVnd, null);
   assert.equal(estimate.budgetEligible, false);
   assert.ok(browser.index.sources.every(source => /^[a-f0-9]{64}$/.test(source.snapshot)));
+});
+
+test('hospital diet validator accepts source-verified ranges and empty condition types', () => {
+  const dataset = structuredClone(require('../../database/data/hospital-diets/hospital_diets.json'));
+  dataset.records[0].conditionTypes = [];
+  dataset.records[0].review.status = 'source-verified-awaiting-clinical';
+  dataset.records[0].guidelines.sodiumMg = { min: null, max: 2000, unit: 'mg', comparator: '<=' };
+  dataset.records[0].guidelines.kaliMg = { min: null, max: 2500, unit: 'mg', comparator: '<' };
+  dataset.records[0].guidelines.phosphatMg = { min: 700, max: 1000, unit: 'mg' };
+  dataset.records[0].guidelines.cholesterolMg = null;
+  dataset.records[0].guidelines.mealsPerDay = 4;
+  dataset.records[0].guidelines.weightBasisNote = '50–55 kg reference';
+  assert.equal(validateHospitalDietDataset(dataset), true);
 });
 
 test('nutrition snapshot source maps only supported components and keeps unknown values missing', async () => {
@@ -133,7 +190,7 @@ test('hospital diet API is paginated and rejects invalid conditionType inputs', 
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.items.length, 1);
-  assert.equal(body.pagination.total, 1);
+  assert.equal(body.pagination.total, 9);
   for (const condition of ['unspecified', 'unknown', '']) {
     const invalid = await fetch(`${base}/hospital-diets?conditionType=${encodeURIComponent(condition)}`);
     assert.equal(invalid.status, 400);
@@ -160,7 +217,7 @@ test('hospital diet validator rejects duplicates, invalid conditions, ranges, un
   range.records[0].guidelines.energyKcal = { min: 2200, max: 1800, unit: 'kcal' };
   assert.throws(() => validateHospitalDietDataset(range), /minimum cannot exceed maximum/i);
   const negative = structuredClone(dataset);
-  negative.records[0].demoPrefillExample.limits.energyKcal.min = -1;
+  negative.records.find(record => record.code === 'DD01-X').demoPrefillExample.limits.energyKcal.min = -1;
   assert.throws(() => validateHospitalDietDataset(negative), /non-negative/i);
   const percentage = structuredClone(dataset);
   percentage.records[0].guidelines.macros.carbohydrate = { min: 101, max: null, unit: '% energy' };
@@ -169,7 +226,7 @@ test('hospital diet validator rejects duplicates, invalid conditions, ranges, un
   planner.records[0].review.plannerEligible = true;
   assert.throws(() => validateHospitalDietDataset(planner), /plannerEligible|planner/i);
   const units = structuredClone(dataset);
-  units.records[0].demoPrefillExample.limits.energyKcal = { max: 2000, unit: 'mg' };
+  units.records.find(record => record.code === 'DD01-X').demoPrefillExample.limits.energyKcal = { max: 2000, unit: 'mg' };
   assert.throws(() => validateHospitalDietDataset(units), /unit|energyKcal/i);
   const unverifiedHardLimit = structuredClone(dataset);
   unverifiedHardLimit.records[0].appHardLimitSuggestions = { energyKcal: { max: 2000, unit: 'kcal' } };

@@ -188,6 +188,16 @@ function createApiMethods(apiClient) {
     searchDatasetNutrition: options => request(`/api/v1/datasets/nutrition?${datasetQuery(options)}`),
     searchDatasetRecipes: options => request(`/api/v1/datasets/recipes?${datasetQuery(options)}`),
     searchDatasetPrices: options => request(`/api/v1/datasets/prices?${datasetQuery(options)}`),
+    searchDatasetHospitalDiets: ({ q = '', limit = 30, offset = 0, category = '', conditionType = '' } = {}, { signal } = {}) => {
+      const params = new URLSearchParams({
+        ...(q ? { q } : {}),
+        limit: String(limit),
+        offset: String(offset),
+        ...(category ? { category } : {}),
+        ...(conditionType ? { conditionType } : {}),
+      });
+      return request(`/api/v1/datasets/hospital-diets?${params.toString()}`, { signal });
+    },
     calculateSourcedNutrition: (items, signal) => request('/api/v1/nutrition/calculate-sourced', { method: 'POST', signal, body: JSON.stringify({ items }) }),
     createMealEntry: (payload, idempotencyKey) => request('/api/v1/meal-entries', {
       demo: true,

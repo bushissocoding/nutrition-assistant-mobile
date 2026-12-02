@@ -34,6 +34,7 @@ function validateRange(value, expectedUnit, label, { optional = false } = {}) {
     if (typeof value[key] !== 'number' || !Number.isFinite(value[key]) || value[key] < 0) fail(`${label}.${key} must be a non-negative finite number.`);
     if (expectedUnit === '% energy' && value[key] > 100) fail(`${label}.${key} must be in the 0..100 percent range.`);
   }
+  if (value.comparator !== undefined && !['<', '<=', '>', '>=', '≤', '≥'].includes(value.comparator)) fail(`${label}.comparator is invalid.`);
   if (hasMin && hasMax && value.min > value.max) fail(`${label} minimum cannot exceed maximum.`);
 }
 
@@ -50,12 +51,15 @@ function validateSuggestionMap(value, label) {
 function validateHospitalDietDataset(dataset) {
   if (!dataset || typeof dataset !== 'object' || Array.isArray(dataset)) fail('root must be an object.');
   if (dataset.schemaVersion !== 1 || dataset.catalogScope !== 'hospital-diet-guidelines'
-    || dataset.expectedTotalCodes !== 103 || dataset.coverageStatus !== 'starter-chronic-subset') fail('root metadata is invalid.');
+    || !Number.isInteger(dataset.expectedTotalCodes) || dataset.expectedTotalCodes <= 0
+    || !['starter-chronic-subset', 'partial-2879-pdf', 'complete-2879-pdf'].includes(dataset.coverageStatus)) fail('root metadata is invalid.');
   if (!dataset.sourceDocument || dataset.sourceDocument.title !== 'Quyết định 2879/QĐ-BYT'
     || dataset.sourceDocument.decisionNumber !== '2879/QĐ-BYT'
     || dataset.sourceDocument.issuedDate !== '2006-08-10'
     || dataset.sourceDocument.relatedRegulation !== '18/2020/TT-BYT'
     || !['pending-verification', 'permitted'].includes(dataset.sourceDocument.rightsStatus)) fail('sourceDocument metadata is invalid.');
+  if (dataset.coverageStatus === 'complete-2879-pdf' && dataset.expectedTotalCodes !== dataset.records?.length) fail('complete PDF count must match expectedTotalCodes.');
+  if (dataset.review && !['pending-source-verification', 'source-verified-awaiting-clinical', 'clinically-reviewed'].includes(dataset.review.status)) fail('root review status is invalid.');
   if (!Array.isArray(dataset.records) || dataset.records.length === 0) fail('records must be a non-empty array.');
 
   const ids = new Set();
@@ -80,13 +84,16 @@ function validateHospitalDietDataset(dataset) {
     for (const field of ['ageGroup', 'feedingRoute', 'dietConsistency']) {
       if (typeof record[field] !== 'string' || !record[field].trim()) fail(`${label}.${field} is required.`);
     }
-    if (!Array.isArray(record.conditionTypes) || record.conditionTypes.length === 0
+    if (!Array.isArray(record.conditionTypes)
       || record.conditionTypes.some(condition => !CONDITION_TYPES.has(condition))) fail(`${label}.conditionTypes contains an invalid or unspecified condition.`);
     if (!record.provenance || record.provenance.documentNumber !== '2879/QĐ-BYT'
       || !('page' in record.provenance) || !('section' in record.provenance) || !('tableRef' in record.provenance)
       || !('extractedBy' in record.provenance) || typeof record.provenance.note !== 'string') fail(`${label}.provenance is incomplete.`);
     if (record.provenance.page !== null && (!Number.isInteger(record.provenance.page) || record.provenance.page < 1)) fail(`${label}.provenance.page must be a positive integer or null.`);
-    if (!record.review || !['pending-source-verification', 'clinically-reviewed'].includes(record.review.status)
+    for (const field of ['sourceCodeRaw', 'sourceCodeAnomaly']) {
+      if (record.provenance[field] !== undefined && typeof record.provenance[field] !== 'string') fail(`${label}.provenance.${field} must be a string.`);
+    }
+    if (!record.review || !['pending-source-verification', 'source-verified-awaiting-clinical', 'clinically-reviewed'].includes(record.review.status)
       || !('reviewedBy' in record.review) || !('reviewedOn' in record.review)
       || typeof record.review.plannerEligible !== 'boolean') fail(`${label}.review is invalid.`);
     if (record.review.plannerEligible && (record.review.status !== 'clinically-reviewed' || dataset.sourceDocument.rightsStatus !== 'permitted')) {
@@ -95,9 +102,18 @@ function validateHospitalDietDataset(dataset) {
 
     const guidelines = record.guidelines;
     if (!guidelines || typeof guidelines !== 'object' || Array.isArray(guidelines)) fail(`${label}.guidelines is required.`);
-    for (const [field, unit] of [['energyKcal', 'kcal'], ['fiberG', 'g'], ['sodiumMg', 'mg'], ['fluidMl', 'ml']]) {
-      validateRange(guidelines[field], unit, `${label}.guidelines.${field}`, { optional: true });
+    for (const [field, unit] of [['energyKcal', 'kcal'], ['fiberG', 'g'], ['sodiumMg', 'mg'], ['fluidMl', 'ml'], ['kaliMg', 'mg'], ['phosphatMg', 'mg'], ['cholesterolMg', 'mg']]) {
+      if (guidelines[field] !== undefined) validateRange(guidelines[field], unit, `${label}.guidelines.${field}`, { optional: true });
     }
+    if (guidelines.mealsPerDay !== undefined && guidelines.mealsPerDay !== null) {
+      if (typeof guidelines.mealsPerDay === 'number') {
+        if (!Number.isFinite(guidelines.mealsPerDay) || guidelines.mealsPerDay < 0) fail(`${label}.guidelines.mealsPerDay must be a non-negative number or range.`);
+      } else if (typeof guidelines.mealsPerDay === 'object' && !Array.isArray(guidelines.mealsPerDay)) {
+        const { min, max } = guidelines.mealsPerDay;
+        if (!Number.isInteger(min) || !Number.isInteger(max) || min < 0 || min > max) fail(`${label}.guidelines.mealsPerDay range is invalid.`);
+      } else fail(`${label}.guidelines.mealsPerDay must be a number, range, or null.`);
+    }
+    if (guidelines.weightBasisNote !== undefined && guidelines.weightBasisNote !== null && typeof guidelines.weightBasisNote !== 'string') fail(`${label}.guidelines.weightBasisNote must be a string or null.`);
     if (!guidelines.macros || typeof guidelines.macros !== 'object' || Array.isArray(guidelines.macros)) fail(`${label}.guidelines.macros is required.`);
     for (const macro of ['protein', 'carbohydrate', 'fat']) {
       const range = guidelines.macros[macro];
@@ -127,7 +143,7 @@ function validateHospitalDietDataset(dataset) {
 function main() {
   const dataset = JSON.parse(fs.readFileSync(DATASET_PATH, 'utf8'));
   validateHospitalDietDataset(dataset);
-  process.stdout.write(`Valid hospital diet dataset: ${dataset.records.length} starter records; capacity ${dataset.expectedTotalCodes}.\n`);
+  process.stdout.write(`Valid hospital diet dataset: ${dataset.records.length} records; expected ${dataset.expectedTotalCodes}.\n`);
 }
 
 if (require.main === module) {

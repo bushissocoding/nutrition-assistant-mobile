@@ -7,6 +7,7 @@ const tabs = [
   { key: 'nutrition', label: 'Dinh dưỡng' },
   { key: 'recipes', label: 'Công thức nháp' },
   { key: 'prices', label: 'Giá tham khảo' },
+  { key: 'hospitalDiets', label: 'Chế độ ăn BV' },
 ];
 const LIMIT = 30;
 const formatAmount = value => Number.isFinite(value) ? value.toLocaleString('vi-VN', { maximumFractionDigits: 2 }) : '—';
@@ -68,6 +69,44 @@ function PriceCard({ item }) {
   </View>;
 }
 
+function guidelineValue(value, unit) {
+  if (value === null || value === undefined) return 'Chưa có dữ liệu đối chiếu';
+  if (typeof value === 'number') return `${formatAmount(value)}${unit ? ` ${unit}` : ''}`;
+  if (typeof value !== 'object' || Array.isArray(value)) return 'Chưa có dữ liệu đối chiếu';
+  const min = value.min;
+  const max = value.max;
+  const comparator = { '<=': '≤', '>=': '≥' }[value.comparator] || value.comparator || '';
+  const amount = min == null && max == null ? ''
+    : min == null ? `${comparator}${formatAmount(max)}`
+      : max == null ? `${comparator}${formatAmount(min)}`
+        : `${formatAmount(min)}–${formatAmount(max)}`;
+  return amount ? `${amount}${unit ? ` ${unit}` : ''}` : 'Chưa có dữ liệu đối chiếu';
+}
+
+function HospitalDietCard({ item, snapshotHash }) {
+  const guidelines = item.guidelines || {};
+  const macros = guidelines.macros || {};
+  const macroText = ['protein', 'carbohydrate', 'fat'].map(key => {
+    const range = macros[key] || {};
+    const amount = range.min == null && range.max == null ? null : `${range.min == null ? '—' : formatAmount(range.min)}–${range.max == null ? '—' : formatAmount(range.max)}`;
+    return `${key === 'protein' ? 'Đạm' : key === 'carbohydrate' ? 'Tinh bột' : 'Chất béo'}: ${amount === null ? 'Chưa có dữ liệu đối chiếu' : `${amount} ${range.unit || ''}`}`;
+  }).join(' · ');
+  const foods = value => Array.isArray(value) && value.length ? value.join(', ') : 'Chưa có dữ liệu đối chiếu';
+  const provenance = item.provenance || {};
+  const status = item.review?.status || 'Chưa có trạng thái rà soát';
+  return <View style={styles.card}>
+    <View style={styles.dietBadgeRow}><Text style={styles.dietCode}>{item.code || 'Mã chưa xác minh'}</Text><Text style={styles.reviewBadge}>{item.codeStatus || 'Mã chưa xác minh'}</Text><Text style={styles.reviewBadge}>{status}</Text></View>
+    <Text accessibilityRole="header" style={styles.cardTitle}>{item.name}</Text>
+    <Text style={styles.meta}>{item.diseaseGroupLabel || item.diseaseGroup || 'Nhóm bệnh chưa xác định'} · Đường nuôi: {item.feedingRoute || 'Chưa có dữ liệu đối chiếu'} · Độ đặc: {item.dietConsistency || 'Chưa có dữ liệu đối chiếu'}</Text>
+    <Text style={styles.nutrition}>Năng lượng: {guidelineValue(guidelines.energyKcal, 'kcal')} · Chất xơ: {guidelineValue(guidelines.fiberG, 'g')} · Natri: {guidelineValue(guidelines.sodiumMg, 'mg')} · Dịch: {guidelineValue(guidelines.fluidMl, 'ml')}</Text>
+    {guidelines.kaliMg || guidelines.phosphatMg || guidelines.cholesterolMg ? <Text style={styles.nutrition}>Kali: {guidelineValue(guidelines.kaliMg, 'mg')} · Phosphat: {guidelineValue(guidelines.phosphatMg, 'mg')} · Cholesterol: {guidelineValue(guidelines.cholesterolMg, 'mg')}</Text> : null}
+    <Text style={styles.body}>{macroText}</Text>
+    <Text style={styles.body}>Thực phẩm cho phép: {foods(guidelines.allowedFoods)}</Text>
+    <Text style={styles.body}>Thực phẩm hạn chế/tránh: {foods(guidelines.restrictedOrAvoidedFoods)}</Text>
+    <Text style={styles.source}>QĐ 2879/QĐ-BYT · 10/08/2006 · {provenance.page ? `trang ${provenance.page}` : provenance.section || provenance.note || 'Trang/mục đang chờ đối chiếu'} · TT 18/2020/TT-BYT · snapshot {(item.source?.snapshot || snapshotHash)?.slice(0, 12) || '—'} · {item.codeStatus || 'mã đang chờ xác minh'}</Text>
+  </View>;
+}
+
 export default function DatabaseBrowserScreen({ onBack }) {
   const [index, setIndex] = useState(null);
   const [activeTab, setActiveTab] = useState('nutrition');
@@ -100,10 +139,11 @@ export default function DatabaseBrowserScreen({ onBack }) {
     setError('');
     setItems([]);
     setPagination(null);
-    const options = { q: submittedQuery, limit: LIMIT, offset: 0, category: activeCategory };
+    const options = { q: submittedQuery, limit: LIMIT, offset: 0, ...(activeTab === 'prices' || activeTab === 'hospitalDiets' ? { category: activeCategory } : {}) };
     const load = activeTab === 'nutrition' ? api.searchDatasetNutrition(options)
       : activeTab === 'recipes' ? api.searchDatasetRecipes(options)
-        : api.searchDatasetPrices(options);
+        : activeTab === 'prices' ? api.searchDatasetPrices(options)
+          : api.searchDatasetHospitalDiets(options);
     load.then(result => {
       if (requestId.current !== currentRequest) return;
       if (!result || !Array.isArray(result.items) || !result.pagination) throw new Error('Máy chủ trả về dữ liệu không đúng định dạng.');
@@ -122,10 +162,11 @@ export default function DatabaseBrowserScreen({ onBack }) {
     setLoadingMore(true);
     setError('');
     try {
-      const options = { q: submittedQuery, limit: LIMIT, offset: pagination.offset + pagination.limit, category: activeCategory };
+      const options = { q: submittedQuery, limit: LIMIT, offset: pagination.offset + pagination.limit, ...(activeTab === 'prices' || activeTab === 'hospitalDiets' ? { category: activeCategory } : {}) };
       const result = activeTab === 'nutrition' ? await api.searchDatasetNutrition(options)
         : activeTab === 'recipes' ? await api.searchDatasetRecipes(options)
-          : await api.searchDatasetPrices(options);
+          : activeTab === 'prices' ? await api.searchDatasetPrices(options)
+            : await api.searchDatasetHospitalDiets(options);
       if (requestId.current !== request) return;
       if (!Array.isArray(result?.items) || !result.pagination) throw new Error('Máy chủ trả về dữ liệu không đúng định dạng.');
       setItems(current => [...current, ...result.items]);
@@ -149,6 +190,8 @@ export default function DatabaseBrowserScreen({ onBack }) {
   }
 
   const categories = Array.isArray(index?.priceCategories) ? index.priceCategories : [];
+  const dietGroups = Array.isArray(index?.hospitalDietGroups) ? index.hospitalDietGroups : [];
+  const hospitalDietSnapshot = index?.sources?.find(source => source.id === 'hospital-diet-guidelines')?.snapshot;
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <View style={styles.header}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back} onPress={onBack}><Text style={styles.backText}>‹</Text></TouchableOpacity>
@@ -162,19 +205,19 @@ export default function DatabaseBrowserScreen({ onBack }) {
     <DatasetTabs active={activeTab} counts={index?.counts} onChange={chooseTab} />
 
     <View style={styles.searchRow}>
-      <TextInput accessibilityLabel="Tìm trong bộ dữ liệu" value={query} onChangeText={setQuery} onSubmitEditing={submitSearch} placeholder={activeTab === 'prices' ? 'Tìm tên hoặc mã dinh dưỡng' : 'Tìm theo tên hoặc mã dinh dưỡng'} style={styles.searchInput} maxLength={100} returnKeyType="search" />
+      <TextInput accessibilityLabel="Tìm trong bộ dữ liệu" value={query} onChangeText={setQuery} onSubmitEditing={submitSearch} placeholder={activeTab === 'hospitalDiets' ? 'Tìm mã chế độ ăn, bệnh hoặc mục nguồn' : activeTab === 'prices' ? 'Tìm tên hoặc mã dinh dưỡng' : 'Tìm theo tên hoặc mã dinh dưỡng'} style={styles.searchInput} maxLength={100} returnKeyType="search" />
       <TouchableOpacity accessibilityRole="button" style={styles.searchButton} onPress={submitSearch}><Text style={styles.searchButtonText}>Tìm</Text></TouchableOpacity>
     </View>
 
-    {activeTab === 'prices' && categories.length > 0 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
+    {(activeTab === 'prices' && categories.length > 0) || (activeTab === 'hospitalDiets' && dietGroups.length > 0) ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
       <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: !activeCategory }} style={[styles.categoryChip, !activeCategory && styles.categoryChipActive]} onPress={() => setActiveCategory('')}><Text style={[styles.categoryText, !activeCategory && styles.categoryTextActive]}>Tất cả</Text></TouchableOpacity>
-      {categories.map(category => <TouchableOpacity key={category.slug || category.name} accessibilityRole="button" accessibilityState={{ selected: activeCategory === category.name }} style={[styles.categoryChip, activeCategory === category.name && styles.categoryChipActive]} onPress={() => setActiveCategory(category.name)}><Text style={[styles.categoryText, activeCategory === category.name && styles.categoryTextActive]}>{category.name}</Text></TouchableOpacity>)}
+      {activeTab === 'prices' ? categories.map(category => <TouchableOpacity key={category.slug || category.name} accessibilityRole="button" accessibilityState={{ selected: activeCategory === category.name }} style={[styles.categoryChip, activeCategory === category.name && styles.categoryChipActive]} onPress={() => setActiveCategory(category.name)}><Text style={[styles.categoryText, activeCategory === category.name && styles.categoryTextActive]}>{category.name}</Text></TouchableOpacity>) : dietGroups.map(group => <TouchableOpacity key={group.key} accessibilityRole="button" accessibilityState={{ selected: activeCategory === group.key }} style={[styles.categoryChip, activeCategory === group.key && styles.categoryChipActive]} onPress={() => setActiveCategory(group.key)}><Text style={[styles.categoryText, activeCategory === group.key && styles.categoryTextActive]}>{group.label}</Text></TouchableOpacity>)}
     </ScrollView> : null}
 
     {!!error && <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text><TouchableOpacity accessibilityRole="button" style={styles.retryButton} onPress={() => setRetryVersion(value => value + 1)}><Text style={styles.retryText}>Thử lại</Text></TouchableOpacity></View>}
     {loading ? <ActivityIndicator accessibilityLabel="Đang tải dữ liệu" style={styles.loader} color={colors.primary} /> : null}
     {!loading && !error && visibleItems.length === 0 ? <Text style={styles.empty}>Không tìm thấy dữ liệu phù hợp.</Text> : null}
-    {visibleItems.map(item => activeTab === 'nutrition' ? <NutritionCard key={item.id} item={item} /> : activeTab === 'recipes' ? <RecipeCard key={item.id} item={item} /> : <PriceCard key={`${item.id}-${item.sourceRow}`} item={item} />)}
+    {visibleItems.map(item => activeTab === 'nutrition' ? <NutritionCard key={item.id} item={item} /> : activeTab === 'recipes' ? <RecipeCard key={item.id} item={item} /> : activeTab === 'prices' ? <PriceCard key={`${item.id}-${item.sourceRow}`} item={item} /> : <HospitalDietCard key={item.id} item={item} snapshotHash={hospitalDietSnapshot} />)}
     {!loading && visiblePagination?.hasMore ? <TouchableOpacity accessibilityRole="button" style={styles.moreButton} disabled={loadingMore} onPress={loadMore}>{loadingMore ? <ActivityIndicator color="white" /> : <Text style={styles.moreText}>Tải thêm ({items.length}/{visiblePagination.total.toLocaleString('vi-VN')})</Text>}</TouchableOpacity> : null}
     <Text style={styles.version}>Bản dữ liệu: {index?.version || 'đang tải'}</Text>
   </ScrollView>;
@@ -191,9 +234,9 @@ const styles = StyleSheet.create({
   noticeTitle: { color: '#855900', fontWeight: '800', fontSize: 14 },
   noticeText: { color: '#6E5730', fontSize: 12, lineHeight: 18 },
   tabs: { flexDirection: 'row', gap: 6, marginBottom: spacing.md },
-  tab: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, borderRadius: radius.sm, backgroundColor: '#EFF2F8' },
+  tab: { flex: 1, minWidth: 0, minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2, borderRadius: radius.sm, backgroundColor: '#EFF2F8' },
   tabActive: { backgroundColor: colors.primary },
-  tabText: { color: colors.text, fontSize: 11, textAlign: 'center', fontWeight: '700' },
+  tabText: { color: colors.text, fontSize: 10, lineHeight: 13, textAlign: 'center', fontWeight: '700' },
   tabTextActive: { color: 'white' },
   searchRow: { flexDirection: 'row', gap: 8, marginBottom: spacing.sm },
   searchInput: { flex: 1, minHeight: 48, borderRadius: radius.sm, paddingHorizontal: 12, backgroundColor: '#F1F5FF', color: colors.text, fontSize: 14 },
@@ -213,6 +256,9 @@ const styles = StyleSheet.create({
   source: { color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 10 },
   sectionTitle: { color: colors.text, fontSize: 13, fontWeight: '800', marginTop: 10 },
   nutrition: { color: colors.primaryDark, fontSize: 12, lineHeight: 18, fontWeight: '700', marginTop: 10 },
+  dietBadgeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 8 },
+  dietCode: { color: colors.primaryDark, backgroundColor: colors.softBlue, borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 5, fontSize: 12, fontWeight: '800' },
+  reviewBadge: { color: '#855900', backgroundColor: '#FFF1CC', borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 5, fontSize: 10, fontWeight: '800' },
   price: { color: colors.primaryDark, fontSize: 20, fontWeight: '900', marginTop: 5 },
   loader: { marginTop: 36 },
   empty: { textAlign: 'center', color: colors.muted, marginTop: 30 },

@@ -329,9 +329,9 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
   function search(collection, query, predicate = () => true) {
     const needle = normalizeSearch(query);
     return collection.filter(item => predicate(item) && (!needle || normalizeSearch([
-      item.name, item.nameEnglish, item.code, item.sku, item.category, item.subcategory,
+      item.name, item.nameEnglish, item.code, item.sku, item.category, item.subcategory, item.diseaseGroupLabel,
       item.nutritionFoodCode, item.nutritionFoodId,
-      item.description, item.ingredients, ...(item.tags || []),
+      item.description, item.ingredients, item.provenance?.section, ...(item.tags || []),
     ].filter(Boolean).join(' ')).includes(needle)));
   }
 

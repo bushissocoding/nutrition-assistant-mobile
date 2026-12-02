@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import TextInput from '../../shared/components/ScalableTextInput';
 import { colors, radius } from '../../theme/tokens';
 import { buildProfileDraft, calculateAdultBmi, createEmptyProfile, isValidProfileName, NUTRIENTS, RED_FLAG_SYMPTOMS, validateProfile } from '../profile/profile-model.cjs';
 import RulerPicker, { stepNumericValue } from './RulerPicker';
+import { api } from '../../services/api';
 
 const ACTIVITIES = [['low', 'Thấp'], ['moderate', 'Vừa'], ['high', 'Cao']];
 const CONDITIONS = [
@@ -28,6 +29,8 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
   const [limitInputs, setLimitInputs] = useState(() => Object.fromEntries(NUTRIENTS.flatMap(({ key }) => [[`${key}Min`, initialProfile?.hardLimits?.[key]?.min == null ? '' : String(initialProfile.hardLimits[key].min)], [`${key}Max`, initialProfile?.hardLimits?.[key]?.max == null ? '' : String(initialProfile.hardLimits[key].max)]])));
   const [step, setStep] = useState(0);
   const [attempted, setAttempted] = useState(false);
+  const [hospitalDiets, setHospitalDiets] = useState([]);
+  const [hospitalDietNotice, setHospitalDietNotice] = useState('');
   const errors = useMemo(() => {
     const result = validateProfile(buildProfileDraft(profile, allergyText, limitInputs), limitInputs);
     if (!isValidProfileName(profile.username)) result.username = 'Tên hiển thị gồm 3–30 chữ cái hoặc số; có thể dùng dấu cách, . _ -.';
@@ -38,8 +41,41 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
   const isPatient = profile.mode === 'patient';
   const hasRedFlag = profile.mode === 'healthy' && profile.redFlags.length > 0;
 
+  useEffect(() => {
+    if (step !== 5 || profile.mode !== 'patient' || profile.conditionType === 'unspecified') {
+      setHospitalDiets([]);
+      setHospitalDietNotice('');
+      return undefined;
+    }
+    const controller = new AbortController();
+    let active = true;
+    setHospitalDiets([]);
+    setHospitalDietNotice('');
+    api.searchDatasetHospitalDiets({ conditionType: profile.conditionType, limit: 5 }, { signal: controller.signal })
+      .then(result => { if (active) setHospitalDiets(Array.isArray(result?.items) ? result.items : []); })
+      .catch(() => { if (active) setHospitalDietNotice('Không tải được gợi ý tham khảo lúc này. Bạn vẫn có thể tự nhập hoặc bỏ qua.'); });
+    return () => { active = false; controller.abort(); };
+  }, [step, profile.mode, profile.conditionType]);
+
   function setField(key, value) { setProfile(current => ({ ...current, [key]: value })); }
   function toggleFlag(key) { setProfile(current => ({ ...current, redFlags: current.redFlags.includes(key) ? current.redFlags.filter(item => item !== key) : [...current.redFlags, key] })); }
+  function prefillDietLimits(record) {
+    const verified = record.review?.status === 'clinically-reviewed' && record.appHardLimitSuggestions && Object.keys(record.appHardLimitSuggestions).length > 0;
+    const limits = verified ? record.appHardLimitSuggestions : record.demoPrefillExample?.limits;
+    if (!limits || typeof limits !== 'object') return;
+    const supported = Object.fromEntries(Object.entries(limits).filter(([key, range]) => NUTRIENTS.some(item => item.key === key) && range && typeof range === 'object'));
+    setLimitInputs(current => {
+      const next = { ...current };
+      Object.entries(supported).forEach(([key, range]) => {
+        for (const bound of ['min', 'max']) {
+          const value = range[bound];
+          if (typeof value === 'number' && Number.isFinite(value) && value >= 0) next[`${key}${bound === 'min' ? 'Min' : 'Max'}`] = String(value);
+        }
+      });
+      return next;
+    });
+    setField('medicalLimitsConfirmed', false);
+  }
   function toggleAllergy(option) {
     const current = allergyText.split(',').map(value => value.trim()).filter(Boolean);
     const exists = current.some(value => value.toLocaleLowerCase() === option.toLocaleLowerCase());
@@ -111,7 +147,21 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
         <Text style={styles.prompt}>Bạn muốn dùng loại hồ sơ nào?</Text>
         <View accessibilityRole="radiogroup" accessibilityLabel="Chọn chế độ hồ sơ" style={styles.modeRow}>{[['healthy', 'Tham khảo cơ bản'], ['patient', 'Theo chỉ tiêu đã được bác sĩ xác nhận']].map(([key, label]) => <TouchableOpacity key={key} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ selected: profile.mode === key }} style={[styles.modeCard, profile.mode === key && styles.modeSelected]} onPress={() => setField('mode', key)}><Text style={[styles.modeText, profile.mode === key && styles.modeTextSelected]}>{label}</Text></TouchableOpacity>)}</View>
         <Text style={styles.label}>Mức độ vận động</Text><View accessibilityRole="radiogroup" accessibilityLabel="Mức độ vận động" style={styles.modeRow}>{ACTIVITIES.map(([key, label]) => <TouchableOpacity key={key} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ selected: profile.activityLevel === key }} style={[styles.chip, profile.activityLevel === key && styles.chipSelected]} onPress={() => setField('activityLevel', key)}><Text style={[styles.chipText, profile.activityLevel === key && styles.chipTextSelected]}>{label}</Text></TouchableOpacity>)}</View>
-        {isPatient ? <View style={styles.limitCard}><Text style={styles.heading}>Chỉ tiêu đã đối chiếu với bác sĩ</Text><Text style={styles.small}>Chỉ nhập khoảng dinh dưỡng có trong hướng dẫn đã xác nhận. Không tự đặt ngưỡng điều trị.</Text>{NUTRIENTS.map(nutrient => <View key={nutrient.key}><View style={styles.inputRow}><Field label={`${nutrient.label} min (${nutrient.unit})`} value={limitInputs[`${nutrient.key}Min`]} onChangeText={value => setLimitInputs(current => ({ ...current, [`${nutrient.key}Min`]: value }))} keyboardType="decimal-pad" placeholder="Min" /><Field label={`${nutrient.label} max (${nutrient.unit})`} value={limitInputs[`${nutrient.key}Max`]} onChangeText={value => setLimitInputs(current => ({ ...current, [`${nutrient.key}Max`]: value }))} keyboardType="decimal-pad" placeholder="Max" /></View>{attempted && (errors[`${nutrient.key}Min`] || errors[`${nutrient.key}Max`]) && <Text style={styles.error}>{errors[`${nutrient.key}Min`] || errors[`${nutrient.key}Max`]}</Text>}</View>)}
+        {isPatient ? <View style={styles.limitCard}><Text style={styles.heading}>Chỉ tiêu đã đối chiếu với bác sĩ</Text><Text style={styles.small}>Chỉ nhập khoảng dinh dưỡng có trong hướng dẫn đã xác nhận. Không tự đặt ngưỡng điều trị.</Text>
+          {hospitalDietNotice ? <Text style={styles.small}>{hospitalDietNotice}</Text> : null}
+          {hospitalDiets.map(record => {
+            const verified = record.review?.status === 'clinically-reviewed' && record.appHardLimitSuggestions && Object.keys(record.appHardLimitSuggestions).length > 0;
+            const example = record.demoPrefillExample?.limits;
+            const hasLimits = verified || (example && Object.keys(example).length > 0);
+            const status = record.review?.status === 'source-verified-awaiting-clinical'
+              ? 'Nguồn PDF đã đối chiếu; chờ chuyên môn xác nhận.'
+              : record.review?.status === 'pending-source-verification'
+                ? 'Chờ xác minh nguồn.'
+                : record.review?.status === 'clinically-reviewed'
+                  ? 'Đã được chuyên môn rà soát.' : 'Chưa có trạng thái rà soát.';
+            return <View key={record.id} style={styles.referenceCard}><Text style={styles.heading}>{record.code || 'Mã chưa xác minh'} · {record.name}</Text><Text style={styles.small}>{record.diseaseGroupLabel || 'Nhóm bệnh tham khảo'} · {status} Không phải tư vấn y tế.</Text>{example && !verified ? <Text style={styles.referenceBadge}>Số liệu minh họa, chưa xác minh; không phải giới hạn y khoa.</Text> : <Text style={styles.referenceBadge}>Hướng dẫn tham khảo, cần chuyên môn xác nhận trước khi sử dụng.</Text>}{hasLimits ? <TouchableOpacity accessibilityRole="button" style={styles.prefillButton} onPress={() => prefillDietLimits(record)}><Text style={styles.prefillText}>Điền gợi ý tham khảo</Text></TouchableOpacity> : null}</View>;
+          })}
+          {NUTRIENTS.map(nutrient => <View key={nutrient.key}><View style={styles.inputRow}><Field label={`${nutrient.label} min (${nutrient.unit})`} value={limitInputs[`${nutrient.key}Min`]} onChangeText={value => setLimitInputs(current => ({ ...current, [`${nutrient.key}Min`]: value }))} keyboardType="decimal-pad" placeholder="Min" /><Field label={`${nutrient.label} max (${nutrient.unit})`} value={limitInputs[`${nutrient.key}Max`]} onChangeText={value => setLimitInputs(current => ({ ...current, [`${nutrient.key}Max`]: value }))} keyboardType="decimal-pad" placeholder="Max" /></View>{attempted && (errors[`${nutrient.key}Min`] || errors[`${nutrient.key}Max`]) && <Text style={styles.error}>{errors[`${nutrient.key}Min`] || errors[`${nutrient.key}Max`]}</Text>}</View>)}
           <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel="Xác nhận đã đối chiếu các giới hạn với bác sĩ" accessibilityState={{ checked: profile.medicalLimitsConfirmed }} style={styles.checkRow} onPress={() => setField('medicalLimitsConfirmed', !profile.medicalLimitsConfirmed)}><View style={[styles.checkbox, profile.medicalLimitsConfirmed && styles.checkboxOn]}><Text style={styles.checkmark}>{profile.medicalLimitsConfirmed ? '✓' : ''}</Text></View><Text style={styles.checkLabel}>Tôi đã đối chiếu chỉ tiêu với hướng dẫn của bác sĩ.</Text></TouchableOpacity>{errorFor('medicalLimitsConfirmed')}</View> : <View style={styles.screening}><Text style={styles.heading}>Dấu hiệu cần lưu ý</Text><Text style={styles.small}>Đây không phải công cụ chẩn đoán. Triệu chứng nghiêm trọng cần được nhân viên y tế đánh giá.</Text>{RED_FLAG_SYMPTOMS.map(item => <TouchableOpacity key={item.key} accessibilityRole="checkbox" accessibilityLabel={item.label} accessibilityState={{ checked: profile.redFlags.includes(item.key) }} style={styles.checkRow} onPress={() => toggleFlag(item.key)}><View style={[styles.checkbox, profile.redFlags.includes(item.key) && styles.checkboxOn]}><Text style={styles.checkmark}>{profile.redFlags.includes(item.key) ? '✓' : ''}</Text></View><Text style={styles.checkLabel}>{item.label}</Text></TouchableOpacity>)}
           <Text style={styles.label}>Ghi chú tùy chọn</Text><TextInput accessibilityLabel="Triệu chứng hoặc ghi chú (tùy chọn)" value={profile.symptomNotes} onChangeText={value => setField('symptomNotes', value)} style={[styles.input, styles.multiline]} multiline maxLength={501} placeholder="Chỉ dùng nội dung tổng hợp" />{errorFor('symptomNotes')}{hasRedFlag && <Text accessibilityRole="alert" style={styles.error}>Đã đánh dấu dấu hiệu cảnh báo. App không tạo thực đơn cho hồ sơ này.</Text>}</View>}
       </View>}
@@ -214,7 +264,7 @@ const styles = StyleSheet.create({
   ageStep: { alignItems: 'center', justifyContent: 'center', flex: 1, paddingVertical: 24 }, ageFar: { color: '#BBC4D2', fontSize: 27, lineHeight: 37, fontWeight: '800' }, ageNeighborButton: { minHeight: 60, minWidth: 80, alignItems: 'center', justifyContent: 'center' }, ageNeighbor: { color: '#5F6F8D', fontSize: 42, lineHeight: 50, fontWeight: '900' }, ageSelected: { width: 168, height: 174, borderRadius: 27, borderWidth: 5, borderColor: '#C6DDFF', backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginVertical: 1 }, ageInput: { width: 150, height: 150, color: 'white', fontSize: 96, lineHeight: 112, fontWeight: '900', textAlign: 'center', padding: 0 },
   conditionList: { marginTop: 20, gap: 8 }, conditionRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 13, borderRadius: 14, borderWidth: 1, borderColor: '#F0F2F7', backgroundColor: 'white', shadowColor: '#26314F', shadowOpacity: 0.04, shadowRadius: 6, elevation: 1 }, conditionSelected: { backgroundColor: colors.primary, borderWidth: 3, borderColor: '#C7DAFF' }, conditionRadio: { width: 21, height: 21, borderRadius: 11, borderWidth: 2, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center' }, conditionRadioSelected: { borderColor: 'white' }, conditionRadioDot: { width: 9, height: 9, borderRadius: 5 }, conditionDotSelected: { backgroundColor: 'white' }, conditionText: { flex: 1, color: '#536887', fontSize: 14, fontWeight: '700' }, conditionTextSelected: { color: 'white' }, conditionDisclaimer: { color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 6 },
   modeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 9 }, modeCard: { flex: 1, minWidth: 136, minHeight: 48, padding: 9, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 11 }, modeSelected: { backgroundColor: colors.softBlue, borderColor: colors.primary }, modeText: { color: colors.text, fontWeight: '700', fontSize: 11, lineHeight: 16, textAlign: 'center' }, modeTextSelected: { color: colors.primaryDark }, label: { color: colors.text, fontWeight: '700', fontSize: 11, marginTop: 12 }, chip: { minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: colors.softBlue, paddingHorizontal: 12, paddingVertical: 7 }, chipSelected: { backgroundColor: colors.primary }, chipText: { color: colors.primary, fontWeight: '700', fontSize: 11 }, chipTextSelected: { color: 'white' },
-  limitCard: { padding: 11, marginTop: 15, borderRadius: 12, backgroundColor: '#F5F8FF' }, heading: { color: colors.text, fontSize: 13, fontWeight: '800' }, inputRow: { flexDirection: 'row', gap: 7 }, field: { flex: 1, minWidth: 90 }, input: { minHeight: 48, backgroundColor: '#F7F9FD', borderColor: colors.border, borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, marginTop: 4, color: colors.text, fontSize: 13 }, screening: { padding: 11, marginTop: 15, borderRadius: 12, backgroundColor: '#F5F8FF' }, checkRow: { flexDirection: 'row', gap: 9, alignItems: 'flex-start', minHeight: 48, paddingVertical: 8 }, checkbox: { width: 22, height: 22, borderWidth: 1.5, borderColor: '#9AA8C3', borderRadius: 6, alignItems: 'center', justifyContent: 'center' }, checkboxOn: { backgroundColor: colors.primary, borderColor: colors.primary }, checkmark: { color: 'white', fontWeight: '800', fontSize: 13 }, checkLabel: { flex: 1, color: colors.text, fontSize: 11, lineHeight: 16 }, multiline: { minHeight: 65, textAlignVertical: 'top', paddingTop: 9 },
+  limitCard: { padding: 11, marginTop: 15, borderRadius: 12, backgroundColor: '#F5F8FF' }, referenceCard: { padding: 10, borderRadius: 10, backgroundColor: 'white', marginTop: 10, borderWidth: 1, borderColor: colors.border }, referenceBadge: { color: '#855900', fontSize: 10, lineHeight: 15, fontWeight: '700', marginTop: 5 }, prefillButton: { minHeight: 42, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softBlue, borderRadius: 9, marginTop: 8, paddingHorizontal: 8 }, prefillText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' }, heading: { color: colors.text, fontSize: 13, fontWeight: '800' }, inputRow: { flexDirection: 'row', gap: 7 }, field: { flex: 1, minWidth: 90 }, input: { minHeight: 48, backgroundColor: '#F7F9FD', borderColor: colors.border, borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, marginTop: 4, color: colors.text, fontSize: 13 }, screening: { padding: 11, marginTop: 15, borderRadius: 12, backgroundColor: '#F5F8FF' }, checkRow: { flexDirection: 'row', gap: 9, alignItems: 'flex-start', minHeight: 48, paddingVertical: 8 }, checkbox: { width: 22, height: 22, borderWidth: 1.5, borderColor: '#9AA8C3', borderRadius: 6, alignItems: 'center', justifyContent: 'center' }, checkboxOn: { backgroundColor: colors.primary, borderColor: colors.primary }, checkmark: { color: 'white', fontWeight: '800', fontSize: 13 }, checkLabel: { flex: 1, color: colors.text, fontSize: 11, lineHeight: 16 }, multiline: { minHeight: 65, textAlignVertical: 'top', paddingTop: 9 },
   allergyIllustration: { height: 150, borderRadius: 17, backgroundColor: '#EAF3FF', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', alignSelf: 'stretch', marginVertical: 4 }, allergySymbol: { color: '#37B6D6', fontSize: 67, zIndex: 1 }, bubbleOne: { position: 'absolute', top: 22, left: 36, width: 29, height: 29, borderRadius: 15, backgroundColor: '#C9E3F7' }, bubbleTwo: { position: 'absolute', bottom: 20, right: 44, width: 42, height: 42, borderRadius: 21, backgroundColor: '#CFE0F7' }, bubbleThree: { position: 'absolute', top: 18, right: 63, width: 14, height: 14, borderRadius: 7, backgroundColor: '#C9E3F7' }, allergyInputBox: { minHeight: 94, borderWidth: 2, borderColor: colors.primary, borderRadius: 16, backgroundColor: 'white', marginTop: 14, padding: 10, paddingBottom: 24 }, allergyChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, allergyChip: { minHeight: 36, borderRadius: 10, backgroundColor: '#EFF5FF', paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' }, allergyChipSelected: { backgroundColor: '#D8E9FF' }, allergyChipText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' }, allergyChipTextSelected: { color: colors.primary }, allergyCount: { position: 'absolute', right: 10, bottom: 7, color: colors.muted, fontSize: 10, fontWeight: '800' }, allergyInput: { minHeight: 48, borderWidth: 1, borderColor: '#D6E0F3', borderRadius: 11, paddingHorizontal: 12, color: colors.text, backgroundColor: '#F6F8FD', marginTop: 10, fontSize: 13 }, noAllergy: { minHeight: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: '#D3E5FF', borderRadius: 10, marginTop: 11 }, noAllergyText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
   error: { color: colors.danger, fontSize: 11, lineHeight: 16, marginTop: 6 }, errorSummary: { color: colors.danger, fontSize: 11, lineHeight: 16, marginTop: 9 }, footer: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, backgroundColor: 'white' }, continueButton: { minHeight: 56, borderRadius: 13, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }, continueText: { color: 'white', fontWeight: '900', fontSize: 15 }, footerNote: { color: colors.muted, fontSize: 9, textAlign: 'center', marginTop: 6 }, withdrawButton: { alignItems: 'center', minHeight: 48, justifyContent: 'center' }, withdrawText: { color: colors.danger, fontSize: 10, fontWeight: '800' },
 });

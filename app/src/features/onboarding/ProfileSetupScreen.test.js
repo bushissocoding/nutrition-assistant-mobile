@@ -2,6 +2,24 @@ import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import ProfileSetupScreen from './ProfileSetupScreen';
+import { api } from '../../services/api';
+
+jest.mock('../../services/api', () => ({ api: { searchDatasetHospitalDiets: jest.fn() } }));
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  api.searchDatasetHospitalDiets.mockResolvedValue({ items: [] });
+});
+
+function openPatientDietStep(screen) {
+  fireEvent.press(screen.getByText('Bỏ qua'));
+  fireEvent.press(screen.getByText(/Tiếp tục/));
+  fireEvent.press(screen.getByText(/Tiếp tục/));
+  fireEvent.press(screen.getByText(/Tiếp tục/));
+  fireEvent.press(screen.getByRole('radio', { name: 'Tiểu đường' }));
+  fireEvent.press(screen.getByText(/Tiếp tục/));
+  fireEvent.press(screen.getByRole('radio', { name: 'Theo chỉ tiêu đã được bác sĩ xác nhận' }));
+}
 
 function expectNativeStringsInsideText(node, insideText = false) {
   if (Array.isArray(node)) {
@@ -21,6 +39,47 @@ test('uses the shared page inset without a duplicate wizard offset', () => {
   const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1' }} onComplete={jest.fn()} />);
 
   expect(StyleSheet.flatten(screen.getByTestId('profile-setup-top-bar').props.style).paddingTop).toBe(12);
+});
+
+test('shows a diabetes hospital reference and demo prefill without confirming medical limits', async () => {
+  api.searchDatasetHospitalDiets.mockResolvedValue({ items: [{ id: 'dd01-x', code: 'DD01-X', name: 'Chế độ ăn đái tháo đường', diseaseGroupLabel: 'Đái tháo đường', review: { status: 'pending-source-verification' }, appHardLimitSuggestions: {}, demoPrefillExample: { disclaimer: 'Minh họa tổng hợp.', limits: { energyKcal: { min: 1800, max: 2200 }, carbohydrateG: { max: 250 }, unknownNutrient: { max: 9 } } } }] });
+  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1', age: '30', heightCm: '170', weightKg: '65' }} onComplete={jest.fn()} />);
+  openPatientDietStep(screen);
+  expect(await screen.findByText(/DD01-X/)).toBeTruthy();
+  expect(screen.getByText(/Số liệu minh họa, chưa xác minh/)).toBeTruthy();
+  expect(api.searchDatasetHospitalDiets).toHaveBeenCalledWith({ conditionType: 'diabetes', limit: 5 }, { signal: expect.anything() });
+  fireEvent.press(screen.getByRole('button', { name: 'Điền gợi ý tham khảo' }));
+  expect(screen.getByLabelText('Năng lượng min (kcal)').props.value).toBe('1800');
+  expect(screen.getByLabelText('Năng lượng max (kcal)').props.value).toBe('2200');
+  expect(screen.getByLabelText('Tinh bột (Glucid) max (g)').props.value).toBe('250');
+  expect(screen.getByLabelText('Xác nhận đã đối chiếu các giới hạn với bác sĩ').props.accessibilityState.checked).toBe(false);
+});
+
+test('shows source-verified status as awaiting clinical review', async () => {
+  api.searchDatasetHospitalDiets.mockResolvedValue({ items: [{ id: 'dd01-x', code: 'DD01-X', name: 'Chế độ ăn đái tháo đường', diseaseGroupLabel: 'Đái tháo đường', review: { status: 'source-verified-awaiting-clinical' }, appHardLimitSuggestions: {}, demoPrefillExample: { disclaimer: 'Minh họa tổng hợp.', limits: { energyKcal: { min: 1500, max: 1700, unit: 'kcal' } } } }] });
+  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1', age: '30', heightCm: '170', weightKg: '65' }} onComplete={jest.fn()} />);
+  openPatientDietStep(screen);
+  expect(await screen.findByText(/Nguồn PDF đã đối chiếu; chờ chuyên môn xác nhận/)).toBeTruthy();
+  expect(screen.getByText(/Số liệu minh họa, chưa xác minh/)).toBeTruthy();
+});
+
+test('uses clinically reviewed hard-limit suggestions instead of the demo prefill', async () => {
+  api.searchDatasetHospitalDiets.mockResolvedValue({ items: [{ id: 'dd01-x', code: 'DD01-X', name: 'Chế độ ăn đái tháo đường', diseaseGroupLabel: 'Đái tháo đường', review: { status: 'clinically-reviewed' }, appHardLimitSuggestions: { energyKcal: { min: 1600, max: 1800, unit: 'kcal' } }, demoPrefillExample: { disclaimer: 'Minh họa tổng hợp.', limits: { energyKcal: { min: 1500, max: 1700, unit: 'kcal' } } } }] });
+  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1', age: '30', heightCm: '170', weightKg: '65' }} onComplete={jest.fn()} />);
+  openPatientDietStep(screen);
+  expect(await screen.findByText(/DD01-X/)).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Điền gợi ý tham khảo' }));
+  expect(screen.getByLabelText('Năng lượng min (kcal)').props.value).toBe('1600');
+  expect(screen.getByLabelText('Năng lượng max (kcal)').props.value).toBe('1800');
+});
+
+test('keeps patient setup available when hospital diet references fail to load', async () => {
+  api.searchDatasetHospitalDiets.mockRejectedValue(new Error('unavailable'));
+  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1', age: '30', heightCm: '170', weightKg: '65' }} onComplete={jest.fn()} />);
+  openPatientDietStep(screen);
+  expect(await screen.findByText(/Không tải được gợi ý tham khảo/)).toBeTruthy();
+  expect(screen.getByLabelText('Năng lượng min (kcal)')).toBeTruthy();
+  expect(screen.getByRole('button', { name: /Tiếp tục/ })).toBeTruthy();
 });
 
 test('moves through the assessment wizard and saves only the completed demo profile', () => {
