@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
+import MotionPressable from '../../shared/components/MotionPressable';
+import ModalTransitionView from '../../shared/components/ModalTransitionView';
 import { colors, radius } from '../../theme/tokens';
+import { motionOffsets } from '../../theme/motion';
 import PersonalInfoScreen from './PersonalInfoScreen';
 
 export default function ProfileScreen({ profile, account, onSaveProfile, onNavigate, onExitDemo }) {
@@ -46,24 +49,24 @@ export default function ProfileScreen({ profile, account, onSaveProfile, onNavig
     >
       <View testID="logout-confirmation-modal" accessibilityRole="alert" accessibilityViewIsModal style={styles.exitOverlay}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Đóng xác nhận đăng xuất" style={styles.exitBackdrop} onPress={() => setShowExitConfirm(false)} />
-        <View style={styles.exitSheet}>
+        <ModalTransitionView visible={showExitConfirm} variant="sheet" style={styles.exitSheet}>
           <Text accessibilityRole="header" style={styles.exitHeading}>Đăng xuất</Text>
           <Text style={styles.exitMessage}>Bạn có chắc chắn muốn đăng xuất không?</Text>
           <Text style={styles.exitHint}>Dữ liệu tài khoản trên máy chủ vẫn được giữ nguyên cho lần đăng nhập sau.</Text>
           <View style={styles.exitActions}>
-            <TouchableOpacity accessibilityRole="button" style={styles.stayButton} onPress={() => setShowExitConfirm(false)}><Text style={styles.stayText}>Ở lại</Text></TouchableOpacity>
-            <TouchableOpacity accessibilityRole="button" style={styles.confirmExitButton} onPress={() => { setShowExitConfirm(false); onExitDemo?.(); }}><Text style={styles.confirmExitText}>Đăng xuất</Text></TouchableOpacity>
+            <MotionPressable accessibilityRole="button" haptic="selection" style={styles.stayButton} onPress={() => setShowExitConfirm(false)}><Text style={styles.stayText}>Ở lại</Text></MotionPressable>
+            <MotionPressable accessibilityRole="button" haptic="light" style={styles.confirmExitButton} onPress={() => { setShowExitConfirm(false); onExitDemo?.(); }}><Text style={styles.confirmExitText}>Đăng xuất</Text></MotionPressable>
           </View>
-        </View>
+        </ModalTransitionView>
       </View>
     </Modal>
   </View>;
 }
 
 function ProfileLink({ icon, label, onPress }) {
-  return <TouchableOpacity accessibilityRole="button" style={styles.profileLink} onPress={onPress}>
+  return <MotionPressable accessibilityRole="button" haptic="selection" pressScale={motionOffsets.pressScaleRow} pressOpacity={0.76} style={styles.profileLink} onPress={onPress}>
     <Text style={styles.profileLinkIcon}>{icon}</Text><Text style={styles.profileLinkLabel}>{label}</Text><Text style={styles.profileLinkArrow}>›</Text>
-  </TouchableOpacity>;
+  </MotionPressable>;
 }
 
 const styles = StyleSheet.create({

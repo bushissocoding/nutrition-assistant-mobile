@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { StatusBar, StyleSheet } from 'react-native';
-import AppShell, { getTopPaddingSurface } from './AppShell';
+import AppShell, { getTopPaddingSurface, getTransitionDirection } from './AppShell';
 import { colors } from '../theme/tokens';
 import { api } from '../services/api';
 import { authService } from '../services/auth-client';
@@ -90,6 +90,17 @@ const choices = { profile_processing: true, nutrition_processing: true, data_lif
 test('top padding uses the surface color of the active screen', () => {
   expect(getTopPaddingSurface('home')).toBe(colors.surface);
   expect(getTopPaddingSurface('settings-help')).toBe(colors.primary);
+});
+
+test('uses no slide for bottom-tab switches and directional transitions for push/back flows', () => {
+  expect(getTransitionDirection('home', 'dashboard')).toBe('none');
+  expect(getTransitionDirection('dashboard', 'profile')).toBe('none');
+  expect(getTransitionDirection('home', 'diary')).toBe('forward');
+  expect(getTransitionDirection('diary', 'home')).toBe('back');
+  expect(getTransitionDirection('settings', 'settings-password')).toBe('forward');
+  expect(getTransitionDirection('settings-password', 'settings')).toBe('back');
+  expect(getTransitionDirection('welcome', 'auth-login')).toBe('forward');
+  expect(getTransitionDirection('auth-login', 'welcome')).toBe('back');
 });
 const consent = { version: '2026-11-24-v1', choices, acceptedAt: '2026-11-24T00:00:00.000Z' };
 const profile = { username: 'patient_a', mode: 'healthy', gender: 'unspecified', age: 30, heightCm: 170, weightKg: 70, activityLevel: 'moderate', conditionType: 'unspecified', allergies: [], symptomNotes: '', redFlags: [], diagnosisNotes: '', hardLimits: {}, medicalLimitsConfirmed: false };

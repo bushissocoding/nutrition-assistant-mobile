@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
+import MotionPressable from '../../shared/components/MotionPressable';
 import { api } from '../../services/api';
 import { colors, radius } from '../../theme/tokens';
+import { motionOffsets, useReducedMotion } from '../../theme/motion';
 import DropdownMenu from '../../shared/components/DropdownMenu';
 import { formatLocalDateKey } from '../diary/diary-history.cjs';
 import { getAccountMonthOptions, getDateInMonth, getMonthDateOptions, monthLabel } from './home-calendar.cjs';
+
+const weekdayFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
 
 const shortcuts = [
   ['♙', 'Đặt khám', 'appointments'],
@@ -45,14 +49,18 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
   const selectedMonth = selectedDate.slice(0, 7);
   const dateOptions = useMemo(() => getMonthDateOptions(selectedMonth, account?.createdAt, today), [selectedMonth, account?.createdAt, today]);
   const selectedDateIndex = Math.max(0, dateOptions.indexOf(selectedDate));
+  const reducedMotion = useReducedMotion();
   const dateStripRef = useRef(null);
+  const hasScrolledDateStrip = useRef(false);
   const showingToday = selectedDate === todayKey;
   const meals = showingToday ? diary : selectedDateResult?.items || [];
   const displayName = profile?.username?.trim() || account?.username?.trim() || account?.email?.split('@')[0] || 'Tài khoản';
 
   useEffect(() => {
-    dateStripRef.current?.scrollTo({ x: Math.max(0, selectedDateIndex * 48 - 120), animated: false });
-  }, [selectedDate, selectedDateIndex]);
+    const shouldAnimate = hasScrolledDateStrip.current && !reducedMotion;
+    hasScrolledDateStrip.current = true;
+    dateStripRef.current?.scrollTo({ x: Math.max(0, selectedDateIndex * 48 - 120), animated: shouldAnimate });
+  }, [reducedMotion, selectedDate, selectedDateIndex]);
 
   function selectMonth(value) {
     setSelectedDate(getDateInMonth(value, selectedDate, account?.createdAt, today) || todayKey);
@@ -101,53 +109,57 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
         <Text style={styles.name}>{displayName}</Text>
       </View>
       <View style={styles.headerActions}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Thông báo" style={styles.headerAction} onPress={() => onNavigate('notifications')}><Text style={styles.headerActionText}>♧</Text></TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Cài đặt" style={styles.headerAction} onPress={() => onNavigate('settings')}><Text style={styles.headerActionText}>⚙</Text></TouchableOpacity>
+        <MotionPressable accessibilityRole="button" accessibilityLabel="Thông báo" haptic="selection" pressScale={0.93} style={styles.headerAction} onPress={() => onNavigate('notifications')}><Text style={styles.headerActionText}>♧</Text></MotionPressable>
+        <MotionPressable accessibilityRole="button" accessibilityLabel="Cài đặt" haptic="selection" pressScale={0.93} style={styles.headerAction} onPress={() => onNavigate('settings')}><Text style={styles.headerActionText}>⚙</Text></MotionPressable>
       </View>
     </View>
 
     <View style={styles.quickRow}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Tìm món ăn và ghi nhật ký" style={styles.searchAction} onPress={() => onNavigate('diary')}>
+      <MotionPressable accessibilityRole="button" accessibilityLabel="Tìm món ăn và ghi nhật ký" haptic="selection" pressScale={motionOffsets.pressScaleCard} style={styles.searchAction} onPress={() => onNavigate('diary')}>
         <Text style={styles.searchGlass}>⌕</Text><Text style={styles.searchPlaceholder}>Tìm kiếm</Text><Text style={styles.searchIcon}>⌕</Text>
-      </TouchableOpacity>
+      </MotionPressable>
     </View>
 
     <View style={styles.shortcutSection}>
       <View style={styles.shortcutGrid}>
-        {shortcuts.map(([icon, label, target]) => <TouchableOpacity
+        {shortcuts.map(([icon, label, target]) => <MotionPressable
           key={label}
           accessibilityRole="button"
           accessibilityLabel={label}
+          haptic="selection"
+          pressScale={0.95}
           style={styles.shortcut}
           onPress={() => onNavigate(target)}
         >
           <Text style={styles.shortcutIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{icon}</Text>
           <Text style={styles.shortcutText}>{label}</Text>
-        </TouchableOpacity>)}
+        </MotionPressable>)}
       </View>
     </View>
 
     <View style={styles.calendarHeader}>
-      <TouchableOpacity ref={monthPickerRef} accessibilityRole="button" accessibilityLabel="Tháng đang chọn" style={styles.monthSelect} onPress={() => setMonthPickerVisible(true)}>
+      <MotionPressable ref={monthPickerRef} accessibilityRole="button" accessibilityLabel="Tháng đang chọn" haptic="selection" pressScale={0.96} style={styles.monthSelect} onPress={() => setMonthPickerVisible(true)}>
         <Text style={styles.monthLabel}>{monthLabel(selectedMonth)}</Text><Text style={styles.monthChevron}>⌄</Text>
-      </TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mở báo cáo tổng quát" style={styles.calendarButton} onPress={() => onNavigate('dashboard')}><Text style={styles.calendarGlyph}>▥</Text></TouchableOpacity>
+      </MotionPressable>
+      <MotionPressable accessibilityRole="button" accessibilityLabel="Mở báo cáo tổng quát" haptic="selection" pressScale={0.93} style={styles.calendarButton} onPress={() => onNavigate('dashboard')}><Text style={styles.calendarGlyph}>▥</Text></MotionPressable>
     </View>
     <ScrollView ref={dateStripRef} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" accessibilityLabel="Các ngày trong tháng" style={styles.dateScroller} contentContainerStyle={styles.dateStrip}>
       {dateOptions.map(date => {
         const dateObject = new Date(`${date}T12:00:00`);
-        const label = new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(dateObject);
+        const label = weekdayFormatter.format(dateObject);
         const key = date;
         const selected = selectedDate === date;
-        return <TouchableOpacity
+        return <MotionPressable
           key={key}
           accessibilityRole="tab"
           accessibilityLabel={`${label} ${dateObject.getDate()}`}
           accessibilityHint={date}
           accessibilityState={{ selected }}
+          haptic="selection"
+          pressScale={0.94}
           style={[styles.dayCard, selected && styles.dayCardSelected]}
           onPress={() => setSelectedDate(date)}
-        ><Text style={[styles.dayName, selected && styles.dayTextSelected]}>{label}</Text><Text style={[styles.dayNumber, selected && styles.dayTextSelected]}>{dateObject.getDate()}</Text></TouchableOpacity>;
+        ><Text style={[styles.dayName, selected && styles.dayTextSelected]}>{label}</Text><Text style={[styles.dayNumber, selected && styles.dayTextSelected]}>{dateObject.getDate()}</Text></MotionPressable>;
       })}
     </ScrollView>
 
@@ -158,27 +170,27 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
           <View style={styles.timelineDot} />
           {index < events.length - 1 && <View style={styles.timelineLine} />}
         </View>
-        <TouchableOpacity accessibilityRole="button" style={[styles.mealCard, entry && styles.mealCardLogged]} onPress={() => onNavigate('diary')}>
+        <MotionPressable accessibilityRole="button" haptic="selection" pressScale={motionOffsets.pressScaleCard} style={[styles.mealCard, entry && styles.mealCardLogged]} onPress={() => onNavigate('diary')}>
           <View style={[styles.mealIcon, type === 'BREAKFAST' ? styles.breakfastIcon : type === 'LUNCH' ? styles.lunchIcon : styles.otherMealIcon]}><Text style={styles.mealGlyph}>{type === 'BREAKFAST' ? '♨' : '⚒'}</Text></View>
           <View style={styles.mealCopy}>
             <Text style={styles.mealName}>{entry?.foodName || mealLabels[type]}</Text>
             <Text style={styles.mealDetails}>{entry ? `${formatNumber(entry.nutrients?.energyKcal)} kcal` : (showingToday ? diaryLoading ? 'Đang tải nhật ký…' : 'Chưa ghi món ăn' : selectedDateLoading ? 'Đang tải nhật ký…' : selectedDateError ? 'Không tải được nhật ký' : 'Chưa ghi món ăn')}</Text>
           </View>
-        </TouchableOpacity>
+        </MotionPressable>
       </View>)}
     </View>
 
     {(showingToday ? diaryError : selectedDateError) ? <View style={styles.errorNotice}>
       <Text accessibilityRole="alert" style={styles.errorText}>{showingToday ? diaryError : `Không tải được nhật ký ngày ${selectedDate}: ${selectedDateError}`}</Text>
-      <TouchableOpacity accessibilityRole="button" style={styles.retryButton} onPress={() => showingToday ? onRetryDiary?.() : setRetryVersion(value => value + 1)}><Text style={styles.retryText}>Thử lại</Text></TouchableOpacity>
+      <MotionPressable accessibilityRole="button" haptic="light" style={styles.retryButton} onPress={() => showingToday ? onRetryDiary?.() : setRetryVersion(value => value + 1)}><Text style={styles.retryText}>Thử lại</Text></MotionPressable>
     </View> : null}
     <Text style={styles.disclaimer}>Giá trị dinh dưỡng là ước tính và không thay thế tư vấn y tế.</Text>
 
-    {plan?.plan?.length ? <TouchableOpacity accessibilityRole="button" style={styles.planBanner} onPress={() => onNavigate('planner')}>
+    {plan?.plan?.length ? <MotionPressable accessibilityRole="button" haptic="selection" pressScale={motionOffsets.pressScaleCard} style={styles.planBanner} onPress={() => onNavigate('planner')}>
       <View style={styles.planMark}><Text style={styles.planMarkText}>✓</Text></View>
       <View style={styles.planCopy}><Text style={styles.planTitle}>Thực đơn đã sẵn sàng</Text><Text style={styles.planCaption}>{plan.plan.length} bữa trong ngày · Xem chi tiết</Text></View>
       <Text style={styles.planArrow}>›</Text>
-    </TouchableOpacity> : null}
+    </MotionPressable> : null}
     <DropdownMenu
       visible={monthPickerVisible}
       title="Chọn tháng"

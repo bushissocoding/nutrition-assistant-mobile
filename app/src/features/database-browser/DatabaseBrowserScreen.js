@@ -5,8 +5,8 @@ import { colors, radius, spacing } from '../../theme/tokens';
 
 const tabs = [
   { key: 'nutrition', label: 'Dinh dưỡng' },
-  { key: 'recipes', label: 'Công thức' },
-  { key: 'prices', label: 'Giá WinMart' },
+  { key: 'recipes', label: 'Công thức nháp' },
+  { key: 'prices', label: 'Giá tham khảo' },
 ];
 const LIMIT = 30;
 const formatAmount = value => Number.isFinite(value) ? value.toLocaleString('vi-VN', { maximumFractionDigits: 2 }) : '—';
@@ -32,30 +32,39 @@ function NutritionCard({ item }) {
 }
 
 function RecipeCard({ item }) {
-  const rating = item.ratingSummary;
+  const ingredients = Array.isArray(item.ingredients)
+    ? item.ingredients.map(ingredient => `${ingredient.name} · ${formatAmount(ingredient.amount)} ${ingredient.unit}`).join('\n')
+    : String(item.ingredients || 'Không có dữ liệu nguyên liệu.');
   return <View style={styles.card}>
     <Text accessibilityRole="header" style={styles.cardTitle}>{item.name}</Text>
-    <Text style={styles.meta}>{item.dishType || 'Món ăn'}{item.servingSize ? ` · ${item.servingSize}` : ''}{item.cookingTimeMinutes ? ` · ${item.cookingTimeMinutes} phút` : ''}</Text>
+    <Text style={styles.meta}>{item.dishType || 'Món ăn'}{item.servingSize ? ` · ${item.servingSize}` : ''}{item.cookingTimeMinutes ? ` · ${item.cookingTimeMinutes} phút` : ''} · Bản nháp tự động</Text>
     {item.description ? <Text style={styles.body}>{item.description}</Text> : null}
+    <Text style={styles.meta}>Thực phẩm liên kết: {item.nutritionFoodCode || '—'}</Text>
     <Text style={styles.sectionTitle}>Nguyên liệu</Text>
-    <Text style={styles.body}>{item.ingredients || 'Không có dữ liệu nguyên liệu.'}</Text>
+    <Text style={styles.body}>{ingredients}</Text>
     <Text style={styles.sectionTitle}>Cách làm</Text>
     <Text style={styles.body}>{item.cookingMethod || 'Không có hướng dẫn.'}</Text>
-    <Text style={styles.nutrition}>Dinh dưỡng nguồn ghi: {formatAmount(item.nutritionAsPublished.energyKcal)} kcal · đạm {formatAmount(item.nutritionAsPublished.proteinG)} g · béo {formatAmount(item.nutritionAsPublished.fatG)} g</Text>
-    <Text style={styles.meta}>Khẩu phần của các chỉ số dinh dưỡng chưa được ghi rõ.</Text>
-    {rating ? <Text style={styles.meta}>Tổng hợp điểm trong bộ dữ liệu: {rating.average}/5 · {rating.count.toLocaleString('vi-VN')} lượt (có thể gồm giá trị được điền).</Text> : null}
-    <Text style={styles.source}>Nguồn: {item.source.name} · {item.source.url} · bản {item.source.snapshot.slice(0, 12)}</Text>
+    <Text style={styles.meta}>{item.nutritionUsage || 'Nội dung nháp chưa được kiểm tra.'}</Text>
+    <Text style={styles.source}>Nguồn: {item.source.name} · tạo ngày {item.source.generatedOn || '—'} · bản {item.source.snapshot?.slice(0, 12) || '—'}</Text>
   </View>;
 }
 
 function PriceCard({ item }) {
+  const isEstimate = item.priceKind === 'generated-category-estimate';
+  const estimate = item.priceEstimateRangeVnd;
+  const observedPrice = item.effectivePriceVnd;
+  const priceLabel = isEstimate && estimate
+    ? `${formatPrice(estimate.lowVnd)}–${formatPrice(estimate.highVnd)} / 100 ${item.packageBaseUnit}`
+    : formatPrice(observedPrice);
   return <View style={styles.card}>
-    <Text accessibilityRole="header" style={styles.cardTitle}>{item.name || 'Sản phẩm WinMart'}</Text>
-    <Text style={styles.price}>{formatPrice(item.effectivePriceVnd)}</Text>
-    <Text style={styles.meta}>{item.category}{item.subcategory ? ` · ${item.subcategory}` : ''}</Text>
-    <Text style={styles.body}>Mã hàng: {item.sku || '—'} · Quy cách: {formatAmount(item.packageAmount)} {item.packageBaseUnit || item.packageUnit || ''}</Text>
-    {item.pricePer100BaseUnitsVnd !== null ? <Text style={styles.body}>{formatPrice(item.pricePer100BaseUnitsVnd)} / 100 {item.packageBaseUnit}</Text> : null}
-    <Text style={styles.source}>Nguồn: {item.source.name} · {item.source.url} · bản {item.source.snapshot.slice(0, 12)} · ngày thu thập không có trong tệp</Text>
+    <Text accessibilityRole="header" style={styles.cardTitle}>{item.name || 'Thực phẩm mẫu'}</Text>
+    <Text style={styles.price}>{isEstimate ? 'Ước tính: ' : ''}{priceLabel}</Text>
+    <Text style={styles.meta}>{item.category}{item.subcategory ? ` · ${item.subcategory}` : ''} · Mã dinh dưỡng {item.nutritionFoodCode || '—'}</Text>
+    {isEstimate
+      ? <Text style={styles.body}>Khoảng giá minh họa tạo tự động; không phải giá tại cửa hàng và không dùng để tính ngân sách.</Text>
+      : <Text style={styles.body}>Mã hàng: {item.sku || '—'} · Quy cách: {formatAmount(item.packageAmount)} {item.packageBaseUnit || item.packageUnit || ''} · ngày chụp không có</Text>}
+    {item.pricePer100BaseUnitsVnd !== null && item.pricePer100BaseUnitsVnd !== undefined ? <Text style={styles.body}>{formatPrice(item.pricePer100BaseUnitsVnd)} / 100 {item.packageBaseUnit}</Text> : null}
+    <Text style={styles.source}>Nguồn: {item.source.name}{item.url ? ` · ${item.url}` : ''} · bản {item.source.snapshot?.slice(0, 12) || '—'}</Text>
   </View>;
 }
 
@@ -146,14 +155,14 @@ export default function DatabaseBrowserScreen({ onBack }) {
       <Text accessibilityRole="header" style={styles.title}>Kho dữ liệu</Text>
     </View>
     <View style={styles.notice}>
-      <Text style={styles.noticeTitle}>Dữ liệu tham khảo trong prototype</Text>
+      <Text style={styles.noticeTitle}>Dữ liệu minh họa trong prototype</Text>
       <Text style={styles.noticeText}>{index?.notice || 'Dữ liệu được giữ theo các tệp người dùng cung cấp; chỉ dùng để xem và tra cứu.'}</Text>
-      <Text style={styles.noticeText}>Các chỉ số dinh dưỡng công thức và giá chỉ hiển thị theo nguồn. Chúng không được dùng để tạo thực đơn cá nhân, tính khẩu phần hay đánh giá ngân sách.</Text>
+      <Text style={styles.noticeText}>Công thức tạo tự động chưa được kiểm tra. Giá ước tính không phải báo giá và không được dùng để tạo thực đơn, tính dinh dưỡng hoặc ngân sách.</Text>
     </View>
     <DatasetTabs active={activeTab} counts={index?.counts} onChange={chooseTab} />
 
     <View style={styles.searchRow}>
-      <TextInput accessibilityLabel="Tìm trong bộ dữ liệu" value={query} onChangeText={setQuery} onSubmitEditing={submitSearch} placeholder={activeTab === 'prices' ? 'Tìm sản phẩm hoặc mã hàng' : 'Tìm theo tên'} style={styles.searchInput} maxLength={100} returnKeyType="search" />
+      <TextInput accessibilityLabel="Tìm trong bộ dữ liệu" value={query} onChangeText={setQuery} onSubmitEditing={submitSearch} placeholder={activeTab === 'prices' ? 'Tìm tên hoặc mã dinh dưỡng' : 'Tìm theo tên hoặc mã dinh dưỡng'} style={styles.searchInput} maxLength={100} returnKeyType="search" />
       <TouchableOpacity accessibilityRole="button" style={styles.searchButton} onPress={submitSearch}><Text style={styles.searchButtonText}>Tìm</Text></TouchableOpacity>
     </View>
 

@@ -4,28 +4,25 @@ The requesting contributor identifies the files in `database/data/recipe/` as th
 
 ## Covered files
 
-- `Raw Dataset/food_dataset_cookyweb.csv`
-- `Raw Dataset/food_dataset_mnmnweb.csv`
-- `Clean Dataset/foods.csv`
-- `Clean Dataset/ratings.csv`
+- `generated_recipes.json` — original generated draft wording and template arrangement
+
+The former `Raw Dataset/` and `Clean Dataset/` exports have been removed from the current checkout because their upstream recipe/rating content is not covered by this notice. Their removal does not erase the source-rights limitations recorded below or grant rights in historical copies.
 
 ## License for contributor-owned material
 
-The contributor licenses their original contributions to the files in this directory (such as contributor-authored cleaning, edits, or arrangement, to the extent protectable and licensable) under the **Creative Commons Attribution 4.0 International (CC BY 4.0)** license (`CC-BY-4.0`):
+The contributor licenses their original contributions to the generated draft wording and template arrangement in `generated_recipes.json` under the **Creative Commons Attribution 4.0 International (CC BY 4.0)** license (`CC-BY-4.0`):
 
 - License deed: <https://creativecommons.org/licenses/by/4.0/>
 - Legal code: <https://creativecommons.org/licenses/by/4.0/legalcode>
-- Suggested attribution: **Nutrition Assistant dataset contributor, contributor-owned additions in `database/data/recipe/`, CC BY 4.0.**
+- Suggested attribution: **Nutrition Assistant dataset contributor, generated recipe drafts in `database/data/recipe/generated_recipes.json`, CC BY 4.0.**
 
 ## Material not covered by this grant
 
-The CC BY 4.0 grant above does **not** license third-party or upstream content contained in these files:
+The CC BY 4.0 grant above does **not** license the NIN food names/codes linked from the generated file or any third-party/upstream recipe content:
 
 | File | Excluded material / current status |
 |---|---|
-| `Raw Dataset/food_dataset_cookyweb.csv` | Recipe text, nutrition fields, and `image.cooky.vn` links attributed to Cooky (`cooky.vn`) and upstream ViFoodRec compilation. No redistribution grant is recorded here. |
-| `Raw Dataset/food_dataset_mnmnweb.csv` | Recipe text, nutrition fields, and `monngonmoingay.com` links attributed to Món Ngon Mỗi Ngày (`monngonmoingay.com`) and upstream ViFoodRec compilation. No redistribution grant is recorded here. |
-| `Clean Dataset/foods.csv` | Upstream ViFoodRec recipe compilation (Chi Thanh Dang, Thuy Hong Thi Dang, and Quoc An Tran Huynh; <https://github.com/QuocAn55/A-New-Dataset-and-Empirical-Evaluation-for-Vietnamese-Food-Recommendation-System>, <https://aclanthology.org/2024.paclic-1.4/>) and inherited `monngonmoingay.com` content/links, except for contributor-authored cleaning/modifications to the extent separately licensable. |
-| `Clean Dataset/ratings.csv` | Upstream ViFoodRec rating records (`userId`, `foodId`, `rating`) and any personal or pseudonymous information. This notice does not establish whether the records are synthetic, whether privacy rights are cleared, or whether the records may be redistributed. |
+| Generated labels and `nutritionFoodCode` links | NIN names and codes are links to the separate nutrition snapshot and are not relicensed here. Generated instructions are original project drafts, not copied from the removed sources. |
+| Former Cooky, Món Ngon Mỗi Ngày and ViFoodRec recipe/rating exports | Removed from the current checkout; upstream text, images and ratings remain outside this grant. No redistribution permission is recorded. |
 
-Do not mark the complete upstream recipe or rating datasets as unconditionally CC BY 4.0 or redistribute excluded material without confirmed upstream and third-party rights and privacy clearance. See [`../LICENSES.md`](../LICENSES.md) for the directory-wide licensing notice.
+Do not treat linked NIN labels as covered by this grant, or restore/redistribute the removed upstream recipe or rating content without confirmed rights and privacy clearance. Generated drafts are not reviewed cooking or nutrition instructions. See [`../LICENSES.md`](../LICENSES.md) for the directory-wide licensing notice.

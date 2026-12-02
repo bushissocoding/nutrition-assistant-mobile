@@ -1,6 +1,6 @@
 const { FOOD_ID_PATTERN, parseFoodId } = require('./food-source');
+const { classifyFoodMeasurement, formatAllowedUnitsLabel, isUnitAllowedForFood } = require('./food-measurement');
 
-const CUSTOM_NAME_MAX_LENGTH = 100;
 const UNITS = new Set(['g', 'kg', 'ml', 'l', 'piece', 'bunch', 'pack']);
 const MAX_AMOUNT = 1_000_000;
 
@@ -29,18 +29,27 @@ function normalizeGroceryAmount(value) {
 }
 
 function normalizePantryMutation(input) {
-  if (!isRecord(input)) throw new AccountGroceryValidationError('Nguyên liệu trong kho không hợp lệ.');
-  if (Object.keys(input).sort().join(',') === 'amount,customName,unit') {
-    if (typeof input.customName !== 'string' || !input.customName.trim() || input.customName.trim().length > CUSTOM_NAME_MAX_LENGTH) {
-      throw new AccountGroceryValidationError(`Tên nguyên liệu tự nhập phải dài từ 1 đến ${CUSTOM_NAME_MAX_LENGTH} ký tự.`);
-    }
-    return { customName: input.customName.trim().replace(/\s+/g, ' '), ...normalizeGroceryAmount({ amount: input.amount, unit: input.unit }) };
+  if (!isRecord(input)) throw new AccountGroceryValidationError('Nguyên liệu không hợp lệ.');
+  if ('customName' in input) {
+    throw new AccountGroceryValidationError('Chỉ được chọn món ăn có trong danh sách đã cung cấp; không hỗ trợ tự nhập món mới.');
   }
   if (Object.keys(input).some(key => !['foodId', 'amount', 'unit'].includes(key))
     || typeof input.foodId !== 'string' || !FOOD_ID_PATTERN.test(input.foodId)) {
-    throw new AccountGroceryValidationError('Chọn thực phẩm có mã nguồn hợp lệ hoặc nhập tên cùng số lượng; nguồn và chủ sở hữu do máy chủ xác định.');
+    throw new AccountGroceryValidationError('Chỉ được chọn thực phẩm có mã nguồn hợp lệ trong danh sách; nguồn và chủ sở hữu do máy chủ xác định.');
   }
   return { foodId: input.foodId, ...normalizeGroceryAmount({ amount: input.amount, unit: input.unit }) };
+}
+
+function validateFoodMeasurementUnit(food, unit) {
+  const measurement = food?.measurement?.allowedUnits?.length ? food.measurement : classifyFoodMeasurement(food);
+  if (!isUnitAllowedForFood(food, unit)) {
+    throw new AccountGroceryValidationError(
+      `Món "${food?.name || 'đã chọn'}" chỉ phù hợp đong theo: ${formatAllowedUnitsLabel(measurement.allowedUnits)}.`,
+      'INVALID_MEASUREMENT_UNIT',
+      400,
+    );
+  }
+  return measurement;
 }
 
 function normalizeShoppingItemPatch(input) {
@@ -112,7 +121,6 @@ function combineSavedPlanPortions(savedResult) {
 
 module.exports = {
   AccountGroceryValidationError,
-  CUSTOM_NAME_MAX_LENGTH,
   FOOD_ID_PATTERN,
   MAX_AMOUNT,
   UNITS,
@@ -121,4 +129,5 @@ module.exports = {
   normalizePantryItemPatch,
   normalizePantryMutation,
   normalizeShoppingItemPatch,
+  validateFoodMeasurementUnit,
 };

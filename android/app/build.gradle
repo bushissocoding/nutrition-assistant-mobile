@@ -96,6 +96,14 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace 'com.anonymous.nutritionassistant'
+    externalNativeBuild {
+        cmake {
+            def cmakeStagingDir = System.getenv('ANDROID_CMAKE_STAGING_DIR')
+            if (cmakeStagingDir != null && !cmakeStagingDir.trim().isEmpty()) {
+                buildStagingDirectory file(cmakeStagingDir)
+            }
+        }
+    }
     defaultConfig {
         applicationId 'com.anonymous.nutritionassistant'
         minSdkVersion rootProject.ext.minSdkVersion
@@ -104,6 +112,11 @@ android {
         versionName "1.0.0"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
+        externalNativeBuild {
+            cmake {
+                arguments "-DCMAKE_OBJECT_PATH_MAX=240"
+            }
+        }
     }
     signingConfigs {
         debug {

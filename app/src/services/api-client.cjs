@@ -170,6 +170,15 @@ function createApiMethods(apiClient) {
     calculateNutrition: items => request('/api/v1/nutrition/calculate', { method: 'POST', body: JSON.stringify({ items }) }),
     getFoods: query => request(`/api/v1/foods${query ? `?q=${encodeURIComponent(query)}` : ''}`),
     searchSourcedFoods: (query, { page = 1, signal } = {}) => request(`/api/v1/foods/search?q=${encodeURIComponent(query)}&page=${page}`, { signal }),
+    browseFoodCatalog: ({ query = '', category = '', page = 1, pageSize = 30, signal } = {}) => {
+      const params = new URLSearchParams({
+        ...(query ? { q: query } : {}),
+        ...(category ? { category } : {}),
+        page: String(page),
+        pageSize: String(pageSize),
+      });
+      return request(`/api/v1/foods/catalog?${params.toString()}`, { signal });
+    },
     getSourcedFood: (foodId, signal) => {
       const [sourceId, ...recordParts] = String(foodId).split(':');
       const recordId = recordParts.join(':');
@@ -244,7 +253,7 @@ function createApiMethods(apiClient) {
       method: 'POST',
       authenticated: true,
       headers: { 'Idempotency-Key': idempotencyKey },
-      body: JSON.stringify({ savedPlanId }),
+      body: JSON.stringify(savedPlanId ? { savedPlanId } : { mode: 'manual' }),
     }),
     clearMyShoppingList: () => request('/api/v1/me/grocery/shopping-list', { method: 'DELETE', authenticated: true }),
     createMyShoppingListItem: payload => request('/api/v1/me/grocery/shopping-list/items', { method: 'POST', authenticated: true, body: JSON.stringify(payload) }),

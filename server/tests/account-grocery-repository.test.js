@@ -108,3 +108,22 @@ test('forward source migration accepts namespaced records and retains plan prove
   assert.match(migration, /pantry_items_food_id_check[\s\S]*?custom:/i);
   assert.match(migration, /replace_shopping_list_from_plan[\s\S]*?'id', max\(portion\.value->'provenance'->>'sourceId'\)/i);
 });
+
+test('manual shopping list creation RPC and custom item migration enforce owner scoping and provenance', async () => {
+  const db = fixtureDb();
+  db.rows.shopping_lists.push({ id: 'list-manual', user_id: 'user-a', source_plan_id: null, request_key: 'grocery-manual-1', is_current: true, created_at: '2026-12-02T00:00:00.000Z', updated_at: '2026-12-02T00:00:00.000Z' });
+  db.setRpcValue('list-manual');
+  const repo = createAccountGroceryRepository();
+  const created = await repo.createManual({ db, userId: 'user-a', requestKey: 'grocery-manual-new' });
+  assert.equal(created.list.id, 'list-manual');
+  assert.ok(db.calls.some(call => call.type === 'rpc' && call.name === 'create_manual_shopping_list' && call.args.p_request_key === 'grocery-manual-new'));
+  const replayed = await repo.createManual({ db, userId: 'user-a', requestKey: 'grocery-manual-1' });
+  assert.equal(replayed.replayed, true);
+  await assert.rejects(repo.createManual({ db, userId: 'user-a', requestKey: 'grocery-intent-a1' }), error => error.status === 409 && error.code === 'IDEMPOTENCY_CONFLICT');
+
+  const migration = fs.readFileSync(path.join(__dirname, '../../supabase/migrations/202612020001_manual_grocery_and_pantry_sync.sql'), 'utf8');
+  assert.match(migration, /shopping_list_items_food_id_check[\s\S]*?custom:\[a-f0-9\]\{64\}/i);
+  assert.match(migration, /shopping_list_items_source_check[\s\S]*?USER-ENTERED/i);
+  assert.match(migration, /create or replace function public\.create_manual_shopping_list/i);
+  assert.match(migration, /security definer\s+set search_path = ''/i);
+});
