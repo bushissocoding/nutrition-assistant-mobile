@@ -83,8 +83,8 @@ test('shows load error and retries the current-list request', async () => {
   expect(api.getMyShoppingList).toHaveBeenCalledTimes(2);
 });
 
-test('shows the NIN data-rights pending state instead of adding an unsourced food', async () => {
-  api.searchSourcedFoods.mockRejectedValue(new Error('Dữ liệu từ Viện Dinh dưỡng Quốc gia chưa khả dụng vì quyền tái phân phối chưa được xác nhận.'));
+test('shows a source-unavailable error instead of adding an unsourced food', async () => {
+  api.searchSourcedFoods.mockRejectedValue(new Error('Snapshot chỉ khả dụng trong môi trường phát triển.'));
   const screen = render(<GroceryScreen />);
   await waitFor(() => expect(screen.getByText('Chưa có danh sách đi chợ đã lưu.')).toBeTruthy());
 
@@ -92,7 +92,7 @@ test('shows the NIN data-rights pending state instead of adding an unsourced foo
   await press(screen, 'Thêm nguyên liệu');
   await act(async () => { fireEvent.changeText(screen.getByLabelText('Tìm nguyên liệu hoặc nhập tên tự do'), 'Yến mạch'); });
   await press(screen, 'Tra cứu');
-  expect(await screen.findByText(/Viện Dinh dưỡng Quốc gia chưa khả dụng/)).toBeTruthy();
+  expect(await screen.findByText(/Snapshot chỉ khả dụng/)).toBeTruthy();
   expect(api.createMyPantryItem).not.toHaveBeenCalled();
   expect(screen.queryByText('Thêm vào kho')).toBeNull();
   expect(api.createMyShoppingList).not.toHaveBeenCalled();

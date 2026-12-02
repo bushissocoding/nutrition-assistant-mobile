@@ -245,7 +245,7 @@ export default function MealPlanScreen({ profile, onOpenProfile, onOpenGrocery, 
         if (searchRequest.current === requestId) setFoodResults(Array.isArray(data?.items) ? data.items : []);
       } catch (requestError) {
         if (requestError?.code !== 'API_REQUEST_ABORTED' && searchRequest.current === requestId) {
-          setFoodResults([]); setFoodSearchError(requestError?.message || 'Tra cứu đang chờ dữ liệu được cấp quyền sử dụng.');
+          setFoodResults([]); setFoodSearchError(requestError?.message || 'Tra cứu thực phẩm hiện chưa khả dụng.');
         }
       } finally {
         if (searchRequest.current === requestId) setFoodSearchLoading(false);
@@ -349,11 +349,11 @@ export default function MealPlanScreen({ profile, onOpenProfile, onOpenGrocery, 
     <Text style={styles.disclaimer}>Thông tin dinh dưỡng chỉ mang tính tham khảo, không thay thế tư vấn y tế.</Text>
     <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.heading}>Tra cứu thành phần thực phẩm</Text>
-      <Text style={styles.helper}>Tra cứu và tính dinh dưỡng đang tạm dừng. Dữ liệu của Viện Dinh dưỡng sẽ chỉ được tích hợp sau khi xác nhận quyền sử dụng và tái phân phối.</Text>
-      <TextInput accessibilityLabel="Tìm thực phẩm" value={foodQuery} onChangeText={setFoodQuery} placeholder="Tra cứu hiện chưa khả dụng" style={styles.input} maxLength={100} editable={false} />
+      <Text style={styles.helper}>Tra cứu và tính dinh dưỡng dùng snapshot nguồn trong môi trường phát triển. Một số thành phần có thể thiếu; dữ liệu chưa được thẩm định lâm sàng và không tạo thực đơn cá nhân.</Text>
+      <TextInput accessibilityLabel="Tìm thực phẩm" value={foodQuery} onChangeText={setFoodQuery} placeholder="Tìm thực phẩm từ 2 ký tự" style={styles.input} maxLength={100} />
       {foodSearchLoading && <View style={styles.loadingRow}><ActivityIndicator accessibilityLabel="Đang tìm thực phẩm" /><Text style={styles.helper}>Đang tra cứu nguồn dữ liệu…</Text></View>}
       {!!foodSearchError && <Text accessibilityRole="alert" style={styles.error}>{foodSearchError}</Text>}
-      {!foodSearchLoading && !foodSearchError && foodQuery.trim().length >= 2 && !foodResults.length && <Text style={styles.helper}>Tra cứu sẽ mở lại khi dữ liệu được cấp quyền sử dụng.</Text>}
+      {!foodSearchLoading && !foodSearchError && foodQuery.trim().length >= 2 && !foodResults.length && <Text style={styles.helper}>Không tìm thấy thực phẩm phù hợp trong snapshot.</Text>}
       {foodResults.map(food => <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Thêm ${food.name}`} key={food.id} style={styles.searchResult} onPress={() => addSourcedFood(food)}>
         <Text style={styles.heading}>{food.name}</Text>
         <Text style={styles.provenance}>{food.dataType} · {food.source?.label || food.source?.id} #{food.source?.recordId} · {food.source?.edition}</Text>

@@ -82,7 +82,7 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
     try {
       const result = await api.searchSourcedFoods(query, { page: 1 });
       setPantryResults(Array.isArray(result?.items) ? result.items : []);
-    } catch (error) { setPantryError(error?.message || 'Tra cứu đang chờ dữ liệu được cấp quyền sử dụng.'); }
+    } catch (error) { setPantryError(error?.message || 'Tra cứu thực phẩm hiện chưa khả dụng.'); }
     finally { setPantrySearchLoading(false); }
   }
 
@@ -340,7 +340,7 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.backButton} onPress={() => onBack?.()}><Text style={styles.backGlyph}>‹</Text></TouchableOpacity>
       <View style={styles.headerCopy}><Text accessibilityRole="header" style={styles.title}>Nguyên liệu</Text></View>
     </View>
-    <Text style={styles.disclaimer}>Kho nhà và danh sách đi chợ thuộc tài khoản hiện tại. Tra cứu thực phẩm đang tạm dừng trong khi chờ xác nhận quyền sử dụng dữ liệu của Viện Dinh dưỡng; tên tự nhập chỉ dùng để theo dõi kho.</Text>
+    <Text style={styles.disclaimer}>Kho nhà và danh sách đi chợ thuộc tài khoản hiện tại. Tra cứu dùng snapshot thực phẩm trong môi trường phát triển; giá WinMart và dữ liệu này chưa được ghép với nhau để tính chi phí. Tên tự nhập chỉ dùng để theo dõi kho.</Text>
 
     <View style={styles.pantrySummary}>
       <View style={styles.pantrySummaryTop}><View><Text style={styles.pantrySummaryTitle}>Tóm tắt kho</Text><Text style={styles.pantrySummaryCopy}>{pantryItems.length}/{pantryTotal} món đã tải · {lowStockCount} món sắp hết trong phần đã tải</Text></View><View style={styles.needBadge}><Text style={styles.needBadgeText}>{lowStockCount} cần mua</Text></View></View>
@@ -355,7 +355,7 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
     </View>)}</View>}
     {pantryOffset < pantryTotal && <TouchableOpacity accessibilityRole="button" style={styles.secondary} disabled={pantryPageLoading} onPress={loadMorePantry}>{pantryPageLoading ? <ActivityIndicator color="white" /> : <Text style={styles.secondaryText}>Tải thêm nguyên liệu ({pantryOffset}/{pantryTotal})</Text>}</TouchableOpacity>}
     {addingPantryItem && <View>
-      <View style={styles.addPantryRow}><TextInput accessibilityLabel="Tìm nguyên liệu hoặc nhập tên tự do" value={pantryDraft} onChangeText={value => { setPantryDraft(value); setPantryResults([]); }} placeholder="Tra cứu chờ cấp quyền · hoặc nhập tên tự do" style={styles.pantryInput} returnKeyType="search" maxLength={100} /><TouchableOpacity accessibilityRole="button" style={styles.addPantryButton} disabled={pantrySearchLoading} onPress={searchPantryFood}>{pantrySearchLoading ? <ActivityIndicator color="white" /> : <Text style={styles.addPantryButtonText}>Tra cứu</Text>}</TouchableOpacity></View>
+      <View style={styles.addPantryRow}><TextInput accessibilityLabel="Tìm nguyên liệu hoặc nhập tên tự do" value={pantryDraft} onChangeText={value => { setPantryDraft(value); setPantryResults([]); }} placeholder="Tra cứu thực phẩm hoặc nhập tên" style={styles.pantryInput} returnKeyType="search" maxLength={100} /><TouchableOpacity accessibilityRole="button" style={styles.addPantryButton} disabled={pantrySearchLoading} onPress={searchPantryFood}>{pantrySearchLoading ? <ActivityIndicator color="white" /> : <Text style={styles.addPantryButtonText}>Tra cứu</Text>}</TouchableOpacity></View>
       <View style={styles.addPantryRow}><TextInput accessibilityLabel="Số lượng trong kho (g)" value={pantryAmount} onChangeText={setPantryAmount} keyboardType="decimal-pad" placeholder="Số gram" style={styles.pantryInput} /><Text style={styles.small}>g</Text></View>
       <TouchableOpacity accessibilityRole="button" style={styles.smallButton} disabled={!!pendingItemId || !pantryDraft.trim()} onPress={addCustomPantryItem}><Text style={styles.actionText}>Thêm tên tự nhập vào kho</Text></TouchableOpacity>
       <Text style={styles.pantryHint}>Nguyên liệu tự nhập chỉ để theo dõi kho; không được dùng để tính dinh dưỡng.</Text>

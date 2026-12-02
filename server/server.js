@@ -51,7 +51,7 @@ const demoContext = createDemoContext({
   env: { ...process.env, DEMO_DATA_ENABLED: String(config.demoDataEnabled) },
 });
 const authMiddleware = createSupabaseAuthMiddleware({ settings: config.supabase });
-const foodSource = createPendingInstituteFoodSource();
+const foodSource = databaseBrowser?.createNutritionFoodSource() || createPendingInstituteFoodSource();
 let deleteAccount;
 let paymentRepository;
 let chatRepository;

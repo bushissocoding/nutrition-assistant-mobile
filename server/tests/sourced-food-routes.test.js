@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const express = require('express');
 const { createSourcedFoodRouter } = require('../src/routes/sourced-foods');
 const { createPendingInstituteFoodSource } = require('../src/services/food-source');
+const { loadDatabaseBrowser } = require('../src/services/database-browser');
 
 async function withServer(router, run) {
   const app = express();
@@ -76,4 +77,28 @@ test('sourced calculations reject IDs outside the registered Institute source be
     assert.equal((await response.json()).code, 'INVALID_FOOD_ID');
   });
   assert.equal(providerCalls, 0);
+});
+
+test('development snapshot supports source search and deterministic calculations with missing nutrients preserved', async t => {
+  const browser = loadDatabaseBrowser();
+  await withServer(createSourcedFoodRouter({ foodSource: browser.createNutritionFoodSource() }), async base => {
+    const search = await fetch(`${base}/foods/search?q=${encodeURIComponent('chuối khô')}`);
+    const searchBody = await search.json();
+    assert.equal(search.status, 200);
+    const food = searchBody.items[0];
+    assert.equal(food.name, 'Chuối khô');
+    assert.equal(food.basis.amount, 100);
+    assert.equal(food.source.snapshot.length, 64);
+
+    const calculation = await fetch(`${base}/nutrition/calculate-sourced`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: [{ foodId: food.id, grams: 50 }] }),
+    });
+    const calculationBody = await calculation.json();
+    assert.equal(calculation.status, 200);
+    assert.equal(calculationBody.items[0].nutrients.energyKcal, 80.5);
+    assert.equal(calculationBody.items[0].nutrients.carbohydrateG, null);
+    assert.match(calculationBody.disclaimer, /phát triển/);
+  });
 });

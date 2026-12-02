@@ -79,7 +79,10 @@ function createSourcedFoodRouter({ foodSource } = {}) {
           return { food: food.name, foodId: food.id, grams: item.grams, nutrients: calculateFood(food, item.grams), source: food.source, catalogVersion: food.catalogVersion };
         }),
         sources: [{ ...foods[0].source, catalogVersion: foods[0].catalogVersion }],
-        disclaimer: 'Giá trị dinh dưỡng từ bảng của Viện Dinh dưỡng chỉ khả dụng sau khi xác nhận quyền sử dụng; nội dung không thay thế tư vấn chuyên môn.',
+        disclaimer: 'Kết quả tính từ bản chụp tra cứu trong môi trường phát triển. Nguồn xác định cơ sở 100 g phần ăn được; edition của snapshot chưa xác nhận. Giá trị thiếu hoặc ngoài phạm vi hợp lệ được giữ là chưa có dữ liệu, không phải 0. Không dùng làm tư vấn y tế hoặc kế hoạch ăn uống cá nhân.',
+        limitations: [...new Set(foods.flatMap(food => food.qualityWarnings || []))].length
+          ? ['Một số dưỡng chất thiếu hoặc không vượt qua kiểm tra đơn vị/giới hạn nên được hiển thị là chưa có dữ liệu.']
+          : [],
       });
     } catch (error) { return sendFoodSourceError(res, error); }
   });

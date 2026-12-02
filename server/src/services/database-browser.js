@@ -7,6 +7,16 @@ const NIN_URL = 'https://chuyentrang.viendinhduong.vn/viewfilenew/vi/thu-vien-sa
 const RECIPE_REPOSITORY_URL = 'https://github.com/QuocAn55/A-New-Dataset-and-Empirical-Evaluation-for-Vietnamese-Food-Recommendation-System';
 const RECIPE_PAPER_URL = 'https://aclanthology.org/2024.paclic-1.4/';
 const WINMART_URL = 'https://winmart.vn/';
+const NIN_LOOKUP_URL = 'https://viendinhduong.vn/vi/cong-cu-va-tien-ich/gia-tri-dinh-duong-thuc-pham';
+const CORE_NUTRIENTS = Object.freeze({
+  'nang-luong': { key: 'energyKcal', unit: 'kcal', max: 1000 },
+  'chat-dam': { key: 'proteinG', unit: 'g', max: 100 },
+  'chat-beo': { key: 'fatG', unit: 'g', max: 100 },
+  'chat-bot-duong': { key: 'carbohydrateG', unit: 'g', max: 100 },
+  xo: { key: 'fiberG', unit: 'g', max: 100 },
+  natri: { key: 'sodiumMg', unit: 'mg', max: 100000 },
+});
+const FOOD_PAGE_SIZE = 30;
 
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
@@ -69,6 +79,41 @@ function numberOrNull(value) {
   if (value === null || value === undefined || String(value).trim() === '') return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
+}
+
+function mapSnapshotNutrition(components, sourceReference) {
+  const values = {};
+  const warnings = [];
+  for (const [sourceKey, spec] of Object.entries(CORE_NUTRIENTS)) {
+    const matches = (Array.isArray(components) ? components : []).filter(component => component?.key === sourceKey);
+    if (matches.length !== 1) {
+      const reason = matches.length > 1 ? 'Multiple source components map to this nutrient.' : 'Component is absent from the source record.';
+      values[spec.key] = { value: null, unit: spec.unit, status: 'missing', reason };
+      if (matches.length > 1) warnings.push(spec.key);
+      continue;
+    }
+
+    const component = matches[0];
+    const raw = component.amount;
+    const unit = component.unit_name === 'Kcal' ? 'kcal' : component.unit_name;
+    const factors = { g: { g: 1, mg: 1000 }, mg: { mg: 1, g: 0.001 }, kcal: { kcal: 1 } };
+    const factor = factors[unit]?.[spec.unit];
+    if (raw === null || raw === undefined || raw === '') {
+      values[spec.key] = { value: null, unit: spec.unit, status: 'missing', reason: 'Source component is blank or null.' };
+    } else if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0 || factor === undefined || raw * factor > spec.max) {
+      values[spec.key] = { value: null, unit: spec.unit, status: 'missing', reason: 'Source amount or unit did not pass the supported range check.' };
+      warnings.push(spec.key);
+    } else {
+      values[spec.key] = {
+        value: raw * factor,
+        unit: spec.unit,
+        status: 'reported',
+        sourceReference,
+        originalUnit: component.unit_name,
+      };
+    }
+  }
+  return { values, warnings };
 }
 
 function readBytes(dataDirectory, relativePath) {
@@ -223,8 +268,39 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
       slug: String(category.slug || ''),
     })),
     sources,
-    notice: 'Dữ liệu giáo dục được giữ theo các tệp nguồn; không phải dữ liệu đã thẩm định lâm sàng và không được dùng để tạo kế hoạch ăn uống hay đánh giá ngân sách.',
+    notice: 'Bản chụp tham khảo để tra cứu và ghi nhận dinh dưỡng trong môi trường phát triển; chưa được thẩm định lâm sàng. Dữ liệu này không tự tạo kế hoạch ăn uống, xác nhận an toàn dị ứng hoặc tính ngân sách.',
   });
+  const nutritionBySourceRecordId = new Map();
+  for (const [rowIndex, row] of nutritionRows.entries()) {
+    const browseRecord = nutrition[rowIndex];
+    const recordId = browseRecord.id.replace(/^nin-/, '');
+    const sourceReference = `sha256:${nutritionSource.snapshot}#/database/data/Nutrition/vdd_mon_an.json/${rowIndex}`;
+    const mapped = mapSnapshotNutrition(row.nutritional_components, sourceReference);
+    nutritionBySourceRecordId.set(recordId, {
+      id: `vietnam-nin:${recordId}`,
+      name: browseRecord.name,
+      nameEnglish: browseRecord.nameEnglish,
+      categoryId: browseRecord.categoryId,
+      basis: { amount: 100, unit: 'g', ediblePortion: true },
+      nutrition: { values: mapped.values },
+      dataType: 'NIN online lookup snapshot',
+      qualityWarnings: mapped.warnings,
+      source: {
+        id: 'vietnam-nin',
+        label: 'Viện Dinh dưỡng Quốc gia · bản tra cứu được cung cấp',
+        name: nutritionSource.name,
+        url: NIN_LOOKUP_URL,
+        recordId,
+        sourceCode: browseRecord.code,
+        sourceRecordId: browseRecord.sourceRecordId,
+        sourceRow: browseRecord.sourceRow,
+        snapshot: nutritionSource.snapshot,
+        edition: 'online lookup snapshot',
+        note: 'Cơ sở 100 g phần ăn được theo trang tra cứu của Viện; phiên bản sách của bản scrape chưa được xác nhận. Giá trị ngoài phạm vi hỗ trợ được để trống, không tự sửa.',
+      },
+      catalogVersion: index.version,
+    });
+  }
 
   function search(collection, query, predicate = () => true) {
     const needle = normalizeSearch(query);
@@ -242,7 +318,34 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
       const categoryKey = normalizeSearch(category);
       return search(prices, query, item => !categoryKey || normalizeSearch(item.category) === categoryKey || normalizeSearch(item.subcategory) === categoryKey || normalizeSearch(item.categorySlug) === categoryKey);
     },
+    createNutritionFoodSource() {
+      return Object.freeze({
+        async search(query, { page = 1 } = {}) {
+          const matches = search(nutrition, query);
+          const start = (page - 1) * FOOD_PAGE_SIZE;
+          return {
+            items: matches.slice(start, start + FOOD_PAGE_SIZE).map(item => nutritionBySourceRecordId.get(item.id.replace(/^nin-/, ''))),
+            page,
+            pageSize: FOOD_PAGE_SIZE,
+            count: matches.length,
+            catalogVersion: index.version,
+            environmentScope: index.environmentScope,
+            notice: index.notice,
+            limitations: ['Khẩu phần mặc định là 100 g phần ăn được theo cổng tra cứu của Viện; edition sách trong snapshot chưa xác định.', 'Dưỡng chất thiếu hoặc ngoài phạm vi kiểm tra hiển thị là chưa có dữ liệu; không được xem là 0.', 'Không dùng snapshot này để tạo thực đơn cá nhân hoặc đánh giá dị ứng.'],
+          };
+        },
+        async getFood(recordId) {
+          const food = nutritionBySourceRecordId.get(recordId);
+          if (!food) {
+            const error = new Error('Không tìm thấy bản ghi trong snapshot dinh dưỡng.');
+            error.code = 'INVALID_FOOD_ID';
+            throw error;
+          }
+          return food;
+        },
+      });
+    },
   });
 }
 
-module.exports = { DEFAULT_DATA_DIRECTORY, loadDatabaseBrowser, normalizeSearch, numberOrNull, parseCsv, buildRatingSummaries };
+module.exports = { DEFAULT_DATA_DIRECTORY, loadDatabaseBrowser, mapSnapshotNutrition, normalizeSearch, numberOrNull, parseCsv, buildRatingSummaries };

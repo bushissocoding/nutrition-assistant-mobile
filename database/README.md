@@ -1,6 +1,6 @@
 # Local dataset intake
 
-The files in `data/` are user-supplied snapshots. The API's development/test data browser reads the NIN nutrition JSON, cleaned ViFoodRec recipes and ratings, and WinMart price CSVs directly; it does not run any scraper. Production does not load or expose this browser. The browser is read-only and its contents do not feed diary calculations, personalized meal plans, allergy filtering, grocery generation, or budget estimates. Historical snapshots and Supabase migrations are unchanged.
+The files in `data/` are user-supplied snapshots. See [`data/LICENSES.md`](data/LICENSES.md) and the per-dataset notices for their exact scope; those notices exclude upstream source records and do not establish public redistribution rights. Development/test reads the NIN nutrition JSON, cleaned ViFoodRec recipes and ratings, and WinMart price CSVs directly without running scrapers. A user-directed prototype exception also permits server-side sourced food search and gram-based nutrition calculation against the local NIN snapshot in development/test. Invalid or ambiguous component values remain unknown. Production does not load or expose these snapshots. Meal planning, allergy evaluation, and budget calculation do not use these datasets. Historical snapshots and Supabase migrations are unchanged.
 
 ## Inspect all files without importing values
 
@@ -15,7 +15,7 @@ The inventory reads JSON and CSV, records SHA-256 checksums, row counts, headers
 
 | Input | Role | Prerequisite before calculations, recommendations, or redistribution |
 |---|---|---|
-| `data/Nutrition/vdd_mon_an.json` | Primary nutrition input; CSV is a flattened companion | Written permission, exact source identity/release, confirmed basis and reviewed row mappings before active-catalog use |
+| `data/Nutrition/vdd_mon_an.json` | Primary nutrition input; CSV is a flattened companion | Local development/test calculation is covered by a user-directed exception. Production/catalog use still requires rights evidence, exact source identity/release, confirmed basis and reviewed row mappings |
 | `data/recipe/Clean Dataset/foods.csv` | Recipe candidates | Rights for recipe text/images, source URLs/IDs, portion weights, ingredient-to-food ID mapping, allergy and preparation review before recommendations |
 | `data/recipe/Raw Dataset/*.csv` | Original recipe exports | Retain separately for provenance; do not concatenate with cleaned rows or infer nutrition from recipe names |
 | `data/price/winmart_prices.csv` / `.json` | Retail product snapshots | Reuse terms, access date/store scope, package quantity/unit and explicit product-to-ingredient mapping before budget calculations |
