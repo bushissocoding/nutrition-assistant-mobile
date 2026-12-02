@@ -59,9 +59,9 @@ test('matches the meal reference and opens the food detail layout', async () => 
 
   expect(screen.getByRole('header', { name: 'Thực Đơn' })).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Thực Đơn' }).props.style).toEqual(expect.objectContaining({
-    position: 'absolute',
-    left: 0,
-    right: 0,
+    flex: 1,
+    minWidth: 0,
+    textAlign: 'center',
   }));
   const weekdayStrip = screen.getByTestId('weekday-strip');
   expect(weekdayStrip.props.style).toEqual(expect.objectContaining({ flexDirection: 'row', width: '100%' }));
@@ -196,6 +196,19 @@ test('normal menu actions enter an edit mode with meal checkboxes, counted delet
   fireEvent.press(screen.getByRole('button', { name: 'Xác nhận thực đơn' }));
   expect(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' })).toBeTruthy();
   await waitFor(() => expect(onWeeklyMenusChange).toHaveBeenCalled());
+});
+
+test('header back remains pressable after entering edit mode', () => {
+  const onBack = jest.fn();
+  const screen = render(<MealPlanScreen profile={profile} onBack={onBack} />);
+
+  fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
+
+  expect(screen.getByRole('header', { name: 'Thực Đơn' }).props.pointerEvents).toBe('none');
+  expect(screen.getByRole('header', { name: 'Thực Đơn' }).props.style.position).not.toBe('absolute');
+  fireEvent.press(screen.getByRole('button', { name: 'Quay lại trang chủ' }));
+
+  expect(onBack).toHaveBeenCalledTimes(1);
 });
 
 test('back cancels draft deletions without changing the day menu', async () => {

@@ -509,7 +509,7 @@ export default function MealPlanScreen({
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại trang chủ" style={styles.headerBack} onPress={onBack}>
             <Text style={styles.headerBackText}>‹</Text>
           </TouchableOpacity>
-          <Text accessibilityRole="header" style={styles.title}>Thực Đơn</Text>
+          <Text accessibilityRole="header" pointerEvents="none" style={styles.title}>Thực Đơn</Text>
           <WeekModeSelector mode={mode} onChange={changeMode} />
         </View>
 
@@ -720,9 +720,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
   content: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.xxl, backgroundColor: colors.surface },
   header: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  headerBack: { width: 34, minHeight: 44, alignItems: 'flex-start', justifyContent: 'center' },
+  headerBack: { width: 110, minHeight: 44, alignItems: 'flex-start', justifyContent: 'center' },
   headerBackText: { color: colors.primary, fontSize: 34, lineHeight: 38 },
-  title: { position: 'absolute', left: 0, right: 0, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' },
+  title: { flex: 1, minWidth: 0, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' },
   weekSelector: { flexDirection: 'row', alignItems: 'center', width: 110, padding: 2, borderRadius: radius.pill, backgroundColor: colors.softBlue },
   weekOption: { flex: 1, minHeight: 28, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, paddingHorizontal: 2 },
   weekOptionSelected: { backgroundColor: colors.surface, shadowColor: '#1D2C49', shadowOpacity: 0.1, shadowRadius: 3, elevation: 1 },
