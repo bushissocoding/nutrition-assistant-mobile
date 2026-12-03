@@ -384,9 +384,15 @@ function AppShellContent() {
 
   async function handleLogout() {
     setAuthBusy(true);
+    let pushRemovalFailed = false;
+    if (account?.id) {
+      try { await unregisterPushDevice({ api, userId: account.id }); }
+      catch { pushRemovalFailed = true; }
+    }
     try {
-      if (account?.id) await unregisterPushDevice({ api, userId: account.id });
-      await authService.logout(); clearAccountState();
+      await authService.logout();
+      clearAccountState();
+      if (pushRemovalFailed) setStorageError('Đã đăng xuất, nhưng chưa thể cập nhật đăng ký thông báo khi đang mất mạng.');
     }
     catch (error) { setStorageError(error?.message || 'Không thể đăng xuất an toàn. Hãy thử lại.'); }
     finally { setAuthBusy(false); }

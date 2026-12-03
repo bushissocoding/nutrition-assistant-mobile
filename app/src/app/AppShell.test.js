@@ -299,3 +299,17 @@ test('logout closes the identity session and returns to Welcome', async () => {
   await waitFor(() => expect(screen.getByText('Đăng Nhập')).toBeTruthy());
   expect(authService.logout).toHaveBeenCalledTimes(1);
 });
+
+test('logout closes the local session when push removal fails offline', async () => {
+  const { unregisterPushDevice } = require('../services/push-notifications');
+  unregisterPushDevice.mockRejectedValueOnce(new Error('offline'));
+  const screen = render(<AppShell />);
+
+  await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
+  await press(screen, 'Open profile');
+  await press(screen, 'Sign out');
+
+  await waitFor(() => expect(screen.getByText('Đăng Nhập')).toBeTruthy());
+  expect(authService.logout).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('Đã đăng xuất, nhưng chưa thể cập nhật đăng ký thông báo khi đang mất mạng.')).toBeTruthy();
+});
