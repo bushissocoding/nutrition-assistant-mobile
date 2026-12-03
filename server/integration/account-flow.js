@@ -228,11 +228,15 @@ async function runJourney() {
     ensure((await api.getMyNotifications()).items.length === 0, 'empty account notification inbox');
     ensure((await api.markAllMyNotificationsRead()).updated === 0, 'empty account read-all notification action');
 
-    stage = 'create synthetic pantry item';
-    const pantryResult = await api.createMyPantryItem({ customName: 'Synthetic pantry fixture', amount: 1, unit: 'pack' });
+    stage = 'find a permitted test food for pantry';
+    const pantryFoodSearch = await api.searchSourcedFoods('Nước mía');
+    const pantryFood = (pantryFoodSearch.items || []).find(item => item.name === 'Nước mía');
+    ensure(typeof pantryFood?.id === 'string' && typeof pantryFood.measurement?.defaultUnit === 'string', 'test source returns a pantry food with measurement metadata');
+    stage = 'create sourced pantry item';
+    const pantryResult = await api.createMyPantryItem({ foodId: pantryFood.id, amount: 1, unit: pantryFood.measurement.defaultUnit });
     const pantryId = pantryResult.item?.id;
     ensure(typeof pantryId === 'string', 'first account pantry create');
-    stage = 'update synthetic pantry item';
+    stage = 'update sourced pantry item';
     ensure((await api.updateMyPantryItem(pantryId, { amount: 2, unit: 'pack' })).item?.amount === 2, 'first account pantry update');
     stage = 'read synthetic pantry item';
     ensure((await api.getMyPantryItem(pantryId)).item?.amount === 2, 'first account pantry read');
@@ -269,13 +273,13 @@ async function runJourney() {
       503,
       'unconfigured assistant returns unavailable',
     );
-    await expectStatus(() => api.searchSourcedFoods('synthetic-food'), 503, 'unconfigured food source returns unavailable');
+    ensure((await api.searchSourcedFoods('Nước mía')).items.some(item => item.id === pantryFood.id), 'test source retains its source record');
 
     stage = 'verify account export';
     const firstExport = await api.getMyAccountExport();
     ensure(firstExport.identity?.id === first.id, 'first account export identity');
     ensure(firstExport.profile?.username === profileA.username, 'first account export profile');
-    ensure(firstExport.pantryItems?.some(item => item.id === pantryId), 'first account export pantry');
+    ensure(firstExport.pantryItems?.some(item => item.id === pantryId && item.source?.id === 'vietnam-nin'), 'first account export pantry provenance');
     ensure(firstExport.healthRecords?.some(record => record.id === healthRecordId), 'first account export health record');
     ensure(firstExport.notificationPreferences?.inAppMessages === false, 'first account export notification preferences');
 
