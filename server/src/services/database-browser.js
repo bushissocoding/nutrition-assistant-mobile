@@ -307,10 +307,15 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
 
   function search(collection, query, predicate = () => true) {
     const needle = normalizeSearch(query);
+    const ingredientValues = item => Array.isArray(item.ingredients)
+      ? item.ingredients.flatMap(ingredient => ingredient && typeof ingredient === 'object'
+        ? [ingredient.name, ingredient.nutritionFoodCode, ingredient.nutritionFoodId, ingredient.code]
+        : [ingredient])
+      : [item.ingredients];
     return collection.filter(item => predicate(item) && (!needle || normalizeSearch([
       item.name, item.nameEnglish, item.code, item.sku, item.category, item.subcategory,
       item.nutritionFoodCode, item.nutritionFoodId,
-      item.description, item.ingredients, ...(item.tags || []),
+      item.description, ...ingredientValues(item), ...(item.tags || []),
     ].filter(Boolean).join(' ')).includes(needle)));
   }
 

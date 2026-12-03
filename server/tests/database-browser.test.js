@@ -38,6 +38,8 @@ test('local browser indexes aligned datasets and every recipe/price points to an
   assert.equal(recipe.nutritionFoodId, 'vietnam-nin:SFF-121033-918');
   assert.equal(recipe.status, 'draft');
   assert.ok(nutritionIds.has(recipe.nutritionFoodId));
+  const waterIngredientResults = browser.searchRecipes('Nước');
+  assert.ok(waterIngredientResults.some(row => row.ingredients.some(ingredient => ingredient.name === 'Nước')));
   for (const row of browser.searchRecipes('')) assert.ok(nutritionIds.has(row.nutritionFoodId));
   for (const row of browser.searchPrices('')) assert.ok(nutritionIds.has(row.nutritionFoodId));
 
