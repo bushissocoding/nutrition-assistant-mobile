@@ -311,6 +311,20 @@ test('updates and deletes only after the API confirms each mutation', async () =
   alertSpy.mockRestore();
 });
 
+test('editing the date keeps invalid typing from crashing the diary screen', async () => {
+  api.getMyMealEntries.mockResolvedValue(savedDiary);
+  const screen = renderDiary();
+
+  await waitFor(() => expect(screen.getByText('Cơm trắng')).toBeTruthy());
+  await press(screen, 'Sửa');
+  await changeText(screen, 'YYYY-MM-DD', 'not-a-date');
+
+  expect(screen.getByDisplayValue('not-a-date')).toBeTruthy();
+  await press(screen, 'Lưu thay đổi');
+  expect(screen.getByText('Ngày hoặc giờ không hợp lệ trong múi giờ thiết bị.')).toBeTruthy();
+  expect(api.updateMyMealEntry).not.toHaveBeenCalled();
+});
+
 test('preserves the original instant when editing an entry saved in another time zone', async () => {
   const consumedAt = '2026-11-16T12:15:00.000Z';
   const offsetFor = timeZone => new Intl.DateTimeFormat('en-US', {
