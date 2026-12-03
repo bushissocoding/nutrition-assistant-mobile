@@ -107,6 +107,7 @@ function AppShellContent() {
   const [chatContact, setChatContact] = useState(null);
   const [chatReturnScreen, setChatReturnScreen] = useState(routes.chat);
   const pendingNotificationOpen = useRef(false);
+  const smsRecoveryInProgress = useRef(false);
   const authEpoch = useRef(0);
   const authAccountId = useRef(null);
   const finishLaunch = useCallback(() => setLaunchComplete(true), []);
@@ -181,6 +182,7 @@ function AppShellContent() {
   useEffect(() => {
     if (!isAuthConfigured) return undefined;
     const unsubscribe = authService.subscribe(({ event, session, user }) => {
+      if (smsRecoveryInProgress.current && (event === 'SIGNED_IN' || event === 'SIGNED_OUT')) return;
       if (event === 'PASSWORD_RECOVERY') { setScreen('auth-reset-password'); return; }
       if (event === 'SIGNED_OUT') { clearAccountState(); return; }
       if (event === 'SIGNED_IN' && user && authAccountId.current !== user.id) {
@@ -307,6 +309,7 @@ function AppShellContent() {
 
   async function handleAuthSubmit(input) {
     setAuthBusy(true);
+    smsRecoveryInProgress.current = false;
     try {
       const result = input.mode === 'register'
         ? await authService.register(input)
@@ -327,7 +330,9 @@ function AppShellContent() {
 
   async function handleRecoveryVerify(input) {
     setAuthBusy(true);
+    smsRecoveryInProgress.current = true;
     try { return await authService.verifySmsRecovery(input); }
+    catch (error) { smsRecoveryInProgress.current = false; throw error; }
     finally { setAuthBusy(false); }
   }
 

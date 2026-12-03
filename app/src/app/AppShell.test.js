@@ -313,3 +313,38 @@ test('logout closes the local session when push removal fails offline', async ()
   expect(authService.logout).toHaveBeenCalledTimes(1);
   expect(screen.getByText('Đã đăng xuất, nhưng chưa thể cập nhật đăng ký thông báo khi đang mất mạng.')).toBeTruthy();
 });
+
+test('SMS recovery does not hydrate the temporary OTP session as a normal sign-in', async () => {
+  let emitAuthEvent;
+  authService.restoreSession.mockResolvedValueOnce(null);
+  authService.subscribe.mockImplementationOnce(listener => {
+    emitAuthEvent = listener;
+    return jest.fn();
+  });
+  authService.requestSmsRecovery.mockResolvedValue({ status: 'accepted' });
+  authService.verifySmsRecovery.mockImplementationOnce(async () => {
+    emitAuthEvent({ event: 'SIGNED_IN', user: { id: 'sms-recovery-user', email: 'user@example.test' } });
+    return { status: 'updated' };
+  });
+  const screen = render(<AppShell />);
+
+  await waitFor(() => expect(screen.getByText('Đăng Nhập')).toBeTruthy());
+  await press(screen, 'Đăng Nhập');
+  await press(screen, 'Quên mật khẩu?');
+  await press(screen, 'Gửi qua SMS');
+  await act(async () => {
+    fireEvent.changeText(screen.getByLabelText('Số điện thoại'), '+84 900 123 456');
+  });
+  await press(screen, 'Đặt lại mật khẩu');
+  await waitFor(() => expect(screen.getByText('Xác nhận mã SMS')).toBeTruthy());
+  await act(async () => {
+    fireEvent.changeText(screen.getByLabelText('Mã xác nhận SMS'), '123456');
+    fireEvent.changeText(screen.getByLabelText('Mật khẩu mới'), 'private-password');
+    fireEvent.changeText(screen.getByLabelText('Xác nhận mật khẩu mới'), 'private-password');
+  });
+  await press(screen, 'Xác nhận và đổi mật khẩu');
+  await act(async () => new Promise(resolve => setTimeout(resolve, 10)));
+
+  expect(screen.getByLabelText('Địa chỉ email')).toBeTruthy();
+  expect(api.getCurrentUser).not.toHaveBeenCalled();
+});
