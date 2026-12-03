@@ -278,6 +278,28 @@ test('converts grocery quantities when switching between grams and kilograms', a
   await waitFor(() => expect(api.updateMyShoppingListItem).toHaveBeenCalledWith('item-rice', { amount: 1.5, unit: 'kg' }));
 });
 
+test('uses saved source measurement metadata to classify existing grocery items', async () => {
+  const sourcedItem = {
+    ...item,
+    name: 'Thức uống thử nghiệm',
+    source: {
+      id: 'synthetic-test-source',
+      measurement: {
+        group: 'liquid_drink',
+        categoryLabel: 'Đồ uống',
+        defaultUnit: 'ml',
+        allowedUnits: ['ml', 'l', 'pack'],
+      },
+    },
+  };
+  api.getMyShoppingList.mockResolvedValue({ list: { ...savedList, items: [sourcedItem] } });
+  const screen = render(<GroceryScreen />);
+  await waitFor(() => expect(screen.getByText('Thức uống thử nghiệm')).toBeTruthy());
+  await pressNode(screen.getByLabelText('Chỉnh sửa Thức uống thử nghiệm'));
+  expect(screen.getByTestId('edit-unit-item-rice-ml')).toBeTruthy();
+  expect(screen.queryByTestId('edit-unit-item-rice-kg')).toBeNull();
+});
+
 test('creates from plan, then retries the same payload and idempotency key after a network error', async () => {
   api.createMyShoppingList.mockRejectedValueOnce(new Error('Mạng bị ngắt.')).mockResolvedValueOnce({ list: savedList });
   const savedPlanId = '82b4fefe-81fd-44f1-8be0-905e33f10b16';

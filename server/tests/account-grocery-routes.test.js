@@ -162,6 +162,7 @@ test('manual shopping lists require catalog foods and enforce food measurement u
     assert.equal(itemBody.item.unit, 'bunch');
     assert.equal(itemBody.item.purchased, false);
     assert.equal(itemBody.item.source.id, 'vietnam-nin');
+    assert.deepEqual(itemBody.item.source.measurement.allowedUnits, ['bunch', 'g', 'kg', 'pack']);
     sourceUnavailable = true;
 
     const badPatchUnit = await fetch(`${base}/shopping-list/items/82b4fefe-81fd-44f1-8be0-905e33f10b16`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ amount: 1, unit: 'l' }) });

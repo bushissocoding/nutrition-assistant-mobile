@@ -110,7 +110,7 @@ export function formatGroceryUnit(unit) {
 }
 
 export function getFoodMeasurement(item) {
-  const apiMeasurement = item?.measurement;
+  const apiMeasurement = item?.measurement || item?.source?.measurement;
   if (apiMeasurement && Array.isArray(apiMeasurement.allowedUnits) && apiMeasurement.allowedUnits.length > 0) {
     const allowedUnits = apiMeasurement.allowedUnits.filter(unit => SUPPORTED_UNITS.has(unit));
     if (allowedUnits.length > 0) {
