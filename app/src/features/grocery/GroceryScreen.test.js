@@ -300,6 +300,20 @@ test('uses saved source measurement metadata to classify existing grocery items'
   expect(screen.queryByTestId('edit-unit-item-rice-kg')).toBeNull();
 });
 
+test.each([
+  ['Trứng gà ngải cứu', 'bunch'],
+  ['Bò xíu mại', 'kg'],
+])('uses the server measurement rules for legacy item %s without saved metadata', async (name, rejectedUnit) => {
+  const legacyItem = { ...item, name };
+  api.getMyShoppingList.mockResolvedValue({ list: { ...savedList, items: [legacyItem] } });
+  const screen = render(<GroceryScreen />);
+  await waitFor(() => expect(screen.getByText(name)).toBeTruthy());
+  await pressNode(screen.getByLabelText(`Chỉnh sửa ${name}`));
+  expect(screen.queryByTestId(`edit-unit-item-rice-${rejectedUnit}`)).toBeNull();
+  expect(screen.getByTestId('edit-unit-item-rice-g')).toBeTruthy();
+  expect(screen.getByTestId('edit-unit-item-rice-pack')).toBeTruthy();
+});
+
 test('creates from plan, then retries the same payload and idempotency key after a network error', async () => {
   api.createMyShoppingList.mockRejectedValueOnce(new Error('Mạng bị ngắt.')).mockResolvedValueOnce({ list: savedList });
   const savedPlanId = '82b4fefe-81fd-44f1-8be0-905e33f10b16';

@@ -2,6 +2,8 @@
 
 The repository uses a feature-first Expo client and a small layered Express API. The first implementation keeps the existing UI reference assets and sample API contract, while moving app code out of one large entry component.
 
+Cross-platform pure domain rules live in `shared/domain/` when the app and API must apply the same deterministic validation or classification. The grocery measurement rules are the first shared module; the server service re-exports them to preserve its existing boundary.
+
 ## Mobile app (`app/`)
 
 ```text
