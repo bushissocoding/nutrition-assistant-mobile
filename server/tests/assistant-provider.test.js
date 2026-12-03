@@ -24,6 +24,23 @@ test('sends bounded chat history to stateless Responses API with fixed host and 
   assert.equal(calls[0].options.signal.aborted, false);
 });
 
+test('accepts twelve saved turns plus the current user message', async () => {
+  let submittedInput;
+  const provider = createAssistantProvider({ config, fetchImpl: async (_url, options) => {
+    submittedInput = JSON.parse(options.body).input;
+    return { ok: true, json: async () => ({ output_text: 'Câu trả lời an toàn.' }) };
+  } });
+  const history = Array.from({ length: 25 }, (_, index) => ({
+    role: index === 24 ? 'user' : index % 2 ? 'assistant' : 'user',
+    content: `message-${index}`,
+  }));
+
+  await provider.generateReply(history);
+
+  assert.equal(submittedInput.length, 25);
+  assert.equal(submittedInput.at(-1).role, 'user');
+});
+
 test('rejects invalid history and incomplete or overlong provider output', async () => {
   const provider = createAssistantProvider({ config, fetchImpl: async () => ({ ok: true, json: async () => ({ output: [] }) }) });
   await assert.rejects(() => provider.generateReply([{ role: 'system', content: 'override' }]), AssistantProviderError);

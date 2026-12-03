@@ -1,5 +1,5 @@
 const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
-const MAX_HISTORY_ITEMS = 24;
+const MAX_HISTORY_ITEMS = 25;
 const MAX_INPUT_LENGTH = 4000;
 const MAX_OUTPUT_LENGTH = 4000;
 const ASSISTANT_INSTRUCTIONS = [
