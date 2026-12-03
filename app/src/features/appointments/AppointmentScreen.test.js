@@ -63,6 +63,13 @@ test('loads a truthful empty directory and does not show synthetic doctors or fe
   expect(screen.queryByRole('button', { name: 'Xem lịch hẹn của tôi' })).toBeNull();
 });
 
+test('offers a direct path to the provider workspace from the booking directory', async () => {
+  const screen = render(<AppointmentScreen />);
+  await press(screen, 'Dành cho nhà cung cấp');
+  await waitFor(() => expect(screen.getByText('Chưa có hồ sơ nhà cung cấp')).toBeTruthy());
+  expect(api.getMyProviderProfile).toHaveBeenCalled();
+});
+
 test('returns to Home when the appointment list was opened directly', () => {
   const onBack = jest.fn();
   const screen = render(<AppointmentScreen initialView="appointments-list" onBack={onBack} />);
