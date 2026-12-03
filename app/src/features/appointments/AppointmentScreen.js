@@ -107,6 +107,7 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
   const [bookingAppointment, setBookingAppointment] = useState(null);
   const [payment, setPayment] = useState(null);
   const [paymentAppointmentStatus, setPaymentAppointmentStatus] = useState('awaiting_payment');
+  const [paymentStatusLoading, setPaymentStatusLoading] = useState(false);
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentError, setPaymentError] = useState('');
   const bookingIntent = useRef(null);
@@ -205,17 +206,19 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
   }, [page, dataVersion]);
 
   useEffect(() => {
-    if (page !== 'checkout' || !bookingAppointment?.id) return undefined;
+    if (!['checkout', 'booking-pending'].includes(page) || !bookingAppointment?.id) return undefined;
     let active = true;
     const refresh = async () => {
+      if (active) setPaymentStatusLoading(true);
       try {
         const result = await api.getMyAppointmentPayment(bookingAppointment.id);
         if (!active) return;
         setPayment(result?.payment || null);
-        setPaymentAppointmentStatus(result?.appointmentStatus || 'awaiting_payment');
+        setPaymentAppointmentStatus(result?.appointmentStatus || 'unknown');
         if (result?.appointmentStatus) setBookingAppointment(current => current?.id === bookingAppointment.id ? { ...current, status: result.appointmentStatus } : current);
         setPaymentError('');
-      } catch (error) { if (active) setPaymentError(error?.message || 'Không tải được trạng thái thanh toán.'); }
+      } catch (error) { if (active) { setPaymentAppointmentStatus('unknown'); setPaymentError(error?.message || 'Không tải được trạng thái thanh toán.'); } }
+      finally { if (active) setPaymentStatusLoading(false); }
     };
     void refresh();
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
@@ -250,7 +253,7 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
     try {
       const result = await api.createMyAppointment(payload, bookingIntent.current.key);
       if (!result?.appointment?.id) throw new Error('Máy chủ chưa xác nhận giữ chỗ. Hãy tải lịch hẹn để đối chiếu trước khi thử lại.');
-      setBookingAppointment(result.appointment); setPage('booking-pending');
+      setBookingAppointment(result.appointment); setPaymentAppointmentStatus('checking'); setPage('booking-pending');
     } catch (error) { setBookingError(error?.message || 'Không tạo được yêu cầu đặt lịch.'); }
     finally { setBookingBusy(false); }
   }
@@ -278,6 +281,8 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
       if (!updated?.id) throw new Error('Máy chủ chưa xác nhận thay đổi lịch hẹn.');
       if (actor === 'provider') setProviderAppointments(current => current.map(row => row.id === updated.id ? updated : row));
       else setAppointments(current => current.map(row => row.id === updated.id ? updated : row));
+      setBookingAppointment(current => current?.id === updated.id ? updated : current);
+      if (bookingAppointment?.id === updated.id) setPaymentAppointmentStatus(updated.status);
       if (result.paymentLinkCancellation === 'needs_reconciliation') setActionError('Lịch đã hủy, nhưng liên kết thanh toán cần nhà vận hành đối soát. Không thanh toán lại liên kết cũ.');
     } catch (error) { setActionError(error?.message || 'Không cập nhật được lịch hẹn.'); }
     finally { setActionBusyId(''); }
@@ -314,7 +319,7 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
       const key = `appointment-payment-${bookingAppointment.id}`;
       const result = await api.createMyAppointmentPayment(bookingAppointment.id, key);
       setPayment(result?.payment || null);
-      setPaymentAppointmentStatus(result?.appointmentStatus || 'awaiting_payment');
+      setPaymentAppointmentStatus(result?.appointmentStatus || 'unknown');
       if (result?.payment?.checkoutUrl) await Linking.openURL(result.payment.checkoutUrl);
       else if (result?.payment?.status === 'creating_link') setPaymentError('Cổng thanh toán đang tạo liên kết. Hãy tải lại trạng thái sau ít phút.');
       else if (result?.payment?.status === 'reconciliation_required') setPaymentError('Yêu cầu thanh toán cần được đối soát; chưa ghi nhận giao dịch thành công.');
@@ -328,9 +333,9 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
     try {
       const result = await api.getMyAppointmentPayment(bookingAppointment.id);
       setPayment(result?.payment || null);
-      setPaymentAppointmentStatus(result?.appointmentStatus || 'awaiting_payment');
+      setPaymentAppointmentStatus(result?.appointmentStatus || 'unknown');
       if (result?.appointmentStatus) setBookingAppointment(current => current?.id === bookingAppointment.id ? { ...current, status: result.appointmentStatus } : current);
-    } catch (error) { setPaymentError(error?.message || 'Không tải được trạng thái thanh toán.'); }
+    } catch (error) { setPaymentAppointmentStatus('unknown'); setPaymentError(error?.message || 'Không tải được trạng thái thanh toán.'); }
     finally { setPaymentBusy(false); }
   }
 
@@ -403,14 +408,21 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
   function renderPendingBooking() {
     const appointment = bookingAppointment;
     if (!appointment) return <ErrorState error="Không có giữ chỗ để hiển thị." onRetry={() => setPage('appointments')} />;
+    const holdExpired = appointment.holdExpiresAt && new Date(appointment.holdExpiresAt).getTime() <= Date.now();
+    const status = holdExpired && paymentAppointmentStatus === 'awaiting_payment' ? 'expired' : paymentAppointmentStatus;
+    const canActOnHold = !paymentStatusLoading && status === 'awaiting_payment';
+    const statusTitle = paymentStatusLoading || status === 'checking' ? 'Đang kiểm tra trạng thái giữ chỗ' : status === 'cancelled' ? 'Giữ chỗ đã hủy' : status === 'expired' ? 'Giữ chỗ đã hết hạn' : status === 'confirmed' ? 'Lịch hẹn đã xác nhận' : status === 'unknown' ? 'Không xác minh được trạng thái giữ chỗ' : 'Giữ chỗ đang chờ thanh toán';
+    const statusDetail = status === 'awaiting_payment' ? 'Máy chủ đã giữ chỗ. Lịch chỉ được xác nhận sau khi nhà cung cấp thanh toán báo thành công.' : status === 'confirmed' ? 'Máy chủ đã xác nhận lịch hẹn.' : status === 'checking' || paymentStatusLoading ? 'Đang tải trạng thái mới nhất trước khi cho phép thanh toán.' : status === 'unknown' ? 'Không tải được trạng thái mới nhất. Hãy kiểm tra lại trước khi tiếp tục.' : 'Giữ chỗ này không còn thanh toán được. Hãy xem lịch hẹn để biết trạng thái mới nhất.';
     return <>
       <ScreenHeader title="Giữ chỗ lịch hẹn" onBack={() => setPage('appointments')} rightLabel="Lịch của tôi" onRight={() => setPage('appointments')} />
-      <View style={styles.statusHero}><Text style={styles.statusTitle}>Giữ chỗ đang chờ thanh toán</Text><Text style={styles.body}>Máy chủ đã giữ chỗ. Lịch chỉ được xác nhận sau khi nhà cung cấp thanh toán báo thành công.</Text></View>
-      <AppointmentCard appointment={appointment} />
+      <View style={styles.statusHero}><Text style={styles.statusTitle}>{statusTitle}</Text><Text style={styles.body}>{statusDetail}</Text></View>
+      <AppointmentCard appointment={{ ...appointment, status }} />
       {!!appointment.holdExpiresAt && <Text style={styles.notice}>Hạn giữ chỗ: {formatDate(appointment.holdExpiresAt)} · {formatTime(appointment.holdExpiresAt)}.</Text>}
-      <PrimaryButton title="Tiếp tục thanh toán an toàn" onPress={() => setPage('checkout')} />
-      <PrimaryButton title="Hủy giữ chỗ" onPress={() => confirmCancelAppointment(appointment)} secondary />
+      {canActOnHold && <PrimaryButton title="Tiếp tục thanh toán an toàn" onPress={() => setPage('checkout')} />}
+      {canActOnHold && <PrimaryButton title="Hủy giữ chỗ" onPress={() => confirmCancelAppointment(appointment)} secondary />}
+      {!canActOnHold && <PrimaryButton title="Kiểm tra trạng thái" onPress={refreshAppointmentPayment} loading={paymentStatusLoading} secondary />}
       <InlineMessage error={actionError} />
+      <InlineMessage error={paymentError} />
     </>;
   }
 
@@ -494,7 +506,7 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
       {paid ? <View style={styles.statusHero}><Text style={styles.successTitle}>Thanh toán thành công</Text><Text style={styles.body}>Máy chủ đã xác nhận giao dịch từ PayOS. Lịch hẹn đã được xác nhận.</Text><Text style={styles.body}>Mã đơn: {payment.orderCode} · Mã giao dịch: {payment.providerReference || 'Đã ghi nhận'}</Text></View>
         : <View style={styles.statusHero}><Text style={styles.statusTitle}>{payment?.status === 'pending' ? 'Đang chờ thanh toán' : payment?.status === 'creating_link' ? 'Đang chuẩn bị liên kết' : payment?.status === 'reconciliation_required' ? 'Cần đối soát thanh toán' : payment?.status === 'cancelled' ? 'Thanh toán đã hủy' : payment?.status === 'expired' ? 'Giữ chỗ đã hết hạn' : payment?.status === 'failed' ? 'Thanh toán không thành công' : 'Thanh toán an toàn qua PayOS'}</Text><Text style={styles.body}>Số tiền lấy từ lịch hẹn đã giữ chỗ. Thẻ và thông tin ngân hàng chỉ được nhập trên trang của PayOS.</Text>{!!payment?.holdExpiresAt && <Text style={styles.body}>Giữ chỗ đến: {formatDate(payment.holdExpiresAt)} · {formatTime(payment.holdExpiresAt)}</Text>}</View>}
       {!!paymentError && <InlineMessage error={paymentError} />}
-      {!paid && payment?.status !== 'reconciliation_required' && paymentAppointmentStatus === 'awaiting_payment' && <PrimaryButton title={linkAvailable ? 'Mở lại thanh toán PayOS' : payment?.status === 'creating_link' ? 'Đang tạo liên kết…' : 'Tạo liên kết thanh toán'} onPress={linkAvailable ? () => Linking.openURL(payment.checkoutUrl).catch(() => setPaymentError('Không mở được trang PayOS trên thiết bị.')) : startAppointmentPayment} loading={paymentBusy} disabled={payment?.status === 'creating_link'} />}
+      {!paid && payment?.status !== 'reconciliation_required' && paymentAppointmentStatus === 'awaiting_payment' && !paymentStatusLoading && !(bookingAppointment?.holdExpiresAt && new Date(bookingAppointment.holdExpiresAt).getTime() <= Date.now()) && <PrimaryButton title={linkAvailable ? 'Mở lại thanh toán PayOS' : payment?.status === 'creating_link' ? 'Đang tạo liên kết…' : 'Tạo liên kết thanh toán'} onPress={linkAvailable ? () => Linking.openURL(payment.checkoutUrl).catch(() => setPaymentError('Không mở được trang PayOS trên thiết bị.')) : startAppointmentPayment} loading={paymentBusy} disabled={payment?.status === 'creating_link'} />}
       {!paid && <PrimaryButton title="Kiểm tra giao dịch đã xác nhận" onPress={refreshAppointmentPayment} loading={paymentBusy} secondary />}
       {paid ? <PrimaryButton title="Xem lịch hẹn" onPress={() => setPage('appointments')} /> : <PrimaryButton title="Quay lại giữ chỗ" onPress={() => setPage('booking-pending')} secondary />}
     </>;
