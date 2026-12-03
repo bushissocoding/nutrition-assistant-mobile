@@ -23,6 +23,12 @@ test('uses the shared page inset without a duplicate wizard offset', () => {
   expect(StyleSheet.flatten(screen.getByTestId('profile-setup-top-bar').props.style).paddingTop).toBe(12);
 });
 
+test('does not offer a back action during mandatory first-time profile setup', () => {
+  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1' }} onComplete={jest.fn()} />);
+
+  expect(screen.queryByRole('button', { name: 'Quay lại' })).toBeNull();
+});
+
 test('moves through the assessment wizard and saves only the completed demo profile', () => {
   const onComplete = jest.fn();
   const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1' }} onComplete={onComplete} />);

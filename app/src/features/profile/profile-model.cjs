@@ -102,7 +102,7 @@ function buildProfileDraft(profile, allergyText, limitInputs) {
     if (maxText && Number.isFinite(Number(maxText)) && Number(maxText) >= 0) range.max = Number(maxText);
     if (Object.keys(range).length) hardLimits[nutrient.key] = range;
   }
-  return normalizeProfile({ ...profile, username: normalizeProfileName(profile.username), allergies: allergyText.split(',').map(value => value.trim()).filter(Boolean), hardLimits: profile.mode === 'patient' ? hardLimits : {} });
+  return normalizeProfile({ ...profile, username: normalizeProfileName(profile.username), allergies: allergyText.split(',').map(value => value.trim()).filter(Boolean), hardLimits: profile.mode === 'patient' ? hardLimits : {}, medicalLimitsConfirmed: profile.mode === 'patient' ? profile.medicalLimitsConfirmed : false });
 }
 function hasUrgentRedFlags(profile) {
   return profile?.mode === 'healthy' && Array.isArray(profile.redFlags) && profile.redFlags.length > 0;
