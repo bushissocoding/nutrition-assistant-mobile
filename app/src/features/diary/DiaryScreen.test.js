@@ -108,6 +108,16 @@ test('shows fiber in the daily summary without sodium', async () => {
   expect(screen.queryByText(/Natri|1 mg/)).toBeNull();
 });
 
+test('lets the user add another meal after one has already been recorded', async () => {
+  api.getMyMealEntries.mockResolvedValue(savedDiary);
+  const screen = renderDiary();
+
+  await screen.findByText('Cơm trắng');
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Thêm món ăn' })); });
+
+  expect(screen.getByText('Ghi nhận bữa ăn')).toBeTruthy();
+});
+
 test('shows the empty state and lets the user retry a failed day load', async () => {
   api.getMyMealEntries.mockRejectedValueOnce(new Error('API đang ngoại tuyến.')).mockResolvedValueOnce(emptyDiary);
   const screen = renderDiary();

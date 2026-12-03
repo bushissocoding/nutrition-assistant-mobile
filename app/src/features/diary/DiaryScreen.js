@@ -550,7 +550,10 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       <Text style={styles.disclaimer}>Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.</Text>
     </View>
 
-    <View style={styles.timelineHeading}><Text style={styles.heading}>Lịch trình bữa ăn</Text></View>
+    <View style={styles.timelineHeading}>
+      <Text style={styles.heading}>Lịch trình bữa ăn</Text>
+      {entries.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Thêm món ăn" style={styles.addEntryButton} onPress={openAddFood}><Text style={styles.addEntryText}>＋ Thêm món</Text></TouchableOpacity>}
+    </View>
     <Text style={styles.small}>Các món đã ghi ({entries.length})</Text>
     {listLoading && <View accessibilityRole="progressbar" style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.small}>Đang tải nhật ký…</Text></View>}
     {!!listError && <View style={styles.errorCard}><Text accessibilityRole="alert" style={styles.error}>{listError}</Text><TouchableOpacity style={styles.retryButton} onPress={() => setReloadCount(value => value + 1)}><Text style={styles.buttonText}>Thử tải lại</Text></TouchableOpacity></View>}
@@ -654,6 +657,8 @@ const styles = StyleSheet.create({
   dateNumber: { color: colors.text, fontSize: 13, fontWeight: '700', marginTop: 2 },
   dateTextSelected: { color: 'white' },
   timelineHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, marginBottom: 1 },
+  addEntryButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: colors.primary },
+  addEntryText: { color: 'white', fontSize: 12, fontWeight: '800' },
   timelineCard: { backgroundColor: colors.surface, borderRadius: 19, borderWidth: 1, borderColor: '#E7EDF6', borderLeftWidth: 4, padding: 11, marginTop: 11, shadowColor: '#153463', shadowOpacity: 0.04, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
   timelineCardHeader: { flexDirection: 'row', alignItems: 'center', paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: '#F0F3F8' },
   timelineIcon: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center', marginRight: 8 },
