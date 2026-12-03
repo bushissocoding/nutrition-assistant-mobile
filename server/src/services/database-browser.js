@@ -7,6 +7,7 @@ const DEFAULT_DATA_DIRECTORY = path.resolve(__dirname, '../../..', 'database/dat
 const NIN_URL = 'https://chuyentrang.viendinhduong.vn/viewfilenew/vi/thu-vien-sach-chuyen-nganh/189/1.html';
 const WINMART_URL = 'https://winmart.vn/';
 const NIN_LOOKUP_URL = 'https://viendinhduong.vn/vi/cong-cu-va-tien-ich/gia-tri-dinh-duong-thuc-pham';
+const NIN_IMAGE_PREFIX = '/storage/app/uploads/public/';
 const CORE_NUTRIENTS = Object.freeze({
   'nang-luong': { key: 'energyKcal', unit: 'kcal', max: 1000 },
   'chat-dam': { key: 'proteinG', unit: 'g', max: 100 },
@@ -20,6 +21,17 @@ const FOOD_PAGE_SIZE = 30;
 function sha256(bytes) {
   const text = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes);
   return createHash('sha256').update(text.replace(/\r\n/g, '\n'), 'utf8').digest('hex');
+}
+
+function safeNinImageUrl(value) {
+  if (typeof value !== 'string' || !value.startsWith(NIN_IMAGE_PREFIX) || value.startsWith('//') || value.includes('\\')) return null;
+  try {
+    const url = new URL(value, NIN_LOOKUP_URL);
+    if (url.origin !== new URL(NIN_LOOKUP_URL).origin || !url.pathname.startsWith(NIN_IMAGE_PREFIX)) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
 }
 
 function parseCsv(bytes) {
@@ -199,7 +211,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     nameEnglish: typeof row.name_en === 'string' ? row.name_en : null,
     categoryId: row.category_id === undefined || row.category_id === null ? null : String(row.category_id),
     description: typeof row.description === 'string' ? row.description : '',
-    imageUrl: typeof row.image_url === 'string' ? row.image_url : null,
+    imageUrl: safeNinImageUrl(row.image_url ?? row.image),
     components: (Array.isArray(row.nutritional_components) ? row.nutritional_components : []).map(component => ({
       key: typeof component?.key === 'string' ? component.key : '',
       name: typeof component?.name === 'string' ? component.name : '',

@@ -29,6 +29,7 @@ test('local browser indexes aligned datasets and every recipe/price points to an
 
   const food = browser.searchNutrition('chuối khô')[0];
   assert.equal(food.name, 'Chuối khô');
+  assert.equal(food.imageUrl, 'https://viendinhduong.vn/storage/app/uploads/public/2026/02/06/screenshot_285.webp');
   assert.equal(food.components[0].unit, 'Kcal');
   assert.equal(food.source.id, 'vietnam-nin-lookup-scrape');
 
