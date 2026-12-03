@@ -65,6 +65,17 @@ test('loads account-owned lab results, offers a short-lived private source previ
   alertSpy.mockRestore();
 });
 
+test('keeps the health record page usable when one legacy result contains malformed display fields', async () => {
+  api.getMyHealthRecords.mockResolvedValue({ items: [{
+    id: 'record-malformed', title: { legacy: true }, sourceDate: null, source: null,
+    results: [{ id: 'result-malformed', name: { legacy: true }, value: { legacy: true }, unit: { legacy: true }, referenceRange: { legacy: true } }],
+  }], total: 1 });
+  const screen = render(<MedicalRecordScreen account={{ id: 'patient-1' }} profile={{ age: 30, allergies: [], hardLimits: {} }} />);
+
+  await waitFor(() => expect(screen.getByText(/Kết quả: Chưa có dữ liệu/)).toBeTruthy());
+  expect(screen.queryByText('[object Object]')).toBeNull();
+});
+
 test('exports account result values into the local PDF preview with a non-clinical note', async () => {
   api.getMyHealthRecords.mockResolvedValue({ items: [{ id: 'record-2', title: 'Panel', sourceDate: '2026-11-24', results: [{ id: 'result-2', name: '<Glucose>', value: '5.4', unit: 'mmol/L', referenceRange: '' }] }] });
   const screen = render(<MedicalRecordScreen account={{ id: 'patient-1' }} profile={{ age: 30, allergies: [], hardLimits: {} }} />);
