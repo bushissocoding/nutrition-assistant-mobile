@@ -23,6 +23,7 @@ function assistantItems(thread) {
 
 function appointmentItems(result, userId) {
   return (result?.items || []).map(item => ({
+    ...item,
     id: item.id,
     from: item.senderUserId === userId ? 'user' : 'assistant',
     text: item.body,
@@ -87,9 +88,14 @@ export default function ChatScreen({ onNavigate, onBack, contact, account }) {
     try {
       if (contact?.appointmentId) {
         const result = await api.sendMyAppointmentMessage(contact.appointmentId, { clientMessageId: request.id, body: request.text });
-        setMessages(current => current.some(item => item.id === result?.message?.id)
+        const message = result?.message;
+        if (!message || typeof message.id !== 'string' || typeof message.body !== 'string') {
+          throw new Error('Máy chủ chưa xác nhận tin nhắn. Hãy thử gửi lại.');
+        }
+        const [sentMessage] = appointmentItems({ items: [message] }, account?.id);
+        setMessages(current => current.some(item => item.id === sentMessage.id)
           ? current
-          : [...current, { id: result.message.id, from: 'user', text: result.message.body }]);
+          : [...current, sentMessage]);
       } else {
         const result = await api.sendMyAssistantTurn({ clientMessageId: request.id, message: request.text });
         const turn = result?.turn;
