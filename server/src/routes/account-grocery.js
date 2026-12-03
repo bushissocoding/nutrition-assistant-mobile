@@ -60,17 +60,24 @@ async function buildGroceryItemRecord(foodSource, input) {
   return {
     ...input,
     name: food.name,
-    source: { id: food.source.id, recordId: food.source.recordId, edition: food.source.edition },
+    source: {
+      id: food.source.id,
+      recordId: food.source.recordId,
+      edition: food.source.edition,
+      ...(food.categoryId === undefined ? {} : { categoryId: food.categoryId }),
+      ...(food.measurement ? { measurement: food.measurement } : {}),
+    },
     catalogVersion: food.catalogVersion,
   };
 }
 
-async function validatePatchMeasurementUnit(foodSource, foodId, unit) {
-  if (!unit || !foodSource || typeof foodSource.getFood !== 'function') return;
-  const parsed = parseFoodId(foodId);
-  if (!parsed) return;
-  const food = await resolveFood(foodSource, foodId);
-  validateFoodMeasurementUnit(food, unit);
+function validatePatchMeasurementUnit(item, unit) {
+  if (!unit) return;
+  validateFoodMeasurementUnit({
+    name: item?.name,
+    categoryId: item?.source?.categoryId,
+    measurement: item?.source?.measurement,
+  }, unit);
 }
 
 function createAccountGroceryRouter({ foodSource, repository = createAccountGroceryRepository(), requireCurrentConsent = createCurrentConsentMiddleware() } = {}) {
@@ -120,7 +127,7 @@ function createAccountGroceryRouter({ foodSource, repository = createAccountGroc
     if (patch.unit !== undefined && typeof repository.getCurrent === 'function') {
       const current = await repository.getCurrent({ db: req.userDatabase, userId: req.auth.user.id });
       const existing = current?.items?.find(entry => entry.id === req.params.id);
-      if (existing) await validatePatchMeasurementUnit(foodSource, existing.foodId, patch.unit);
+      if (existing) validatePatchMeasurementUnit(existing, patch.unit);
     }
     const row = { ...(patch.amount === undefined ? {} : { amount: patch.amount }), ...(patch.unit === undefined ? {} : { unit: patch.unit }), ...(patch.purchased === undefined ? {} : { purchased: patch.purchased }) };
     const item = await repository.updateShoppingItem({ db: req.userDatabase, userId: req.auth.user.id, itemId: req.params.id, patch: row });
@@ -172,7 +179,7 @@ function createAccountGroceryRouter({ foodSource, repository = createAccountGroc
     const patch = normalizePantryItemPatch(req.body);
     if (patch.unit !== undefined && typeof repository.getPantryItem === 'function') {
       const existing = await repository.getPantryItem({ db: req.userDatabase, userId: req.auth.user.id, itemId: req.params.id });
-      if (existing) await validatePatchMeasurementUnit(foodSource, existing.foodId, patch.unit);
+      if (existing) validatePatchMeasurementUnit(existing, patch.unit);
     }
     const item = await repository.updatePantryItem({ db: req.userDatabase, userId: req.auth.user.id, itemId: req.params.id, patch });
     if (!item) return res.status(404).json({ error: 'Không tìm thấy nguyên liệu trong kho.', code: 'PANTRY_ITEM_NOT_FOUND' });
