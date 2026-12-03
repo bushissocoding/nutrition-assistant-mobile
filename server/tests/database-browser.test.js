@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const { loadDatabaseBrowser, mapSnapshotNutrition, parseCsv } = require('../src/services/database-browser');
+const { loadDatabaseBrowser, mapSnapshotNutrition, parseCsv, sha256 } = require('../src/services/database-browser');
 const { createDatabaseBrowserRouter, parseListQuery } = require('../src/routes/database-browser');
 
 async function withServer(t, browser) {
@@ -19,6 +19,10 @@ test('CSV reader handles UTF-8 BOM, quoted commas, escaped quotes, and multiline
     { id: '2', text: 'said "hello"\nthere' },
   ]);
   assert.throws(() => parseCsv('id,text\n1,"unfinished'), /inside a quoted field/);
+});
+
+test('database snapshots hash the same text across Windows and Unix line endings', () => {
+  assert.equal(sha256(Buffer.from('name,value\r\nRice,1\r\n')), sha256(Buffer.from('name,value\nRice,1\n')));
 });
 
 test('local browser indexes aligned datasets and every recipe/price points to an exact nutrition record', () => {

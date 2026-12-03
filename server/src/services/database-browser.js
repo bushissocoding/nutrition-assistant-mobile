@@ -401,4 +401,4 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
   });
 }
 
-module.exports = { DEFAULT_DATA_DIRECTORY, loadDatabaseBrowser, mapSnapshotNutrition, normalizeSearch, numberOrNull, parseCsv, readGeneratedDataset, validateAlignedRecords };
+module.exports = { DEFAULT_DATA_DIRECTORY, loadDatabaseBrowser, mapSnapshotNutrition, normalizeSearch, numberOrNull, parseCsv, readGeneratedDataset, sha256, validateAlignedRecords };
