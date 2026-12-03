@@ -144,6 +144,19 @@ export function getStepDeltaForUnit(unit) {
   return STEP_BY_UNIT[unit] || 1;
 }
 
+export function convertAmountBetweenUnits(amount, fromUnit, toUnit) {
+  const value = Number(amount);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  if (fromUnit === toUnit) return String(value);
+  const metricPair = new Set([fromUnit, toUnit]);
+  if (metricPair.has('g') && metricPair.has('kg') || metricPair.has('ml') && metricPair.has('l')) {
+    const baseAmount = fromUnit === 'kg' || fromUnit === 'l' ? value * 1000 : value;
+    const converted = toUnit === 'kg' || toUnit === 'l' ? baseAmount / 1000 : baseAmount;
+    return String(Number(converted.toFixed(3)));
+  }
+  return null;
+}
+
 export function isCustomGroceryFood(item) {
   return typeof item?.foodId === 'string' && item.foodId.startsWith('custom:')
     || item?.source?.id === 'USER-ENTERED';
