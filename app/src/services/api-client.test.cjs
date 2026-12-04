@@ -104,6 +104,7 @@ test('account diary and report methods require bearer authentication without dem
   await api.updateMyMealEntry('entry/one', entry);
   await api.deleteMyMealEntry('entry/one');
   await api.getMyNutritionReport({ date: '2026-11-24', timeZone: 'Asia/Saigon', days: 7 });
+  await api.getMyNutritionReport({ month: '2026-11', timeZone: 'Asia/Saigon' });
   assert.deepEqual(calls, [
     { path: '/api/v1/me/meal-entries', options: { method: 'POST', authenticated: true, headers: { 'Idempotency-Key': 'diary-intent-0001' }, body: JSON.stringify(entry) } },
     { path: '/api/v1/me/meal-entries?date=2026-11-24&timeZone=Asia%2FSaigon&limit=25&offset=50', options: { authenticated: true } },
@@ -111,6 +112,7 @@ test('account diary and report methods require bearer authentication without dem
     { path: '/api/v1/me/meal-entries/entry%2Fone', options: { method: 'PATCH', authenticated: true, body: JSON.stringify(entry) } },
     { path: '/api/v1/me/meal-entries/entry%2Fone', options: { method: 'DELETE', authenticated: true } },
     { path: '/api/v1/me/nutrition-report?date=2026-11-24&timeZone=Asia%2FSaigon&days=7', options: { authenticated: true } },
+    { path: '/api/v1/me/nutrition-report?month=2026-11&timeZone=Asia%2FSaigon', options: { authenticated: true } },
   ]);
 });
 

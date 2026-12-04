@@ -1,5 +1,6 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
 import MotionPressable from '../../shared/components/MotionPressable';
@@ -8,12 +9,21 @@ import { colors, radius, spacing } from '../../theme/tokens';
 import { motionCurves, motionDurations, useReducedMotion } from '../../theme/motion';
 import DropdownMenu from '../../shared/components/DropdownMenu';
 import { formatLocalDateKey, getRecentLocalDays, loadDiaryHistory } from '../diary/diary-history.cjs';
+import { aggregateMonthlySpending, compareAmounts, getMonthOptions, getNiceChartScale, getPreviousMonth, validateMonthlyReport } from './report-model.cjs';
 import { NUTRIENTS } from '../profile/profile-model.cjs';
 
-const MAX_BAR_HEIGHT = 170;
-const viDateFormatter = new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const MAX_BAR_HEIGHT = 156;
+const CHART_LABEL_HEIGHT = 34;
+const metrics = [
+  { key: 'proteinG', label: 'Protein', unit: 'g', icon: 'leaf' },
+  { key: 'fatG', label: 'Lipid', unit: 'g', icon: 'droplets' },
+  { key: 'fiberG', label: 'Chất xơ', unit: 'g', icon: 'wheat' },
+  { key: 'carbohydrateG', label: 'Glucid', unit: 'g', icon: 'chart-no-axes-column' },
+  { key: 'energyKcal', label: 'Năng lượng', unit: 'kcal', icon: 'zap' },
+];
+const expenseColors = { eat_out: '#59BDF0', home_cooked: colors.primary };
 
-const AnimatedChartBar = memo(function AnimatedChartBar({ height, reducedMotion }) {
+const AnimatedChartBar = memo(function AnimatedChartBar({ height, reducedMotion, danger }) {
   const clamped = Math.min(MAX_BAR_HEIGHT, Math.max(0, height));
   const targetTranslateY = MAX_BAR_HEIGHT - clamped;
   const translateY = useRef(new Animated.Value(reducedMotion ? targetTranslateY : MAX_BAR_HEIGHT)).current;
@@ -36,47 +46,163 @@ const AnimatedChartBar = memo(function AnimatedChartBar({ height, reducedMotion 
   return (
     <View style={styles.chartBarMask}>
       <Animated.View
-        testID="chart-bar"
-        style={[
-          styles.chartBar,
-          {
-            height: MAX_BAR_HEIGHT,
-            transform: [{ translateY }],
-          },
-        ]}
+        testID={danger ? 'chart-bar-danger' : 'chart-bar'}
+        style={[styles.chartBar, danger && styles.chartBarDanger, { transform: [{ translateY }] }]}
       />
     </View>
   );
 });
 
-const metrics = [
-  { key: 'proteinG', label: 'Protein', unit: 'g', icon: 'leaf' },
-  { key: 'fatG', label: 'Lipid', unit: 'g', icon: 'droplets' },
-  { key: 'fiberG', label: 'Chất xơ', unit: 'g', icon: 'wheat' },
-  { key: 'carbohydrateG', label: 'Glucid', unit: 'g', icon: 'chart-no-axes-column' },
-  { key: 'energyKcal', label: 'Năng lượng', unit: 'kcal', icon: 'zap' },
-];
-
 function rounded(value) {
   return Math.round(Number(value) || 0);
 }
 
-export default function DashboardScreen({ profile, diaryTotals = {}, diary = [], diaryHasEntries = false, diaryError = '', diaryLoading = false, onRetryDiary }) {
+function formatMoney(value) {
+  return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(value)} đồng`;
+}
+
+function formatPercent(value) {
+  return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(Math.abs(value));
+}
+
+function formatWeekday(date) {
+  return date.getDay() === 0 ? 'Chủ nhật' : `Thứ ${date.getDay() + 1}`;
+}
+
+function formatDayMonth(date) {
+  return `${String(date.getDate()).padStart(2, '0')}/${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
+function formatAxisValue(value) {
+  return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(value);
+}
+
+function getConfirmedRange(profile, metricKey) {
+  if (profile?.mode !== 'patient' || profile.medicalLimitsConfirmed !== true) return null;
+  const range = profile.hardLimits?.[metricKey];
+  if (!range || (range.min === undefined && range.max === undefined)) return null;
+  if ((range.min !== undefined && (!Number.isFinite(range.min) || range.min < 0))
+    || (range.max !== undefined && (!Number.isFinite(range.max) || range.max < 0))
+    || (range.min !== undefined && range.max !== undefined && range.min > range.max)) return null;
+  return range;
+}
+
+function valueOutsideRange(value, range) {
+  return range && Number.isFinite(value)
+    && ((range.min !== undefined && value < range.min) || (range.max !== undefined && value > range.max));
+}
+
+function sectorPath(cx, cy, radiusValue, startAngle, endAngle) {
+  const toPoint = angle => {
+    const radians = (angle * Math.PI) / 180;
+    return { x: cx + radiusValue * Math.cos(radians), y: cy + radiusValue * Math.sin(radians) };
+  };
+  const start = toPoint(startAngle);
+  const end = toPoint(endAngle);
+  const largeArc = endAngle - startAngle > 180 ? 1 : 0;
+  return `M ${cx} ${cy} L ${start.x} ${start.y} A ${radiusValue} ${radiusValue} 0 ${largeArc} 1 ${end.x} ${end.y} Z`;
+}
+
+function PieSlice({ source, spending, startAngle, endAngle, selected, onSelect }) {
+  const value = source === 'eat_out' ? spending.eatOutVnd : spending.homeCookedVnd;
+  if (value <= 0) return null;
+  const share = spending.totalVnd > 0 ? value / spending.totalVnd : 0;
+  const label = source === 'eat_out' ? 'Chi tiêu ăn ngoài' : 'Chi tiêu tự nấu';
+  const common = {
+    testID: `expense-slice-${source}`,
+    accessible: true,
+    accessibilityRole: 'button',
+    accessibilityLabel: label,
+    fill: expenseColors[source],
+    fillOpacity: selected ? 0.5 : 1,
+    onPress: onSelect,
+  };
+  if (share >= 1) return <Circle {...common} cx={56} cy={56} r={52} />;
+  return <Path {...common} d={sectorPath(56, 56, 52, startAngle, endAngle)} />;
+}
+
+function ExpensePie({ spending, selectedSource, onSelect }) {
+  const hasSpending = spending && spending.totalVnd > 0;
+  const eatOutShare = hasSpending ? spending.eatOutVnd / spending.totalVnd : 0;
+  return (
+    <View style={styles.pieColumn}>
+      <Svg accessibilityLabel="Tỷ lệ chi tiêu" width={108} height={108} viewBox="0 0 112 112">
+        {!hasSpending && <Circle cx={56} cy={56} r={52} fill={colors.softBlue} />}
+        {hasSpending && <>
+          <PieSlice source="eat_out" spending={spending} startAngle={-90} endAngle={-90 + 360 * eatOutShare} selected={selectedSource === 'eat_out'} onSelect={() => onSelect('eat_out')} />
+          <PieSlice source="home_cooked" spending={spending} startAngle={-90 + 360 * eatOutShare} endAngle={270} selected={selectedSource === 'home_cooked'} onSelect={() => onSelect('home_cooked')} />
+        </>}
+      </Svg>
+      <View style={styles.pieLegend}>
+        <View style={styles.legendRow}><View style={[styles.legendDot, { backgroundColor: expenseColors.eat_out }]} /><Text style={styles.legendText}>Ăn ngoài</Text></View>
+        <View style={styles.legendRow}><View style={[styles.legendDot, { backgroundColor: expenseColors.home_cooked }]} /><Text style={styles.legendText}>Tự nấu</Text></View>
+      </View>
+      {selectedSource && spending && <View accessibilityLiveRegion="polite" style={styles.pieTooltip}>
+        <Text style={styles.pieTooltipText}>{selectedSource === 'eat_out' ? 'Ăn ngoài' : 'Tự nấu'} · {formatMoney(selectedSource === 'eat_out' ? spending.eatOutVnd : spending.homeCookedVnd)}</Text>
+      </View>}
+      {!hasSpending && <Text style={styles.noExpenseText}>Chưa có chi tiêu</Text>}
+    </View>
+  );
+}
+
+function summarizeChange(current, previous, hasPrevious, previousError, includeComparedText = false) {
+  if (!hasPrevious) return { amount: 'Chưa có tháng trước trong tài khoản', percent: '—% · chưa có dữ liệu tháng trước', category: 'chưa có tháng trước' };
+  if (previousError) return { amount: 'Không tải được dữ liệu tháng trước', percent: '—% · không tải được tháng trước', category: 'chưa tải được' };
+  const change = compareAmounts(current, previous);
+  if (!change) return { amount: 'Chưa có dữ liệu chi tiêu', percent: '—%', category: 'chưa có dữ liệu' };
+  if (change.percent === null) return {
+    amount: `${includeComparedText ? 'Tăng ' : 'Mới phát sinh '}${formatMoney(change.difference)}${includeComparedText ? ' so với tháng trước' : ''}`,
+    percent: '—% · tháng trước chưa có chi tiêu',
+    category: 'mới phát sinh',
+  };
+  if (change.difference === 0) return { amount: 'Không đổi so với tháng trước', percent: 'Không đổi (0%) so với tháng trước', category: 'không đổi (0%)' };
+  const direction = change.difference > 0 ? 'Tăng' : 'Giảm';
+  const percentDirection = change.percent > 0 ? 'Tăng' : 'Giảm';
+  const categoryDirection = change.percent > 0 ? 'tăng' : 'giảm';
+  return {
+    amount: `${direction} ${formatMoney(Math.abs(change.difference))} so với tháng trước`,
+    percent: `${percentDirection} ${formatPercent(change.percent)}% so với tháng trước`,
+    category: `${categoryDirection} ${formatPercent(change.percent)}%`,
+  };
+}
+
+function SummaryRow({ label, value, emphasized = false }) {
+  return <View style={styles.summaryRow}>
+    <Text style={styles.summaryLabel}>{label}</Text>
+    <Text style={[styles.summaryValue, emphasized && styles.summaryValueEmphasized]} numberOfLines={2}>{value}</Text>
+  </View>;
+}
+
+export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals = {}, diary = [], diaryHasEntries = false, diaryError = '', diaryLoading = false, onRetryDiary }) {
   const today = useMemo(() => new Date(), []);
   const todayKey = formatLocalDateKey(today);
+  const currentMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
   const [metricIndex, setMetricIndex] = useState(0);
   const [metricPickerVisible, setMetricPickerVisible] = useState(false);
-  const [datePickerVisible, setDatePickerVisible] = useState(false);
-  const datePickerRef = useRef(null);
+  const [monthPickerVisible, setMonthPickerVisible] = useState(false);
+  const monthPickerRef = useRef(null);
   const metricPickerRef = useRef(null);
-  const [selectedDate, setSelectedDate] = useState(todayKey);
+  const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [history, setHistory] = useState({ byDate: {}, errorsByDate: {} });
   const [historyLoading, setHistoryLoading] = useState(true);
-  const [retryVersion, setRetryVersion] = useState(0);
-  const [trackConfirmedTargets, setTrackConfirmedTargets] = useState(false);
+  const [historyRetryVersion, setHistoryRetryVersion] = useState(0);
+  const [monthRetryVersion, setMonthRetryVersion] = useState(0);
+  const [personalization, setPersonalization] = useState({ monthlyBudgetVnd: null, loading: true, error: '' });
+  const [monthReport, setMonthReport] = useState({ month: currentMonth, current: null, previous: null, loading: true, error: '', previousError: '', hasPrevious: false });
+  const [selectedExpenseSource, setSelectedExpenseSource] = useState(null);
+  const [selectedChartIndex, setSelectedChartIndex] = useState(null);
   const activeMetric = metrics[metricIndex];
   const week = useMemo(() => getRecentLocalDays(today, 7), [today]);
   const timeZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', []);
+  const monthOptions = useMemo(() => getMonthOptions(accountCreatedAt, today), [accountCreatedAt, today]);
+  const selectedMonthOption = monthOptions.find(option => option.value === selectedMonth) || monthOptions.at(-1);
+  const activeMonth = selectedMonthOption?.value || currentMonth;
+  const selectedMonthIndex = monthOptions.findIndex(option => option.value === activeMonth);
+  const previousMonth = selectedMonthIndex > 0 ? getPreviousMonth(activeMonth) : null;
+
+  useEffect(() => {
+    if (!monthOptions.some(option => option.value === selectedMonth)) setSelectedMonth(monthOptions.at(-1)?.value || currentMonth);
+  }, [currentMonth, monthOptions, selectedMonth]);
 
   useEffect(() => {
     let active = true;
@@ -88,33 +214,50 @@ export default function DashboardScreen({ profile, diaryTotals = {}, diary = [],
       if (active) setHistoryLoading(false);
     });
     return () => { active = false; };
-  }, [week, timeZone, retryVersion]);
+  }, [historyRetryVersion, timeZone, week]);
 
   useEffect(() => {
     let active = true;
     api.getMyPersonalization().then(result => {
-      if (active) setTrackConfirmedTargets(result?.preferences?.trackConfirmedTargets === true);
-    }).catch(() => {
-      if (active) setTrackConfirmedTargets(false);
+      const value = result?.preferences?.monthlyBudgetVnd;
+      if (active) setPersonalization({ monthlyBudgetVnd: Number.isSafeInteger(value) && value >= 0 ? value : null, loading: false, error: '' });
+    }).catch(error => {
+      if (active) setPersonalization({ monthlyBudgetVnd: null, loading: false, error: error?.message || 'Không tải được ngân sách tháng.' });
     });
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    setMonthReport({ month: activeMonth, current: null, previous: null, loading: true, error: '', previousError: '', hasPrevious: Boolean(previousMonth) });
+    setSelectedExpenseSource(null);
+    const currentRequest = api.getMyNutritionReport({ month: activeMonth, timeZone }).then(report => {
+      if (!validateMonthlyReport(report, activeMonth)) throw new Error('Dữ liệu chi tiêu tháng chưa đúng định dạng.');
+      return aggregateMonthlySpending(report.days);
+    });
+    const previousRequest = previousMonth
+      ? api.getMyNutritionReport({ month: previousMonth, timeZone }).then(report => {
+        if (!validateMonthlyReport(report, previousMonth)) throw new Error('Dữ liệu chi tiêu tháng trước chưa đúng định dạng.');
+        return aggregateMonthlySpending(report.days);
+      })
+      : Promise.resolve(null);
+    Promise.allSettled([currentRequest, previousRequest]).then(([currentResult, previousResult]) => {
+      if (!active) return;
+      setMonthReport({
+        month: activeMonth,
+        current: currentResult.status === 'fulfilled' ? currentResult.value : null,
+        previous: previousResult.status === 'fulfilled' ? previousResult.value : null,
+        loading: false,
+        error: currentResult.status === 'rejected' ? currentResult.reason?.message || 'Không tải được chi tiêu tháng.' : '',
+        previousError: previousResult.status === 'rejected' ? previousResult.reason?.message || 'Không tải được dữ liệu tháng trước.' : '',
+        hasPrevious: Boolean(previousMonth),
+      });
+    });
+    return () => { active = false; };
+  }, [activeMonth, monthRetryVersion, previousMonth, timeZone]);
+
   const reducedMotion = useReducedMotion();
   const hasTodayEntries = diaryHasEntries || diary.length > 0;
-  const selectedDay = week.find(day => day.date === selectedDate) || week[week.length - 1];
-  const selectedDayReport = history.byDate[selectedDay.date];
-  const selectedDayTotals = selectedDay.current ? diaryTotals : selectedDayReport?.totals || {};
-  const selectedDayHasEntries = selectedDay.current ? hasTodayEntries : selectedDayReport?.hasEntries === true;
-  const selectedDayLoading = selectedDay.current ? diaryLoading : historyLoading;
-  const selectedDayError = selectedDay.current ? diaryError : history.errorsByDate[selectedDay.date];
-  const selectedDateLabel = selectedDay.current
-    ? 'Hôm nay'
-    : viDateFormatter.format(selectedDay.dateObject);
-  const dateOptions = week.map(day => {
-    const dateLabel = viDateFormatter.format(day.dateObject);
-    return { value: day.date, label: day.current ? `Hôm nay · ${dateLabel}` : dateLabel };
-  });
   const chartValues = week.map(day => {
     if (day.current) {
       if (diaryLoading || diaryError) return null;
@@ -129,165 +272,213 @@ export default function DashboardScreen({ profile, diaryTotals = {}, diary = [],
     }
     return historyLoading ? null : 0;
   });
-  const chartMaximum = Math.max(...chartValues.filter(value => value !== null), activeMetric.key === 'energyKcal' ? 1800 : 100);
-  const failedDateCount = Object.keys(history.errorsByDate).length + (diaryError ? 1 : 0);
-  const hasEntries = hasTodayEntries || week.slice(0, -1).some(day => history.byDate[day.date]?.hasEntries);
-  const confirmedTargets = profile?.mode === 'patient' && profile.medicalLimitsConfirmed === true && trackConfirmedTargets
-    ? NUTRIENTS.filter(nutrient => {
-      const range = profile.hardLimits?.[nutrient.key];
-      return range && ((Number.isFinite(range.min) && range.min >= 0) || (Number.isFinite(range.max) && range.max >= 0));
-    })
-    : [];
+  const chartScale = getNiceChartScale(chartValues);
+  const confirmedRange = getConfirmedRange(profile, activeMetric.key);
+  const hasRecordedNutrientValue = chartValues.some((value, index) => {
+    const day = week[index];
+    const hasEntries = day.current ? hasTodayEntries : history.byDate[day.date]?.hasEntries === true;
+    return hasEntries && Number.isFinite(value);
+  });
+  const hasOutOfRangeValue = chartValues.some((value, index) => {
+    const day = week[index];
+    const hasEntries = day.current ? hasTodayEntries : history.byDate[day.date]?.hasEntries === true;
+    return hasEntries && valueOutsideRange(value, confirmedRange);
+  });
+  const historyFailedDays = Object.keys(history.errorsByDate).length + (diaryError ? 1 : 0);
+  const hasAnyEntries = hasTodayEntries || week.slice(0, -1).some(day => history.byDate[day.date]?.hasEntries);
+  const spending = monthReport.month === activeMonth ? monthReport.current : null;
+  const previousSpending = monthReport.month === activeMonth ? monthReport.previous : null;
+  const totalChange = spending && previousSpending
+    ? summarizeChange(spending.totalVnd, previousSpending.totalVnd, monthReport.hasPrevious, monthReport.previousError, true)
+    : summarizeChange(spending?.totalVnd || 0, previousSpending?.totalVnd || 0, monthReport.hasPrevious, monthReport.previousError, true);
+  const eatOutChange = summarizeChange(spending?.eatOutVnd || 0, previousSpending?.eatOutVnd || 0, monthReport.hasPrevious, monthReport.previousError);
+  const homeCookedChange = summarizeChange(spending?.homeCookedVnd || 0, previousSpending?.homeCookedVnd || 0, monthReport.hasPrevious, monthReport.previousError);
+  const budgetRemaining = spending && personalization.monthlyBudgetVnd !== null ? personalization.monthlyBudgetVnd - spending.totalVnd : null;
+
+  function retryReports() {
+    setMonthRetryVersion(value => value + 1);
+  }
 
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
     <View style={styles.header}>
-      <Text accessibilityRole="header" style={styles.title}>Chỉ số</Text>
-      <MotionPressable ref={datePickerRef} accessibilityRole="button" accessibilityLabel={`Chọn ngày báo cáo: ${selectedDateLabel}`} haptic="selection" pressScale={0.96} style={styles.todayButton} onPress={() => setDatePickerVisible(true)}>
-        <View style={styles.todayText}><Text style={styles.todayLabel}>{selectedDateLabel}</Text><AppIcon name="chevron-down" size={15} color={colors.muted} /></View>
+      <Text accessibilityRole="header" style={styles.title}>Báo cáo</Text>
+    </View>
+
+    <View style={styles.sectionHeading}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>Ngân sách</Text>
+      <MotionPressable ref={monthPickerRef} accessibilityRole="button" accessibilityLabel={selectedMonthOption?.label || 'Chọn tháng báo cáo'} haptic="selection" pressScale={0.96} style={styles.monthPicker} onPress={() => setMonthPickerVisible(true)}>
+        <Text style={styles.monthPickerLabel}>{selectedMonthOption?.label || 'Chọn tháng'}</Text>
+        <AppIcon name="chevron-down" size={14} color={colors.muted} />
       </MotionPressable>
     </View>
 
-    <View style={styles.metricGrid}>
-      {metrics.map((metric, index) => {
-        const rawValue = selectedDayTotals[metric.key];
-        const value = selectedDayHasEntries && !selectedDayLoading && !selectedDayError && Number.isFinite(rawValue) ? rounded(rawValue) : '—';
-        return <View key={metric.key} style={[styles.metricCard, index < 3 ? styles.thirdCard : styles.halfCard]}>
-          <View style={styles.metricCardHeader}><Text style={styles.metricLabel}>{metric.label}</Text><AppIcon name={metric.icon} size={17} color={colors.text} /></View>
-          <Text style={styles.metricValue}>{value}<Text style={styles.metricUnit}> {metric.unit}</Text></Text>
-        </View>;
-      })}
+    <View style={styles.budgetCard}>
+      <ExpensePie spending={spending} selectedSource={selectedExpenseSource} onSelect={setSelectedExpenseSource} />
+      <View style={styles.spendingSummary}>
+        <SummaryRow label="Tổng chi tiêu" value={spending ? formatMoney(spending.totalVnd) : monthReport.loading ? 'Đang tải…' : '—'} emphasized />
+        <Text style={styles.budgetNote}>
+          {personalization.loading ? 'Đang tải ngân sách tháng…'
+            : personalization.error ? 'Không tải được ngân sách tháng.'
+              : personalization.monthlyBudgetVnd === null ? 'Chưa đặt ngân sách tháng'
+                : `Ngân sách ${formatMoney(personalization.monthlyBudgetVnd)}${budgetRemaining === null ? '' : budgetRemaining >= 0 ? ` · còn ${formatMoney(budgetRemaining)}` : ` · vượt ${formatMoney(Math.abs(budgetRemaining))}`}`}
+        </Text>
+        <SummaryRow label="So với tháng trước" value={spending ? totalChange.amount : monthReport.loading ? 'Đang tải…' : '—'} />
+        <SummaryRow label="Thay đổi" value={spending ? totalChange.percent : '—'} />
+        <SummaryRow label="Ăn ngoài" value={spending ? eatOutChange.category : '—'} />
+        <SummaryRow label="Tự nấu" value={spending ? homeCookedChange.category : '—'} />
+      </View>
     </View>
-
-    {confirmedTargets.length > 0 && <View accessibilityLabel="Đối chiếu giới hạn do bạn xác nhận" style={styles.targetCard}>
-      <Text accessibilityRole="header" style={styles.chartTitle}>Đối chiếu giới hạn đã xác nhận</Text>
-      {profile?.hospitalDietCode ? <Text style={styles.chartNotice}>Mã chế độ ăn tham khảo: {profile.hospitalDietCode} (chỉ là ngữ cảnh tham khảo; đối chiếu theo giới hạn bạn đã xác nhận).</Text> : null}
-      <Text style={styles.chartNotice}>Các khoảng do bạn nhập trong hồ sơ; đây là phép đối chiếu nhật ký, không phải đánh giá y tế.</Text>
-      {confirmedTargets.map(nutrient => {
-        const range = profile.hardLimits[nutrient.key];
-        const hasMin = Number.isFinite(range.min) && range.min >= 0;
-        const hasMax = Number.isFinite(range.max) && range.max >= 0;
-        const rangeText = hasMin && hasMax ? `${rounded(range.min)}–${rounded(range.max)} ${nutrient.unit}` : hasMin ? `Từ ${rounded(range.min)} ${nutrient.unit}` : `Tối đa ${rounded(range.max)} ${nutrient.unit}`;
-        const value = selectedDayTotals[nutrient.key];
-        const hasValue = selectedDayHasEntries && Number.isFinite(value) && !selectedDayLoading && !selectedDayError;
-        const inside = hasValue && (!hasMin || value >= range.min) && (!hasMax || value <= range.max);
-        const state = !hasValue ? `Chưa có dữ liệu nhật ký ${selectedDay.current ? 'hôm nay' : `ngày ${selectedDay.date}`}` : inside ? 'Trong khoảng bạn nhập' : 'Ngoài khoảng bạn nhập';
-        return <View key={nutrient.key} style={styles.targetRow}>
-          <Text style={styles.targetName}>{nutrient.label}</Text>
-          <Text style={styles.targetValue}>{hasValue ? `${rounded(value)} ${nutrient.unit}` : '—'}</Text>
-          <Text style={styles.targetHint}>Khoảng: {rangeText} · {state}</Text>
-        </View>;
-      })}
+    {selectedExpenseSource === null && spending && <View style={styles.pieHint}>
+      <Text style={styles.pieHintText}>Chạm vào phần biểu đồ để xem mức chi tiêu.</Text>
+    </View>}
+    {(monthReport.error || monthReport.previousError || personalization.error) && <View style={styles.reportErrorBox}>
+      {monthReport.error ? <Text accessibilityRole="alert" style={styles.reportError}>{monthReport.error}</Text> : null}
+      {monthReport.previousError ? <Text accessibilityRole="alert" style={styles.reportError}>{monthReport.previousError}</Text> : null}
+      {personalization.error ? <Text accessibilityRole="alert" style={styles.reportError}>{personalization.error}</Text> : null}
+      <MotionPressable accessibilityRole="button" haptic="light" style={styles.retryButton} onPress={retryReports}><Text style={styles.retryText}>Tải lại chi tiêu</Text></MotionPressable>
     </View>}
 
     <View style={styles.chartHeading}>
       <Text accessibilityRole="header" style={styles.chartTitle}>Biểu đồ 7 ngày gần nhất</Text>
       <MotionPressable ref={metricPickerRef} accessibilityRole="button" accessibilityLabel={`Chỉ số đang xem: ${activeMetric.label}`} haptic="selection" pressScale={0.96} style={styles.metricPicker} onPress={() => setMetricPickerVisible(true)}>
-        <View style={styles.metricPickerText}><Text style={styles.metricPickerLabel}>{activeMetric.label}</Text><AppIcon name="chevron-down" size={15} color={colors.muted} /></View>
+        <Text style={styles.metricPickerLabel}>{activeMetric.label}</Text><AppIcon name="chevron-down" size={14} color={colors.muted} />
       </MotionPressable>
     </View>
 
     <View style={styles.chartCard}>
-      <View style={styles.chartGrid}>
-        {[0, 1, 2, 3].map(line => <View key={line} style={styles.chartLine} />)}
-        <View style={styles.chartColumns}>
-          {week.map((day, index) => {
-            const value = chartValues[index];
-            const dayFailed = day.current ? Boolean(diaryError) : Boolean(history.errorsByDate[day.date]);
-            const dayHasEntries = day.current ? hasTodayEntries : Boolean(history.byDate[day.date]?.hasEntries);
-            const height = value !== null && value > 0 ? Math.max(8, value / chartMaximum * MAX_BAR_HEIGHT) : 0;
-            const dayDescription = `${activeMetric.label} ${day.date}: ${value === null ? dayFailed ? 'không tải được' : 'chưa có dữ liệu dưỡng chất' : !dayHasEntries ? 'chưa ghi món' : `${rounded(value)} ${activeMetric.unit}`}`;
-            return <View key={day.key} accessible accessibilityLabel={dayDescription} style={styles.chartColumn}>
-              <View style={styles.chartTrack}>
-                {value === null && dayFailed ? <Text testID="chart-unavailable" style={styles.chartMissing}>!</Text> : null}
-                {value === null && !dayFailed ? <Text style={styles.chartMissing}>—</Text> : null}
-                {!!height && <AnimatedChartBar height={height} reducedMotion={reducedMotion} />}
-              </View>
-              <Text style={[styles.dayLabel, day.current && styles.dayLabelCurrent]}>{day.label} {day.dateObject.getDate()}</Text>
-            </View>;
-          })}
+      <View style={styles.chartLayout}>
+        <View style={styles.chartAxis}>
+          {chartScale.ticks.map((tick, index) => <Text key={`${tick}-${index}`} style={[styles.axisLabel, { top: index * (MAX_BAR_HEIGHT / 4) - 8 }]}>{formatAxisValue(tick)}</Text>)}
+        </View>
+        <View style={styles.chartPlot}>
+          {chartScale.ticks.map((tick, index) => <View key={`${tick}-${index}`} style={[styles.chartLine, { top: index * (MAX_BAR_HEIGHT / 4) }]} />)}
+          <View style={styles.chartColumns}>
+            {week.map((day, index) => {
+              const value = chartValues[index];
+              const dayFailed = day.current ? Boolean(diaryError) : Boolean(history.errorsByDate[day.date]);
+              const dayHasEntries = day.current ? hasTodayEntries : Boolean(history.byDate[day.date]?.hasEntries);
+              const height = value !== null && value > 0 ? Math.max(5, value / chartScale.maximum * MAX_BAR_HEIGHT) : 0;
+              const outsideRange = dayHasEntries && valueOutsideRange(value, confirmedRange);
+              const state = outsideRange ? ' · Ngoài giới hạn đã xác nhận' : confirmedRange && value !== null ? ' · Trong khoảng bạn xác nhận' : '';
+              const dayDescription = `${activeMetric.label} ${day.date}: ${value === null ? dayFailed ? 'không tải được' : 'chưa có dữ liệu dưỡng chất' : !dayHasEntries ? 'chưa ghi món' : `${rounded(value)} ${activeMetric.unit}${state}`}`;
+              const selected = selectedChartIndex === index;
+              const selectedValue = value === null ? dayFailed ? 'Không tải được' : 'Chưa có dữ liệu' : dayHasEntries ? `${rounded(value)} ${activeMetric.unit}` : 'Chưa ghi món';
+              return <MotionPressable
+                key={day.key}
+                accessibilityRole="button"
+                accessibilityLabel={dayDescription}
+                accessibilityHint="Chạm để xem giá trị của ngày này"
+                haptic="selection"
+                pressScale={0.96}
+                style={styles.chartColumn}
+                onPress={() => setSelectedChartIndex(index)}
+              >
+                {selected && <View accessibilityLiveRegion="polite" style={[styles.chartValueLabel, { top: Math.max(0, MAX_BAR_HEIGHT - height - 22) }]}><Text style={styles.chartValueText}>{selectedValue}</Text></View>}
+                <View style={styles.chartTrack}>
+                  {value === null && dayFailed ? <Text testID="chart-unavailable" style={styles.chartMissing}>!</Text> : null}
+                  {value === null && !dayFailed ? <Text style={styles.chartMissing}>—</Text> : null}
+                  {!!height && <View style={[styles.chartBarOpacity, { opacity: selected ? 0.52 : 1 }]}>
+                    <AnimatedChartBar height={height} reducedMotion={reducedMotion} danger={outsideRange} />
+                  </View>}
+                </View>
+                <View style={[styles.dayLabel, day.current && styles.dayLabelCurrent]}>
+                  <Text style={[styles.weekdayLabel, day.current && styles.dayLabelTextCurrent]}>{formatWeekday(day.dateObject)}</Text>
+                  <Text style={[styles.dateLabel, day.current && styles.dayLabelTextCurrent]}>{formatDayMonth(day.dateObject)}</Text>
+                </View>
+              </MotionPressable>;
+            })}
+          </View>
         </View>
       </View>
+      {confirmedRange && <Text style={hasOutOfRangeValue ? styles.rangeNoticeDanger : styles.rangeNotice}>
+        {hasOutOfRangeValue ? 'Cột đỏ: vượt giới hạn đã xác nhận trong hồ sơ.' : hasRecordedNutrientValue ? 'Đang đối chiếu theo giới hạn bạn đã xác nhận trong hồ sơ.' : 'Giới hạn chỉ được đối chiếu với ngày có dữ liệu nhật ký.'}
+        {profile?.hospitalDietCode ? ` Mã chế độ ăn: ${profile.hospitalDietCode}.` : ''} Đây là đối chiếu nhật ký, không phải đánh giá y tế.
+      </Text>}
       {historyLoading || diaryLoading ? <Text accessibilityLiveRegion="polite" style={styles.chartNotice}>Đang tải nhật ký 7 ngày gần nhất…</Text> : null}
-      {!historyLoading && !diaryLoading && failedDateCount > 0 ? <View>
-        <Text accessibilityRole="alert" style={styles.chartNotice}>Không tải được dữ liệu của {failedDateCount} ngày. Các ngày đã tải vẫn được giữ lại.</Text>
-        <MotionPressable accessibilityRole="button" haptic="light" style={styles.retryButton} onPress={() => { setRetryVersion(value => value + 1); if (diaryError) onRetryDiary?.(); }}><Text style={styles.retryText}>Tải lại lịch sử</Text></MotionPressable>
+      {!historyLoading && !diaryLoading && historyFailedDays > 0 ? <View>
+        <Text accessibilityRole="alert" style={styles.chartNotice}>Không tải được dữ liệu của {historyFailedDays} ngày. Các ngày đã tải vẫn được giữ lại.</Text>
+        <MotionPressable accessibilityRole="button" haptic="light" style={styles.retryButton} onPress={() => { setHistoryRetryVersion(value => value + 1); if (diaryError) onRetryDiary?.(); }}><Text style={styles.retryText}>Tải lại lịch sử</Text></MotionPressable>
       </View> : null}
-      {!historyLoading && !diaryLoading && failedDateCount === 0 && !hasEntries ? <Text style={styles.chartNotice}>Chưa có món ăn nào được ghi trong 7 ngày gần nhất.</Text> : null}
+      {!historyLoading && !diaryLoading && historyFailedDays === 0 && !hasAnyEntries ? <Text style={styles.chartNotice}>Chưa có dữ liệu dinh dưỡng trong 7 ngày gần nhất.</Text> : null}
     </View>
 
-    <View style={styles.noteCard}>
-      <AppIcon name="info" size={17} color={colors.primary} style={styles.noteIcon} />
-      <Text style={styles.noteText}>Giá trị lấy từ các snapshot nguồn đã lưu trong nhật ký tài khoản. Tra cứu nguồn dinh dưỡng mới đang chờ xác nhận quyền sử dụng dữ liệu của Viện Dinh dưỡng; thông tin không thay thế tư vấn chuyên môn.</Text>
-    </View>
-    <View style={styles.loggedSummary}>
-      <Text style={styles.loggedTitle}>Nhật ký hôm nay</Text>
-      <Text style={styles.loggedValue}>{diary.length} món đã ghi</Text>
-    </View>
     <DropdownMenu
       visible={metricPickerVisible}
       title="Chọn chỉ số"
       options={metrics.map(metric => ({ value: metric.key, label: metric.label }))}
       selectedValue={activeMetric.key}
       anchorRef={metricPickerRef}
-      onSelect={key => setMetricIndex(metrics.findIndex(metric => metric.key === key))}
+      onSelect={key => { setMetricIndex(metrics.findIndex(metric => metric.key === key)); setSelectedChartIndex(null); }}
       onClose={() => setMetricPickerVisible(false)}
     />
     <DropdownMenu
-      visible={datePickerVisible}
-      title="Chọn ngày báo cáo"
-      options={dateOptions}
-      selectedValue={selectedDate}
-      anchorRef={datePickerRef}
-      onSelect={setSelectedDate}
-      onClose={() => setDatePickerVisible(false)}
+      visible={monthPickerVisible}
+      title="Chọn tháng báo cáo"
+      options={monthOptions}
+      selectedValue={activeMonth}
+      anchorRef={monthPickerRef}
+      onSelect={setSelectedMonth}
+      onClose={() => setMonthPickerVisible(false)}
     />
   </ScrollView>;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: 112 },
-  header: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 15 },
-  title: { color: colors.text, fontSize: 24, fontWeight: '800' },
-  todayButton: { minHeight: 54, minWidth: 90, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill },
-  todayText: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  todayLabel: { color: colors.text, fontSize: 14, fontWeight: '700' },
-  metricGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
-  targetCard: { padding: 14, borderWidth: 1, borderColor: colors.border, borderRadius: 17, backgroundColor: 'white', marginTop: spacing.md },
-  targetRow: { paddingVertical: 10, borderTopWidth: 1, borderColor: colors.border },
-  targetName: { color: colors.text, fontSize: 14, fontWeight: '800' },
-  targetValue: { color: colors.primary, fontSize: 18, fontWeight: '800', marginTop: 3 },
-  targetHint: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 3 },
-  metricCard: { borderWidth: 1, borderColor: '#E6E8ED', borderRadius: 22, backgroundColor: 'white', padding: 15, minHeight: 91 },
-  thirdCard: { width: '31%' },
-  halfCard: { width: '48%' },
-  metricCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  metricLabel: { color: colors.text, fontSize: 13, fontWeight: '600' },
-  metricValue: { color: colors.text, fontSize: 28, fontWeight: '600', marginTop: 8 },
-  metricUnit: { color: colors.text, fontSize: 12, fontWeight: '700' },
-  chartHeading: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 17, gap: 8 },
-  chartTitle: { color: colors.text, fontSize: 16, fontWeight: '800', flex: 1 },
-  metricPicker: { minHeight: 54, minWidth: 92, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill },
-  metricPickerText: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  metricPickerLabel: { color: colors.text, fontSize: 13, fontWeight: '700' },
-  chartCard: { backgroundColor: 'white', borderRadius: 18, padding: 14, borderWidth: 1, borderColor: '#EDF0F5' },
-  chartGrid: { height: 210, justifyContent: 'space-between', paddingTop: 6 },
-  chartLine: { height: 1, backgroundColor: '#EEF0F4' },
+  content: { paddingHorizontal: spacing.lg, paddingTop: 4, paddingBottom: 8 },
+  header: { minHeight: 36, alignItems: 'center', justifyContent: 'center', marginBottom: 3 },
+  title: { color: colors.primary, fontSize: 22, fontWeight: '800', textAlign: 'center' },
+  sectionHeading: { minHeight: 43, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 },
+  sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  monthPicker: { minHeight: 38, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, backgroundColor: colors.surface },
+  monthPickerLabel: { color: colors.text, fontSize: 13, fontWeight: '700' },
+  budgetCard: { minHeight: 169, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderWidth: 1, borderColor: '#EDF0F5', borderRadius: 18, backgroundColor: 'white' },
+  pieColumn: { width: 116, alignItems: 'center', justifyContent: 'center' },
+  pieLegend: { width: '100%', marginTop: 1, gap: 2 },
+  legendRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  legendDot: { width: 7, height: 7, borderRadius: 4 },
+  legendText: { color: colors.muted, fontSize: 10, fontWeight: '600' },
+  pieTooltip: { maxWidth: 116, marginTop: 3, paddingHorizontal: 5, paddingVertical: 3, borderRadius: 7, backgroundColor: colors.softBlue },
+  pieTooltipText: { color: colors.primaryDark, fontSize: 9, lineHeight: 12, fontWeight: '800', textAlign: 'center' },
+  noExpenseText: { color: colors.muted, fontSize: 9, textAlign: 'center' },
+  spendingSummary: { flex: 1, justifyContent: 'center', minWidth: 0 },
+  summaryRow: { minHeight: 23, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
+  summaryLabel: { flex: 1, color: colors.muted, fontSize: 10, lineHeight: 14 },
+  summaryValue: { flex: 1.25, color: colors.text, fontSize: 10, lineHeight: 14, fontWeight: '700', textAlign: 'right' },
+  summaryValueEmphasized: { color: colors.primaryDark, fontSize: 12, fontWeight: '900' },
+  budgetNote: { color: colors.muted, fontSize: 9, lineHeight: 13, textAlign: 'right', marginBottom: 2 },
+  pieHint: { alignItems: 'center', marginTop: 3 },
+  pieHintText: { color: colors.muted, fontSize: 10, lineHeight: 14 },
+  reportErrorBox: { marginTop: 5, paddingHorizontal: 9, paddingVertical: 6, borderRadius: radius.sm, backgroundColor: colors.dangerSoft },
+  reportError: { color: colors.danger, fontSize: 10, lineHeight: 14 },
+  retryButton: { minHeight: 36, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 7 },
+  retryText: { color: colors.primary, fontSize: 11, fontWeight: '800' },
+  chartHeading: { minHeight: 43, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 5, gap: 8 },
+  chartTitle: { color: colors.text, fontSize: 15, fontWeight: '800', flex: 1 },
+  metricPicker: { minHeight: 38, paddingHorizontal: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill },
+  metricPickerLabel: { color: colors.text, fontSize: 12, fontWeight: '700' },
+  chartCard: { paddingHorizontal: 8, paddingTop: 8, paddingBottom: 8, borderRadius: 16, borderWidth: 1, borderColor: '#EDF0F5', backgroundColor: 'white' },
+  chartLayout: { flexDirection: 'row', alignItems: 'flex-start', height: MAX_BAR_HEIGHT + CHART_LABEL_HEIGHT },
+  chartAxis: { width: 36, height: MAX_BAR_HEIGHT, position: 'relative' },
+  axisLabel: { position: 'absolute', right: 4, color: colors.muted, fontSize: 9, lineHeight: 15, textAlign: 'right' },
+  chartPlot: { flex: 1, height: MAX_BAR_HEIGHT + CHART_LABEL_HEIGHT, position: 'relative' },
+  chartLine: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: '#EEF0F4' },
   chartColumns: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-around' },
-  chartColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end' },
-  chartTrack: { height: 177, width: 28, justifyContent: 'flex-end', alignItems: 'center' },
-  chartBarMask: { height: MAX_BAR_HEIGHT, width: 28, overflow: 'hidden', borderRadius: 9 },
-  chartBar: { width: 28, borderRadius: 9, backgroundColor: '#56C1F5' },
-  chartMissing: { color: colors.warning, fontSize: 18, fontWeight: '900' },
-  dayLabel: { color: colors.muted, fontSize: 13, marginTop: 7, textTransform: 'capitalize' },
-  dayLabelCurrent: { color: colors.primaryDark, fontWeight: '800' },
-  chartNotice: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 12 },
-  retryButton: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 8 },
-  retryText: { color: colors.primary, fontSize: 13, fontWeight: '800' },
-  noteCard: { flexDirection: 'row', gap: 9, padding: 13, marginTop: spacing.md, backgroundColor: '#F5F8FF', borderRadius: radius.sm },
-  noteIcon: { marginTop: 1 },
-  noteText: { flex: 1, color: colors.muted, fontSize: 13, lineHeight: 19 },
-  loggedSummary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: spacing.md, borderTopWidth: 1, borderColor: colors.border, marginTop: spacing.md },
-  loggedTitle: { color: colors.text, fontWeight: '800', fontSize: 15 },
-  loggedValue: { color: colors.primary, fontWeight: '700', fontSize: 14 },
+  chartColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', minWidth: 0 },
+  chartTrack: { height: MAX_BAR_HEIGHT, width: 24, justifyContent: 'flex-end', alignItems: 'center' },
+  chartBarOpacity: { height: MAX_BAR_HEIGHT, width: 24 },
+  chartBarMask: { height: MAX_BAR_HEIGHT, width: 24, overflow: 'hidden', borderRadius: 8 },
+  chartBar: { width: 24, height: MAX_BAR_HEIGHT, borderRadius: 8, backgroundColor: '#56C1F5' },
+  chartBarDanger: { backgroundColor: colors.danger },
+  chartMissing: { color: colors.warning, fontSize: 15, fontWeight: '900' },
+  chartValueLabel: { position: 'absolute', zIndex: 2, maxWidth: 88, paddingHorizontal: 5, paddingVertical: 3, borderRadius: 7, backgroundColor: colors.softBlue },
+  chartValueText: { color: colors.primaryDark, fontSize: 9, lineHeight: 12, textAlign: 'center', fontWeight: '800' },
+  dayLabel: { height: CHART_LABEL_HEIGHT, width: '100%', alignItems: 'center', justifyContent: 'center', marginTop: 2 },
+  dayLabelCurrent: { borderRadius: 7, backgroundColor: '#E7F5FC' },
+  weekdayLabel: { color: colors.muted, fontSize: 9, lineHeight: 12, textAlign: 'center' },
+  dateLabel: { color: colors.text, fontSize: 9, lineHeight: 12, fontWeight: '700', textAlign: 'center' },
+  dayLabelTextCurrent: { color: colors.primaryDark, fontWeight: '800' },
+  rangeNotice: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 7 },
+  rangeNoticeDanger: { color: colors.danger, fontSize: 10, lineHeight: 14, fontWeight: '700', marginTop: 7 },
+  chartNotice: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 7 },
 });

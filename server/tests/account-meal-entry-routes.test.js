@@ -105,12 +105,33 @@ test('nutrition report has bounded date range and explicit no-entry and missing-
     const response = await fetch(`${base}/nutrition-report?date=2026-11-24&timeZone=Asia%2FSaigon&days=2`);
     const report = await response.json();
     assert.equal(report.days.length, 2);
-    assert.deepEqual(report.days[0], { date: '2026-11-23', hasEntries: false, totals: null });
+    assert.deepEqual(report.days[0], { date: '2026-11-23', hasEntries: false, totals: null, spending: { totalVnd: 0, eatOutVnd: 0, homeCookedVnd: 0, pricedEntries: 0 } });
     assert.equal(report.days[1].hasEntries, true);
     assert.equal(report.days[1].totals.fiberG, null);
     assert.equal(report.sources[0].recordId, '12345');
 
     const invalid = await fetch(`${base}/nutrition-report?date=2026-11-24&timeZone=Asia%2FSaigon&days=32`);
     assert.equal(invalid.status, 400);
+  });
+});
+
+test('monthly nutrition report uses local calendar boundaries, includes every day, and rejects malformed ranges', async () => {
+  let query;
+  const repository = { async listForReport(value) { query = value; return []; } };
+  await withServer(createAccountMealEntryRouter({ foodSource: { getFood() {} }, repository, requireCurrentConsent: testConsent }), createNutritionReportRouter({ repository, requireCurrentConsent: testConsent }), async base => {
+    const response = await fetch(`${base}/nutrition-report?month=2024-02&timeZone=Asia%2FSaigon`);
+    const report = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(report.requestedMonth, '2024-02');
+    assert.equal(report.days.length, 29);
+    assert.equal(report.days[0].date, '2024-02-01');
+    assert.equal(report.days.at(-1).date, '2024-02-29');
+    assert.equal(query.start.toISOString(), '2024-01-31T17:00:00.000Z');
+    assert.equal(query.end.toISOString(), '2024-02-29T17:00:00.000Z');
+
+    const invalidMonth = await fetch(`${base}/nutrition-report?month=2024-13&timeZone=Asia%2FSaigon`);
+    assert.equal(invalidMonth.status, 400);
+    const mixedRange = await fetch(`${base}/nutrition-report?month=2024-02&date=2024-02-29&timeZone=Asia%2FSaigon`);
+    assert.equal(mixedRange.status, 400);
   });
 });

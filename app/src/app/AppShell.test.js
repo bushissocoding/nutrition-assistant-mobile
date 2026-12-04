@@ -37,7 +37,7 @@ jest.mock('../features/onboarding/ProfileSetupScreen', () => {
 });
 jest.mock('../features/dashboard/DashboardScreen', () => {
   const RN = require('react-native');
-  return function MockDashboard() { return <RN.Text>Weekly report</RN.Text>; };
+  return function MockDashboard({ accountCreatedAt }) { return <RN.Text>Weekly report {accountCreatedAt || ''}</RN.Text>; };
 });
 jest.mock('../features/diary/DiaryScreen', () => {
   const RN = require('react-native');
@@ -96,7 +96,7 @@ jest.mock('../features/appointments/AppointmentScreen', () => {
 jest.mock('../features/medical-record/MedicalRecordScreen', () => () => null);
 jest.mock('../features/personalization/PersonalizationScreen', () => () => null);
 
-const user = { id: 'synthetic-user-a', email: 'user@example.test', username: 'patient_a' };
+const user = { id: 'synthetic-user-a', email: 'user@example.test', username: 'patient_a', createdAt: '2025-04-12T08:00:00.000Z' };
 const choices = { profile_processing: true, nutrition_processing: true, data_lifecycle: true, ai_processing: false, health_record_storage: false };
 
 test('top padding uses the surface color of the active screen', () => {
@@ -231,7 +231,7 @@ test('the last bottom tab opens the weekly report dashboard', async () => {
   const screen = render(<AppShell />);
   await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
   await act(async () => { fireEvent.press(screen.getAllByRole('tab')[3]); });
-  await waitFor(() => expect(screen.getByText('Weekly report')).toBeTruthy());
+  await waitFor(() => expect(screen.getByText(`Weekly report ${user.createdAt}`)).toBeTruthy());
   expect(screen.getAllByRole('tab')[3].props.accessibilityLabel).toBe('Báo cáo');
   expect(screen.getAllByRole('tab')[3].props.accessibilityState.selected).toBe(true);
 });
