@@ -15,7 +15,7 @@ CC BY 4.0 permits sharing and adaptation, including commercial use, with attribu
 ## Per-dataset license files
 
 - [`Nutrition/LICENSE.md`](Nutrition/LICENSE.md) — Nutrition snapshot files (`vdd_mon_an.json`, `vdd_mon_an.csv`)
-- [`price/LICENSE.md`](price/LICENSE.md) — Generated estimate ranges plus the retained exact-name WinMart observations and category snapshot
+- [`price/LICENSE.md`](price/LICENSE.md) — Category estimate ranges plus the two retained exact-name WinMart observations embedded in `food_prices.{json,csv}` (standalone WinMart snapshot files removed)
 - [`recipe/LICENSE.md`](recipe/LICENSE.md) — Original recipe drafts; upstream recipe exports are excluded and removed from the current checkout
 
 ## Material not covered by this grant
@@ -26,7 +26,7 @@ The CC BY 4.0 grant above does **not** license third-party content or rights in 
 |---|---|
 | `Nutrition/vdd_mon_an.json` and `Nutrition/vdd_mon_an.csv` | Food records, nutrition values, and image links retrieved from `viendinhduong.vn` (`../food_data_scrape.py`), attributed to the National Institute of Nutrition (Viện Dinh dưỡng, Bộ Y tế Việt Nam). The exact source edition and permission to copy or redistribute remain unverified. |
 | Previous `recipe/Raw Dataset/*.csv` and `recipe/Clean Dataset/*.csv` exports | Upstream recipe text, images/links, and rating records attributed to Cooky, Món Ngon Mỗi Ngày and ViFoodRec. These files are removed from the current checkout; no redistribution grant is recorded here. |
-| `price/winmart_prices.json`, `price/winmart_prices.csv`, and `price/winmart_categories.json` | The two retained exact-name product observations and category metadata remain third-party WinMart material; no redistribution grant is recorded here. |
+| Two retained exact-name WinMart observations in `price/food_prices.json` and `price/food_prices.csv` (standalone `winmart_prices.*` and `winmart_categories.json` removed) | The two retained exact-name product observations remain third-party WinMart material; no redistribution grant is recorded here. |
 | `Nutrition/vdd_mon_an.json` and `.csv` | Food names and row identifiers reused as reference labels in the recipe and price files remain covered by the nutrition-source rights status above; this notice does not grant rights in those upstream labels or nutrient values. |
 
 The project-authored recipe descriptions and low-confidence price estimate ranges in `recipe/food_recipes.json` and `price/food_prices.json` are covered only to the extent of the contributor-owned wording, template output and arrangement. Linked NIN names and codes, and the two exact WinMart observations, are not relicensed by this notice. The price estimates are explicitly illustrative and must not be presented as retailer quotes.

@@ -50,11 +50,35 @@ test('local browser indexes aligned datasets and every recipe/price points to an
   assert.equal(product.nutritionFoodCode, 'VPF-000201');
   assert.equal(product.priceKind, 'observed-exact-name-match');
   assert.equal(product.source.id, 'winmart-price-scrape');
+  assert.equal(product.source.file, 'database/data/price/food_prices.json');
   const estimate = browser.searchPrices('Chuối khô')[0];
   assert.equal(estimate.priceKind, 'category-estimate');
   assert.equal(estimate.effectivePriceVnd, null);
   assert.equal(estimate.budgetEligible, false);
   assert.ok(browser.index.sources.every(source => /^[a-f0-9]{64}$/.test(source.snapshot)));
+});
+
+test('aligned dataset folders have no redundant files and preserve accurate Vietnamese categories and drafts', () => {
+  assert.deepEqual(fs.readdirSync(path.join(DATABASE_DATA, 'price')).sort(), ['LICENSE.md', 'food_prices.csv', 'food_prices.json']);
+  assert.deepEqual(fs.readdirSync(path.join(DATABASE_DATA, 'recipe')).sort(), ['LICENSE.md', 'food_recipes.csv', 'food_recipes.json']);
+
+  const browser = loadDatabaseBrowser();
+  const chocolate = browser.searchPrices('Kẹo sô cô la')[0];
+  assert.equal(chocolate.category, 'Bánh kẹo');
+
+  const starApple = browser.searchPrices('Vú sữa')[0];
+  assert.equal(starApple.category, 'Trái cây');
+  assert.equal(starApple.packageBaseUnit, 'g');
+
+  const friedTofu = browser.searchPrices('Đậu phụ rán')[0];
+  assert.equal(friedTofu.category, 'Trứng và đậu phụ');
+
+  const cannedHerringPrice = browser.searchPrices('Cá trích hộp sốt cà chua')[0];
+  assert.equal(cannedHerringPrice.category, 'Thực phẩm đóng hộp và ăn liền');
+  const cannedHerringRecipe = browser.searchRecipes('Cá trích hộp sốt cà chua')[0];
+  assert.equal(cannedHerringRecipe.status, 'draft');
+  assert.match(cannedHerringRecipe.cookingMethod, /hâm nóng/i);
+  assert.doesNotMatch(cannedHerringRecipe.cookingMethod, /Đun sôi nước rồi hấp/i);
 });
 
 test('CSV companions preserve all JSON records and encode nested values as JSON cells', () => {

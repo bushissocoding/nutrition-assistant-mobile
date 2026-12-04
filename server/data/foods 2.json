@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "version": "vietnam-nin-pending-2026-11-26.1",
+  "status": "pending",
+  "notice": "Danh mục dinh dưỡng đang chờ dữ liệu của Viện Dinh dưỡng được cấp quyền tái phân phối. Hiện API không cung cấp giá trị dinh dưỡng từ danh mục này.",
+  "limitations": [
+    "Chưa có bản ghi thành phần thực phẩm nào từ Viện Dinh dưỡng được nhập hoặc phục vụ.",
+    "Không dùng dữ liệu so sánh cũ thay thế dữ liệu của Viện.",
+    "Chỉ nhập dữ liệu sau khi xác nhận quyền tái phân phối và hoàn tất thẩm định chuyên môn.",
+    "Ứng dụng không cung cấp chẩn đoán, điều trị hoặc tư vấn dinh dưỡng cá nhân."
+  ],
+  "foods": []
+}

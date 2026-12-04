@@ -220,12 +220,12 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     subcategory: '',
     categorySlug: normalizeSearch(record.category).replace(/\s+/g, '-'),
     source: record.priceKind === 'observed-exact-name-match'
-      ? { ...record.source, url: record.url || WINMART_URL, file: 'database/data/price/winmart_prices.csv' }
+      ? { ...record.source, url: record.url || WINMART_URL, file: 'database/data/price/food_prices.json' }
       : { ...record.source, snapshot: priceSource.snapshot, file: priceSource.file },
   }));
   const matchedPrice = priceRecords.find(record => record.priceKind === 'observed-exact-name-match');
   const winmartSource = matchedPrice
-    ? createSource('winmart-price-snapshot', 'WinMart — bản giá được cung cấp, ngày chụp chưa xác định', WINMART_URL, matchedPrice.source.snapshot, 'database/data/price/winmart_prices.csv', 'Chỉ giữ các sản phẩm khớp chính xác với tên thực phẩm; ngày chụp không có và không phải báo giá hiện tại.')
+    ? createSource('winmart-price-snapshot', 'WinMart — bản giá được cung cấp, ngày chụp chưa xác định', WINMART_URL, matchedPrice.source.snapshot, 'database/data/price/food_prices.json', 'Chỉ giữ các sản phẩm khớp chính xác với tên thực phẩm; ngày chụp không có và không phải báo giá hiện tại.')
     : null;
   const priceCategories = [...new Set(prices.map(price => price.category))].sort().map(name => ({
     name,

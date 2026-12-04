@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "Nutrition Assistant",
+    "slug": "nutrition-assistant",
+    "scheme": "nutritionassistant",
+    "entryPoint": "./App.js",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "ios": { "supportsTablet": false },
+    "android": {
+      "adaptiveIcon": { "backgroundColor": "#F4F7FF" },
+      "softwareKeyboardLayoutMode": "pan"
+    },
+    "plugins": ["expo-secure-store"]
+  }
+}

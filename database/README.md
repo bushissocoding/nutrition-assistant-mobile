@@ -17,9 +17,7 @@ The inventory reads JSON and CSV, records SHA-256 checksums, row counts, headers
 |---|---|---|
 | `data/Nutrition/vdd_mon_an.json` | Primary nutrition input; CSV is a flattened companion | Local development/test calculation is covered by a user-directed exception. Production/catalog use still requires rights evidence, exact source identity/release, confirmed basis and reviewed row mappings |
 | `data/recipe/food_recipes.json` / `.csv` | Original recipe drafts, one per nutrition source row | Check ingredients and methods; drafts remain display-only until reviewed |
-| `data/price/food_prices.json` / `.csv` | Price rows keyed to nutrition source-row IDs | Ranges are estimates, not current quotes; only exact-name WinMart matches retain observed values; none are budget-enabled |
-| `data/price/winmart_prices.csv` / `.json` | Exact-name WinMart matches retained from the supplied snapshot | Two rows remain; capture date and redistribution rights are not established |
-| `data/price/winmart_categories.json` | Retail categories | Same source terms; category is not a food identity |
+| `data/price/food_prices.json` / `.csv` | Price rows keyed to nutrition source-row IDs | Retains two exact-name WinMart observations inline (undated, redistribution rights unestablished) plus 1,022 category estimate ranges; nonmatching WinMart price/category snapshots were removed; none are budget-enabled |
 
 The builder is [`scripts/generate-aligned-food-data.js`](scripts/generate-aligned-food-data.js). It normalizes names only to retain exact product-name matches, assigns each record a unique nutrition source-row ID (including rows whose codes or labels repeat), and removes nonmatching retailer rows. If the nutrition snapshot changes, rerun the builder; the API rejects data built from a different nutrition file hash. Estimated prices use explicit 100 g or 100 ml bases, but remain low-confidence and are not treated as current store prices. Recipe ingredients and steps are original template-based drafts; their linked nutrition record is a reference only and does not describe the draft's actual nutrients. Millilitres are not converted to grams.
 

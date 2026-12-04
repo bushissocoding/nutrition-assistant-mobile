@@ -4,11 +4,10 @@ The requesting contributor identifies the files in `database/data/price/` as the
 
 ## Covered files
 
-- `food_prices.json` — original low-confidence estimate ranges and their template arrangement
+- `food_prices.json` — original low-confidence estimate ranges and their template arrangement (also embeds two retained exact-name WinMart observations excluded below)
 - `food_prices.csv` — CSV representation of those records
-- `winmart_prices.json`
-- `winmart_prices.csv`
-- `winmart_categories.json`
+
+The standalone `winmart_prices.json`, `winmart_prices.csv`, and `winmart_categories.json` files have been removed as redundant. Their removal does not grant redistribution rights in the two retained WinMart observations or historical copies.
 
 ## License for contributor-owned material
 
@@ -22,8 +21,8 @@ The contributor licenses their original contributions to the price estimate rang
 
 The CC BY 4.0 grant above does **not** license third-party source material contained in these files:
 
-- The two exact-name observations retained in `winmart_prices.json` and `winmart_prices.csv` contain WinMart product names, SKUs, prices and URLs; `winmart_categories.json` contains source category labels. These are not relicensed here.
+- The two exact-name WinMart observations embedded in `food_prices.json` and `food_prices.csv` (`Củ đậu` SKU `10053939KG` and `Chôm chôm` SKU `10054822KG`) contain WinMart product names, SKUs, prices, and URLs. These are not relicensed here.
 - Generated estimates are explicitly not retailer quotes. Their linked NIN food labels/codes remain subject to the separate nutrition-source terms and are not relicensed here.
 - No third-party redistribution grant from WinMart or other rights holders is recorded here.
 
-Do not mark retained WinMart observations or source categories as unconditionally CC BY 4.0 or redistribute excluded third-party material without confirmed reuse/redistribution permission. Generated estimate ranges are low-confidence demonstrations and must not be presented as current prices or used for budget calculations. See [`../LICENSES.md`](../LICENSES.md) for the directory-wide licensing notice.
+Do not mark retained WinMart observations as unconditionally CC BY 4.0 or redistribute excluded third-party material without confirmed reuse/redistribution permission. Generated estimate ranges are low-confidence demonstrations and must not be presented as current prices or used for budget calculations. See [`../LICENSES.md`](../LICENSES.md) for the directory-wide licensing notice.
