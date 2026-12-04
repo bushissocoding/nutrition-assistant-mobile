@@ -207,6 +207,9 @@ async function runJourney() {
       trackConfirmedTargets: false,
     };
     ensure((await api.saveMyPersonalization(personalization)).preferences?.dietaryVariety === 'balanced', 'first account personalization save');
+    const budgetPersonalization = { ...personalization, monthlyBudgetVnd: 3_200_000 };
+    ensure((await api.saveMyPersonalization(budgetPersonalization)).preferences?.monthlyBudgetVnd === 3_200_000, 'monthly budget personalization save');
+    ensure((await api.getMyPersonalization()).preferences?.monthlyBudgetVnd === 3_200_000, 'monthly budget personalization read');
     const notificationPreferences = {
       inAppAppointments: true,
       inAppPayments: true,

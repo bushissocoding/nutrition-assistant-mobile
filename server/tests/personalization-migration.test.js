@@ -24,3 +24,10 @@ test('monthly budget migration validates and persists an optional positive VND a
   assert.match(sql, /'monthlyBudgetVnd', v_preferences.monthly_budget_vnd/i);
   assert.match(sql, /auth.uid()/i);
 });
+
+test('current personalization RPC counts JSON object keys with PostgreSQL-supported functions', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '../../supabase/migrations/202612050003_fix_personalization_jsonb_key_count.sql'), 'utf8');
+  assert.match(sql, /select count\(\*\) into v_key_count from jsonb_object_keys\(p_preferences\)/i);
+  assert.match(sql, /v_key_count not in \(4, 5\)/i);
+  assert.doesNotMatch(sql, /jsonb_object_length/i);
+});
