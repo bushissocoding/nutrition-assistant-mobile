@@ -189,6 +189,7 @@ test('does not advance the diary week when the next week is entirely in the futu
 
   expect(api.getMyMealEntries).toHaveBeenCalledTimes(1);
   expect(within(screen.getByTestId('diary-week-page-current')).getAllByRole('button')).toHaveLength(7);
+  expect(screen.queryByTestId('diary-week-page-next')).toBeNull();
 });
 
 test('ignores a late response for a day the user has already left', async () => {

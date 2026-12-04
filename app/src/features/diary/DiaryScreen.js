@@ -219,7 +219,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   const weekPages = [
     { key: 'previous', dates: getMondayWeek(dateFromKey(shiftDate(selectedDate, -7))) },
     { key: 'current', dates: weekDates },
-    { key: 'next', dates: canAdvanceWeek ? getMondayWeek(dateFromKey(nextWeekDate)) : weekDates },
+    ...(canAdvanceWeek ? [{ key: 'next', dates: getMondayWeek(dateFromKey(nextWeekDate)) }] : []),
   ];
   const calendarDates = getCalendarDates(pickerMonth);
   const calendarMonthLabel = new Intl.DateTimeFormat('vi-VN', { month: 'long', year: 'numeric' }).format(dateFromKey(pickerMonth));
@@ -603,7 +603,9 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       onScrollBeginDrag={handleWeekPagerDragStart}
       accessibilityRole="tablist"
       accessibilityLabel="Các ngày trong tuần"
-      accessibilityHint="Vuốt sang trái để xem tuần sau, vuốt sang phải để xem tuần trước"
+      accessibilityHint={canAdvanceWeek
+        ? 'Vuốt sang trái để xem tuần sau, vuốt sang phải để xem tuần trước'
+        : 'Vuốt sang phải để xem tuần trước. Tuần sau chưa bắt đầu.'}
       onMomentumScrollEnd={handleWeekPagerMomentumEnd}
       style={styles.weekPager}
     >
