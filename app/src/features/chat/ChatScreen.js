@@ -84,6 +84,11 @@ export default function ChatScreen({ onNavigate, onBack, contact, account }) {
     if (!contact && !aiConsent) return;
     const request = pendingRequest || { id: newClientMessageId(), text };
     retryRequest.current = request;
+    const optimisticId = `pending-${request.id}`;
+    setMessages(current => current.some(item => item.id === optimisticId)
+      ? current
+      : [...current, { id: optimisticId, from: 'user', text: request.text }]);
+    setDraft('');
     setSending(true);
     setError('');
     try {
@@ -94,21 +99,31 @@ export default function ChatScreen({ onNavigate, onBack, contact, account }) {
           throw new Error('Máy chủ chưa xác nhận tin nhắn. Hãy thử gửi lại.');
         }
         const [sentMessage] = appointmentItems({ items: [message] }, account?.id);
-        setMessages(current => current.some(item => item.id === sentMessage.id)
-          ? current
-          : [...current, sentMessage]);
+        setMessages(current => {
+          const withoutPending = current.filter(item => item.id !== optimisticId);
+          return withoutPending.some(item => item.id === sentMessage.id) ? withoutPending : [...withoutPending, sentMessage];
+        });
       } else {
         const result = await api.sendMyAssistantTurn({ clientMessageId: request.id, message: request.text });
         const turn = result?.turn;
-        if (!turn) throw new Error('Máy chủ chưa lưu được tin nhắn. Hãy thử gửi lại.');
-        setMessages(current => [
-          ...current,
+        if (!turn || typeof turn.id !== 'string' || typeof turn.userMessage !== 'string') {
+          throw new Error('Máy chủ chưa lưu được tin nhắn. Hãy thử gửi lại.');
+        }
+        const hasReply = turn.status === 'completed' && typeof turn.assistantMessage === 'string' && turn.assistantMessage.trim();
+        const nextItems = [
           { id: `${turn.id}-user`, from: 'user', text: turn.userMessage },
-          ...(turn.assistantMessage ? [{ id: `${turn.id}-assistant`, from: 'assistant', text: turn.assistantMessage }] : []),
-        ]);
+          ...(hasReply ? [{ id: `${turn.id}-assistant`, from: 'assistant', text: turn.assistantMessage }] : []),
+        ];
+        setMessages(current => {
+          const withoutPending = current.filter(item => item.id !== optimisticId);
+          const seen = new Set(withoutPending.map(item => item.id));
+          return [...withoutPending, ...nextItems.filter(item => !seen.has(item.id))];
+        });
+        if (!hasReply) {
+          throw new Error('Trợ lý AI đang xử lý yêu cầu trước đó. Hãy thử gửi lại sau ít giây.');
+        }
       }
       retryRequest.current = null;
-      setDraft('');
     } catch (sendError) {
       setError(sendError?.message || 'Không gửi được tin nhắn. Bạn có thể thử lại.');
     } finally {
@@ -123,7 +138,7 @@ export default function ChatScreen({ onNavigate, onBack, contact, account }) {
     </View>
     {!contact && <View style={styles.consentCard}>
       <Text style={styles.consentTitle}>Chia sẻ tin nhắn với trợ lý AI</Text>
-      <Text style={styles.consentCopy}>Khi bật, nội dung bạn gửi và tối đa 12 lượt chat gần nhất sẽ được gửi tới OpenAI để tạo câu trả lời. Không gửi hồ sơ, nhật ký hay hồ sơ y tế. Trợ lý không chẩn đoán hoặc điều trị.</Text>
+      <Text style={styles.consentCopy}>Khi bật, nội dung bạn gửi và tối đa 12 lượt chat gần nhất sẽ được gửi tới dịch vụ AI được cấu hình trên máy chủ (như Google Gemini hoặc OpenAI) để tạo câu trả lời. Không gửi hồ sơ, nhật ký hay hồ sơ y tế. Trợ lý không chẩn đoán hoặc điều trị.</Text>
       {aiConsent
         ? <TouchableOpacity accessibilityRole="button" onPress={() => chooseAiConsent(false)} disabled={savingConsent}><Text style={styles.consentAction}>{savingConsent ? 'Đang lưu…' : 'Tắt chia sẻ với trợ lý AI'}</Text></TouchableOpacity>
         : <TouchableOpacity accessibilityRole="button" style={styles.consentButton} onPress={() => chooseAiConsent(true)} disabled={savingConsent}><Text style={styles.consentButtonText}>{savingConsent ? 'Đang lưu…' : 'Đồng ý và bật trợ lý AI'}</Text></TouchableOpacity>}

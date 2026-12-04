@@ -117,14 +117,67 @@ function readPayosConfig(env) {
   };
 }
 
+function readProviderSecret(value, setting) {
+  const normalized = typeof value === 'string' ? value.trim() : '';
+  if (!normalized) return '';
+  if (normalized.length > 500 || /[\r\n\0]/.test(normalized)) {
+    throw invalidConfig(setting, 'must be valid server-only configuration.');
+  }
+  return normalized;
+}
+
+function readAssistantModel(value, setting, { provider } = {}) {
+  let normalized = typeof value === 'string' ? value.trim() : '';
+  if (!normalized) return '';
+  if (provider === 'gemini' && normalized.startsWith('models/')) {
+    normalized = normalized.slice('models/'.length);
+  }
+  const pattern = provider === 'gemini' ? /^[A-Za-z0-9._-]+$/ : /^[A-Za-z0-9._:-]+$/;
+  if (!normalized || normalized.length > 100 || normalized.includes('..') || !pattern.test(normalized)) {
+    throw invalidConfig(setting, 'must be a valid model identifier.');
+  }
+  return normalized;
+}
+
 function readAssistantConfig(env) {
-  const apiKey = typeof env.OPENAI_API_KEY === 'string' ? env.OPENAI_API_KEY.trim() : '';
-  const model = typeof env.OPENAI_MODEL === 'string' ? env.OPENAI_MODEL.trim() : '';
-  if (!apiKey && !model) return null;
-  if (!apiKey || !model) throw invalidConfig('OPENAI_API_KEY and OPENAI_MODEL', 'must be configured together.');
-  if (apiKey.length > 500 || /[\r\n\0]/.test(apiKey)) throw invalidConfig('OPENAI_API_KEY', 'must be valid server-only configuration.');
-  if (model.length > 100 || !/^[A-Za-z0-9._:-]+$/.test(model)) throw invalidConfig('OPENAI_MODEL', 'must be a valid model identifier.');
-  return { apiKey, model };
+  const explicitProvider = typeof env.ASSISTANT_PROVIDER === 'string' ? env.ASSISTANT_PROVIDER.trim().toLowerCase() : '';
+  if (explicitProvider && !['gemini', 'openai'].includes(explicitProvider)) {
+    throw invalidConfig('ASSISTANT_PROVIDER', 'must be "gemini" or "openai".');
+  }
+
+  const geminiKey = readProviderSecret(env.GEMINI_API_KEY, 'GEMINI_API_KEY');
+  const geminiModel = readAssistantModel(env.GEMINI_MODEL, 'GEMINI_MODEL', { provider: 'gemini' });
+  if (Boolean(geminiKey) !== Boolean(geminiModel)) {
+    throw invalidConfig('GEMINI_API_KEY and GEMINI_MODEL', 'must be configured together.');
+  }
+
+  const openaiKey = readProviderSecret(env.OPENAI_API_KEY, 'OPENAI_API_KEY');
+  const openaiModel = readAssistantModel(env.OPENAI_MODEL, 'OPENAI_MODEL', { provider: 'openai' });
+  if (Boolean(openaiKey) !== Boolean(openaiModel)) {
+    throw invalidConfig('OPENAI_API_KEY and OPENAI_MODEL', 'must be configured together.');
+  }
+
+  const hasGemini = Boolean(geminiKey && geminiModel);
+  const hasOpenai = Boolean(openaiKey && openaiModel);
+
+  if (!hasGemini && !hasOpenai) {
+    if (explicitProvider) throw invalidConfig('ASSISTANT_PROVIDER', 'requires matching provider credentials.');
+    return null;
+  }
+  if (explicitProvider === 'gemini') {
+    if (!hasGemini) throw invalidConfig('GEMINI_API_KEY and GEMINI_MODEL', 'must be configured when ASSISTANT_PROVIDER is "gemini".');
+    return { provider: 'gemini', apiKey: geminiKey, model: geminiModel };
+  }
+  if (explicitProvider === 'openai') {
+    if (!hasOpenai) throw invalidConfig('OPENAI_API_KEY and OPENAI_MODEL', 'must be configured when ASSISTANT_PROVIDER is "openai".');
+    return { provider: 'openai', apiKey: openaiKey, model: openaiModel };
+  }
+  if (hasGemini && hasOpenai) {
+    throw invalidConfig('ASSISTANT_PROVIDER', 'must be "gemini" or "openai" when both providers are configured.');
+  }
+  return hasGemini
+    ? { provider: 'gemini', apiKey: geminiKey, model: geminiModel }
+    : { provider: 'openai', apiKey: openaiKey, model: openaiModel };
 }
 
 function readExpoPushConfig(env) {
