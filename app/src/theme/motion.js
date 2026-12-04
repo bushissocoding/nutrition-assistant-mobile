@@ -8,8 +8,8 @@ export const motionCurves = Object.freeze({
 });
 
 export const motionDurations = Object.freeze({
-  pressIn: 90,
-  pressOut: 140,
+  pressIn: 60,
+  pressOut: 100,
   micro: 160,
   transition: 220,
   transitionBack: 190,
@@ -29,33 +29,45 @@ export const motionOffsets = Object.freeze({
 });
 
 let cachedReducedMotion = false;
+const reducedMotionListeners = new Set();
+let nativeSubscription = null;
+let nativeInitialized = false;
+
+function notifyReducedMotion(next) {
+  const normalized = Boolean(next);
+  if (normalized === cachedReducedMotion) return;
+  cachedReducedMotion = normalized;
+  reducedMotionListeners.forEach(listener => listener(normalized));
+}
+
+function ensureReducedMotionSubscription() {
+  if (nativeInitialized) return;
+  nativeInitialized = true;
+  if (typeof AccessibilityInfo?.isReduceMotionEnabled === 'function') {
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then(notifyReducedMotion)
+      .catch(() => undefined);
+  }
+  if (typeof AccessibilityInfo?.addEventListener === 'function') {
+    nativeSubscription = AccessibilityInfo.addEventListener('reduceMotionChanged', notifyReducedMotion);
+  }
+}
 
 export function useReducedMotion() {
   const [reduced, setReduced] = useState(cachedReducedMotion);
 
   useEffect(() => {
-    let active = true;
-    if (typeof AccessibilityInfo?.isReduceMotionEnabled === 'function') {
-      AccessibilityInfo.isReduceMotionEnabled()
-        .then(enabled => {
-          const next = Boolean(enabled);
-          if (next === cachedReducedMotion) return;
-          cachedReducedMotion = next;
-          if (active) setReduced(next);
-        })
-        .catch(() => undefined);
-    }
-
-    const subscription = typeof AccessibilityInfo?.addEventListener === 'function'
-      ? AccessibilityInfo.addEventListener('reduceMotionChanged', enabled => {
-        cachedReducedMotion = Boolean(enabled);
-        if (active) setReduced(cachedReducedMotion);
-      })
-      : null;
+    ensureReducedMotionSubscription();
+    if (reduced !== cachedReducedMotion) setReduced(cachedReducedMotion);
+    reducedMotionListeners.add(setReduced);
 
     return () => {
-      active = false;
-      subscription?.remove?.();
+      reducedMotionListeners.delete(setReduced);
+      if (reducedMotionListeners.size === 0) {
+        nativeSubscription?.remove?.();
+        nativeSubscription = null;
+        nativeInitialized = false;
+      }
     };
   }, []);
 
