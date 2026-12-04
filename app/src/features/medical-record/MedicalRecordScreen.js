@@ -8,6 +8,7 @@ import { calculateAdultBmi, NUTRIENTS, normalizeProfile } from '../profile/profi
 import { colors, radius } from '../../theme/tokens';
 import { createAndShareMedicalRecord } from './medical-record-export';
 import { api } from '../../services/api';
+import { useConditionDisplayLabel } from '../profile/hospital-diet-display';
 
 function numberText(value, unit) { return value === '' || value == null ? 'Chưa nhập' : `${value} ${unit}`; }
 const HEALTH_RECORD_PAGE_SIZE = 100;
@@ -78,23 +79,12 @@ export default function MedicalRecordScreen({ profile, account, onBack, onNaviga
   const [sourcePreview, setSourcePreview] = useState(null);
   const [recordActionBusy, setRecordActionBusy] = useState(null);
   const normalized = normalizeProfile(profile);
+  const conditionLabel = useConditionDisplayLabel(normalized);
   const bmi = calculateAdultBmi(normalized);
   const targetRows = NUTRIENTS.filter(item => normalized.hardLimits?.[item.key]).map(item => {
     const limit = normalized.hardLimits[item.key];
     return `${item.label}: ${limit.min ?? '—'}–${limit.max ?? '—'} ${item.unit}`;
   });
-  const conditionLabels = {
-    unspecified: 'Chưa khai báo',
-    'heart-failure-stage-1-2': 'Suy tim giai đoạn 1–2',
-    'heart-failure-stage-3': 'Suy tim giai đoạn 3',
-    'heart-failure-stage-4': 'Suy tim giai đoạn 4',
-    'acute-kidney-disease': 'Suy thận cấp',
-    'chronic-kidney-disease-stage-1-2': 'Suy thận mạn giai đoạn 1–2',
-    'chronic-kidney-disease-stage-3-4': 'Suy thận mạn giai đoạn 3–4',
-    diabetes: 'Tiểu đường',
-    hypertension: 'Tăng huyết áp',
-    other: 'Tình trạng khác',
-  };
   const allergyLabels = normalized.allergies.length ? normalized.allergies.join(', ') : 'Chưa có mục cần tránh được ghi nhận';
   useEffect(() => {
     if (!account?.id) { setRecordsLoading(false); return undefined; }
@@ -120,6 +110,7 @@ export default function MedicalRecordScreen({ profile, account, onBack, onNaviga
     `BMI tham khảo: ${bmi ?? 'Chưa tính được'}`,
     `Thực phẩm cần tránh: ${allergyLabels}`,
     `Chỉ tiêu đã nhập: ${targetRows.length ? targetRows.join(' · ') : 'Chưa có'}`,
+    `Bệnh lý / tình trạng tự khai báo (không phải chẩn đoán): ${conditionLabel}`,
     `Mã chế độ ăn bệnh viện tham khảo do người dùng chọn (không phải chẩn đoán hay chỉ định): ${normalized.hospitalDietCode || 'Chưa chọn'}`,
     'Kết quả xét nghiệm đã lưu:',
     ...(healthResultLines.length ? healthResultLines : ['Chưa có kết quả xét nghiệm đã lưu.']),
@@ -181,7 +172,7 @@ export default function MedicalRecordScreen({ profile, account, onBack, onNaviga
       <View style={styles.metricRow}><Metric label="Chiều cao" value={numberText(normalized.heightCm, 'cm')} /><Metric label="Cân nặng" value={numberText(normalized.weightKg, 'kg')} /><Metric label="Tuổi" value={numberText(normalized.age, '')} /></View>
       <View style={styles.bmiRow}><Text style={styles.bmiLabel}>BMI tham khảo</Text><Text style={styles.bmiValue}>{bmi ?? '—'}{bmi != null && <Text style={styles.bmiUnit}> kg/m²</Text>}</Text><View style={styles.bmiTrack}><View style={[styles.bmiFill, { width: `${Math.min(100, Math.max(8, (bmi || 0) / 40 * 100))}%` }]} /></View><Text style={styles.muted}>Chỉ số tham khảo, không phải kết luận sức khỏe.</Text></View>
     </Section>
-    <Section title="Bệnh lý / tình trạng đã nhập"><Text style={styles.condition}>{conditionLabels[normalized.conditionType] || 'Chưa khai báo'}</Text><Text style={styles.muted}>Thông tin do người dùng tự khai báo, không phải chẩn đoán.</Text>{normalized.hospitalDietCode ? <Text style={styles.muted}>Mã chế độ ăn bệnh viện tham khảo do bạn chọn: {normalized.hospitalDietCode} · Không phải chẩn đoán hoặc chỉ định.</Text> : null}{targetRows.length ? <View style={styles.targetGrid}>{targetRows.map(line => <Text key={line} style={styles.targetLine}>{line}</Text>)}</View> : <Text style={styles.muted}>Chưa có chỉ tiêu dinh dưỡng được ghi nhận.</Text>}{normalized.mode === 'patient' && <Text style={styles.confirmed}>Đã xác nhận đối chiếu với bác sĩ: {normalized.medicalLimitsConfirmed ? 'Có' : 'Chưa'}</Text>}</Section>
+    <Section title="Bệnh lý / tình trạng đã nhập"><Text style={styles.condition}>{conditionLabel}</Text><Text style={styles.muted}>Thông tin do người dùng tự khai báo, không phải chẩn đoán.</Text>{normalized.hospitalDietCode ? <Text style={styles.muted}>Mã chế độ ăn bệnh viện tham khảo do bạn chọn: {normalized.hospitalDietCode} · Không phải chẩn đoán hoặc chỉ định.</Text> : null}{targetRows.length ? <View style={styles.targetGrid}>{targetRows.map(line => <Text key={line} style={styles.targetLine}>{line}</Text>)}</View> : <Text style={styles.muted}>Chưa có chỉ tiêu dinh dưỡng được ghi nhận.</Text>}{normalized.mode === 'patient' && <Text style={styles.confirmed}>Đã xác nhận đối chiếu với bác sĩ: {normalized.medicalLimitsConfirmed ? 'Có' : 'Chưa'}</Text>}</Section>
     <Section title="Dị ứng thực phẩm"><View style={styles.allergyRow}>{normalized.allergies.length ? normalized.allergies.map(item => <Text key={item} style={styles.allergyChip}>{item}</Text>) : <Text style={styles.rowText}>Chưa khai báo dị ứng</Text>}</View><Text style={styles.muted}>Luôn kiểm tra nhãn và thành phần thực tế của thực phẩm.</Text></Section>
     <Section title="Hồ sơ xét nghiệm">
       {recordsLoading ? <View style={styles.loadingRow}><ActivityIndicator color={colors.primary} /><Text style={styles.muted}>Đang tải hồ sơ của bạn…</Text></View>

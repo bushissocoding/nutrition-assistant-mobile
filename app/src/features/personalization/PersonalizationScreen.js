@@ -9,6 +9,7 @@ import { calculateAdultBmi, normalizeProfile } from '../profile/profile-model.cj
 import { api } from '../../services/api';
 import { MAX_RECORD_SOURCE_BYTES, validateHealthRecordCandidates } from '../../services/health-record-ocr.cjs';
 import { recognizeLabImage } from '../../services/health-record-ocr';
+import { useConditionDisplayLabel } from '../profile/hospital-diet-display';
 
 const dietaryStyles = [{ value: 'simple', label: 'Đơn giản' }, { value: 'balanced', label: 'Cân bằng' }, { value: 'varied', label: 'Đa dạng' }];
 const foodPreferences = [
@@ -45,6 +46,7 @@ export default function PersonalizationScreen({ profile, onBack, onOpenMedicalRe
   const [consentBusy, setConsentBusy] = useState(false);
   const requestKey = useRef(newRequestKey());
   const normalized = normalizeProfile(profile);
+  const conditionLabel = useConditionDisplayLabel(normalized);
   const bmi = calculateAdultBmi(normalized);
   const preferencesDirty = preferenceSignature(preferences) !== preferenceSignature(savedPreferences);
 
@@ -171,7 +173,7 @@ export default function PersonalizationScreen({ profile, onBack, onOpenMedicalRe
         <Text style={styles.sectionTitle}>Chỉ số nhân trắc</Text>
         <View style={styles.measureRow}><Measure label="Chiều cao" value={normalized.heightCm || '—'} unit="cm" /><Measure label="Cân nặng" value={normalized.weightKg || '—'} unit="kg" /></View>
         <View style={styles.bmiCard}><Text style={styles.bmiLabel}>Chỉ số BMI tham khảo</Text><Text style={styles.bmiValue}>{bmi ?? 'Chưa đủ dữ liệu'}</Text><Text style={styles.copy}>Chỉ số này không phải đánh giá hoặc chẩn đoán sức khỏe.</Text></View>
-        <Text style={styles.sectionTitle}>Tình trạng sức khỏe đã nhập</Text><Text style={styles.conditionText}>{normalized.conditionType || 'Chưa khai báo'}</Text>{normalized.hospitalDietCode ? <Text style={styles.copy}>Mã chế độ ăn tham khảo do bạn chọn: {normalized.hospitalDietCode} · Không phải chẩn đoán hoặc chỉ định.</Text> : null}
+        <Text style={styles.sectionTitle}>Tình trạng sức khỏe đã nhập</Text><Text style={styles.conditionText}>{conditionLabel}</Text>{normalized.hospitalDietCode ? <Text style={styles.copy}>Mã chế độ ăn tham khảo do bạn chọn: {normalized.hospitalDietCode} · Không phải chẩn đoán hoặc chỉ định.</Text> : null}
         <TouchableOpacity accessibilityRole="button" style={styles.editProfileButton} onPress={onEditProfile}><Text style={styles.editProfileText}>Chỉnh sửa hồ sơ sức khỏe</Text></TouchableOpacity>
       </View>
       <Text style={styles.sectionTitle}>Cá nhân hóa thực đơn</Text>
