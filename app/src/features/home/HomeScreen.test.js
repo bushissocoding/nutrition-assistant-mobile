@@ -154,6 +154,14 @@ test('shows every meal slot for a historical day with no diary entries', async (
   expect(screen.getAllByText('Chưa ghi món ăn')).toHaveLength(4);
 });
 
+test('uses distinct icons for lunch, snack, and dinner', () => {
+  const screen = render(<HomeScreen onNavigate={jest.fn()} today={calendarToday} />);
+
+  expect(screen.getByTestId('home-meal-icon-lunch-salad')).toBeTruthy();
+  expect(screen.getByTestId('home-meal-icon-snack-apple')).toBeTruthy();
+  expect(screen.getByTestId('home-meal-icon-dinner-moon')).toBeTruthy();
+});
+
 test('keeps timeline rails within their meal rows instead of expanding to full height', () => {
   const screen = render(<HomeScreen onNavigate={jest.fn()} today={calendarToday} />);
   const rails = screen.getAllByTestId(/^home-timeline-rail-/);

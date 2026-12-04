@@ -23,6 +23,7 @@ const shortcuts = [
 ];
 
 const mealLabels = { BREAKFAST: 'Bữa sáng', LUNCH: 'Bữa trưa', DINNER: 'Bữa tối', SNACK: 'Bữa phụ' };
+const mealIcons = { BREAKFAST: 'sun', LUNCH: 'salad', SNACK: 'apple', DINNER: 'moon' };
 const mealTimes = { BREAKFAST: '08:30', LUNCH: '12:00', DINNER: '18:30', SNACK: '15:30' };
 function formatNumber(value) {
   return Math.round(Number(value) || 0).toLocaleString('vi-VN');
@@ -173,7 +174,7 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
           {index < events.length - 1 && <View style={styles.timelineLine} />}
         </View>
         <MotionPressable accessibilityRole="button" haptic="selection" pressScale={motionOffsets.pressScaleCard} style={[styles.mealCard, entry && styles.mealCardLogged]} onPress={() => onNavigate('diary')}>
-          <View style={[styles.mealIcon, type === 'BREAKFAST' ? styles.breakfastIcon : type === 'LUNCH' ? styles.lunchIcon : styles.otherMealIcon]}><AppIcon name={type === 'BREAKFAST' ? 'sun' : 'utensils'} size={18} color="#27B9C6" /></View>
+          <View testID={`home-meal-icon-${type.toLowerCase()}-${mealIcons[type]}`} style={[styles.mealIcon, type === 'BREAKFAST' ? styles.breakfastIcon : type === 'LUNCH' ? styles.lunchIcon : styles.otherMealIcon]}><AppIcon name={mealIcons[type]} size={18} color="#27B9C6" /></View>
           <View style={styles.mealCopy}>
             <Text style={styles.mealName}>{entry?.foodName || mealLabels[type]}</Text>
             <Text style={styles.mealDetails}>{entry ? `${formatNumber(entry.nutrients?.energyKcal)} kcal` : (showingToday ? diaryLoading ? 'Đang tải nhật ký…' : 'Chưa ghi món ăn' : selectedDateLoading ? 'Đang tải nhật ký…' : selectedDateError ? 'Không tải được nhật ký' : 'Chưa ghi món ăn')}</Text>
