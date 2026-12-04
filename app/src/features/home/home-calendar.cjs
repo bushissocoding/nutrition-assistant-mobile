@@ -55,36 +55,14 @@ function getAccountMonthOptions(createdAt, today = new Date()) {
   return options;
 }
 
-function getMonthDateOptions(key, createdAt, today = new Date()) {
+function getMonthDateOptions(key, _createdAt, today = new Date()) {
   const selectedMonth = parseMonth(key);
   if (!selectedMonth) return [];
-  const todayKey = localDateKey(today);
-  const todayMonth = parseMonth(todayKey);
+  const todayMonth = parseMonth(localDateKey(today));
   if (selectedMonth.year > todayMonth.year || (selectedMonth.year === todayMonth.year && selectedMonth.month > todayMonth.month)) return [];
 
-  const firstOfMonth = `${key}-01`;
   const lastDay = new Date(selectedMonth.year, selectedMonth.month, 0).getDate();
-  const lastOfMonth = `${key}-${String(lastDay).padStart(2, '0')}`;
-  const accountDate = parseDateKey(createdAt);
-  const accountMonth = accountDate ? parseMonth(accountDate) : null;
-  const start = accountMonth?.year === selectedMonth.year && accountMonth.month === selectedMonth.month && accountDate > firstOfMonth
-    ? accountDate
-    : firstOfMonth;
-  const end = selectedMonth.year === todayMonth.year && selectedMonth.month === todayMonth.month && todayKey < lastOfMonth
-    ? todayKey
-    : lastOfMonth;
-  if (start > end) return [];
-
-  const dates = [];
-  const startParts = start.split('-').map(Number);
-  const endParts = end.split('-').map(Number);
-  const cursor = new Date(startParts[0], startParts[1] - 1, startParts[2]);
-  const endDate = new Date(endParts[0], endParts[1] - 1, endParts[2]);
-  while (cursor <= endDate) {
-    dates.push(localDateKey(cursor));
-    cursor.setDate(cursor.getDate() + 1);
-  }
-  return dates;
+  return Array.from({ length: lastDay }, (_, index) => `${key}-${String(index + 1).padStart(2, '0')}`);
 }
 
 function getDateInMonth(key, referenceDate, createdAt, today = new Date()) {

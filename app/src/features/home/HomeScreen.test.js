@@ -81,11 +81,11 @@ test('opens account-bounded month options and changes Home month without navigat
 
   fireEvent.press(screen.getByRole('button', { name: 'tháng 3 năm 2024' }));
   expect(screen.getByText('tháng 3 năm 2024')).toBeTruthy();
-  expect(screen.getByRole('tab', { name: `${formatWeekdayLabel(new Date(2024, 2, 18, 12))} 18` })).toBeTruthy();
-  expect(screen.queryByRole('tab', { name: `${formatWeekdayLabel(new Date(2024, 2, 17, 12))} 17` })).toBeNull();
+  expect(screen.getByRole('tab', { name: `${formatWeekdayLabel(new Date(2024, 2, 1, 12))} 1` })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: `${formatWeekdayLabel(new Date(2024, 2, 17, 12))} 17` })).toBeTruthy();
   const lastDay = `${formatWeekdayLabel(new Date(2024, 2, 31, 12))} 31`;
   expect(screen.getByRole('tab', { name: lastDay })).toBeTruthy();
-  expect(screen.getAllByRole('tab')).toHaveLength(14);
+  expect(screen.getAllByRole('tab')).toHaveLength(31);
   fireEvent.press(screen.getByRole('tab', { name: lastDay }));
   expect(screen.getByRole('tab', { name: lastDay }).props.accessibilityState).toMatchObject({ selected: true });
   expect(onNavigate).not.toHaveBeenCalled();

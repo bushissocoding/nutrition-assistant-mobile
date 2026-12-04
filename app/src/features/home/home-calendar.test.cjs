@@ -21,15 +21,21 @@ test('formats Home calendar dates and weekdays in Vietnamese', () => {
   assert.equal(formatDateLabel('2026-11-25'), '25 tháng 11 năm 2026');
 });
 
-test('limits selectable dates to account creation and today at the month boundaries', () => {
-  assert.deepEqual(getMonthDateOptions('2024-03', '2024-03-18T08:30:00.000Z', new Date(2026, 10, 25)).slice(0, 2), ['2024-03-18', '2024-03-19']);
-  const currentDates = getMonthDateOptions('2026-11', '2024-03-18T08:30:00.000Z', new Date(2026, 10, 25));
-  assert.equal(currentDates.at(-1), '2026-11-25');
+test('lists every calendar day in a month, including before account creation and after today', () => {
+  const firstMonth = getMonthDateOptions('2024-03', '2024-03-18T08:30:00.000Z', new Date(2026, 10, 25));
+  assert.deepEqual(firstMonth.slice(0, 2), ['2024-03-01', '2024-03-02']);
+  assert.equal(firstMonth.at(-1), '2024-03-31');
+  assert.equal(firstMonth.length, 31);
+
+  const currentMonth = getMonthDateOptions('2026-12', '2026-12-04T08:30:00.000Z', new Date(2026, 11, 4));
+  assert.equal(currentMonth[0], '2026-12-01');
+  assert.equal(currentMonth.at(-1), '2026-12-31');
+  assert.equal(currentMonth.length, 31);
 });
 
-test('keeps the selected day when possible and clamps to account and current-date bounds', () => {
+test('keeps the selected day when possible and clamps only to the selected month', () => {
   const today = new Date(2026, 10, 25);
-  assert.equal(getDateInMonth('2024-03', '2026-11-01', '2024-03-18', today), '2024-03-18');
+  assert.equal(getDateInMonth('2024-03', '2026-11-01', '2024-03-18', today), '2024-03-01');
   assert.equal(getDateInMonth('2025-02', '2026-10-31', '2024-03-18', today), '2025-02-28');
   assert.equal(getDateInMonth('2026-11', '2024-03-01', '2024-03-18', today), '2026-11-01');
 });
