@@ -31,6 +31,23 @@ test('loads persisted assistant history and sends a consented turn to the accoun
   expect(screen.queryByText(/phản hồi tự động|bản demo/i)).toBeNull();
 });
 
+test('shows the user message immediately while the assistant reply is pending', async () => {
+  let resolveReply;
+  api.sendMyAssistantTurn.mockReturnValueOnce(new Promise(resolve => { resolveReply = resolve; }));
+  const screen = render(<ChatScreen account={{ id: 'patient-1' }} />);
+  await waitFor(() => expect(screen.getByText('Lịch sử hội thoại của bạn sẽ hiển thị tại đây.')).toBeTruthy());
+  fireEvent.changeText(screen.getByLabelText('Tin nhắn'), 'Câu hỏi mới');
+  fireEvent.press(screen.getByLabelText('Gửi tin nhắn'));
+
+  expect(screen.getByText('Câu hỏi mới')).toBeTruthy();
+  expect(screen.getByText('Đang chờ trợ lý trả lời…')).toBeTruthy();
+  expect(screen.getByLabelText('Tin nhắn').props.value).toBe('');
+
+  resolveReply({ turn: { id: 'turn-new', userMessage: 'Câu hỏi mới', assistantMessage: 'Câu trả lời.', status: 'completed' } });
+  await waitFor(() => expect(screen.getByText('Câu trả lời.')).toBeTruthy());
+  expect(screen.getAllByText('Câu hỏi mới')).toHaveLength(1);
+});
+
 test('requires explicit AI processing consent and records consent before enabling send', async () => {
   api.getMyAssistantThread.mockResolvedValue({ threadId: 'thread-1', aiConsent: false, turns: [] });
   const screen = render(<ChatScreen account={{ id: 'patient-1' }} />);
@@ -78,4 +95,27 @@ test('uses the caller-provided back target when a conversation was opened from t
   fireEvent.press(screen.getByLabelText('Quay lại'));
   expect(onBack).toHaveBeenCalledTimes(1);
   expect(onNavigate).not.toHaveBeenCalled();
+});
+
+test('deduplicates user bubble on replayed turn and keeps retry active while a turn is still pending', async () => {
+  api.getMyAssistantThread.mockResolvedValue({
+    threadId: 'thread-1',
+    aiConsent: true,
+    turns: [{ id: 'turn-pending', userMessage: 'Câu hỏi đang chờ', assistantMessage: null, status: 'failed' }],
+  });
+  api.sendMyAssistantTurn
+    .mockResolvedValueOnce({ turn: { id: 'turn-pending', userMessage: 'Câu hỏi đang chờ', assistantMessage: null, status: 'pending' } })
+    .mockResolvedValueOnce({ turn: { id: 'turn-pending', userMessage: 'Câu hỏi đang chờ', assistantMessage: 'Đã phản hồi thành công.', status: 'completed' } });
+
+  const screen = render(<ChatScreen account={{ id: 'patient-1' }} />);
+  await waitFor(() => expect(screen.getAllByText('Câu hỏi đang chờ')).toHaveLength(1));
+
+  fireEvent.changeText(screen.getByLabelText('Tin nhắn'), 'Câu hỏi đang chờ');
+  fireEvent.press(screen.getByLabelText('Gửi tin nhắn'));
+  await waitFor(() => expect(screen.getByText('Thử gửi lại')).toBeTruthy());
+  expect(screen.getAllByText('Câu hỏi đang chờ')).toHaveLength(1);
+
+  fireEvent.press(screen.getByText('Thử gửi lại'));
+  await waitFor(() => expect(screen.getByText('Đã phản hồi thành công.')).toBeTruthy());
+  expect(screen.getAllByText('Câu hỏi đang chờ')).toHaveLength(1);
 });

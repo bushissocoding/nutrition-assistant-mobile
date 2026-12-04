@@ -1,8 +1,14 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { AssistantProviderError, createAssistantProvider, extractResponseText } = require('../src/services/assistant-provider');
+const {
+  AssistantProviderError,
+  createAssistantProvider,
+  extractGeminiResponseText,
+  extractResponseText,
+} = require('../src/services/assistant-provider');
 
 const config = { apiKey: 'synthetic-secret', model: 'synthetic-model' };
+const geminiConfig = { provider: 'gemini', apiKey: 'synthetic-gemini-secret', model: 'gemini-2.5-flash-lite' };
 
 test('sends bounded chat history to stateless Responses API with fixed host and no app profile context', async () => {
   const calls = [];
@@ -62,4 +68,69 @@ test('reports missing config and provider failures without exposing keys or resp
     await assert.rejects(() => provider.generateReply([{ role: 'user', content: 'hello' }]), error =>
       error instanceof AssistantProviderError && error.code === 'ASSISTANT_PROVIDER_UNAVAILABLE' && !error.message.includes('secret'));
   }
+});
+
+test('sends bounded history to Gemini generateContent with header key, mapped roles, and skipped thought parts', async () => {
+  const calls = [];
+  const provider = createAssistantProvider({
+    config: geminiConfig,
+    fetchImpl: async (url, options) => {
+      calls.push({ url, options });
+      return {
+        ok: true,
+        json: async () => ({
+          candidates: [{
+            content: {
+              role: 'model',
+              parts: [
+                { thought: true, text: 'Suy luận nội bộ không hiển thị.' },
+                { text: 'Mở mục Nhật ký để ghi món ăn theo khối lượng gam.' },
+              ],
+            },
+          }],
+        }),
+      };
+    },
+  });
+
+  assert.equal(provider.configured, true);
+  assert.equal(provider.provider, 'gemini');
+  const reply = await provider.generateReply([
+    { role: 'user', content: 'Xin chào' },
+    { role: 'assistant', content: 'Chào bạn, mình có thể hướng dẫn cách dùng ứng dụng.' },
+    { role: 'user', content: 'Làm sao ghi nhật ký ăn uống?' },
+  ]);
+
+  assert.equal(reply, 'Mở mục Nhật ký để ghi món ăn theo khối lượng gam.');
+  assert.equal(calls[0].url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent');
+  assert.equal(calls[0].url.includes('synthetic-gemini-secret'), false);
+  assert.equal(calls[0].options.headers['x-goog-api-key'], 'synthetic-gemini-secret');
+  const body = JSON.parse(calls[0].options.body);
+  assert.match(body.system_instruction.parts[0].text, /không chẩn đoán|không kê đơn/i);
+  assert.equal(JSON.stringify(body).includes('profile'), false);
+  assert.deepEqual(body.contents, [
+    { role: 'user', parts: [{ text: 'Xin chào' }] },
+    { role: 'model', parts: [{ text: 'Chào bạn, mình có thể hướng dẫn cách dùng ứng dụng.' }] },
+    { role: 'user', parts: [{ text: 'Làm sao ghi nhật ký ăn uống?' }] },
+  ]);
+  assert.equal(body.generationConfig.maxOutputTokens, 500);
+});
+
+test('handles malformed Gemini output and quota errors safely without leaking secrets', async () => {
+  assert.throws(() => extractGeminiResponseText({ candidates: [] }), AssistantProviderError);
+  assert.throws(
+    () => extractGeminiResponseText({ candidates: [{ content: { parts: [{ text: 'x'.repeat(4001) }] } }] }),
+    AssistantProviderError,
+  );
+
+  const quotaLimited = createAssistantProvider({
+    config: geminiConfig,
+    fetchImpl: async () => ({ ok: false, status: 429, json: async () => ({ error: { message: 'synthetic-gemini-secret' } }) }),
+  });
+  await assert.rejects(
+    () => quotaLimited.generateReply([{ role: 'user', content: 'hello' }]),
+    error => error instanceof AssistantProviderError
+      && error.code === 'ASSISTANT_PROVIDER_UNAVAILABLE'
+      && !error.message.includes('synthetic-gemini-secret'),
+  );
 });
