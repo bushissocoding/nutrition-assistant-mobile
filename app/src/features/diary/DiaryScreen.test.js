@@ -130,31 +130,43 @@ test('shows the empty state and lets the user retry a failed day load', async ()
   expect(screen.getByRole('button', { name: 'Thêm món ăn' })).toBeTruthy();
 });
 
-test('ignores a late response for a day the user has already left', async () => {
-  let finishPreviousDay;
-  const previousDay = new Promise(resolve => { finishPreviousDay = resolve; });
-  const nextEntry = { ...savedEntry, id: 'next-day-entry', foodName: 'Món ngày kế tiếp' };
-  api.getMyMealEntries.mockReturnValueOnce(previousDay).mockResolvedValueOnce({ items: [nextEntry], hasEntries: true, totals: nextEntry.nutrients });
-  const screen = renderDiary();
+test('does not let the week strip select a future date', async () => {
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   const tomorrowLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(tomorrow)}`;
+  const screen = renderDiary();
+
+  const futureDate = screen.getByLabelText(tomorrowLabel);
+  expect(futureDate.props.accessibilityState.disabled).toBe(true);
+  fireEvent.press(futureDate);
+  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenCalledTimes(1));
+});
+
+test('ignores a late response for a day the user has already left', async () => {
+  let finishPreviousDay;
+  const previousDay = new Promise(resolve => { finishPreviousDay = resolve; });
+  const nextEntry = { ...savedEntry, id: 'previous-day-entry', foodName: 'Món ngày vừa chọn' };
+  api.getMyMealEntries.mockReturnValueOnce(previousDay).mockResolvedValueOnce({ items: [nextEntry], hasEntries: true, totals: nextEntry.nutrients });
+  const screen = renderDiary();
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yesterdayLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(yesterday)}`;
 
   await act(async () => {
-    fireEvent.press(screen.getByLabelText(tomorrowLabel));
+    fireEvent.press(screen.getByLabelText(yesterdayLabel));
     for (let index = 0; index < 3; index += 1) await Promise.resolve();
   });
-  await waitFor(() => expect(screen.getByText('Món ngày kế tiếp')).toBeTruthy());
+  await waitFor(() => expect(screen.getByText('Món ngày vừa chọn')).toBeTruthy());
   await act(async () => finishPreviousDay({ items: [savedEntry], hasEntries: true, totals: savedEntry.nutrients }));
   expect(screen.queryByText('Cơm trắng')).toBeNull();
 });
 
-test('loads the selected date from the visible week strip', async () => {
+test('loads a past selected date from the visible week strip', async () => {
   const today = new Date();
-  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 12);
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1, 12);
   const pad = value => String(value).padStart(2, '0');
-  const targetDate = `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`;
-  const label = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(tomorrow)}`;
+  const targetDate = `${yesterday.getFullYear()}-${pad(yesterday.getMonth() + 1)}-${pad(yesterday.getDate())}`;
+  const label = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(yesterday)}`;
   const screen = renderDiary();
   expect(screen.queryByLabelText('Ngày trước')).toBeNull();
   expect(screen.queryByLabelText('Ngày sau')).toBeNull();
@@ -167,25 +179,27 @@ test('loads the selected date from the visible week strip', async () => {
   await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({ date: targetDate, timeZone: testTimeZone }));
 });
 
-test('opens a calendar from the date label and loads a date outside the week strip', async () => {
+test('opens a calendar and disables future dates', async () => {
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const todayLabel = `${new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(new Date(`${today}T12:00:00`))}, ${today.slice(8, 10)}/${today.slice(5, 7)}/${today.slice(0, 4)}`;
-  const target = new Date(now.getFullYear(), now.getMonth() + 1, 15, 12);
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12);
   const pad = value => String(value).padStart(2, '0');
-  const targetDate = `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}`;
-  const targetLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(target)}, ${pad(target.getDate())}/${pad(target.getMonth() + 1)}/${target.getFullYear()}`;
+  const tomorrowLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(tomorrow)}, ${pad(tomorrow.getDate())}/${pad(tomorrow.getMonth() + 1)}/${tomorrow.getFullYear()}`;
   const screen = renderDiary();
 
   expect(screen.getByText(todayLabel)).toBeTruthy();
   expect(screen.queryByText(`${today} · ${testTimeZone}`)).toBeNull();
   await press(screen, todayLabel);
   expect(screen.getByText('Chọn ngày')).toBeTruthy();
-  await pressLabel(screen, 'Tháng sau');
-  await pressLabel(screen, targetLabel);
+  expect(screen.getByLabelText('Tháng sau').props.accessibilityState.disabled).toBe(true);
+  const futureDay = screen.getByLabelText(tomorrowLabel);
+  expect(futureDay.props.accessibilityState.disabled).toBe(true);
+  fireEvent.press(futureDay);
 
-  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({ date: targetDate, timeZone: testTimeZone }));
-  expect(screen.queryByText('Chọn ngày')).toBeNull();
+  expect(screen.getByText('Chọn ngày')).toBeTruthy();
+  await pressLabel(screen, 'Đóng lịch chọn ngày');
+  expect(api.getMyMealEntries).toHaveBeenCalledTimes(1);
 });
 
 test('shows catalog version, food source, units and serving limits in search results', async () => {
@@ -222,6 +236,25 @@ test('hides the decorative question mark in the add-meal screen', async () => {
 
   expect(screen.getByText('Ghi nhận bữa ăn')).toBeTruthy();
   expect(screen.queryByText('?')).toBeNull();
+});
+
+test('blocks saving a diary entry when its date is changed to a future day', async () => {
+  api.searchSourcedFoods.mockResolvedValue({ items: [{ id: 'synthetic-test-source:12345', name: 'Cơm trắng', nutrition: { values: { energyKcal: { value: 130 } } } }] });
+  const screen = renderDiary();
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const futureDate = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+
+  await openAddFood(screen);
+  await pressLabel(screen, 'Tìm thực phẩm');
+  await waitFor(() => expect(screen.getByText('Cơm trắng')).toBeTruthy());
+  await press(screen, 'Cơm trắng');
+  await pressLabel(screen, 'Xem khẩu phần (1)');
+  await act(async () => { fireEvent.changeText(screen.getByLabelText('Ngày dùng'), futureDate); });
+  await pressLabel(screen, 'Lưu bữa ăn');
+
+  expect(screen.getByText('Không thể ghi nhật ký cho ngày chưa đến.')).toBeTruthy();
+  expect(api.createMyMealEntry).not.toHaveBeenCalled();
 });
 
 test('preserves the form on create failure and retries the same intent with the same key', async () => {

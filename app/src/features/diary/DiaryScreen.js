@@ -8,6 +8,7 @@ import ModalTransitionView from '../../shared/components/ModalTransitionView';
 import { api } from '../../services/api';
 import CroppedReferenceImage from '../../shared/components/CroppedReferenceImage';
 import { suggestMealType } from './diary-meal-type.cjs';
+import { formatLocalDateKey, isFutureLocalDate } from './diary-history.cjs';
 import { NUTRIENTS } from '../profile/profile-model.cjs';
 import { colors, radius } from '../../theme/tokens';
 
@@ -211,6 +212,9 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   const weekDates = Array.from({ length: 7 }, (_, index) => shiftDate(selectedDate, index - 3));
   const calendarDates = getCalendarDates(pickerMonth);
   const calendarMonthLabel = new Intl.DateTimeFormat('vi-VN', { month: 'long', year: 'numeric' }).format(dateFromKey(pickerMonth));
+  const todayKey = formatLocalDateKey(new Date());
+  const canAddEntry = !isFutureLocalDate(selectedDate);
+  const canAdvancePickerMonth = pickerMonth.slice(0, 7) < todayKey.slice(0, 7);
 
   useEffect(() => {
     const sequence = ++loadSequence.current;
@@ -257,6 +261,10 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   }
 
   function openAddFood() {
+    if (!canAddEntry) {
+      setMutationError('Không thể ghi nhật ký cho ngày chưa đến.');
+      return;
+    }
     setShowAddFood(true);
     setDateDraft(selectedDate);
     setAddStep('search');
@@ -291,6 +299,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
     }).formatToParts(new Date(entry.consumedAt)).map(part => [part.type, part.value]));
     const entryDate = `${localParts.year}-${localParts.month}-${localParts.day}`;
+    if (isFutureLocalDate(entryDate)) return;
     if (entryDate !== selectedDate) {
       setEntries([]);
       setTotals(EMPTY_TOTALS);
@@ -312,6 +321,11 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   }
 
   async function saveEntry() {
+    if (isFutureLocalDate(dateDraft)) {
+      setMutationError('Không thể ghi nhật ký cho ngày chưa đến.');
+      setSuccessMessage('');
+      return;
+    }
     const amount = Number(grams);
     const consumedAt = localTimestamp(dateDraft, time);
     if (!selectedFood || !Number.isFinite(amount) || amount <= 0 || amount > 5000 || !consumedAt) {
@@ -396,7 +410,9 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
 
   function changePickerMonth(months) {
     const month = dateFromKey(pickerMonth);
-    setPickerMonth(dateKey(new Date(month.getFullYear(), month.getMonth() + months, 1, 12)));
+    const nextMonth = dateKey(new Date(month.getFullYear(), month.getMonth() + months, 1, 12));
+    if (nextMonth.slice(0, 7) > todayKey.slice(0, 7)) return;
+    setPickerMonth(nextMonth);
   }
 
   function chooseCalendarDate(date) {
@@ -405,6 +421,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   }
 
   function selectDate(date) {
+    if (isFutureLocalDate(date)) return;
     setSelectedDate(date);
     clearDateFeedback();
   }
@@ -535,8 +552,9 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.weekStrip}>
       {weekDates.map(date => {
         const selected = date === selectedDate;
+        const futureDate = isFutureLocalDate(date);
         const parsedDate = new Date(`${date}T12:00:00`);
-        return <TouchableOpacity key={date} accessibilityRole="button" accessibilityLabel={`Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(parsedDate)}`} accessibilityState={{ selected }} style={[styles.dateChip, selected && styles.dateChipSelected]} onPress={() => selectDate(date)}>
+        return <TouchableOpacity key={date} accessibilityRole="button" accessibilityLabel={`Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(parsedDate)}`} accessibilityState={{ selected, disabled: futureDate }} style={[styles.dateChip, selected && styles.dateChipSelected, futureDate && styles.disabledDate]} onPress={() => selectDate(date)} disabled={futureDate}>
           <Text style={[styles.dateDay, selected && styles.dateTextSelected]}>{new Intl.DateTimeFormat('vi-VN', { weekday: 'short' }).format(parsedDate)}</Text>
           <Text style={[styles.dateNumber, selected && styles.dateTextSelected]}>{parsedDate.getDate()}</Text>
         </TouchableOpacity>;
@@ -552,7 +570,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
 
     <View style={styles.timelineHeading}>
       <Text style={styles.heading}>Lịch trình bữa ăn</Text>
-      {entries.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Thêm món ăn" style={styles.addEntryButton} onPress={openAddFood}><Text style={styles.addEntryText}>＋ Thêm món</Text></TouchableOpacity>}
+      {canAddEntry && entries.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Thêm món ăn" style={styles.addEntryButton} onPress={openAddFood}><Text style={styles.addEntryText}>＋ Thêm món</Text></TouchableOpacity>}
     </View>
     <Text style={styles.small}>Các món đã ghi ({entries.length})</Text>
     {listLoading && <View accessibilityRole="progressbar" style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.small}>Đang tải nhật ký…</Text></View>}
@@ -567,7 +585,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         </View>)}
       </View>;
     })}
-    {!listLoading && !listError && entries.length === 0 && <View style={styles.emptyDiary}><Text style={styles.emptyDiaryTitle}>Chưa có món nào trong ngày này.</Text><Text style={styles.small}>Tìm một thực phẩm có nguồn và ghi lại khẩu phần của bạn.</Text><TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={openAddFood}><Text style={styles.primaryButtonText}>Thêm món ăn</Text></TouchableOpacity></View>}
+    {!listLoading && !listError && entries.length === 0 && <View style={styles.emptyDiary}><Text style={styles.emptyDiaryTitle}>Chưa có món nào trong ngày này.</Text><Text style={styles.small}>Tìm một thực phẩm có nguồn và ghi lại khẩu phần của bạn.</Text>{canAddEntry && <TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={openAddFood}><Text style={styles.primaryButtonText}>Thêm món ăn</Text></TouchableOpacity>}</View>}
     {!!successMessage && <Text accessibilityLiveRegion="polite" style={styles.success}>{successMessage}</Text>}
     {!!mutationError && <Text accessibilityRole="alert" style={styles.error}>{mutationError}</Text>}
     <Modal visible={datePickerVisible} transparent animationType="fade" onRequestClose={() => setDatePickerVisible(false)}>
@@ -581,13 +599,14 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
           <View style={styles.calendarMonthRow}>
             <MotionPressable accessibilityRole="button" accessibilityLabel="Tháng trước" haptic="selection" pressScale={0.92} style={styles.calendarMonthButton} onPress={() => changePickerMonth(-1)}><AppIcon name="chevron-left" size={17} /></MotionPressable>
             <Text accessibilityRole="header" style={styles.calendarMonthTitle}>{calendarMonthLabel}</Text>
-            <MotionPressable accessibilityRole="button" accessibilityLabel="Tháng sau" haptic="selection" pressScale={0.92} style={styles.calendarMonthButton} onPress={() => changePickerMonth(1)}><AppIcon name="chevron-right" size={17} /></MotionPressable>
+            <MotionPressable accessibilityRole="button" accessibilityLabel="Tháng sau" accessibilityState={{ disabled: !canAdvancePickerMonth }} haptic="selection" pressScale={0.92} style={[styles.calendarMonthButton, !canAdvancePickerMonth && styles.disabledDate]} onPress={() => changePickerMonth(1)} disabled={!canAdvancePickerMonth}><AppIcon name="chevron-right" size={17} /></MotionPressable>
           </View>
           <View style={styles.calendarGrid}>
             {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(day => <Text key={day} style={styles.calendarWeekday}>{day}</Text>)}
             {calendarDates.map(({ key, inMonth }) => {
               const selected = key === selectedDate;
-              return <MotionPressable key={key} accessibilityRole="button" accessibilityLabel={`Chọn ${formatDiaryDate(key)}`} accessibilityState={{ selected }} haptic="selection" pressScale={0.92} style={[styles.calendarDay, selected && styles.calendarDaySelected]} onPress={() => chooseCalendarDate(key)}>
+              const futureDate = isFutureLocalDate(key);
+              return <MotionPressable key={key} accessibilityRole="button" accessibilityLabel={`Chọn ${formatDiaryDate(key)}`} accessibilityState={{ selected, disabled: futureDate }} haptic="selection" pressScale={0.92} style={[styles.calendarDay, selected && styles.calendarDaySelected, futureDate && styles.disabledDate]} onPress={() => chooseCalendarDate(key)} disabled={futureDate}>
                 <Text style={[styles.calendarDayText, !inMonth && styles.calendarDayOutside, selected && styles.calendarDayTextSelected]}>{Number(key.slice(-2))}</Text>
               </MotionPressable>;
             })}
@@ -644,6 +663,7 @@ const styles = StyleSheet.create({
   calendarWeekday: { width: '14.2857%', height: 36, color: colors.muted, textAlign: 'center', textAlignVertical: 'center', fontSize: 12, fontWeight: '700' },
   calendarDay: { width: '14.2857%', height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22 },
   calendarDaySelected: { backgroundColor: colors.primary },
+  disabledDate: { opacity: 0.42 },
   calendarDayText: { color: colors.text, fontSize: 14, fontWeight: '600' },
   calendarDayOutside: { color: colors.muted, opacity: 0.55 },
   calendarDayTextSelected: { color: colors.surface, fontWeight: '800' },

@@ -2,7 +2,16 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { formatLocalDateKey, getRecentLocalDays, getLocalWeek, loadDiaryHistory } = require('./diary-history.cjs');
+const { formatLocalDateKey, getRecentLocalDays, getLocalWeek, isFutureLocalDate, loadDiaryHistory } = require('./diary-history.cjs');
+
+test('identifies valid local calendar dates after today', () => {
+  const today = new Date(2026, 11, 4, 12);
+
+  assert.equal(isFutureLocalDate('2026-12-03', today), false);
+  assert.equal(isFutureLocalDate('2026-12-04', today), false);
+  assert.equal(isFutureLocalDate('2026-12-05', today), true);
+  assert.equal(isFutureLocalDate('2026-02-30', today), false);
+});
 
 test('builds seven local dates across month and year boundaries in chronological order', () => {
   const days = getRecentLocalDays(new Date(2026, 0, 3, 23, 45), 7);
