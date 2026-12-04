@@ -168,7 +168,7 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
     <View style={styles.timeline}>
       {events.map(({ type, entry, time }, index) => <View key={entry?.id || type} style={styles.timelineRow}>
         <Text style={styles.timeLabel}>{time}</Text>
-        <View style={styles.timelineRail}>
+          <View testID={`home-timeline-rail-${type}-${entry?.id || 'empty'}`} style={styles.timelineRail}>
           <View style={styles.timelineDot} />
           {index < events.length - 1 && <View style={styles.timelineLine} />}
         </View>
@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   timeline: { paddingHorizontal: 11, paddingTop: 1 },
   timelineRow: { minHeight: 68, flexDirection: 'row', alignItems: 'center' },
   timeLabel: { width: 62, color: '#323844', fontSize: 12, fontWeight: '500' },
-  timelineRail: { width: 18, height: '100%', alignItems: 'center', justifyContent: 'center' },
+  timelineRail: { width: 18, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
   timelineDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#CACFD6', zIndex: 1 },
   timelineLine: { position: 'absolute', width: 1, height: '100%', backgroundColor: '#E1E4E9' },
   mealCard: { minHeight: 68, flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 17, borderWidth: 1, borderColor: '#E4E7EB', backgroundColor: 'white', marginLeft: 5, marginBottom: 4 },
