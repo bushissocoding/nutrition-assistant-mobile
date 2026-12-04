@@ -7,6 +7,7 @@ import { buildProfileDraft, calculateAdultBmi, createEmptyProfile, isValidProfil
 import RulerPicker, { stepNumericValue } from './RulerPicker';
 import { api } from '../../services/api';
 import AgeWheelPicker from './AgeWheelPicker';
+import { cacheHospitalDiets, formatHospitalDietDisplayName } from '../profile/hospital-diet-display';
 
 const ALLERGY_OPTIONS = ['Cá', 'Hải sản', 'Đậu phộng', 'Trứng', 'Sữa', 'Đậu nành', 'Lúa mì', 'Mè'];
 const STEP_COUNT = 6;
@@ -20,11 +21,6 @@ function normalizeSearchText(value) {
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
-}
-
-function getDiseaseDisplayName(record) {
-  const name = String(record?.name || '').trim();
-  return record?.ageGroup === 'pediatric' ? `${name} (Trẻ em)` : name;
 }
 
 export default function ProfileSetupScreen({ onComplete, initialProfile, onBack, onWithdrawConsent, saving = false }) {
@@ -75,6 +71,7 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
         offset += items.length;
       }
       if (!active) return;
+      cacheHospitalDiets(collected);
       setHospitalDiets(collected);
       setHospitalDietsLoaded(true);
       setHospitalDietsLoading(false);
@@ -93,7 +90,7 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
 
   const indexedHospitalDiets = useMemo(
     () => hospitalDiets.map(record => {
-      const displayName = getDiseaseDisplayName(record);
+      const displayName = formatHospitalDietDisplayName(record);
       return {
         record,
         key: record.id || record.code,

@@ -4,8 +4,9 @@ import PersonalizationScreen from './PersonalizationScreen';
 import { api } from '../../services/api';
 import * as ImagePicker from 'expo-image-picker';
 import { recognizeLabImage } from '../../services/health-record-ocr';
+import { clearHospitalDietCache } from '../profile/hospital-diet-display';
 
-jest.mock('../../services/api', () => ({ api: { getMyPersonalization: jest.fn(), saveMyPersonalization: jest.fn(), saveMyHealthRecord: jest.fn(), uploadMyHealthRecordSource: jest.fn() } }));
+jest.mock('../../services/api', () => ({ api: { getMyPersonalization: jest.fn(), saveMyPersonalization: jest.fn(), saveMyHealthRecord: jest.fn(), uploadMyHealthRecordSource: jest.fn(), searchDatasetHospitalDiets: jest.fn() } }));
 jest.mock('expo-image-picker', () => ({
   requestCameraPermissionsAsync: jest.fn(), launchCameraAsync: jest.fn(), launchImageLibraryAsync: jest.fn(),
   UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' },
@@ -16,6 +17,7 @@ const profile = { username: 'patient', mode: 'patient', age: 30, heightCm: 170, 
 
 beforeEach(() => {
   jest.clearAllMocks();
+  clearHospitalDietCache();
   api.getMyPersonalization.mockResolvedValue({ preferences: { dietaryVariety: 'balanced', foodPreferences: ['Vietnamese'], allergyReminder: true, trackConfirmedTargets: false, updatedAt: '2026-11-24T00:00:00.000Z' } });
   api.saveMyPersonalization.mockImplementation(async preferences => ({ preferences: { ...preferences, updatedAt: '2026-11-25T00:00:00.000Z' } }));
   ImagePicker.launchImageLibraryAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///lab.jpg', fileName: 'panel.jpg', fileSize: 1024, mimeType: 'image/jpeg' }] });
@@ -24,7 +26,18 @@ beforeEach(() => {
   recognizeLabImage.mockResolvedValue({ candidates: [{ id: 'ocr-1', name: 'Glucose', value: '5.4', unit: 'mmol/L', referenceRange: '3.9–5.5', confirmed: false }] });
   api.saveMyHealthRecord.mockResolvedValue({ record: { id: 'record-1' } });
   api.uploadMyHealthRecordSource.mockResolvedValue({ record: { id: 'record-1', source: { available: true } } });
+  api.searchDatasetHospitalDiets.mockResolvedValue({ items: [] });
   global.fetch = jest.fn().mockResolvedValue({ async blob() { return new Blob(['jpeg'], { type: 'image/jpeg' }); } });
+});
+
+test('shows the selected disease name and localized condition fallback', async () => {
+  const diseaseName = 'Viêm cầu thận cấp, thể urê máu cao';
+  api.searchDatasetHospitalDiets.mockResolvedValueOnce({ items: [{ code: 'TN01-X', name: diseaseName, ageGroup: 'adult' }] });
+  const screen = render(<PersonalizationScreen profile={{ ...profile, conditionType: 'other', hospitalDietCode: 'TN01-X' }} />);
+  expect(await screen.findByText(diseaseName)).toBeTruthy();
+
+  const fallbackScreen = render(<PersonalizationScreen profile={{ ...profile, conditionType: 'unspecified', hospitalDietCode: null }} />);
+  expect(fallbackScreen.getByText('Chưa khai báo')).toBeTruthy();
 });
 
 test('loads and saves account personalization without sending server timestamps', async () => {
