@@ -1,19 +1,21 @@
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { processColor } from 'react-native';
 import { render } from '@testing-library/react-native';
 import BrandMark from './BrandMark';
 
-test('draws three diagonal cutouts across the CLINICARE mark', () => {
-  const screen = render(<BrandMark size={200} color="#245CFF" cutout="#FFFFFF" />);
-  const ribbons = ['brand-ribbon-1', 'brand-ribbon-2', 'brand-ribbon-3']
-    .map(testID => StyleSheet.flatten(screen.getByTestId(testID).props.style));
+test('draws the supplied vector mark with a blue cross and white ribbons on light backgrounds', () => {
+  const screen = render(<BrandMark size={200} color="#2260FF" cutout="#FFFFFF" />);
 
   expect(screen.getByLabelText('Biểu tượng CLINICARE')).toBeTruthy();
-  expect(ribbons.map(({ left }) => left)).toEqual([26, 94, 162]);
-  expect(ribbons.map(({ width }) => width)).toEqual([12, 12, 12]);
-  expect(ribbons.map(({ transform }) => transform)).toEqual([
-    [{ rotate: '-43deg' }],
-    [{ rotate: '-43deg' }],
-    [{ rotate: '-43deg' }],
-  ]);
+  expect(screen.getAllByTestId(/^brand-ribbon-/)).toHaveLength(3);
+  expect(screen.getAllByTestId(/^brand-cross-/)).toHaveLength(4);
+  expect(screen.getByTestId('brand-ribbon-1').props.fill.payload).toBe(processColor('#FFFFFF'));
+  expect(screen.getByTestId('brand-cross-1').props.fill.payload).toBe(processColor('#2260FF'));
+});
+
+test('reverses the supplied vector mark to a white cross with blue ribbons on blue backgrounds', () => {
+  const screen = render(<BrandMark size={150} color="#FFFFFF" cutout="#2260FF" />);
+
+  expect(screen.getByTestId('brand-ribbon-1').props.fill.payload).toBe(processColor('#2260FF'));
+  expect(screen.getByTestId('brand-cross-1').props.fill.payload).toBe(processColor('#FFFFFF'));
 });

@@ -1,30 +1,30 @@
-import { StyleSheet, View } from 'react-native';
+import { Path, Svg } from 'react-native-svg';
+import { View } from 'react-native';
 
-export default function BrandMark({ size = 150, color = '#245CFF', cutout = '#FFFFFF' }) {
+export const BRAND_BLUE = '#2260FF';
+
+const RIBBON_PATHS = [
+  'M 6.95 74.14 L 6.84 75.06 C 15.89 82.56, 22.49 92.58, 29.67 106.07 C 34.38 115.52, 40.11 124.9, 49 131.36 C 53.3 134.37, 57.68 136.9, 62.5 138.65 L 65.99 139.25 H 68.75 V 139.98 L 69.35 140.51 C 72.97 141.18, 76.88 141.4, 81.18 141.09 C 71.63 138.56, 64.79 134.4, 57.31 128.11 C 49.82 121.87, 44.32 114.15, 39.8 105.27 C 32.95 91.64, 23.8 78.75, 11.54 71.68 L 10.17 71.76 A 21 21 0 0 0 6.95 74.14 Z',
+  'M 67.98 68.75 L 67.42 69.35 C 81.05 77.24, 89.28 88.82, 98.46 106.07 C 103.17 115.52, 108.9 124.9, 117.79 131.36 C 124.97 136.38, 132.37 140.08, 140.15 141.25 L 140.75 140.55 V 139.25 H 141.92 L 142.53 138.65 C 137.34 136.6, 131.92 132.99, 126.1 128.11 C 118.61 121.87, 113.11 114.15, 108.59 105.27 C 99.83 87.85, 87.33 71.64, 69.35 67.24 L 68.75 67.91 V 68.75 H 67.98 Z',
+  'M 140.75 68.31 L 140.15 67.84 C 137.77 67.15, 135.28 66.63, 132.66 66.29 C 150.48 75.88, 159.14 87.8, 168.87 106.07 C 173.58 115.52, 179.31 124.9, 188.2 131.36 C 190.88 133.24, 193.6 134.93, 196.36 136.38 L 197.8 136.26 A 21 21 0 0 0 201.75 133.2 L 201.81 132.28 C 200.08 131.02, 198.32 129.62, 196.51 128.11 C 189.02 121.87, 183.52 114.15, 179 105.27 C 171.35 90.05, 160.84 75.76, 144.61 69.35 L 142.25 68.75 H 140.75 V 68.31 Z',
+];
+
+const CROSS_PATHS = [
+  'M 6.95 74.14 A 21 21 0 0 0 0 89.75 V 118.25 A 21 21 0 0 0 21 139.25 H 65.99 C 60.34 137.53, 54.93 134.53, 49.46 130.71 C 40.58 124.25, 35.1 115.16, 30.38 105.7 C 23.12 92.05, 16.26 81.77, 6.95 74.14 Z',
+  'M 10.17 71.76 A 21 21 0 0 1 21 68.75 H 67.98 C 81.53 76.67, 90.03 88.52, 99.17 105.7 C 103.89 115.16, 109.37 124.25, 118.25 130.71 C 125.61 135.85, 132.88 139.52, 140.75 140.55 V 187 A 21 21 0 0 1 119.75 208 H 89.75 A 21 21 0 0 1 68.75 187 V 139.98 C 71.74 140.65, 74.81 140.95, 77.99 140.81 C 71.45 139.34, 64.28 135.01, 56.8 128.72 C 49.31 122.49, 43.61 114.51, 39.09 105.63 C 32.02 91.57, 22.85 78.55, 10.17 71.76 Z',
+  'M 68.75 67.91 V 21 A 21 21 0 0 1 89.75 0 H 119.75 A 21 21 0 0 1 140.75 21 V 68.31 C 139.12 67.86, 137.44 67.52, 135.71 67.27 C 150.85 75.17, 159.85 87.42, 169.58 105.7 C 174.3 115.16, 179.78 124.25, 188.66 130.71 C 191.71 132.84, 194.74 134.72, 197.8 136.26 A 21 21 0 0 1 187 139.25 H 141.92 C 136.75 137.13, 131.26 133.49, 125.59 128.72 C 118.1 122.49, 112.4 114.51, 107.88 105.63 C 99.04 88.05, 86.92 72.09, 68.75 67.91 Z',
+  'M 142.25 68.75 H 187 A 21 21 0 0 1 208 89.75 V 118.25 A 21 21 0 0 1 201.75 133.2 C 199.86 131.85, 197.94 130.35, 196 128.72 C 188.51 122.49, 182.81 114.51, 178.29 105.63 C 169.96 89.06, 158.72 73.94, 142.25 68.75 Z',
+];
+
+export default function BrandMark({ size = 150, color = BRAND_BLUE, cutout = '#FFFFFF' }) {
   return <View
     accessibilityLabel="Biểu tượng CLINICARE"
     accessibilityRole="image"
-    style={[styles.mark, { width: size, height: size }]}
+    style={{ width: size, height: size }}
   >
-    <View style={[styles.vertical, { width: size * 0.34, height: size, borderRadius: size * 0.15, backgroundColor: color }]} />
-    <View style={[styles.horizontal, { width: size, height: size * 0.34, borderRadius: size * 0.15, backgroundColor: color }]} />
-    {[0.16, 0.5, 0.84].map((center, index) => <View
-      key={center}
-      testID={`brand-ribbon-${index + 1}`}
-      style={[styles.ribbon, {
-        left: size * (center - 0.03),
-        width: size * 0.06,
-        height: size * 0.52,
-        borderRadius: size * 0.03,
-        backgroundColor: cutout,
-      }]}
-    />)}
+    <Svg width={size} height={size} viewBox="0 0 208 208">
+      {RIBBON_PATHS.map((d, index) => <Path key={`ribbon-${index}`} fill={cutout} testID={`brand-ribbon-${index + 1}`} d={d} />)}
+      {CROSS_PATHS.map((d, index) => <Path key={`cross-${index}`} fill={color} testID={`brand-cross-${index + 1}`} d={d} />)}
+    </Svg>
   </View>;
 }
-
-const styles = StyleSheet.create({
-  mark: { alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  vertical: { position: 'absolute' },
-  horizontal: { position: 'absolute' },
-  ribbon: { position: 'absolute', top: '24%', transform: [{ rotate: '-43deg' }] },
-});
