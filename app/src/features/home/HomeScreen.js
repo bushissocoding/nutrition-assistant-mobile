@@ -142,7 +142,7 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
       </MotionPressable>
       <MotionPressable accessibilityRole="button" accessibilityLabel="Mở báo cáo tổng quát" haptic="selection" pressScale={0.93} style={styles.calendarButton} onPress={() => onNavigate('dashboard')}><View testID="home-dashboard-icon"><AppIcon name="chart-no-axes-column" size={21} color="#343A46" /></View></MotionPressable>
     </View>
-    <ScrollView ref={dateStripRef} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" accessibilityLabel="Các ngày trong tháng" style={styles.dateScroller} contentContainerStyle={styles.dateStrip}>
+    <ScrollView ref={dateStripRef} horizontal nestedScrollEnabled directionalLockEnabled showsHorizontalScrollIndicator={false} accessibilityRole="tablist" accessibilityLabel="Các ngày trong tháng" accessibilityHint="Vuốt ngang để xem các ngày khác trong tháng" style={styles.dateScroller} contentContainerStyle={styles.dateStrip}>
       {dateOptions.map(date => {
         const dateObject = new Date(`${date}T12:00:00`);
         const label = formatWeekdayLabel(dateObject);

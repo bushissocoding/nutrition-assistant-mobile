@@ -58,6 +58,12 @@ test('keeps the month day selector visible on Home with a bounded horizontal str
   const dayStrip = screen.UNSAFE_getByProps({ accessibilityLabel: 'Các ngày trong tháng' });
 
   expect(StyleSheet.flatten(dayStrip.props.style)).toMatchObject({ height: 72, flexGrow: 0, flexShrink: 0 });
+  expect(dayStrip.props).toMatchObject({
+    horizontal: true,
+    nestedScrollEnabled: true,
+    directionalLockEnabled: true,
+    accessibilityHint: 'Vuốt ngang để xem các ngày khác trong tháng',
+  });
   expect(screen.getByRole('tab', { name: `${weekday} ${today.getDate()}` })).toBeTruthy();
 });
 
@@ -77,6 +83,11 @@ test('opens account-bounded month options and changes Home month without navigat
   expect(screen.getByText('tháng 3 năm 2024')).toBeTruthy();
   expect(screen.getByRole('tab', { name: `${formatWeekdayLabel(new Date(2024, 2, 18, 12))} 18` })).toBeTruthy();
   expect(screen.queryByRole('tab', { name: `${formatWeekdayLabel(new Date(2024, 2, 17, 12))} 17` })).toBeNull();
+  const lastDay = `${formatWeekdayLabel(new Date(2024, 2, 31, 12))} 31`;
+  expect(screen.getByRole('tab', { name: lastDay })).toBeTruthy();
+  expect(screen.getAllByRole('tab')).toHaveLength(14);
+  fireEvent.press(screen.getByRole('tab', { name: lastDay }));
+  expect(screen.getByRole('tab', { name: lastDay }).props.accessibilityState).toMatchObject({ selected: true });
   expect(onNavigate).not.toHaveBeenCalled();
 });
 
