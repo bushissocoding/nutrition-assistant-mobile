@@ -8,9 +8,7 @@ import { colors, radius } from '../../theme/tokens';
 import { motionOffsets, useReducedMotion } from '../../theme/motion';
 import DropdownMenu from '../../shared/components/DropdownMenu';
 import { formatLocalDateKey } from '../diary/diary-history.cjs';
-import { getAccountMonthOptions, getDateInMonth, getMonthDateOptions, monthLabel } from './home-calendar.cjs';
-
-const weekdayFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
+import { formatDateLabel, formatWeekdayLabel, getAccountMonthOptions, getDateInMonth, getMonthDateOptions, monthLabel } from './home-calendar.cjs';
 
 const shortcuts = [
   ['calendar-plus', 'Đặt khám', 'appointments'],
@@ -147,14 +145,14 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
     <ScrollView ref={dateStripRef} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" accessibilityLabel="Các ngày trong tháng" style={styles.dateScroller} contentContainerStyle={styles.dateStrip}>
       {dateOptions.map(date => {
         const dateObject = new Date(`${date}T12:00:00`);
-        const label = weekdayFormatter.format(dateObject);
+        const label = formatWeekdayLabel(dateObject);
         const key = date;
         const selected = selectedDate === date;
         return <MotionPressable
           key={key}
           accessibilityRole="tab"
           accessibilityLabel={`${label} ${dateObject.getDate()}`}
-          accessibilityHint={date}
+          accessibilityHint={formatDateLabel(date)}
           accessibilityState={{ selected }}
           haptic="selection"
           pressScale={0.94}
@@ -182,7 +180,7 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
     </View>
 
     {(showingToday ? diaryError : selectedDateError) ? <View style={styles.errorNotice}>
-      <Text accessibilityRole="alert" style={styles.errorText}>{showingToday ? diaryError : `Không tải được nhật ký ngày ${selectedDate}: ${selectedDateError}`}</Text>
+      <Text accessibilityRole="alert" style={styles.errorText}>{showingToday ? diaryError : `Không tải được nhật ký ngày ${formatDateLabel(selectedDate)}: ${selectedDateError}`}</Text>
       <MotionPressable accessibilityRole="button" haptic="light" style={styles.retryButton} onPress={() => showingToday ? onRetryDiary?.() : setRetryVersion(value => value + 1)}><Text style={styles.retryText}>Thử lại</Text></MotionPressable>
     </View> : null}
     <Text style={styles.disclaimer}>Giá trị dinh dưỡng là ước tính và không thay thế tư vấn y tế.</Text>

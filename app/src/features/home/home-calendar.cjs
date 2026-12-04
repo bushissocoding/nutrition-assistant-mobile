@@ -24,10 +24,20 @@ function monthKey(year, month) {
   return `${year}-${String(month).padStart(2, '0')}`;
 }
 
+function formatWeekdayLabel(date, weekday = 'short') {
+  return new Intl.DateTimeFormat('vi-VN', { weekday }).format(date);
+}
+
+function formatDateLabel(value) {
+  const parsed = parseDateKey(value);
+  if (!parsed) return '';
+  const [year, month, day] = parsed.split('-').map(Number);
+  return `${day} tháng ${month} năm ${year}`;
+}
+
 function monthLabel(key) {
   const [year, month] = key.split('-').map(Number);
-  const name = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)));
-  return `${name}-${year}`;
+  return new Intl.DateTimeFormat('vi-VN', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)));
 }
 
 function getAccountMonthOptions(createdAt, today = new Date()) {
@@ -90,4 +100,4 @@ function getDateInMonth(key, referenceDate, createdAt, today = new Date()) {
   return candidate;
 }
 
-module.exports = { getAccountMonthOptions, getDateInMonth, getMonthDateOptions, monthLabel };
+module.exports = { formatDateLabel, formatWeekdayLabel, getAccountMonthOptions, getDateInMonth, getMonthDateOptions, monthLabel };
