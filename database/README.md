@@ -25,6 +25,12 @@ The generator is [`scripts/generate-aligned-food-data.js`](scripts/generate-alig
 
 The user-directed educational-browser exception is recorded in [`docs/exceptions/database-browser-education.md`](../docs/exceptions/database-browser-education.md). The browser displays source attribution, source-row references and local file hashes. It does not mark sources as licensed or promote them into the serving food catalog.
 
+## Hospital diet guideline intake
+
+`data/hospital-diets/hospital_diets.json` contains 104 canonical diet families transcribed from Quyết định 2879/QĐ-BYT (2006-08-10): 67 adult regimes and 37 pediatric families, with pediatric nutrient structures retained separately by age group. The pediatric TN10 family has a `PED-` catalog code to distinguish it from the adult TN10 code; each printed age-specific code remains in provenance. The catalog records the 81-page source PDF SHA-256, source page/section, and raw code anomalies reconciled against Part III (pages 70–80). Its source-rights determination and attribution basis are documented in `data/hospital-diets/LICENSE.md`; clinical review remains outstanding. All records are `source-verified-awaiting-clinical`, not planner-eligible, and have empty hard-limit suggestions. Chronic adult `demoPrefillExample` values use only absolute kcal/g/mg figures from the 50–55 kg reference structure and require doctor confirmation; they are not medical advice. Run `python server/scripts/extract-hospital-diets.py` with `pdfplumber` installed to reproduce the dataset, then validate with `npm run hospital-diets:validate`.
+
+In development/test, the read-only `GET /api/v1/datasets/hospital-diets` endpoint supports bounded `q`, `limit`, `offset`, disease-group/label `category`, and validated `conditionType` filters. The dataset is not merged into the food catalog or meal planner; production keeps the dataset browser unavailable.
+
 ## Prepare a nutrition candidate after permission and review
 
 1. Preserve the authorized original JSON. Resolve duplicate identities/components in a reviewed input revision with a change record; do not silently discard conflicting rows. Record its SHA-256 from the audit.

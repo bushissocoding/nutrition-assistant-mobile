@@ -63,6 +63,14 @@ test('keeps one supported health-condition selection as profile metadata', () =>
   assert.equal(normalizeProfile({ conditionType: 'unknown-disease' }).conditionType, 'unspecified');
 });
 
+test('normalizes and preserves an optional hospital diet reference code', () => {
+  assert.equal(createEmptyProfile().hospitalDietCode, null);
+  assert.equal(normalizeProfile({ mode: 'patient', hospitalDietCode: 'HF-12' }).hospitalDietCode, 'HF-12');
+  assert.equal(normalizeProfile({ hospitalDietCode: 'invalid code' }).hospitalDietCode, null);
+  assert.equal(buildProfileDraft({ ...createEmptyProfile(), mode: 'patient', hospitalDietCode: 'HF-12' }, '', {}).hospitalDietCode, 'HF-12');
+  assert.equal(buildProfileDraft({ ...createEmptyProfile(), mode: 'healthy', hospitalDietCode: 'HF-12' }, '', {}).hospitalDietCode, 'HF-12');
+});
+
 test('validates activity values and bounds profile notes and allergy entries', () => {
   const valid = { ...createEmptyProfile(), age: '30', heightCm: '170', weightKg: '65', allergies: ['cá'] };
   const errors = validateProfile({

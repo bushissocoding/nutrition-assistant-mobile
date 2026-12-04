@@ -72,6 +72,7 @@ function AppShellContent() {
   const [consented, setConsented] = useState(false);
   const [consentRecord, setConsentRecord] = useState(null);
   const [consentSaving, setConsentSaving] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
   const [consentReturnScreen, setConsentReturnScreen] = useState('profile-setup');
   const [profileSetupReturn, setProfileSetupReturn] = useState('home');
   const [authReturn, setAuthReturn] = useState('welcome');
@@ -274,6 +275,7 @@ function AppShellContent() {
       weightKg: Number(nextProfile.weightKg),
       activityLevel: nextProfile.activityLevel,
       conditionType: nextProfile.conditionType,
+      hospitalDietCode: nextProfile.hospitalDietCode || null,
       allergies: nextProfile.allergies,
       symptomNotes: nextProfile.symptomNotes,
       redFlags: nextProfile.redFlags,
@@ -289,10 +291,13 @@ function AppShellContent() {
   }
 
   async function completeProfile(nextProfile) {
+    if (profileSaving) return;
+    setProfileSaving(true);
     try {
       await persistProfile(nextProfile);
       setScreen(profile ? profileSetupReturn : 'home');
     } catch (error) { setStorageError(error?.message || 'Không thể lưu hồ sơ tài khoản. Chưa tiếp tục với dữ liệu chưa được máy chủ xác nhận.'); }
+    finally { setProfileSaving(false); }
   }
 
   async function withdrawConsentAndDelete() {
@@ -410,7 +415,7 @@ function AppShellContent() {
   if (screen.startsWith('auth-')) return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}><AuthScreen mode={screen.slice(5)} busy={authBusy} onBack={() => setScreen(authReturn, 'back')} onModeChange={mode => setScreen(`auth-${mode}`, 'fade')} onSubmit={handleAuthSubmit} onRecoveryRequest={handleRecoveryRequest} onRecoveryVerify={handleRecoveryVerify} onUpdatePassword={handlePasswordUpdate} /></ScreenTransitionView></View></SafeAreaView>;
   if (screen === 'account-error') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={[styles.pageContent, styles.accountError]}><Text accessibilityRole="header" style={styles.splashTitle}>Chưa tải được tài khoản</Text><Text style={styles.accountErrorText}>{storageError}</Text><MotionPressable accessibilityRole="button" haptic="light" style={styles.retryButton} onPress={() => account && hydrateAccount(account)}><Text style={styles.retryText}>Thử lại</Text></MotionPressable><MotionPressable accessibilityRole="button" haptic="light" style={styles.retryButton} onPress={handleLogout}><Text style={styles.retryText}>Đăng xuất</Text></MotionPressable></View></SafeAreaView>;
   if (!consented || screen === 'consent-review') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}><ConsentScreen onContinue={acceptConsent} busy={consentSaving} initialChoices={consentRecord?.choices} onBack={screen === 'consent-review' ? () => setScreen(consentReturnScreen, 'back') : undefined} onWithdraw={profile || consentRecord ? withdrawConsentAndDelete : undefined} /></ScreenTransitionView></View>{!!storageError && <Text style={styles.storageError}>{storageError}</Text>}</SafeAreaView>;
-  if (!profile || screen === 'profile-setup') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}><ProfileSetupScreen key={`${profile?.mode || 'new'}-${profile?.version || 1}`} initialProfile={profile || { username: account?.username || '' }} onComplete={completeProfile} onBack={profile ? backFromProfileSetup : undefined} onWithdrawConsent={withdrawConsentAndDelete} /></ScreenTransitionView></View>{!!storageError && <Text style={styles.storageError}>{storageError}</Text>}</SafeAreaView>;
+  if (!profile || screen === 'profile-setup') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}><ProfileSetupScreen key={`${profile?.mode || 'new'}-${profile?.version || 1}`} initialProfile={profile || { username: account?.username || '' }} saving={profileSaving} onComplete={completeProfile} onBack={profile ? backFromProfileSetup : undefined} onWithdrawConsent={withdrawConsentAndDelete} /></ScreenTransitionView></View>{!!storageError && <Text style={styles.storageError}>{storageError}</Text>}</SafeAreaView>;
 
   function openGrocery(savedPlanId) { setGroceryReturn(screen); setGroceryPlanId(typeof savedPlanId === 'string' ? savedPlanId : null); setScreen('grocery'); }
   function updateTodayDiary(date, entries, totals, hasEntries) {

@@ -552,6 +552,7 @@ export default function MealPlanScreen({
           <Text style={styles.weekEyebrow}>{weekLabel}</Text>
           <Text style={styles.weekRange}>{weekRangeLabel(weekDates)}</Text>
         </View>
+        {profile?.hospitalDietCode ? <View style={styles.readOnlyNotice}><Text style={styles.readOnlyText}>Mã tham khảo hồ sơ: {profile.hospitalDietCode} · Không phải chỉ định; giới hạn cứng và điều kiện an toàn vẫn được áp dụng.</Text></View> : null}
         <View
           testID="weekday-strip"
           accessibilityLabel="Chọn ngày trong tuần"

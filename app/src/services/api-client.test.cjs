@@ -82,6 +82,18 @@ test('exposes the development dataset browser endpoints with bounded query param
   ]);
 });
 
+test('searches hospital diet references with optional group and condition filters and forwards cancellation', async () => {
+  const calls = [];
+  const signal = new AbortController().signal;
+  const api = createApiMethods({ async request(path, options) { calls.push({ path, options }); return { items: [] }; } });
+  await api.searchDatasetHospitalDiets({ q: 'DD01-X', limit: 5, offset: 10, category: 'diabetes', conditionType: 'diabetes' }, { signal });
+  await api.searchDatasetHospitalDiets({ conditionType: '' });
+  assert.deepEqual(calls, [
+    { path: '/api/v1/datasets/hospital-diets?q=DD01-X&limit=5&offset=10&category=diabetes&conditionType=diabetes', options: { signal } },
+    { path: '/api/v1/datasets/hospital-diets?limit=30&offset=0', options: { signal: undefined } },
+  ]);
+});
+
 test('account diary and report methods require bearer authentication without demo namespaces', async () => {
   const calls = [];
   const api = createApiMethods({ async request(path, options) { calls.push({ path, options }); return null; } });

@@ -171,7 +171,7 @@ export default function PersonalizationScreen({ profile, onBack, onOpenMedicalRe
         <Text style={styles.sectionTitle}>Chỉ số nhân trắc</Text>
         <View style={styles.measureRow}><Measure label="Chiều cao" value={normalized.heightCm || '—'} unit="cm" /><Measure label="Cân nặng" value={normalized.weightKg || '—'} unit="kg" /></View>
         <View style={styles.bmiCard}><Text style={styles.bmiLabel}>Chỉ số BMI tham khảo</Text><Text style={styles.bmiValue}>{bmi ?? 'Chưa đủ dữ liệu'}</Text><Text style={styles.copy}>Chỉ số này không phải đánh giá hoặc chẩn đoán sức khỏe.</Text></View>
-        <Text style={styles.sectionTitle}>Tình trạng sức khỏe đã nhập</Text><Text style={styles.conditionText}>{normalized.conditionType || 'Chưa khai báo'}</Text>
+        <Text style={styles.sectionTitle}>Tình trạng sức khỏe đã nhập</Text><Text style={styles.conditionText}>{normalized.conditionType || 'Chưa khai báo'}</Text>{normalized.hospitalDietCode ? <Text style={styles.copy}>Mã chế độ ăn tham khảo do bạn chọn: {normalized.hospitalDietCode} · Không phải chẩn đoán hoặc chỉ định.</Text> : null}
         <TouchableOpacity accessibilityRole="button" style={styles.editProfileButton} onPress={onEditProfile}><Text style={styles.editProfileText}>Chỉnh sửa hồ sơ sức khỏe</Text></TouchableOpacity>
       </View>
       <Text style={styles.sectionTitle}>Cá nhân hóa thực đơn</Text>

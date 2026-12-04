@@ -102,6 +102,13 @@ test('profile parser validates every field, converts storage names and rejects o
   assert.throws(() => parseProfileInput({ ...profileInput, weightKg: 501 }), { code: 'INVALID_PROFILE' });
   assert.throws(() => parseProfileInput({ ...profileInput, allergies: ['milk', 'milk'] }), { code: 'INVALID_PROFILE' });
   assert.throws(() => parseProfileInput({ ...profileInput, mode: 'patient', medicalLimitsConfirmed: true }), { code: 'INVALID_PROFILE' });
+  assert.equal(parseProfileInput({ ...profileInput, hospitalDietCode: null }).hospital_diet_code, null);
+  const patient = { ...profileInput, mode: 'patient', hardLimits: { sodiumMg: { max: 2000 } }, medicalLimitsConfirmed: true };
+  assert.equal(parseProfileInput({ ...patient, hospitalDietCode: 'HF-12' }).hospital_diet_code, 'HF-12');
+  assert.throws(() => parseProfileInput({ ...patient, hospitalDietCode: 'hf-12' }), { code: 'INVALID_PROFILE' });
+  assert.equal(parseProfileInput({ ...profileInput, hospitalDietCode: 'HF-12' }).hospital_diet_code, 'HF-12');
+  assert.throws(() => parseProfileInput({ ...profileInput, hospitalDietCode: 'hf-12' }), { code: 'INVALID_PROFILE' });
+  assert.equal(toProfileDto({ ...parseProfileInput({ ...patient, hospitalDietCode: 'HF-12' }), hospital_diet_code: 'HF-12' }).hospitalDietCode, 'HF-12');
 });
 
 test('consent schema requires explicit booleans and only current required choices unblock processing', () => {
@@ -132,6 +139,15 @@ test('profile date-of-birth migration adds an optional date column without guess
   assert.match(migration, /grant update \(date_of_birth\) on public\.profiles to authenticated/i);
   assert.doesNotMatch(migration, /grant update on public\.profiles/i);
   assert.doesNotMatch(migration, /update public\.profiles/i);
+});
+
+test('hospital diet reference migration adds a bounded optional code with column-scoped grants', () => {
+  const migration = fs.readFileSync(path.join(__dirname, '../../supabase/migrations/202612040003_profile_hospital_diet_code.sql'), 'utf8');
+  assert.match(migration, /add column if not exists hospital_diet_code text/i);
+  assert.match(migration, /check \(hospital_diet_code is null or hospital_diet_code ~ '\^\[A-Z0-9-\]\{2,20\}\$'\)/i);
+  assert.match(migration, /grant insert \(hospital_diet_code\) on public\.profiles to authenticated/i);
+  assert.match(migration, /grant update \(hospital_diet_code\) on public\.profiles to authenticated/i);
+  assert.doesNotMatch(migration, /grant update on public\.profiles/i);
 });
 
 test('profile display-name migration keeps the normalized 3–30 character rule and allows spaces', () => {

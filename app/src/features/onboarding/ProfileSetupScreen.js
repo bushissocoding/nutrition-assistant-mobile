@@ -1,35 +1,45 @@
-import { useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, FlatList, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
 import TextInput from '../../shared/components/ScalableTextInput';
-import { colors, radius } from '../../theme/tokens';
-import { buildProfileDraft, calculateAdultBmi, createEmptyProfile, isValidProfileName, NUTRIENTS, RED_FLAG_SYMPTOMS, validateProfile } from '../profile/profile-model.cjs';
+import { colors } from '../../theme/tokens';
+import { buildProfileDraft, calculateAdultBmi, createEmptyProfile, isValidProfileName, NUTRIENTS, validateProfile } from '../profile/profile-model.cjs';
 import RulerPicker, { stepNumericValue } from './RulerPicker';
+import { api } from '../../services/api';
 import AgeWheelPicker from './AgeWheelPicker';
 
-const ACTIVITIES = [['low', 'Thấp'], ['moderate', 'Vừa'], ['high', 'Cao']];
-const CONDITIONS = [
-  ['unspecified', 'Không khai báo bệnh lý'],
-  ['heart-failure-stage-1-2', 'Suy tim giai đoạn 1 - 2'],
-  ['heart-failure-stage-3', 'Suy tim giai đoạn 3'],
-  ['heart-failure-stage-4', 'Suy tim giai đoạn 4 (suy tim mất bù)'],
-  ['acute-kidney-disease', 'Suy thận cấp'],
-  ['chronic-kidney-disease-stage-1-2', 'Suy thận mạn giai đoạn 1 - 2'],
-  ['chronic-kidney-disease-stage-3-4', 'Suy thận mạn giai đoạn 3 - 4'],
-  ['diabetes', 'Tiểu đường'],
-  ['hypertension', 'Tăng huyết áp'],
-  ['other', 'Tình trạng khác'],
-];
 const ALLERGY_OPTIONS = ['Cá', 'Hải sản', 'Đậu phộng', 'Trứng', 'Sữa', 'Đậu nành', 'Lúa mì', 'Mè'];
-const STEP_COUNT = 7;
+const STEP_COUNT = 6;
+const HOSPITAL_DIET_PAGE_LIMIT = 100;
+const HOSPITAL_DIET_MAX_PAGES = 5;
 
-export default function ProfileSetupScreen({ onComplete, initialProfile, onBack, onWithdrawConsent }) {
+function normalizeSearchText(value) {
+  return String(value ?? '')
+    .replace(/[Đđ]/g, 'd')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function getDiseaseDisplayName(record) {
+  const name = String(record?.name || '').trim();
+  return record?.ageGroup === 'pediatric' ? `${name} (Trẻ em)` : name;
+}
+
+export default function ProfileSetupScreen({ onComplete, initialProfile, onBack, onWithdrawConsent, saving = false }) {
   const [profile, setProfile] = useState(() => ({ ...createEmptyProfile(), ...(initialProfile || {}) }));
   const [allergyText, setAllergyText] = useState((initialProfile?.allergies || []).join(', '));
-  const [limitInputs, setLimitInputs] = useState(() => Object.fromEntries(NUTRIENTS.flatMap(({ key }) => [[`${key}Min`, initialProfile?.hardLimits?.[key]?.min == null ? '' : String(initialProfile.hardLimits[key].min)], [`${key}Max`, initialProfile?.hardLimits?.[key]?.max == null ? '' : String(initialProfile.hardLimits[key].max)]])));
+  const [limitInputs] = useState(() => Object.fromEntries(NUTRIENTS.flatMap(({ key }) => [[`${key}Min`, initialProfile?.hardLimits?.[key]?.min == null ? '' : String(initialProfile.hardLimits[key].min)], [`${key}Max`, initialProfile?.hardLimits?.[key]?.max == null ? '' : String(initialProfile.hardLimits[key].max)]])));
   const [step, setStep] = useState(0);
   const [attempted, setAttempted] = useState(false);
+  const [hospitalDiets, setHospitalDiets] = useState([]);
+  const [hospitalDietsLoaded, setHospitalDietsLoaded] = useState(false);
+  const [hospitalDietsLoading, setHospitalDietsLoading] = useState(false);
+  const [hospitalDietNotice, setHospitalDietNotice] = useState('');
+  const [diseaseQuery, setDiseaseQuery] = useState('');
+
   const errors = useMemo(() => {
     const result = validateProfile(buildProfileDraft(profile, allergyText, limitInputs), limitInputs);
     if (!isValidProfileName(profile.username)) result.username = 'Tên hiển thị gồm 3–30 chữ cái hoặc số; có thể dùng dấu cách, . _ -.';
@@ -37,49 +47,204 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
   }, [profile, allergyText, limitInputs]);
   const selectedAllergies = allergyText.split(',').map(value => value.trim()).filter(Boolean);
   const bmi = calculateAdultBmi(profile);
-  const isPatient = profile.mode === 'patient';
-  const hasRedFlag = profile.mode === 'healthy' && profile.redFlags.length > 0;
 
-  function setField(key, value) { setProfile(current => ({ ...current, [key]: value })); }
-  function toggleFlag(key) { setProfile(current => ({ ...current, redFlags: current.redFlags.includes(key) ? current.redFlags.filter(item => item !== key) : [...current.redFlags, key] })); }
+  useEffect(() => {
+    if (step !== 4 || hospitalDietsLoaded) return undefined;
+    const controller = new AbortController();
+    let active = true;
+    setHospitalDietsLoading(true);
+    setHospitalDietNotice('');
+
+    (async () => {
+      const collected = [];
+      const seen = new Set();
+      let offset = 0;
+      for (let page = 0; page < HOSPITAL_DIET_MAX_PAGES; page += 1) {
+        const result = await api.searchDatasetHospitalDiets(
+          { limit: HOSPITAL_DIET_PAGE_LIMIT, offset },
+          { signal: controller.signal },
+        );
+        const items = Array.isArray(result?.items) ? result.items : [];
+        for (const item of items) {
+          const key = item?.id || item?.code;
+          if (!key || seen.has(key)) continue;
+          seen.add(key);
+          collected.push(item);
+        }
+        const hasMore = Boolean(result?.pagination?.hasMore);
+        if (!hasMore || items.length === 0) break;
+        offset += items.length;
+      }
+      if (!active) return;
+      setHospitalDiets(collected);
+      setHospitalDietsLoaded(true);
+      setHospitalDietsLoading(false);
+    })().catch(() => {
+      if (!active) return;
+      setHospitalDiets([]);
+      setHospitalDietsLoading(false);
+      setHospitalDietNotice('Không tải được danh sách bệnh lúc này. Bạn vẫn có thể chọn Không khai báo bệnh lý hoặc bỏ qua.');
+    });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [step, hospitalDietsLoaded]);
+
+  const indexedHospitalDiets = useMemo(
+    () => hospitalDiets.map(record => {
+      const displayName = getDiseaseDisplayName(record);
+      return {
+        record,
+        key: record.id || record.code,
+        label: displayName,
+        searchName: normalizeSearchText(displayName),
+        searchCode: normalizeSearchText(record?.code),
+      };
+    }),
+    [hospitalDiets],
+  );
+
+  const normalizedDiseaseQuery = useMemo(() => normalizeSearchText(diseaseQuery), [diseaseQuery]);
+  const filteredHospitalDiets = useMemo(() => {
+    if (!normalizedDiseaseQuery) return indexedHospitalDiets;
+    return indexedHospitalDiets.filter(entry => entry.searchName.includes(normalizedDiseaseQuery) || entry.searchCode.includes(normalizedDiseaseQuery));
+  }, [indexedHospitalDiets, normalizedDiseaseQuery]);
+
+  const showUnspecifiedOption = !normalizedDiseaseQuery || normalizeSearchText('Không khai báo bệnh lý').includes(normalizedDiseaseQuery);
+
+  const diseaseListData = useMemo(() => {
+    const rows = [];
+    if (showUnspecifiedOption) {
+      rows.push({ key: '__unspecified__', isUnspecified: true, label: 'Không khai báo bệnh lý' });
+    }
+    for (const entry of filteredHospitalDiets) {
+      rows.push(entry);
+    }
+    return rows;
+  }, [filteredHospitalDiets, showUnspecifiedOption]);
+
+  function setField(key, value) {
+    setProfile(current => ({ ...current, [key]: value }));
+  }
+
+  const clearDiseaseSelection = useCallback(() => {
+    setProfile(current => ({ ...current, hospitalDietCode: null, conditionType: 'unspecified' }));
+  }, []);
+
+  const selectHospitalDiet = useCallback(record => {
+    const nextCode = typeof record?.code === 'string' && /^[A-Z0-9-]{2,20}$/.test(record.code) ? record.code : null;
+    const nextCondition = Array.isArray(record?.conditionTypes) && record.conditionTypes.length > 0
+      ? record.conditionTypes[0]
+      : 'other';
+    setProfile(current => ({
+      ...current,
+      hospitalDietCode: nextCode,
+      conditionType: nextCode ? nextCondition : 'unspecified',
+    }));
+  }, []);
+
   function toggleAllergy(option) {
     const current = allergyText.split(',').map(value => value.trim()).filter(Boolean);
     const exists = current.some(value => value.toLocaleLowerCase() === option.toLocaleLowerCase());
     setAllergyText((exists ? current.filter(value => value.toLocaleLowerCase() !== option.toLocaleLowerCase()) : [...current, option]).join(', '));
   }
-  function errorFor(key) { return attempted && errors[key] ? <Text accessibilityRole="alert" style={styles.error}>{errors[key]}</Text> : null; }
+
+  function errorFor(key) {
+    return attempted && errors[key] ? <Text accessibilityRole="alert" style={styles.error}>{errors[key]}</Text> : null;
+  }
+
   function goForward() {
     setAttempted(true);
     const requiredKey = ({ 1: 'weightKg', 2: 'heightCm', 3: 'age' })[step];
     if (requiredKey && errors[requiredKey]) return;
-    if (step === 5 && isPatient && (errors.medicalLimitsConfirmed || NUTRIENTS.some(({ key }) => errors[`${key}Min`] || errors[`${key}Max`]))) return;
     if (step < STEP_COUNT - 1) { setAttempted(false); setStep(value => value + 1); return; }
     const next = buildProfileDraft(profile, allergyText, limitInputs);
     if (Object.keys(errors).length) return;
     onComplete(next);
   }
+
   function skipStep() {
     if (step === 0) setField('gender', 'unspecified');
-    if (step === 4) setField('conditionType', 'unspecified');
-    if (step === 6) {
+    if (step === 4) clearDiseaseSelection();
+    if (step === STEP_COUNT - 1) {
       const next = buildProfileDraft(profile, allergyText, limitInputs);
-      const nextErrors = errors;
-      if (Object.keys(nextErrors).length) { setAttempted(true); return; }
-      onComplete(next); return;
+      if (Object.keys(errors).length) { setAttempted(true); return; }
+      onComplete(next);
+      return;
     }
-    setAttempted(false); setStep(value => Math.min(STEP_COUNT - 1, value + 1));
+    setAttempted(false);
+    setStep(value => Math.min(STEP_COUNT - 1, value + 1));
   }
 
-  const stepTitles = ['Giới tính', 'Bạn nặng bao nhiêu?', 'Bạn cao bao nhiêu?', 'Bạn bao nhiêu tuổi?', 'Bạn đang bị bệnh gì?', 'Tình trạng sức khỏe', 'Bạn có dị ứng gì không?'];
-  const stepSubtitles = ['Hãy chọn giới tính của bạn.', '', '', '', 'Chọn một mục hoặc bỏ qua nếu không muốn trả lời.', 'Chỉ ghi nhận thông tin tham khảo. Không dùng để chẩn đoán hoặc tự đặt chỉ tiêu.', 'Chọn tất cả thực phẩm bạn cần tránh.'];
+  const stepTitles = ['Giới tính', 'Bạn nặng bao nhiêu?', 'Bạn cao bao nhiêu?', 'Bạn bao nhiêu tuổi?', 'Bạn đang bị bệnh gì?', 'Bạn có dị ứng gì không?'];
+  const stepSubtitles = ['Hãy chọn giới tính của bạn.', '', '', '', 'Tìm và chọn một mục hoặc bỏ qua nếu không muốn trả lời.', 'Chọn tất cả thực phẩm bạn cần tránh.'];
+  const unspecifiedSelected = !profile.hospitalDietCode && profile.conditionType === 'unspecified';
+
+  const renderDiseaseRow = useCallback(({ item }) => {
+    if (item.isUnspecified) {
+      return <DiseaseOptionRow label={item.label} selected={unspecifiedSelected} onPress={clearDiseaseSelection} />;
+    }
+    const selected = Boolean(item.record?.code) && profile.hospitalDietCode === item.record.code;
+    return <DiseaseOptionRow label={item.label} selected={selected} onPress={() => selectHospitalDiet(item.record)} />;
+  }, [clearDiseaseSelection, profile.hospitalDietCode, selectHospitalDiet, unspecifiedSelected]);
+
+  const diseaseKeyExtractor = useCallback(item => item.key, []);
 
   return <View style={styles.screen}>
     <View testID="profile-setup-top-bar" style={styles.topBar}>
       {step > 0 || onBack ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={step ? 'Quay lại bước trước' : 'Quay lại'} style={styles.topBack} onPress={() => step ? (setAttempted(false), setStep(value => value - 1)) : onBack?.()}><AppIcon name="chevron-left" size={22} /></TouchableOpacity> : <View style={styles.topBack} />}
       <View style={styles.progressTrack} accessibilityRole="progressbar" accessibilityLabel={`Bước ${step + 1} trên ${STEP_COUNT}`} accessibilityValue={{ min: 0, max: STEP_COUNT, now: step + 1 }}><View style={[styles.progressFill, { width: `${((step + 1) / STEP_COUNT) * 100}%` }]} /></View>
-      {step === 0 || step === 4 || step === 6 || (step === 5 && !isPatient) ? <TouchableOpacity accessibilityRole="button" style={styles.skipButton} onPress={skipStep}><Text style={styles.skipText}>Bỏ qua</Text></TouchableOpacity> : <View style={styles.skipSpace} />}
+      {step === 0 || step === 4 || step === STEP_COUNT - 1 ? <TouchableOpacity accessibilityRole="button" disabled={saving && step === STEP_COUNT - 1} style={styles.skipButton} onPress={skipStep}><Text style={styles.skipText}>Bỏ qua</Text></TouchableOpacity> : <View style={styles.skipSpace} />}
     </View>
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" scrollEnabled={step !== 3}>
+    {step === 3 ? (
+      <View style={styles.fixedStepContent}>
+        <Text accessibilityRole="header" style={styles.title}>{stepTitles[step]}</Text>
+        <AgeStep value={profile.age} onChange={value => setField('age', value)} error={errorFor('age')} />
+      </View>
+    ) : step === 4 ? (
+      <View style={styles.fixedStepContent}>
+        <Text accessibilityRole="header" style={styles.title}>{stepTitles[step]}</Text>
+        <Text style={styles.subtitle}>{stepSubtitles[step]}</Text>
+        <View style={styles.diseaseStep}>
+          <View style={styles.searchBarRow}>
+            <TextInput
+              accessibilityLabel="Tìm kiếm bệnh hoặc mã bệnh"
+              value={diseaseQuery}
+              onChangeText={setDiseaseQuery}
+              style={styles.searchInput}
+              placeholder="Tìm theo tên bệnh hoặc mã bệnh..."
+              placeholderTextColor="#8393AE"
+              returnKeyType="search"
+              autoCorrect={false}
+            />
+            {diseaseQuery.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Xóa từ khóa tìm kiếm" style={styles.searchClearButton} onPress={() => setDiseaseQuery('')}><AppIcon name="x" size={17} color="#5F6F8D" /></TouchableOpacity>}
+          </View>
+          {hospitalDietsLoading ? <View style={styles.loadingRow}><ActivityIndicator color={colors.primary} /><Text style={styles.loadingText}>Đang tải danh sách bệnh...</Text></View> : null}
+          {hospitalDietNotice ? <Text style={styles.noticeText}>{hospitalDietNotice}</Text> : null}
+          <FlatList
+            accessibilityRole="radiogroup"
+            accessibilityLabel="Chọn một tình trạng sức khỏe"
+            data={diseaseListData}
+            keyExtractor={diseaseKeyExtractor}
+            renderItem={renderDiseaseRow}
+            extraData={profile.hospitalDietCode || profile.conditionType}
+            style={styles.diseaseFlatList}
+            contentContainerStyle={styles.conditionList}
+            keyboardShouldPersistTaps="handled"
+            initialNumToRender={14}
+            maxToRenderPerBatch={12}
+            windowSize={7}
+            ListEmptyComponent={!hospitalDietsLoading && !hospitalDietNotice && normalizedDiseaseQuery ? (
+              <Text style={styles.emptySearchText}>Không tìm thấy bệnh phù hợp với từ khóa đã nhập.</Text>
+            ) : null}
+            ListFooterComponent={<Text style={styles.conditionDisclaimer}>Lựa chọn này chỉ được lưu như thông tin bạn tự khai báo. Không suy ra chẩn đoán hay chỉ tiêu dinh dưỡng.</Text>}
+          />
+        </View>
+      </View>
+    ) : (
+    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text accessibilityRole="header" style={styles.title}>{stepTitles[step]}</Text>
       {!!stepSubtitles[step] && <Text style={styles.subtitle}>{stepSubtitles[step]}</Text>}
 
@@ -95,30 +260,8 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
 
       {step === 1 && <NumericStep key="weight" testID="weight-ruler" title="Bạn nặng bao nhiêu?" value={profile.weightKg} unit="kg" label="Cân nặng tính bằng kilogram" rulerLabel="Thước chọn cân nặng" defaultValue={60} min={2} max={500} step={0.1} majorEvery={10} mediumEvery={5} tickWidth={12} onChange={value => setField('weightKg', value)} onMinus={() => setField('weightKg', stepNumericValue(profile.weightKg, 60, -1, 2, 500, 1))} onPlus={() => setField('weightKg', stepNumericValue(profile.weightKg, 60, 1, 2, 500, 1))} error={errorFor('weightKg')} />}
       {step === 2 && <NumericStep key="height" testID="height-ruler" title="Bạn cao bao nhiêu?" value={profile.heightCm} unit="cm" label="Chiều cao tính bằng centimet" rulerLabel="Thước chọn chiều cao" defaultValue={160} min={50} max={260} step={0.5} majorEvery={10} mediumEvery={2} tickWidth={14} onChange={value => setField('heightCm', value)} onMinus={() => setField('heightCm', stepNumericValue(profile.heightCm, 160, -1, 50, 260, 1))} onPlus={() => setField('heightCm', stepNumericValue(profile.heightCm, 160, 1, 50, 260, 1))} error={errorFor('heightCm')} />}
-      {step === 3 && <AgeStep value={profile.age} onChange={value => setField('age', value)} error={errorFor('age')} />}
-
-      {step === 4 && <View accessibilityRole="radiogroup" accessibilityLabel="Chọn một tình trạng sức khỏe" style={styles.conditionList}>
-        {CONDITIONS.map(([key, label]) => <TouchableOpacity
-          key={key}
-          accessibilityRole="radio"
-          accessibilityLabel={label}
-          accessibilityState={{ selected: profile.conditionType === key }}
-          style={[styles.conditionRow, profile.conditionType === key && styles.conditionSelected]}
-          onPress={() => setField('conditionType', key)}
-        ><View style={[styles.conditionRadio, profile.conditionType === key && styles.conditionRadioSelected]}><View style={[styles.conditionRadioDot, profile.conditionType === key && styles.conditionDotSelected]} /></View><Text style={[styles.conditionText, profile.conditionType === key && styles.conditionTextSelected]}>{label}</Text></TouchableOpacity>)}
-        <Text style={styles.conditionDisclaimer}>Lựa chọn này chỉ được lưu như thông tin bạn tự khai báo. Không suy ra chẩn đoán hay chỉ tiêu dinh dưỡng.</Text>
-      </View>}
 
       {step === 5 && <View style={styles.stepBody}>
-        <Text style={styles.prompt}>Bạn muốn dùng loại hồ sơ nào?</Text>
-        <View accessibilityRole="radiogroup" accessibilityLabel="Chọn chế độ hồ sơ" style={styles.modeRow}>{[['healthy', 'Tham khảo cơ bản'], ['patient', 'Theo chỉ tiêu đã được bác sĩ xác nhận']].map(([key, label]) => <TouchableOpacity key={key} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ selected: profile.mode === key }} style={[styles.modeCard, profile.mode === key && styles.modeSelected]} onPress={() => setField('mode', key)}><Text style={[styles.modeText, profile.mode === key && styles.modeTextSelected]}>{label}</Text></TouchableOpacity>)}</View>
-        <Text style={styles.label}>Mức độ vận động</Text><View accessibilityRole="radiogroup" accessibilityLabel="Mức độ vận động" style={styles.modeRow}>{ACTIVITIES.map(([key, label]) => <TouchableOpacity key={key} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ selected: profile.activityLevel === key }} style={[styles.chip, profile.activityLevel === key && styles.chipSelected]} onPress={() => setField('activityLevel', key)}><Text style={[styles.chipText, profile.activityLevel === key && styles.chipTextSelected]}>{label}</Text></TouchableOpacity>)}</View>
-        {isPatient ? <View style={styles.limitCard}><Text style={styles.heading}>Chỉ tiêu đã đối chiếu với bác sĩ</Text><Text style={styles.small}>Chỉ nhập khoảng dinh dưỡng có trong hướng dẫn đã xác nhận. Không tự đặt ngưỡng điều trị.</Text>{NUTRIENTS.map(nutrient => <View key={nutrient.key}><View style={styles.inputRow}><Field label={`${nutrient.label} min (${nutrient.unit})`} value={limitInputs[`${nutrient.key}Min`]} onChangeText={value => setLimitInputs(current => ({ ...current, [`${nutrient.key}Min`]: value }))} keyboardType="decimal-pad" placeholder="Min" /><Field label={`${nutrient.label} max (${nutrient.unit})`} value={limitInputs[`${nutrient.key}Max`]} onChangeText={value => setLimitInputs(current => ({ ...current, [`${nutrient.key}Max`]: value }))} keyboardType="decimal-pad" placeholder="Max" /></View>{attempted && (errors[`${nutrient.key}Min`] || errors[`${nutrient.key}Max`]) && <Text style={styles.error}>{errors[`${nutrient.key}Min`] || errors[`${nutrient.key}Max`]}</Text>}</View>)}
-          <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel="Xác nhận đã đối chiếu các giới hạn với bác sĩ" accessibilityState={{ checked: profile.medicalLimitsConfirmed }} style={styles.checkRow} onPress={() => setField('medicalLimitsConfirmed', !profile.medicalLimitsConfirmed)}><View style={[styles.checkbox, profile.medicalLimitsConfirmed && styles.checkboxOn]}>{profile.medicalLimitsConfirmed && <AppIcon name="check" size={14} color="white" />}</View><Text style={styles.checkLabel}>Tôi đã đối chiếu chỉ tiêu với hướng dẫn của bác sĩ.</Text></TouchableOpacity>{errorFor('medicalLimitsConfirmed')}</View> : <View style={styles.screening}><Text style={styles.heading}>Dấu hiệu cần lưu ý</Text><Text style={styles.small}>Đây không phải công cụ chẩn đoán. Triệu chứng nghiêm trọng cần được nhân viên y tế đánh giá.</Text>{RED_FLAG_SYMPTOMS.map(item => <TouchableOpacity key={item.key} accessibilityRole="checkbox" accessibilityLabel={item.label} accessibilityState={{ checked: profile.redFlags.includes(item.key) }} style={styles.checkRow} onPress={() => toggleFlag(item.key)}><View style={[styles.checkbox, profile.redFlags.includes(item.key) && styles.checkboxOn]}>{profile.redFlags.includes(item.key) && <AppIcon name="check" size={14} color="white" />}</View><Text style={styles.checkLabel}>{item.label}</Text></TouchableOpacity>)}
-          <Text style={styles.label}>Ghi chú tùy chọn</Text><TextInput accessibilityLabel="Triệu chứng hoặc ghi chú (tùy chọn)" value={profile.symptomNotes} onChangeText={value => setField('symptomNotes', value)} style={[styles.input, styles.multiline]} multiline maxLength={501} placeholder="Chỉ dùng nội dung tổng hợp" />{errorFor('symptomNotes')}{hasRedFlag && <Text accessibilityRole="alert" style={styles.error}>Đã đánh dấu dấu hiệu cảnh báo. App không tạo thực đơn cho hồ sơ này.</Text>}</View>}
-      </View>}
-
-      {step === 6 && <View style={styles.stepBody}>
         <Field label="Tên hiển thị" value={profile.username || ''} onChangeText={value => setField('username', value)} placeholder="Ví dụ: Nguyễn Văn An" />{errorFor('username')}
         <View style={styles.allergyIllustration}><AppIcon name="shield-alert" size={55} color="#37B6D6" style={styles.allergySymbol} /><View style={styles.bubbleOne} /><View style={styles.bubbleTwo} /><View style={styles.bubbleThree} /></View>
         <View style={styles.allergyInputBox}>
@@ -133,11 +276,27 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
         <TouchableOpacity accessibilityRole="button" style={styles.noAllergy} onPress={() => setAllergyText('')}><Text style={styles.noAllergyText}>Tôi không khai báo dị ứng</Text></TouchableOpacity>
         {bmi != null && <Text style={styles.helper}>BMI tham khảo: {bmi}. Chỉ là phép tính từ số liệu đã nhập, không phải chẩn đoán.</Text>}
       </View>}
-      {attempted && Object.keys(errors).length > 0 && step === 6 && <Text accessibilityRole="alert" style={styles.errorSummary}>Cần kiểm tra các thông tin hồ sơ trước khi lưu.</Text>}
+      {attempted && Object.keys(errors).length > 0 && step === STEP_COUNT - 1 && <Text accessibilityRole="alert" style={styles.errorSummary}>Cần kiểm tra các thông tin hồ sơ trước khi lưu.</Text>}
     </ScrollView>
-    <View style={styles.footer}><TouchableOpacity accessibilityRole="button" accessibilityLabel={step === STEP_COUNT - 1 ? 'Lưu hồ sơ' : 'Tiếp tục'} style={styles.continueButton} onPress={goForward}><View style={styles.continueContent}><Text style={styles.continueText}>{step === STEP_COUNT - 1 ? "Lưu hồ sơ" : "Tiếp tục"}</Text><AppIcon name="arrow-right" size={18} color="white" /></View></TouchableOpacity><Text style={styles.footerNote}>Thông tin tham khảo · không phải chẩn đoán hoặc tư vấn y tế</Text>{onWithdrawConsent && <TouchableOpacity accessibilityRole="button" style={styles.withdrawButton} onPress={onWithdrawConsent}><Text style={styles.withdrawText}>Thu hồi quyền xử lý dữ liệu</Text></TouchableOpacity>}</View>
+    )}
+    <View style={styles.footer}><TouchableOpacity accessibilityRole="button" accessibilityLabel={step === STEP_COUNT - 1 ? 'Lưu hồ sơ' : 'Tiếp tục'} accessibilityState={{ busy: saving && step === STEP_COUNT - 1, disabled: saving && step === STEP_COUNT - 1 }} disabled={saving && step === STEP_COUNT - 1} style={[styles.continueButton, saving && step === STEP_COUNT - 1 && styles.continueButtonDisabled]} onPress={goForward}>{saving && step === STEP_COUNT - 1 ? <View style={styles.savingRow}><ActivityIndicator color="white" size="small" /><Text style={styles.continueText}>Đang lưu hồ sơ...</Text></View> : <View style={styles.continueContent}><Text style={styles.continueText}>{step === STEP_COUNT - 1 ? "Lưu hồ sơ" : "Tiếp tục"}</Text><AppIcon name="arrow-right" size={18} color="white" /></View>}</TouchableOpacity><Text style={styles.footerNote}>Thông tin tham khảo · không phải chẩn đoán hoặc tư vấn y tế</Text>{onWithdrawConsent && <TouchableOpacity accessibilityRole="button" style={styles.withdrawButton} onPress={onWithdrawConsent}><Text style={styles.withdrawText}>Thu hồi quyền xử lý dữ liệu</Text></TouchableOpacity>}</View>
   </View>;
 }
+
+const DiseaseOptionRow = memo(function DiseaseOptionRow({ label, selected, onPress }) {
+  return (
+    <TouchableOpacity
+      accessibilityRole="radio"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      style={[styles.conditionRow, selected && styles.conditionSelected]}
+      onPress={onPress}
+    >
+      <View style={[styles.conditionRadio, selected && styles.conditionRadioSelected]}>{selected ? <View style={styles.conditionRadioDot} /> : null}</View>
+      <Text style={[styles.conditionText, selected && styles.conditionTextSelected]}>{label}</Text>
+    </TouchableOpacity>
+  );
+});
 
 function GenderCard({ label, icon, value, selected, onPress }) {
   const isFemale = value === 'female';
@@ -219,19 +378,91 @@ function Field({ label, value, onChangeText, keyboardType = 'default', placehold
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, width: '100%', backgroundColor: colors.surface }, topBar: { height: 96, paddingTop: 12, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15, gap: 12 }, topBack: { width: 48, height: 48, borderWidth: 1, borderColor: '#9AA8C3', borderRadius: 12, alignItems: 'center', justifyContent: 'center' }, progressTrack: { flex: 1, height: 7, borderRadius: 4, backgroundColor: '#E6EAF1', overflow: 'hidden' }, progressFill: { height: '100%', borderRadius: 4, backgroundColor: '#26314F' }, skipButton: { minHeight: 48, minWidth: 48, alignItems: 'flex-end', justifyContent: 'center' }, skipText: { color: colors.text, fontSize: 13, fontWeight: '800' }, skipSpace: { width: 44 },
-  content: { paddingHorizontal: 16, paddingTop: 22, paddingBottom: 18, flexGrow: 1 }, stepLabel: { color: colors.primary, letterSpacing: 1, fontSize: 10, fontWeight: '900' }, title: { color: '#26314F', fontSize: 26, lineHeight: 33, fontWeight: '900' }, subtitle: { color: '#5F6F8D', fontSize: 14, lineHeight: 20, marginTop: 8 }, demoBanner: { backgroundColor: '#EFF4FF', borderRadius: 11, padding: 10, marginTop: 12 }, demoTitle: { color: colors.primaryDark, fontSize: 10, fontWeight: '900', letterSpacing: 0.4 }, small: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 4 }, stepBody: { flex: 1, paddingTop: 24 }, prompt: { color: colors.text, fontSize: 17, fontWeight: '800', textAlign: 'center', marginVertical: 13 }, helper: { color: '#5F6F8D', fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 11 },
-  genderGrid: { flexDirection: 'row', gap: 16, marginTop: 37 }, genderCard: { flex: 1, minWidth: 0, minHeight: 120, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F4FA', borderWidth: 1, borderColor: '#D9E1EF', borderRadius: 20, position: 'relative' }, genderFemale: { backgroundColor: '#DE2947', borderColor: '#DE2947' }, genderMale: { backgroundColor: colors.primary, borderColor: colors.primary }, genderIcon: { marginBottom: 7 }, genderText: { color: '#62728F', fontSize: 15, fontWeight: '800' }, whiteText: { color: 'white' }, genderCheck: { position: 'absolute', top: 10, right: 10, width: 26, height: 26, overflow: 'hidden', borderRadius: 13, backgroundColor: 'white', alignItems: 'center', justifyContent: 'center' },
-  noAnswer: { minHeight: 56, borderRadius: 13, backgroundColor: '#D3E5FF', alignItems: 'center', justifyContent: 'center', marginTop: 31 }, noAnswerSelected: { borderWidth: 2, borderColor: colors.primary }, noAnswerText: { color: colors.primaryDark, fontSize: 14, fontWeight: '900' }, noAnswerTextSelected: { color: colors.primary },
-  valueSwitch: { alignSelf: 'center', width: 164, minHeight: 54, borderRadius: 16, borderWidth: 4, borderColor: '#C8CCD4', backgroundColor: '#26314F', alignItems: 'center', justifyContent: 'center', marginTop: 13 }, unitPill: { color: 'white', fontSize: 14, fontWeight: '800' }, valueRow: { minHeight: 96, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 27 }, bigInput: { minHeight: 64, minWidth: 112, maxWidth: 160, color: '#26314F', fontSize: 48, fontWeight: '900', textAlign: 'center', padding: 0 }, bigUnit: { color: '#5F6F8D', fontSize: 18, fontWeight: '800' }, adjust: { width: 48, height: 48, borderRadius: 18, backgroundColor: '#EFF3FC', alignItems: 'center', justifyContent: 'center' },
+  screen: { flex: 1, width: '100%', backgroundColor: colors.surface },
+  topBar: { height: 96, paddingTop: 12, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15, gap: 12 },
+  topBack: { width: 48, height: 48, borderWidth: 1, borderColor: '#9AA8C3', borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+
+  progressTrack: { flex: 1, height: 7, borderRadius: 4, backgroundColor: '#E6EAF1', overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 4, backgroundColor: '#26314F' },
+  skipButton: { minHeight: 48, minWidth: 48, alignItems: 'flex-end', justifyContent: 'center' },
+  skipText: { color: colors.text, fontSize: 13, fontWeight: '800' },
+  skipSpace: { width: 44 },
+  content: { paddingHorizontal: 16, paddingTop: 22, paddingBottom: 18, flexGrow: 1 },
+  fixedStepContent: { flex: 1, paddingHorizontal: 16, paddingTop: 22 },
+  title: { color: '#26314F', fontSize: 26, lineHeight: 33, fontWeight: '900' },
+  subtitle: { color: '#5F6F8D', fontSize: 14, lineHeight: 20, marginTop: 8 },
+  stepBody: { flex: 1, paddingTop: 24 },
+  helper: { color: '#5F6F8D', fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 11 },
+  genderGrid: { flexDirection: 'row', gap: 16, marginTop: 37 },
+  genderCard: { flex: 1, minWidth: 0, minHeight: 120, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F4FA', borderWidth: 1, borderColor: '#D9E1EF', borderRadius: 20, position: 'relative' },
+  genderFemale: { backgroundColor: '#DE2947', borderColor: '#DE2947' },
+  genderMale: { backgroundColor: colors.primary, borderColor: colors.primary },
+  genderIcon: { marginBottom: 7 },
+  genderText: { color: '#62728F', fontSize: 15, fontWeight: '800' },
+  whiteText: { color: 'white' },
+  genderCheck: { position: 'absolute', top: 10, right: 10, width: 26, height: 26, overflow: 'hidden', borderRadius: 13, backgroundColor: 'white', alignItems: 'center', justifyContent: 'center' },
+  noAnswer: { minHeight: 56, borderRadius: 13, backgroundColor: '#D3E5FF', alignItems: 'center', justifyContent: 'center', marginTop: 31 },
+  noAnswerSelected: { borderWidth: 2, borderColor: colors.primary },
+  noAnswerText: { color: colors.primaryDark, fontSize: 14, fontWeight: '900' },
+  noAnswerTextSelected: { color: colors.primary },
+  valueSwitch: { alignSelf: 'center', width: 164, minHeight: 54, borderRadius: 16, borderWidth: 4, borderColor: '#C8CCD4', backgroundColor: '#26314F', alignItems: 'center', justifyContent: 'center', marginTop: 13 },
+  unitPill: { color: 'white', fontSize: 14, fontWeight: '800' },
+  valueRow: { minHeight: 96, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 27 },
+  bigInput: { minHeight: 64, minWidth: 112, maxWidth: 160, color: '#26314F', fontSize: 48, fontWeight: '900', textAlign: 'center', padding: 0 },
+  bigUnit: { color: '#5F6F8D', fontSize: 18, fontWeight: '800' },
+  adjust: { width: 48, height: 48, borderRadius: 18, backgroundColor: '#EFF3FC', alignItems: 'center', justifyContent: 'center' },
+
   ageStep: { alignItems: 'center', justifyContent: 'center', flex: 1, paddingVertical: 8 },
   ageQuickInputRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14, paddingHorizontal: 14, height: 46, borderRadius: 23, backgroundColor: '#F1F5FF', borderWidth: 1, borderColor: '#D6E2FA' },
   ageQuickLabel: { color: '#5F6F8D', fontSize: 12, fontWeight: '700' },
   ageQuickInput: { minWidth: 48, height: 34, borderRadius: 10, backgroundColor: 'white', borderWidth: 1, borderColor: '#C6DDFF', color: colors.primaryDark, fontSize: 16, fontWeight: '900', textAlign: 'center', paddingHorizontal: 8, paddingVertical: 0 },
   ageQuickUnit: { color: '#5F6F8D', fontSize: 12, fontWeight: '700' },
-  conditionList: { marginTop: 20, gap: 8 }, conditionRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 13, borderRadius: 14, borderWidth: 1, borderColor: '#F0F2F7', backgroundColor: 'white', shadowColor: '#26314F', shadowOpacity: 0.04, shadowRadius: 6, elevation: 1 }, conditionSelected: { backgroundColor: colors.primary, borderWidth: 3, borderColor: '#C7DAFF' }, conditionRadio: { width: 21, height: 21, borderRadius: 11, borderWidth: 2, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center' }, conditionRadioSelected: { borderColor: 'white' }, conditionRadioDot: { width: 9, height: 9, borderRadius: 5 }, conditionDotSelected: { backgroundColor: 'white' }, conditionText: { flex: 1, color: '#536887', fontSize: 14, fontWeight: '700' }, conditionTextSelected: { color: 'white' }, conditionDisclaimer: { color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 6 },
-  modeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 9 }, modeCard: { flex: 1, minWidth: 136, minHeight: 48, padding: 9, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 11 }, modeSelected: { backgroundColor: colors.softBlue, borderColor: colors.primary }, modeText: { color: colors.text, fontWeight: '700', fontSize: 11, lineHeight: 16, textAlign: 'center' }, modeTextSelected: { color: colors.primaryDark }, label: { color: colors.text, fontWeight: '700', fontSize: 11, marginTop: 12 }, chip: { minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: colors.softBlue, paddingHorizontal: 12, paddingVertical: 7 }, chipSelected: { backgroundColor: colors.primary }, chipText: { color: colors.primary, fontWeight: '700', fontSize: 11 }, chipTextSelected: { color: 'white' },
-  limitCard: { padding: 11, marginTop: 15, borderRadius: 12, backgroundColor: '#F5F8FF' }, heading: { color: colors.text, fontSize: 13, fontWeight: '800' }, inputRow: { flexDirection: 'row', gap: 7 }, field: { flex: 1, minWidth: 90 }, input: { minHeight: 48, backgroundColor: '#F7F9FD', borderColor: colors.border, borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, marginTop: 4, color: colors.text, fontSize: 13 }, screening: { padding: 11, marginTop: 15, borderRadius: 12, backgroundColor: '#F5F8FF' }, checkRow: { flexDirection: 'row', gap: 9, alignItems: 'flex-start', minHeight: 48, paddingVertical: 8 }, checkbox: { width: 22, height: 22, borderWidth: 1.5, borderColor: '#9AA8C3', borderRadius: 6, alignItems: 'center', justifyContent: 'center' }, checkboxOn: { backgroundColor: colors.primary, borderColor: colors.primary }, checkLabel: { flex: 1, color: colors.text, fontSize: 11, lineHeight: 16 }, multiline: { minHeight: 65, textAlignVertical: 'top', paddingTop: 9 },
-  allergyIllustration: { height: 150, borderRadius: 17, backgroundColor: '#EAF3FF', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', alignSelf: 'stretch', marginVertical: 4 }, allergySymbol: { zIndex: 1 }, bubbleOne: { position: 'absolute', top: 22, left: 36, width: 29, height: 29, borderRadius: 15, backgroundColor: '#C9E3F7' }, bubbleTwo: { position: 'absolute', bottom: 20, right: 44, width: 42, height: 42, borderRadius: 21, backgroundColor: '#CFE0F7' }, bubbleThree: { position: 'absolute', top: 18, right: 63, width: 14, height: 14, borderRadius: 7, backgroundColor: '#C9E3F7' }, allergyInputBox: { minHeight: 94, borderWidth: 2, borderColor: colors.primary, borderRadius: 16, backgroundColor: 'white', marginTop: 14, padding: 10, paddingBottom: 24 }, allergyChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 }, allergyChip: { minHeight: 36, borderRadius: 10, backgroundColor: '#EFF5FF', paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' }, allergyChipSelected: { backgroundColor: '#D8E9FF' }, allergyChipText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' }, allergyChipTextSelected: { color: colors.primary }, allergyCount: { position: 'absolute', right: 10, bottom: 7, color: colors.muted, fontSize: 10, fontWeight: '800' }, allergyInput: { minHeight: 48, borderWidth: 1, borderColor: '#D6E0F3', borderRadius: 11, paddingHorizontal: 12, color: colors.text, backgroundColor: '#F6F8FD', marginTop: 10, fontSize: 13 }, noAllergy: { minHeight: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: '#D3E5FF', borderRadius: 10, marginTop: 11 }, noAllergyText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
-  error: { color: colors.danger, fontSize: 11, lineHeight: 16, marginTop: 6 }, errorSummary: { color: colors.danger, fontSize: 11, lineHeight: 16, marginTop: 9 }, footer: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, backgroundColor: 'white' }, continueButton: { minHeight: 56, borderRadius: 13, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }, continueContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }, continueText: { color: 'white', fontWeight: '900', fontSize: 15 }, footerNote: { color: colors.muted, fontSize: 9, textAlign: 'center', marginTop: 6 }, withdrawButton: { alignItems: 'center', minHeight: 48, justifyContent: 'center' }, withdrawText: { color: colors.danger, fontSize: 10, fontWeight: '800' },
+  diseaseStep: { flex: 1, marginTop: 16 },
+  diseaseFlatList: { flex: 1, marginTop: 14 },
+  searchBarRow: { flexDirection: 'row', alignItems: 'center', minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: '#D6E0F3', backgroundColor: '#F6F8FD', paddingHorizontal: 12 },
+  searchInput: { flex: 1, minHeight: 46, color: colors.text, fontSize: 14, paddingVertical: 0 },
+  searchClearButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+
+  loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
+  loadingText: { color: '#5F6F8D', fontSize: 13 },
+  noticeText: { color: '#855900', fontSize: 12, lineHeight: 18, marginTop: 10 },
+  emptySearchText: { color: '#5F6F8D', fontSize: 13, textAlign: 'center', paddingVertical: 14 },
+  conditionList: { paddingBottom: 18, gap: 8 },
+  conditionRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 13, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: '#F0F2F7', backgroundColor: 'white', shadowColor: '#26314F', shadowOpacity: 0.04, shadowRadius: 6, elevation: 1 },
+  conditionSelected: { backgroundColor: colors.primary, borderWidth: 3, borderColor: '#C7DAFF' },
+  conditionRadio: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  conditionRadioSelected: { borderColor: 'white' },
+  conditionRadioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: 'white', overflow: 'hidden' },
+  conditionText: { flex: 1, color: '#536887', fontSize: 14, fontWeight: '700' },
+  conditionTextSelected: { color: 'white' },
+  conditionDisclaimer: { color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 6 },
+  label: { color: colors.text, fontWeight: '700', fontSize: 11, marginTop: 12 },
+  field: { flex: 1, minWidth: 90 },
+  input: { minHeight: 48, backgroundColor: '#F7F9FD', borderColor: colors.border, borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, marginTop: 4, color: colors.text, fontSize: 13 },
+  allergyIllustration: { height: 150, borderRadius: 17, backgroundColor: '#EAF3FF', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', alignSelf: 'stretch', marginVertical: 4 },
+  allergySymbol: { zIndex: 1 },
+  bubbleOne: { position: 'absolute', top: 22, left: 36, width: 29, height: 29, borderRadius: 15, backgroundColor: '#C9E3F7' },
+  bubbleTwo: { position: 'absolute', bottom: 20, right: 44, width: 42, height: 42, borderRadius: 21, backgroundColor: '#CFE0F7' },
+  bubbleThree: { position: 'absolute', top: 18, right: 63, width: 14, height: 14, borderRadius: 7, backgroundColor: '#C9E3F7' },
+  allergyInputBox: { minHeight: 94, borderWidth: 2, borderColor: colors.primary, borderRadius: 16, backgroundColor: 'white', marginTop: 14, padding: 10, paddingBottom: 24 },
+  allergyChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  allergyChip: { minHeight: 36, borderRadius: 10, backgroundColor: '#EFF5FF', paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
+  allergyChipSelected: { backgroundColor: '#D8E9FF' },
+  allergyChipText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' },
+  allergyChipTextSelected: { color: colors.primary },
+  allergyCount: { position: 'absolute', right: 10, bottom: 7, color: colors.muted, fontSize: 10, fontWeight: '800' },
+  allergyInput: { minHeight: 48, borderWidth: 1, borderColor: '#D6E0F3', borderRadius: 11, paddingHorizontal: 12, color: colors.text, backgroundColor: '#F6F8FD', marginTop: 10, fontSize: 13 },
+  noAllergy: { minHeight: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: '#D3E5FF', borderRadius: 10, marginTop: 11 },
+  noAllergyText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
+  error: { color: colors.danger, fontSize: 11, lineHeight: 16, marginTop: 6 },
+  errorSummary: { color: colors.danger, fontSize: 11, lineHeight: 16, marginTop: 9 },
+  footer: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8, backgroundColor: 'white' },
+  continueButton: { minHeight: 56, borderRadius: 13, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  continueContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  continueButtonDisabled: { opacity: 0.78 },
+  savingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  continueText: { color: 'white', fontWeight: '900', fontSize: 15 },
+  footerNote: { color: colors.muted, fontSize: 9, textAlign: 'center', marginTop: 6 },
+  withdrawButton: { alignItems: 'center', minHeight: 48, justifyContent: 'center' },
+  withdrawText: { color: colors.danger, fontSize: 10, fontWeight: '800' },
 });

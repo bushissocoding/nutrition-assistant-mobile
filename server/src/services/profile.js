@@ -7,7 +7,7 @@ const RED_FLAGS = new Set(['chestPain', 'breathingDifficulty', 'fainting']);
 const NUTRIENTS = new Set(['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg']);
 const PROFILE_FIELDS = Object.freeze([
   'username', 'dateOfBirth', 'mode', 'gender', 'age', 'heightCm', 'weightKg', 'activityLevel', 'conditionType',
-  'allergies', 'symptomNotes', 'redFlags', 'diagnosisNotes', 'hardLimits', 'medicalLimitsConfirmed',
+  'allergies', 'symptomNotes', 'redFlags', 'diagnosisNotes', 'hardLimits', 'medicalLimitsConfirmed', 'hospitalDietCode',
 ]);
 const PROFILE_NAME_PATTERN = /^[\p{L}0-9_.-]+(?: [\p{L}0-9_.-]+)*$/u;
 
@@ -51,6 +51,7 @@ function parseProfileInput(input) {
   if (!isValidProfileName(value.username)) throw invalidProfile('Tên hiển thị không hợp lệ.');
   if (Object.prototype.hasOwnProperty.call(value, 'dateOfBirth')) value.dateOfBirth = parseDateOfBirth(value.dateOfBirth);
   if (!['healthy', 'patient'].includes(value.mode)) throw invalidProfile();
+  if (value.hospitalDietCode !== undefined && value.hospitalDietCode !== null && (typeof value.hospitalDietCode !== 'string' || !/^[A-Z0-9-]{2,20}$/.test(value.hospitalDietCode))) throw invalidProfile();
   if (!['female', 'male', 'unspecified'].includes(value.gender)) throw invalidProfile();
   if (!Number.isInteger(value.age) || value.age < 1 || value.age > 120) throw invalidProfile();
   if (!Number.isFinite(value.heightCm) || value.heightCm < 50 || value.heightCm > 260) throw invalidProfile();
@@ -76,6 +77,7 @@ function parseProfileInput(input) {
   return {
     username: value.username,
     ...(Object.prototype.hasOwnProperty.call(value, 'dateOfBirth') ? { date_of_birth: value.dateOfBirth } : {}),
+    hospital_diet_code: value.hospitalDietCode ?? null,
     mode: value.mode,
     gender: value.gender,
     age: value.age,
@@ -97,6 +99,7 @@ function toProfileDto(row) {
   return {
     username: row.username,
     dateOfBirth: row.date_of_birth || null,
+    hospitalDietCode: row.hospital_diet_code || null,
     mode: row.mode,
     gender: row.gender,
     age: row.age,

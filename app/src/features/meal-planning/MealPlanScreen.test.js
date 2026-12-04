@@ -105,6 +105,12 @@ test('matches the meal reference and opens the food detail layout', async () => 
   expect(screen.getByRole('header', { name: 'Thực Đơn' })).toBeTruthy();
 });
 
+test('shows the saved hospital diet code as a read-only profile reference', async () => {
+  const screen = render(<MealPlanScreen profile={{ ...profile, hospitalDietCode: 'DD01-X' }} />);
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  expect(screen.getByText(/Mã tham khảo hồ sơ: DD01-X/)).toBeTruthy();
+});
+
 test('switches between the current and next week while preserving the weekday', async () => {
   const today = new Date();
   const nextDate = dateInWeek(today, 'next', weekdayIndex(today));

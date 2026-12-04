@@ -174,7 +174,14 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
   const nutritionRows = JSON.parse(nutritionBytes.toString('utf8'));
   if (!Array.isArray(nutritionRows)) throw new Error('Nutrition snapshot must contain an array.');
 
-  const nutritionSnapshot = sha256(nutritionBytes);
+  const hospitalDietBytes = readBytes(dataDirectory, 'hospital-diets/hospital_diets.json');
+  const hospitalDietDocument = JSON.parse(hospitalDietBytes.toString('utf8'));
+  const hospitalDiets = hospitalDietDocument.records;
+  if (!Array.isArray(hospitalDiets)) throw new Error('Hospital diet dataset must contain a records array.');
+
+  // Generated files store the source digest with LF line endings; normalize for the alignment check
+  // so a Windows checkout does not appear to contain changed nutrition data after CRLF conversion.
+  const nutritionSnapshot = sha256(Buffer.from(nutritionBytes.toString('utf8').replace(/\r\n/g, '\n')));
   const recipeFile = readGeneratedDataset(dataDirectory, 'recipe/generated_recipes.json', nutritionSnapshot);
   const priceFile = readGeneratedDataset(dataDirectory, 'price/generated_prices.json', nutritionSnapshot);
   const nutritionSource = createSource(
@@ -200,6 +207,14 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     sha256(priceFile.bytes),
     'database/data/price/generated_prices.json',
     'Khoảng giá có độ tin cậy thấp; không phải báo giá tại cửa hàng và không dùng để tính ngân sách.'
+  );
+  const hospitalDietSource = createSource(
+    'hospital-diet-guidelines',
+    'Hướng dẫn chế độ ăn bệnh viện — dữ liệu khởi đầu chờ xác minh nguồn',
+    null,
+    sha256(hospitalDietBytes),
+    'database/data/hospital-diets/hospital_diets.json',
+    'Nguồn, mã provisional và hướng dẫn lâm sàng chưa được xác minh; chỉ dùng để tra cứu phát triển/kiểm thử.'
   );
 
   const nutrition = nutritionRows.map((row, rowIndex) => ({
@@ -246,7 +261,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     parent: 'Ước tính theo nhóm',
     slug: normalizeSearch(name).replace(/\s+/g, '-'),
   }));
-  const sources = [nutritionSource, recipeSource, priceSource, ...(winmartSource ? [winmartSource] : [])];
+  const sources = [nutritionSource, recipeSource, priceSource, hospitalDietSource, ...(winmartSource ? [winmartSource] : [])];
   const version = createHash('sha256').update(sources.map(source => `${source.id}:${source.snapshot}`).join('\n')).digest('hex').slice(0, 16);
   const index = Object.freeze({
     version: `local-${version}`,
@@ -258,8 +273,15 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
       exactPriceMatches: prices.filter(price => price.priceKind === 'observed-exact-name-match').length,
       generatedPriceEstimates: prices.filter(price => price.priceKind === 'generated-category-estimate').length,
       priceCategories: priceCategories.length,
+      hospitalDiets: hospitalDiets.length,
+      hospitalDietExpectedTotal: hospitalDietDocument.expectedTotalCodes,
     },
     priceCategories,
+    hospitalDietGroups: [...new Map(hospitalDiets.map(record => [record.diseaseGroup, {
+      key: record.diseaseGroup,
+      label: record.diseaseGroupLabel,
+      count: hospitalDiets.filter(item => item.diseaseGroup === record.diseaseGroup).length,
+    }])).values()].sort((left, right) => left.key.localeCompare(right.key)),
     sources,
     notice: `Có ${recipes.length.toLocaleString('vi-VN')} bản nháp công thức tạo tự động; ${priceRecords.filter(price => price.priceKind === 'generated-category-estimate').length.toLocaleString('vi-VN')} trong ${prices.length.toLocaleString('vi-VN')} giá là khoảng ước tính minh họa, còn ${prices.filter(price => price.priceKind === 'observed-exact-name-match').length.toLocaleString('vi-VN')} quan sát WinMart chưa rõ ngày chụp. Các bản ghi được nối bằng mã dòng dinh dưỡng nhưng chưa được thẩm định; không dùng để tính dinh dưỡng, lập thực đơn hoặc tính ngân sách.`,
   });
@@ -325,9 +347,9 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
         : [ingredient])
       : [item.ingredients];
     return collection.filter(item => predicate(item) && (!needle || normalizeSearch([
-      item.name, item.nameEnglish, item.code, item.sku, item.category, item.subcategory,
+      item.name, item.nameEnglish, item.code, item.sku, item.category, item.subcategory, item.diseaseGroupLabel,
       item.nutritionFoodCode, item.nutritionFoodId,
-      item.description, ...ingredientValues(item), ...(item.tags || []),
+      item.description, item.provenance?.section, ...ingredientValues(item), ...(item.tags || []),
     ].filter(Boolean).join(' ')).includes(needle)));
   }
 
@@ -338,6 +360,13 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     searchPrices(query, category) {
       const categoryKey = normalizeSearch(category);
       return search(prices, query, item => !categoryKey || normalizeSearch(item.category) === categoryKey || normalizeSearch(item.subcategory) === categoryKey || normalizeSearch(item.categorySlug) === categoryKey);
+    },
+    searchHospitalDiets(query, { category = '', conditionType = '' } = {}) {
+      const categoryKey = normalizeSearch(category);
+      return search(hospitalDiets, query, item => (!categoryKey
+        || normalizeSearch(item.diseaseGroup) === categoryKey
+        || normalizeSearch(item.diseaseGroupLabel) === categoryKey)
+        && (!conditionType || item.conditionTypes.includes(conditionType)));
     },
     createNutritionFoodSource() {
       const snapshotLimitations = ['Khẩu phần mặc định là 100 g phần ăn được theo cổng tra cứu của Viện; edition sách trong snapshot chưa xác định.', 'Dưỡng chất thiếu hoặc ngoài phạm vi kiểm tra hiển thị là chưa có dữ liệu; không được xem là 0.', 'Không dùng snapshot này để tạo thực đơn cá nhân hoặc đánh giá dị ứng.'];
@@ -401,4 +430,4 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
   });
 }
 
-module.exports = { DEFAULT_DATA_DIRECTORY, loadDatabaseBrowser, mapSnapshotNutrition, normalizeSearch, numberOrNull, parseCsv, readGeneratedDataset, sha256, validateAlignedRecords };
+module.exports = { DEFAULT_DATA_DIRECTORY, loadDatabaseBrowser, mapSnapshotNutrition, normalizeSearch, numberOrNull, parseCsv, readGeneratedDataset, safeNinImageUrl, sha256, validateAlignedRecords };
