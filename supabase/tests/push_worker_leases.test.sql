@@ -1,6 +1,6 @@
 begin;
 
-select plan(26);
+select plan(29);
 
 select ok(exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'push_outbox' and column_name = 'lease_token'),
   'push outbox stores a lease fencing token');
@@ -112,6 +112,23 @@ select is((select count(*)::integer from retry_reclaim where outbox_id = '666600
   'an expired lease before delivery begins can be retried');
 select ok((select delivery_started_at is null and lease_token is not null from public.push_outbox where id = '66660000-0000-4000-8000-000000000004'),
   'a safe retry has a fresh token and no started marker');
+
+insert into public.notification_devices (id, user_id, expo_push_token, platform)
+values ('88880000-0000-4000-8000-000000000005', '99990000-0000-4000-8000-000000000001', 'ExponentPushToken[push_lease_test_5]', 'ios');
+insert into public.notifications (id, user_id, event_key, kind, title, body) values
+  ('77770000-0000-4000-8000-000000000005', '99990000-0000-4000-8000-000000000001', 'push-lease-event-5', 'appointment', 'Notice', 'Synthetic notice.'),
+  ('77770000-0000-4000-8000-000000000006', '99990000-0000-4000-8000-000000000001', 'push-lease-event-6', 'appointment', 'Notice', 'Synthetic notice.');
+insert into public.push_outbox (id, notification_id, device_id, attempts) values
+  ('66660000-0000-4000-8000-000000000005', '77770000-0000-4000-8000-000000000005', '88880000-0000-4000-8000-000000000005', 10);
+insert into public.push_outbox (id, notification_id, device_id)
+values ('66660000-0000-4000-8000-000000000006', '77770000-0000-4000-8000-000000000006', '88880000-0000-4000-8000-000000000005');
+create temp table retry_limit_claim as select * from public.claim_push_outbox(10, 120);
+select is((select status || ':' || attempts from public.push_outbox where id = '66660000-0000-4000-8000-000000000005'), 'failed:10',
+  'retry-exhausted rows are failed without exceeding the attempt constraint');
+select is((select last_error_code from public.push_outbox where id = '66660000-0000-4000-8000-000000000005'), 'PUSH_RETRY_LIMIT',
+  'the terminal retry limit is visible for reconciliation');
+select is((select count(*)::integer from retry_limit_claim where outbox_id = '66660000-0000-4000-8000-000000000006'), 1,
+  'retry-exhausted deliveries fail without blocking later queue rows');
 
 reset role;
 select * from finish();

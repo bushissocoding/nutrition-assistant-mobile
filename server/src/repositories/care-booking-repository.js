@@ -101,14 +101,24 @@ function createCareBookingRepository() {
     },
 
     async saveProviderApplication({ db, userId, profile, credentials }) {
-      const { data: provider, error: providerError } = await db.from('care_providers')
-        .upsert({ user_id: userId, display_name: profile.displayName, specialty: profile.specialty, bio: profile.bio, experience_years: profile.experienceYears, fee_vnd: profile.feeVnd }, { onConflict: 'user_id' })
-        .select(PROVIDER_COLUMNS).single();
-      if (providerError) throw providerError;
-      const { data: credential, error: credentialError } = await db.from('care_provider_credentials')
-        .upsert({ provider_id: provider.id, user_id: userId, license_number: credentials.licenseNumber, region: credentials.region }, { onConflict: 'provider_id' })
-        .select(CREDENTIAL_COLUMNS).single();
-      if (credentialError) throw credentialError;
+      const providerFields = { display_name: profile.displayName, specialty: profile.specialty, bio: profile.bio, experience_years: profile.experienceYears, fee_vnd: profile.feeVnd };
+      const existingProvider = await getProviderByUser(db, userId);
+      const providerRequest = db.from('care_providers');
+      const providerResult = existingProvider
+        ? await providerRequest.update(providerFields).eq('user_id', userId).select(PROVIDER_COLUMNS).single()
+        : await providerRequest.insert({ user_id: userId, ...providerFields }).select(PROVIDER_COLUMNS).single();
+      if (providerResult.error) throw mapCareError(providerResult.error);
+      const provider = providerResult.data;
+
+      const { data: existingCredential, error: credentialReadError } = await db.from('care_provider_credentials')
+        .select(CREDENTIAL_COLUMNS).eq('user_id', userId).maybeSingle();
+      if (credentialReadError) throw mapCareError(credentialReadError);
+      const credentialRequest = db.from('care_provider_credentials');
+      const credentialResult = existingCredential
+        ? await credentialRequest.update({ license_number: credentials.licenseNumber, region: credentials.region }).eq('user_id', userId).select(CREDENTIAL_COLUMNS).single()
+        : await credentialRequest.insert({ provider_id: provider.id, user_id: userId, license_number: credentials.licenseNumber, region: credentials.region }).select(CREDENTIAL_COLUMNS).single();
+      if (credentialResult.error) throw mapCareError(credentialResult.error);
+      const credential = credentialResult.data;
       return toProvider(provider, credential, true);
     },
 

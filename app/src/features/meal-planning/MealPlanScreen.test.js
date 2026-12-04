@@ -53,6 +53,13 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+async function pressButton(screen, label) {
+  await act(async () => {
+    fireEvent.press(screen.getByRole('button', { name: label }));
+    await Promise.resolve();
+  });
+}
+
 test('matches the meal reference and opens the food detail layout', async () => {
   const screen = render(<MealPlanScreen profile={profile} />);
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
@@ -304,4 +311,48 @@ test('restores the latest saved plan into today when the screen opens', async ()
   await waitFor(() => expect(screen.getByRole('button', { name: 'Xem công thức Cơm trứng và bắp cải' })).toBeTruthy());
   expect(api.getMyMealPlans).toHaveBeenCalledWith({ limit: 20, offset: 0 });
   expect(screen.queryByText('Thực đơn mẫu minh họa')).toBeNull();
+});
+
+test('creates a plan through the API and replaces the local example only after it is saved', async () => {
+  const onWeeklyMenusChange = jest.fn();
+  api.createMyMealPlan.mockResolvedValue(persistedPlan);
+  const screen = render(<MealPlanScreen profile={profile} onWeeklyMenusChange={onWeeklyMenusChange} />);
+  await pressButton(screen, 'Tạo và lưu thực đơn');
+
+  await waitFor(() => expect(screen.getByText('Thực đơn đã được lưu trên máy chủ.')).toBeTruthy());
+  expect(screen.getByText('Cơm trứng và bắp cải')).toBeTruthy();
+  expect(screen.queryByText(/chưa được tạo hoặc lưu trên máy chủ/)).toBeNull();
+  expect(api.createMyMealPlan).toHaveBeenCalledWith(
+    { contractVersion: 1, dietaryVariety: 'balanced' },
+    expect.stringMatching(/^meal-plan-[a-z0-9]+-[a-z0-9]+$/),
+  );
+  const todayKey = toDateKey(new Date());
+  await waitFor(() => expect(onWeeklyMenusChange.mock.calls.some(([menus]) => menus?.[todayKey]?.savedPlan?.id === 'saved-plan-1')).toBe(true));
+});
+
+test('retries plan creation with the same payload and idempotency key after a network error', async () => {
+  api.createMyMealPlan.mockRejectedValueOnce(new Error('Mạng bị ngắt.')).mockResolvedValueOnce(persistedPlan);
+  const screen = render(<MealPlanScreen profile={profile} />);
+  await pressButton(screen, 'Tạo và lưu thực đơn');
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Mạng bị ngắt.'));
+  await pressButton(screen, 'Tạo và lưu thực đơn');
+
+  await waitFor(() => expect(screen.getByText('Thực đơn đã được lưu trên máy chủ.')).toBeTruthy());
+  expect(api.createMyMealPlan).toHaveBeenCalledTimes(2);
+  expect(api.createMyMealPlan.mock.calls[1]).toEqual(api.createMyMealPlan.mock.calls[0]);
+});
+
+test('keeps the example labeled when the server cannot produce a source-verified plan', async () => {
+  api.createMyMealPlan.mockResolvedValue({
+    status: 'unavailable',
+    planFeasible: false,
+    plan: [],
+    unavailability: { code: 'FOOD_SOURCE_UNAVAILABLE', message: 'Nguồn thực phẩm chưa sẵn sàng.' },
+  });
+  const screen = render(<MealPlanScreen profile={profile} />);
+  await pressButton(screen, 'Tạo và lưu thực đơn');
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Nguồn thực phẩm chưa sẵn sàng.');
+  expect(screen.getByText('Thực đơn đang xem chỉ là minh họa trên thiết bị; chưa được tạo hoặc lưu trên máy chủ.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Xem công thức Trứng và bánh mì' })).toBeTruthy();
 });

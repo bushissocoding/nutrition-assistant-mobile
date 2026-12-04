@@ -63,6 +63,13 @@ test('loads a truthful empty directory and does not show synthetic doctors or fe
   expect(screen.queryByRole('button', { name: 'Xem lịch hẹn của tôi' })).toBeNull();
 });
 
+test('offers a direct path to the provider workspace from the booking directory', async () => {
+  const screen = render(<AppointmentScreen />);
+  await press(screen, 'Dành cho nhà cung cấp');
+  await waitFor(() => expect(screen.getByText('Chưa có hồ sơ nhà cung cấp')).toBeTruthy());
+  expect(api.getMyProviderProfile).toHaveBeenCalled();
+});
+
 test('returns to Home when the appointment list was opened directly', () => {
   const onBack = jest.fn();
   const screen = render(<AppointmentScreen initialView="appointments-list" onBack={onBack} />);
@@ -150,6 +157,17 @@ test('cancels an owned unpaid appointment only after the patient confirms', asyn
   await waitFor(() => expect(api.cancelMyAppointment).toHaveBeenCalledWith('appointment-1', { reason: 'schedule-change', note: '' }));
   expect(screen.getByText(/Đã hủy/)).toBeTruthy();
   alertSpy.mockRestore();
+});
+
+test('does not offer payment after the server reports a cancelled hold', async () => {
+  api.getMyAppointments.mockResolvedValue({ items: [patientAppointment], total: 1, limit: 25, offset: 0 });
+  api.getMyAppointmentPayment.mockResolvedValue({ payment: null, appointmentStatus: 'cancelled' });
+  const screen = render(<AppointmentScreen initialView="appointments-list" />);
+  await waitFor(() => expect(screen.getByText('Nguyễn An')).toBeTruthy());
+  await press(screen, 'Tiếp tục thanh toán');
+  await waitFor(() => expect(screen.getByText('Quay lại giữ chỗ')).toBeTruthy());
+  await press(screen, 'Quay lại giữ chỗ');
+  expect(screen.queryByRole('button', { name: 'Tiếp tục thanh toán an toàn' })).toBeNull();
 });
 
 test('opens hosted PayOS checkout and shows success only after the API confirms the webhook', async () => {

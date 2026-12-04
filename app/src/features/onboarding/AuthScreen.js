@@ -46,9 +46,11 @@ export default function AuthScreen({ mode = 'login', onBack, onModeChange, onSub
         if (!/^\d{6,8}$/.test(code.trim())) throw new Error('Nhập mã xác nhận gồm 6–8 chữ số.');
         if (password.length < 8 || confirmPassword !== password) throw new Error('Mật khẩu cần ít nhất 8 ký tự và phải khớp xác nhận.');
         if (!onRecoveryVerify) throw new Error('Dịch vụ xác minh chưa được cấu hình.');
-        await onRecoveryVerify({ phone: recipient, token: code.trim(), password, confirmPassword });
+        const result = await onRecoveryVerify({ phone: recipient, token: code.trim(), password, confirmPassword });
         setPassword(''); setConfirmPassword(''); setCode('');
-        setMessage('Mật khẩu đã được cập nhật. Hãy đăng nhập bằng mật khẩu mới.');
+        setMessage(result?.sessionClosed === false
+          ? 'Mật khẩu đã được cập nhật. Phiên khôi phục vẫn mở trên thiết bị; hãy đăng nhập lại bằng mật khẩu mới sau khi đóng ứng dụng.'
+          : 'Mật khẩu đã được cập nhật. Hãy đăng nhập bằng mật khẩu mới.');
         onModeChange?.('login');
         return;
       }

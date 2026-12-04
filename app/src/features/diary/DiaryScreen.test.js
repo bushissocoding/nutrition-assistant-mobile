@@ -108,6 +108,16 @@ test('shows fiber in the daily summary without sodium', async () => {
   expect(screen.queryByText(/Natri|1 mg/)).toBeNull();
 });
 
+test('lets the user add another meal after one has already been recorded', async () => {
+  api.getMyMealEntries.mockResolvedValue(savedDiary);
+  const screen = renderDiary();
+
+  await screen.findByText('Cơm trắng');
+  await act(async () => { fireEvent.press(screen.getByRole('button', { name: 'Thêm món ăn' })); });
+
+  expect(screen.getByText('Ghi nhận bữa ăn')).toBeTruthy();
+});
+
 test('shows the empty state and lets the user retry a failed day load', async () => {
   api.getMyMealEntries.mockRejectedValueOnce(new Error('API đang ngoại tuyến.')).mockResolvedValueOnce(emptyDiary);
   const screen = renderDiary();
@@ -309,6 +319,20 @@ test('updates and deletes only after the API confirms each mutation', async () =
   await waitFor(() => expect(screen.getByText('Chưa có món nào trong ngày này.')).toBeTruthy());
   expect(alertSpy).toHaveBeenCalled();
   alertSpy.mockRestore();
+});
+
+test('editing the date keeps invalid typing from crashing the diary screen', async () => {
+  api.getMyMealEntries.mockResolvedValue(savedDiary);
+  const screen = renderDiary();
+
+  await waitFor(() => expect(screen.getByText('Cơm trắng')).toBeTruthy());
+  await press(screen, 'Sửa');
+  await changeText(screen, 'YYYY-MM-DD', 'not-a-date');
+
+  expect(screen.getByDisplayValue('not-a-date')).toBeTruthy();
+  await press(screen, 'Lưu thay đổi');
+  expect(screen.getByText('Ngày hoặc giờ không hợp lệ trong múi giờ thiết bị.')).toBeTruthy();
+  expect(api.updateMyMealEntry).not.toHaveBeenCalled();
 });
 
 test('preserves the original instant when editing an entry saved in another time zone', async () => {

@@ -247,9 +247,9 @@ test('saves allowed amount/unit chip edits and deletes an item only after API co
   await waitFor(() => expect(screen.getByText('Cơm trắng')).toBeTruthy());
 
   await pressNode(screen.getByLabelText('Chỉnh sửa Cơm trắng'));
-  await changeText(screen, 'Số lượng Cơm trắng', '2');
   expect(screen.queryByTestId('edit-unit-item-rice-bunch')).toBeNull();
   await pressNode(screen.getByTestId('edit-unit-item-rice-pack'));
+  await changeText(screen, 'Số lượng Cơm trắng', '2');
   await pressNode(screen.getByLabelText('Lưu thay đổi Cơm trắng'));
   await waitFor(() => expect(screen.getByLabelText('Cơm trắng, 2 pack')).toBeTruthy());
   expect(api.updateMyShoppingListItem).toHaveBeenCalledWith('item-rice', { amount: 2, unit: 'pack' });
@@ -262,6 +262,56 @@ test('saves allowed amount/unit chip edits and deletes an item only after API co
   expect(screen.getByText('Danh sách hiện tại chưa có nguyên liệu.')).toBeTruthy();
   expect(alertSpy).toHaveBeenCalled();
   alertSpy.mockRestore();
+});
+
+test('converts grocery quantities when switching between grams and kilograms', async () => {
+  const convertibleItem = { ...item, name: 'Rau muống', amount: 1500, measurement: catalogSpinach.measurement };
+  api.getMyShoppingList.mockResolvedValue({ list: { ...savedList, items: [convertibleItem] } });
+  api.updateMyShoppingListItem.mockResolvedValue({ item: { ...convertibleItem, amount: 1.5, unit: 'kg' } });
+  const screen = render(<GroceryScreen />);
+  await waitFor(() => expect(screen.getByText('Rau muống')).toBeTruthy());
+  await pressNode(screen.getByLabelText('Chỉnh sửa Rau muống'));
+  await changeText(screen, 'Số lượng Rau muống', '1500');
+  await pressNode(screen.getByTestId('edit-unit-item-rice-kg'));
+  expect(screen.getByLabelText('Số lượng Rau muống').props.value).toBe('1.5');
+  await pressNode(screen.getByLabelText('Lưu thay đổi Rau muống'));
+  await waitFor(() => expect(api.updateMyShoppingListItem).toHaveBeenCalledWith('item-rice', { amount: 1.5, unit: 'kg' }));
+});
+
+test('uses saved source measurement metadata to classify existing grocery items', async () => {
+  const sourcedItem = {
+    ...item,
+    name: 'Thức uống thử nghiệm',
+    source: {
+      id: 'synthetic-test-source',
+      measurement: {
+        group: 'liquid_drink',
+        categoryLabel: 'Đồ uống',
+        defaultUnit: 'ml',
+        allowedUnits: ['ml', 'l', 'pack'],
+      },
+    },
+  };
+  api.getMyShoppingList.mockResolvedValue({ list: { ...savedList, items: [sourcedItem] } });
+  const screen = render(<GroceryScreen />);
+  await waitFor(() => expect(screen.getByText('Thức uống thử nghiệm')).toBeTruthy());
+  await pressNode(screen.getByLabelText('Chỉnh sửa Thức uống thử nghiệm'));
+  expect(screen.getByTestId('edit-unit-item-rice-ml')).toBeTruthy();
+  expect(screen.queryByTestId('edit-unit-item-rice-kg')).toBeNull();
+});
+
+test.each([
+  ['Trứng gà ngải cứu', 'bunch'],
+  ['Bò xíu mại', 'kg'],
+])('uses the server measurement rules for legacy item %s without saved metadata', async (name, rejectedUnit) => {
+  const legacyItem = { ...item, name };
+  api.getMyShoppingList.mockResolvedValue({ list: { ...savedList, items: [legacyItem] } });
+  const screen = render(<GroceryScreen />);
+  await waitFor(() => expect(screen.getByText(name)).toBeTruthy());
+  await pressNode(screen.getByLabelText(`Chỉnh sửa ${name}`));
+  expect(screen.queryByTestId(`edit-unit-item-rice-${rejectedUnit}`)).toBeNull();
+  expect(screen.getByTestId('edit-unit-item-rice-g')).toBeTruthy();
+  expect(screen.getByTestId('edit-unit-item-rice-pack')).toBeTruthy();
 });
 
 test('creates from plan, then retries the same payload and idempotency key after a network error', async () => {

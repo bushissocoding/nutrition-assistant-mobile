@@ -107,6 +107,7 @@ function AppShellContent() {
   const [chatContact, setChatContact] = useState(null);
   const [chatReturnScreen, setChatReturnScreen] = useState(routes.chat);
   const pendingNotificationOpen = useRef(false);
+  const smsRecoveryInProgress = useRef(false);
   const authEpoch = useRef(0);
   const authAccountId = useRef(null);
   const finishLaunch = useCallback(() => setLaunchComplete(true), []);
@@ -181,6 +182,7 @@ function AppShellContent() {
   useEffect(() => {
     if (!isAuthConfigured) return undefined;
     const unsubscribe = authService.subscribe(({ event, session, user }) => {
+      if (smsRecoveryInProgress.current && (event === 'SIGNED_IN' || event === 'SIGNED_OUT')) return;
       if (event === 'PASSWORD_RECOVERY') { setScreen('auth-reset-password'); return; }
       if (event === 'SIGNED_OUT') { clearAccountState(); return; }
       if (event === 'SIGNED_IN' && user && authAccountId.current !== user.id) {
@@ -307,6 +309,7 @@ function AppShellContent() {
 
   async function handleAuthSubmit(input) {
     setAuthBusy(true);
+    smsRecoveryInProgress.current = false;
     try {
       const result = input.mode === 'register'
         ? await authService.register(input)
@@ -327,7 +330,9 @@ function AppShellContent() {
 
   async function handleRecoveryVerify(input) {
     setAuthBusy(true);
+    smsRecoveryInProgress.current = true;
     try { return await authService.verifySmsRecovery(input); }
+    catch (error) { smsRecoveryInProgress.current = false; throw error; }
     finally { setAuthBusy(false); }
   }
 
@@ -384,9 +389,15 @@ function AppShellContent() {
 
   async function handleLogout() {
     setAuthBusy(true);
+    let pushRemovalFailed = false;
+    if (account?.id) {
+      try { await unregisterPushDevice({ api, userId: account.id }); }
+      catch { pushRemovalFailed = true; }
+    }
     try {
-      if (account?.id) await unregisterPushDevice({ api, userId: account.id });
-      await authService.logout(); clearAccountState();
+      await authService.logout();
+      clearAccountState();
+      if (pushRemovalFailed) setStorageError('Đã đăng xuất, nhưng chưa thể cập nhật đăng ký thông báo khi đang mất mạng.');
     }
     catch (error) { setStorageError(error?.message || 'Không thể đăng xuất an toàn. Hãy thử lại.'); }
     finally { setAuthBusy(false); }
@@ -398,7 +409,7 @@ function AppShellContent() {
   if (screen.startsWith('auth-')) return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}><AuthScreen mode={screen.slice(5)} busy={authBusy} onBack={() => setScreen(authReturn, 'back')} onModeChange={mode => setScreen(`auth-${mode}`, 'fade')} onSubmit={handleAuthSubmit} onRecoveryRequest={handleRecoveryRequest} onRecoveryVerify={handleRecoveryVerify} onUpdatePassword={handlePasswordUpdate} /></ScreenTransitionView></View></SafeAreaView>;
   if (screen === 'account-error') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={[styles.pageContent, styles.accountError]}><Text accessibilityRole="header" style={styles.splashTitle}>Chưa tải được tài khoản</Text><Text style={styles.accountErrorText}>{storageError}</Text><MotionPressable accessibilityRole="button" haptic="light" style={styles.retryButton} onPress={() => account && hydrateAccount(account)}><Text style={styles.retryText}>Thử lại</Text></MotionPressable><MotionPressable accessibilityRole="button" haptic="light" style={styles.retryButton} onPress={handleLogout}><Text style={styles.retryText}>Đăng xuất</Text></MotionPressable></View></SafeAreaView>;
   if (!consented || screen === 'consent-review') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}><ConsentScreen onContinue={acceptConsent} busy={consentSaving} initialChoices={consentRecord?.choices} onBack={screen === 'consent-review' ? () => setScreen(consentReturnScreen, 'back') : undefined} onWithdraw={profile || consentRecord ? withdrawConsentAndDelete : undefined} /></ScreenTransitionView></View>{!!storageError && <Text style={styles.storageError}>{storageError}</Text>}</SafeAreaView>;
-  if (!profile || screen === 'profile-setup') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}><ProfileSetupScreen key={`${profile?.mode || 'new'}-${profile?.version || 1}`} initialProfile={profile || { username: account?.username || '' }} onComplete={completeProfile} onBack={backFromProfileSetup} onWithdrawConsent={withdrawConsentAndDelete} /></ScreenTransitionView></View>{!!storageError && <Text style={styles.storageError}>{storageError}</Text>}</SafeAreaView>;
+  if (!profile || screen === 'profile-setup') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}><ProfileSetupScreen key={`${profile?.mode || 'new'}-${profile?.version || 1}`} initialProfile={profile || { username: account?.username || '' }} onComplete={completeProfile} onBack={profile ? backFromProfileSetup : undefined} onWithdrawConsent={withdrawConsentAndDelete} /></ScreenTransitionView></View>{!!storageError && <Text style={styles.storageError}>{storageError}</Text>}</SafeAreaView>;
 
   function openGrocery(savedPlanId) { setGroceryReturn(screen); setGroceryPlanId(typeof savedPlanId === 'string' ? savedPlanId : null); setScreen('grocery'); }
   function updateTodayDiary(date, entries, totals, hasEntries) {

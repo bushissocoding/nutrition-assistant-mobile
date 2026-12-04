@@ -74,7 +74,7 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
 
   return <View style={styles.screen}>
     <View testID="profile-setup-top-bar" style={styles.topBar}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={step ? 'Quay lại bước trước' : 'Quay lại'} style={styles.topBack} onPress={() => step ? (setAttempted(false), setStep(value => value - 1)) : onBack?.()}><Text style={styles.backGlyph}>‹</Text></TouchableOpacity>
+      {step > 0 || onBack ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={step ? 'Quay lại bước trước' : 'Quay lại'} style={styles.topBack} onPress={() => step ? (setAttempted(false), setStep(value => value - 1)) : onBack?.()}><Text style={styles.backGlyph}>‹</Text></TouchableOpacity> : <View style={styles.topBack} />}
       <View style={styles.progressTrack} accessibilityRole="progressbar" accessibilityLabel={`Bước ${step + 1} trên ${STEP_COUNT}`} accessibilityValue={{ min: 0, max: STEP_COUNT, now: step + 1 }}><View style={[styles.progressFill, { width: `${((step + 1) / STEP_COUNT) * 100}%` }]} /></View>
       {step === 0 || step === 4 || step === 6 || (step === 5 && !isPatient) ? <TouchableOpacity accessibilityRole="button" style={styles.skipButton} onPress={skipStep}><Text style={styles.skipText}>Bỏ qua</Text></TouchableOpacity> : <View style={styles.skipSpace} />}
     </View>

@@ -11,6 +11,36 @@ import { api } from '../../services/api';
 function numberText(value, unit) { return value === '' || value == null ? 'Chưa nhập' : `${value} ${unit}`; }
 const HEALTH_RECORD_PAGE_SIZE = 100;
 
+function displayText(value, fallback) {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  if (typeof value === 'boolean') return value ? 'Có' : 'Không';
+  return fallback;
+}
+
+function normalizeRecordForDisplay(record, index) {
+  if (!record || typeof record !== 'object' || Array.isArray(record)) return null;
+  const recordId = displayText(record.id, '');
+  const results = Array.isArray(record.results) ? record.results.flatMap((result, resultIndex) => {
+    if (!result || typeof result !== 'object' || Array.isArray(result)) return [];
+    return [{
+      id: displayText(result.id, `${recordId || `legacy-${index}`}-result-${resultIndex}`),
+      name: displayText(result.name, 'Kết quả'),
+      value: displayText(result.value, 'Chưa có dữ liệu'),
+      unit: displayText(result.unit, ''),
+      referenceRange: displayText(result.referenceRange, ''),
+    }];
+  }) : [];
+  return {
+    id: recordId || `legacy-record-${index}`,
+    canAccess: Boolean(recordId),
+    title: displayText(record.title, 'Hồ sơ xét nghiệm'),
+    sourceDate: displayText(record.sourceDate, 'Chưa ghi ngày'),
+    source: { available: record.source?.available === true },
+    results,
+  };
+}
+
 async function loadAllHealthRecords(isActive) {
   const records = [];
   let offset = 0;
@@ -28,7 +58,7 @@ async function loadAllHealthRecords(isActive) {
       break;
     }
 
-    records.push(...page);
+    records.push(...page.map((record, index) => normalizeRecordForDisplay(record, offset + index)).filter(Boolean));
     offset += page.length;
     if (total !== null ? offset >= total : page.length < HEALTH_RECORD_PAGE_SIZE) break;
   }
@@ -159,8 +189,8 @@ export default function MedicalRecordScreen({ profile, account, onBack, onNaviga
               <Text style={styles.personName}>{record.title}</Text><Text style={styles.muted}>{record.sourceDate || 'Chưa ghi ngày'} · {record.source?.available ? 'Có ảnh nguồn riêng tư' : 'Chưa có ảnh nguồn'}</Text>
               {record.results.map(result => <Text key={result.id} style={styles.recordResult}>{result.name}: {result.value}{result.unit ? ' ' + result.unit : ''}{result.referenceRange ? ' · khoảng tham chiếu do người dùng ghi: ' + result.referenceRange : ''}</Text>)}
               <View style={styles.recordActions}>
-                {record.source?.available && <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Xem ảnh nguồn ' + record.title} disabled={recordActionBusy === record.id} onPress={() => previewSource(record.id)}><Text style={styles.outlineText}>{recordActionBusy === record.id ? 'Đang tải…' : 'Xem ảnh nguồn'}</Text></TouchableOpacity>}
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Xóa hồ sơ ' + record.title} disabled={recordActionBusy === record.id} onPress={() => confirmDeleteRecord(record)}><Text style={styles.recordDelete}>{recordActionBusy === record.id ? 'Đang xóa…' : 'Xóa hồ sơ'}</Text></TouchableOpacity>
+                {record.canAccess && record.source?.available && <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Xem ảnh nguồn ' + record.title} disabled={recordActionBusy === record.id} onPress={() => previewSource(record.id)}><Text style={styles.outlineText}>{recordActionBusy === record.id ? 'Đang tải…' : 'Xem ảnh nguồn'}</Text></TouchableOpacity>}
+                {record.canAccess && <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Xóa hồ sơ ' + record.title} disabled={recordActionBusy === record.id} onPress={() => confirmDeleteRecord(record)}><Text style={styles.recordDelete}>{recordActionBusy === record.id ? 'Đang xóa…' : 'Xóa hồ sơ'}</Text></TouchableOpacity>}
               </View>
               {sourcePreview?.recordId === record.id && <View><Image accessibilityLabel={'Ảnh nguồn ' + record.title} source={{ uri: sourcePreview.url }} style={styles.sourcePreview} resizeMode="contain" /><TouchableOpacity accessibilityRole="button" onPress={() => setSourcePreview(null)}><Text style={styles.outlineText}>Đóng ảnh nguồn</Text></TouchableOpacity></View>}
             </View>)}

@@ -41,6 +41,35 @@ test('assistant route persists consent and sends only bounded, server-loaded his
   assert.equal(calls[0][1].db.scoped, true);
 });
 
+test('keeps a new assistant message within the provider history limit after twelve saved turns', async () => {
+  let requestedTurns;
+  let submittedHistoryLength;
+  const repository = {
+    async beginAssistantTurn(input) { return { threadId: 'thread-1', turn: { id: 'turn-13', userMessage: input.userMessage, status: 'pending' }, shouldGenerate: true, replayed: false }; },
+    async getAssistantHistory({ limit }) {
+      requestedTurns = limit;
+      return Array.from({ length: limit * 2 }, (_, index) => ({ role: index % 2 ? 'assistant' : 'user', content: `message-${index}` }));
+    },
+    async completeAssistantTurn({ message }) { return { id: 'turn-13', userMessage: 'current', assistantMessage: message, status: 'completed' }; },
+    async failAssistantTurn() {},
+  };
+  const assistantProvider = {
+    configured: true,
+    async generateReply(history) {
+      submittedHistoryLength = history.length;
+      if (history.length > 25) throw Object.assign(new Error('history limit exceeded'), { status: 503, code: 'INVALID_ASSISTANT_HISTORY' });
+      return 'safe answer';
+    },
+  };
+  await withServer(createChatRouter({ repository, assistantProvider, requireCurrentConsent: (_req, _res, next) => next() }), async base => {
+    const response = await fetch(`${base}/assistant/turns`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clientMessageId, message: 'current' }) });
+    assert.equal(response.status, 200);
+  });
+
+  assert.equal(requestedTurns, 12);
+  assert.equal(submittedHistoryLength, 25);
+});
+
 test('assistant route refuses input before provider configuration, consent and payload checks', async () => {
   const repository = { async beginAssistantTurn() { throw Object.assign(new Error('no consent'), { status: 403, code: 'AI_ASSISTANT_CONSENT_REQUIRED' }); } };
   const unavailable = createChatRouter({ repository, assistantProvider: { configured: false }, requireCurrentConsent: (_req, _res, next) => next() });

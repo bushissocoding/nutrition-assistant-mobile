@@ -21,6 +21,7 @@ function createDb({ rows = {}, rpcResults = {} } = {}) {
       query.maybeSingle = async () => ({ data: rows[table] || null, error: null });
       query.single = async () => ({ data: rows[`${table}:insert`] || rows[table] || null, error: null });
       query.upsert = (input, options) => { record.upsert = input; record.upsertOptions = options; return query; };
+      query.update = input => { record.update = input; return query; };
       query.insert = input => { record.insert = input; return query; };
       query.delete = () => { record.delete = true; return query; };
       return query;
@@ -52,6 +53,26 @@ test('provider profile combines private credentials only for the owner query', a
   ]);
   assert.equal(result.credentials.licenseNumber, 'ABC-1');
   assert.equal(result.verificationStatus, 'pending');
+});
+
+test('provider application updates only fields granted to the owner', async () => {
+  const db = createDb({ rows: {
+    care_providers: { id: 'provider-1', user_id: 'user-1', display_name: 'Nguyễn An', specialty: 'Dinh dưỡng', bio: '', experience_years: 4, fee_vnd: 200000, verification_status: 'pending' },
+    care_provider_credentials: { provider_id: 'provider-1', user_id: 'user-1', license_number: 'OLD-1', region: 'VN', review_status: 'pending' },
+  } });
+  await createCareBookingRepository().saveProviderApplication({ db, userId: 'user-1',
+    profile: { displayName: 'Nguyễn An', specialty: 'Dinh dưỡng', bio: 'Mô tả', experienceYears: 5, feeVnd: 300000 },
+    credentials: { licenseNumber: 'NEW-1', region: 'VN' },
+  });
+  const updates = db.calls.filter(call => call.update);
+  assert.deepEqual(updates.map(call => call.update), [
+    { display_name: 'Nguyễn An', specialty: 'Dinh dưỡng', bio: 'Mô tả', experience_years: 5, fee_vnd: 300000 },
+    { license_number: 'NEW-1', region: 'VN' },
+  ]);
+  assert.deepEqual(updates.map(call => call.filters), [
+    [['eq', 'user_id', 'user-1']], [['eq', 'user_id', 'user-1']],
+  ]);
+  assert.equal(db.calls.some(call => call.upsert), false);
 });
 
 test('appointment create RPC binds identity, normalized intent, and owner-filters the returned row', async () => {

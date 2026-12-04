@@ -10,7 +10,7 @@ function fakeAuth(overrides = {}) {
     async signInWithPassword(input) { calls.push(['signInWithPassword', input]); return { data: { user: { id: 'synthetic-user', email: input.email }, session: { access_token: 'secret' } }, error: null }; },
     async getSession() { return { data: { session: null }, error: null }; },
     async getUser() { return { data: { user: { id: 'synthetic-user' } }, error: null }; },
-    async signOut() { return { error: null }; },
+    async signOut(input) { calls.push(['signOut', input]); return { error: null }; },
     async resetPasswordForEmail(input, options) { calls.push(['resetPasswordForEmail', input, options]); return { error: null }; },
     async signInWithOtp(input) { calls.push(['signInWithOtp', input]); return { error: null }; },
     async verifyOtp(input) { calls.push(['verifyOtp', input]); return { data: { session: { access_token: 'secret' } }, error: null }; },
@@ -51,8 +51,9 @@ test('SMS recovery disables account creation and exposes only a generic accepted
 test('SMS recovery verifies OTP before updating the password', async () => {
   const auth = fakeAuth();
   const service = createAuthService({ client: { auth } });
-  assert.deepEqual(await service.verifySmsRecovery({ phone: '+84900123456', token: '123456', password: 'secure-pass', confirmPassword: 'secure-pass' }), { status: 'updated' });
-  assert.deepEqual(auth.calls.map(call => call[0]), ['verifyOtp', 'updateUser']);
+  assert.deepEqual(await service.verifySmsRecovery({ phone: '+84900123456', token: '123456', password: 'secure-pass', confirmPassword: 'secure-pass' }), { status: 'updated', sessionClosed: true });
+  assert.deepEqual(auth.calls.map(call => call[0]), ['verifyOtp', 'updateUser', 'signOut']);
+  assert.deepEqual(auth.calls[2][1], { scope: 'local' });
   assert.equal(auth.calls[0][1].type, 'sms');
 });
 

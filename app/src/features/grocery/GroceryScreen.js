@@ -6,6 +6,7 @@ import { api } from '../../services/api';
 import { colors, radius } from '../../theme/tokens';
 import {
   buildCreateItemPayload,
+  convertAmountBetweenUnits,
   filterShoppingItems,
   formatGroceryUnit,
   getAllowedUnitOptions,
@@ -604,10 +605,14 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
   }, []);
 
   const updateDraft = useCallback((targetItem, field, value) => {
-    setDrafts(current => ({
-      ...current,
-      [targetItem.id]: { amount: String(targetItem.amount), unit: targetItem.unit, ...current[targetItem.id], [field]: value },
-    }));
+    setDrafts(current => {
+      const draft = { amount: String(targetItem.amount), unit: targetItem.unit, ...current[targetItem.id] };
+      if (field === 'unit') {
+        const amount = convertAmountBetweenUnits(draft.amount, draft.unit, value);
+        return { ...current, [targetItem.id]: { amount: amount ?? '', unit: value } };
+      }
+      return { ...current, [targetItem.id]: { ...draft, [field]: value } };
+    });
   }, []);
 
   const saveDraft = useCallback(targetItem => {

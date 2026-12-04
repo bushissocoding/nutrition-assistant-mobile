@@ -22,8 +22,8 @@ function requestContext() {
     return { select: () => ({ eq: (_key, owner) => ({ maybeSingle: async () => ({ data: owner === profile.id ? profile : null, error: null }) }) }) };
   } };
   const foodSource = {
-    async search(query) { return { items: [{ id: 'synthetic-test-source:12345', recordId: '12345', name: query }] }; },
-    async getFood() { return { id: 'synthetic-test-source:12345', recordId: '12345', name: 'Rice, white, long-grain, regular, cooked', catalogVersion: 'synthetic-test-v1', source: { id: 'synthetic-test-source', recordId: '12345', edition: '2025-01-01' }, nutrition: { values: nutrients } }; },
+    async search(query) { return { items: [{ id: 'synthetic-test-source:12345', name: query, source: { id: 'synthetic-test-source', recordId: '12345' } }] }; },
+    async getFood(recordId) { assert.equal(recordId, '12345'); return { id: 'synthetic-test-source:12345', recordId: '12345', name: 'Rice, white, long-grain, regular, cooked', catalogVersion: 'synthetic-test-v1', source: { id: 'synthetic-test-source', recordId: '12345', edition: '2025-01-01' }, nutrition: { values: nutrients } }; },
   };
   return { db, foodSource };
 }

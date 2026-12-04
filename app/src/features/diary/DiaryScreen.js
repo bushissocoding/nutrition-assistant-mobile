@@ -177,6 +177,7 @@ function MacroSummary({ totals }) {
 export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack }) {
   const [initialDateTime] = useState(getDeviceDateTime);
   const [selectedDate, setSelectedDate] = useState(initialDateTime.date);
+  const [dateDraft, setDateDraft] = useState(initialDateTime.date);
   const [time, setTime] = useState(initialDateTime.time);
   const [timeZone] = useState(getDeviceTimeZone);
   const [entries, setEntries] = useState([]);
@@ -257,6 +258,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
 
   function openAddFood() {
     setShowAddFood(true);
+    setDateDraft(selectedDate);
     setAddStep('search');
     setFoodCategory('all');
     setSelectedFood(null);
@@ -276,6 +278,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     setGrams('100');
     setMealType(suggestMealType(Number(time.slice(0, 2))));
     setNotes('');
+    setDateDraft(selectedDate);
     setEditingId(null);
     setShowAddFood(false);
     setAddStep('search');
@@ -293,6 +296,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       setTotals(EMPTY_TOTALS);
     }
     setSelectedDate(entryDate);
+    setDateDraft(entryDate);
     setTime(`${localParts.hour}:${localParts.minute}`);
     setSelectedFood({ id: entry.foodId, name: entry.foodName, source: entry.source, nutrition: entry.foodSnapshot?.nutrition, basis: entry.foodSnapshot?.basis });
     setSelectedFoods([]);
@@ -309,7 +313,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
 
   async function saveEntry() {
     const amount = Number(grams);
-    const consumedAt = localTimestamp(selectedDate, time);
+    const consumedAt = localTimestamp(dateDraft, time);
     if (!selectedFood || !Number.isFinite(amount) || amount <= 0 || amount > 5000 || !consumedAt) {
       setMutationError(!consumedAt
         ? 'Ngày hoặc giờ không hợp lệ trong múi giờ thiết bị.'
@@ -351,6 +355,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         setPortionIndex(value => value + 1);
         setSuccessMessage('Đã lưu món. Tiếp tục định lượng món còn lại.');
       } else {
+        if (dateDraft !== selectedDate) setSelectedDate(dateDraft);
         setSuccessMessage(editingId ? 'Đã cập nhật nhật ký.' : 'Đã lưu nhật ký.');
         resetForm();
       }
@@ -505,7 +510,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         </View>
         <Text style={styles.formSectionTitle}>Phân bổ bữa ăn</Text>
         <View style={styles.mealRow}>{MEAL_TYPES.map(meal => <TouchableOpacity key={meal.value} accessibilityRole="button" accessibilityState={{ selected: mealType === meal.value }} onPress={() => setMealType(meal.value)} style={[styles.chip, mealType === meal.value && styles.chipActive]}><Text style={[styles.chipText, mealType === meal.value && styles.chipTextActive]}>{meal.label}</Text></TouchableOpacity>)}</View>
-        <View style={styles.formMetaRow}><View style={styles.formMetaField}><Text style={styles.formLabel}>Ngày dùng</Text><TextInput accessibilityLabel="Ngày dùng" value={selectedDate} onChangeText={setSelectedDate} style={styles.input} placeholder="YYYY-MM-DD" /></View><View style={styles.formMetaField}><Text style={styles.formLabel}>Giờ dùng</Text><TextInput accessibilityLabel="Giờ dùng" value={time} onChangeText={setTime} style={styles.input} placeholder="HH:MM" /></View></View>
+        <View style={styles.formMetaRow}><View style={styles.formMetaField}><Text style={styles.formLabel}>Ngày dùng</Text><TextInput accessibilityLabel="Ngày dùng" value={dateDraft} onChangeText={setDateDraft} style={styles.input} placeholder="YYYY-MM-DD" /></View><View style={styles.formMetaField}><Text style={styles.formLabel}>Giờ dùng</Text><TextInput accessibilityLabel="Giờ dùng" value={time} onChangeText={setTime} style={styles.input} placeholder="HH:MM" /></View></View>
         <TextInput accessibilityLabel="Ghi chú" value={notes} onChangeText={setNotes} placeholder="Ghi chú (tùy chọn)" maxLength={500} style={styles.input} />
         <Text style={styles.disclaimer}>Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.</Text>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={editingId ? 'Lưu thay đổi' : mutationError ? 'Thử lưu lại' : 'Lưu bữa ăn'} style={[styles.confirmButton, mutationLoading && styles.buttonDisabled]} onPress={saveEntry} disabled={mutationLoading}><Text style={styles.confirmButtonText}>{mutationLoading ? 'Đang lưu…' : editingId ? 'Lưu thay đổi' : mutationError ? 'Thử lưu lại' : '⊕ Xác nhận thêm vào bữa'}</Text></TouchableOpacity>
@@ -545,7 +550,10 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       <Text style={styles.disclaimer}>Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.</Text>
     </View>
 
-    <View style={styles.timelineHeading}><Text style={styles.heading}>Lịch trình bữa ăn</Text></View>
+    <View style={styles.timelineHeading}>
+      <Text style={styles.heading}>Lịch trình bữa ăn</Text>
+      {entries.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Thêm món ăn" style={styles.addEntryButton} onPress={openAddFood}><Text style={styles.addEntryText}>＋ Thêm món</Text></TouchableOpacity>}
+    </View>
     <Text style={styles.small}>Các món đã ghi ({entries.length})</Text>
     {listLoading && <View accessibilityRole="progressbar" style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.small}>Đang tải nhật ký…</Text></View>}
     {!!listError && <View style={styles.errorCard}><Text accessibilityRole="alert" style={styles.error}>{listError}</Text><TouchableOpacity style={styles.retryButton} onPress={() => setReloadCount(value => value + 1)}><Text style={styles.buttonText}>Thử tải lại</Text></TouchableOpacity></View>}
@@ -649,6 +657,8 @@ const styles = StyleSheet.create({
   dateNumber: { color: colors.text, fontSize: 13, fontWeight: '700', marginTop: 2 },
   dateTextSelected: { color: 'white' },
   timelineHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6, marginBottom: 1 },
+  addEntryButton: { minHeight: 40, justifyContent: 'center', paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: colors.primary },
+  addEntryText: { color: 'white', fontSize: 12, fontWeight: '800' },
   timelineCard: { backgroundColor: colors.surface, borderRadius: 19, borderWidth: 1, borderColor: '#E7EDF6', borderLeftWidth: 4, padding: 11, marginTop: 11, shadowColor: '#153463', shadowOpacity: 0.04, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
   timelineCardHeader: { flexDirection: 'row', alignItems: 'center', paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: '#F0F3F8' },
   timelineIcon: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center', marginRight: 8 },

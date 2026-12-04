@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const { loadDatabaseBrowser, mapSnapshotNutrition, parseCsv } = require('../src/services/database-browser');
+const { loadDatabaseBrowser, mapSnapshotNutrition, parseCsv, sha256 } = require('../src/services/database-browser');
 const { createDatabaseBrowserRouter, parseListQuery } = require('../src/routes/database-browser');
 
 async function withServer(t, browser) {
@@ -21,6 +21,10 @@ test('CSV reader handles UTF-8 BOM, quoted commas, escaped quotes, and multiline
   assert.throws(() => parseCsv('id,text\n1,"unfinished'), /inside a quoted field/);
 });
 
+test('database snapshots hash the same text across Windows and Unix line endings', () => {
+  assert.equal(sha256(Buffer.from('name,value\r\nRice,1\r\n')), sha256(Buffer.from('name,value\nRice,1\n')));
+});
+
 test('local browser indexes aligned datasets and every recipe/price points to an exact nutrition record', () => {
   const browser = loadDatabaseBrowser();
   assert.deepEqual(browser.index.counts, {
@@ -29,6 +33,7 @@ test('local browser indexes aligned datasets and every recipe/price points to an
 
   const food = browser.searchNutrition('chuối khô')[0];
   assert.equal(food.name, 'Chuối khô');
+  assert.equal(food.imageUrl, 'https://viendinhduong.vn/storage/app/uploads/public/2026/02/06/screenshot_285.webp');
   assert.equal(food.components[0].unit, 'Kcal');
   assert.equal(food.source.id, 'vietnam-nin-lookup-scrape');
 
@@ -38,6 +43,8 @@ test('local browser indexes aligned datasets and every recipe/price points to an
   assert.equal(recipe.nutritionFoodId, 'vietnam-nin:SFF-121033-918');
   assert.equal(recipe.status, 'draft');
   assert.ok(nutritionIds.has(recipe.nutritionFoodId));
+  const waterIngredientResults = browser.searchRecipes('Nước');
+  assert.ok(waterIngredientResults.some(row => row.ingredients.some(ingredient => ingredient.name === 'Nước')));
   for (const row of browser.searchRecipes('')) assert.ok(nutritionIds.has(row.nutritionFoodId));
   for (const row of browser.searchPrices('')) assert.ok(nutritionIds.has(row.nutritionFoodId));
 

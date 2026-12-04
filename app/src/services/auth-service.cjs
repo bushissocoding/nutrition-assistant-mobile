@@ -112,7 +112,8 @@ function createAuthService({ client, callbackUrl = () => '', parseUrl = value =>
       if (error || !data?.session) throw safeError('INVALID_OTP', 'Mã xác nhận không hợp lệ hoặc đã hết hạn.');
       const { error: updateError } = await auth.updateUser({ password });
       if (updateError) throw safeError('PASSWORD_UPDATE_FAILED', 'Không thể cập nhật mật khẩu. Hãy đăng nhập hoặc yêu cầu mã mới.');
-      return { status: 'updated' };
+      const { error: signOutError } = await auth.signOut({ scope: 'local' });
+      return { status: 'updated', sessionClosed: !signOutError };
     },
 
     async requestPhoneLink(value) {

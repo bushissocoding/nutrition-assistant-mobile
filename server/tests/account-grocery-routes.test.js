@@ -139,7 +139,9 @@ test('manual shopping lists require catalog foods and enforce food measurement u
     async getCurrent() { return manualList; },
     async updateShoppingItem(input) { calls.push(['updateShoppingItem', input]); return { ...manualList.items[0], ...input.patch }; },
   };
-  await withServer(createAccountGroceryRouter({ repository, foodSource: { async getFood(id) { assert.equal(id, 'VEG-1'); return spinach; } }, requireCurrentConsent: consent }), async base => {
+  let lookupCalls = 0;
+  let sourceUnavailable = false;
+  await withServer(createAccountGroceryRouter({ repository, foodSource: { async getFood() { lookupCalls += 1; if (sourceUnavailable) throw new Error('source unavailable'); return spinach; } }, requireCurrentConsent: consent }), async base => {
     const badMode = await fetch(`${base}/shopping-list`, { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': 'grocery-manual-1' }, body: JSON.stringify({ mode: 'other' }) });
     assert.equal(badMode.status, 400);
     const created = await fetch(`${base}/shopping-list`, { method: 'POST', headers: { 'content-type': 'application/json', 'Idempotency-Key': 'grocery-manual-1' }, body: JSON.stringify({ mode: 'manual' }) });
@@ -153,10 +155,6 @@ test('manual shopping lists require catalog foods and enforce food measurement u
     assert.equal(badUnit.status, 400);
     assert.equal((await badUnit.json()).code, 'INVALID_MEASUREMENT_UNIT');
 
-    const badPatchUnit = await fetch(`${base}/shopping-list/items/82b4fefe-81fd-44f1-8be0-905e33f10b16`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ amount: 1, unit: 'l' }) });
-    assert.equal(badPatchUnit.status, 400);
-    assert.equal((await badPatchUnit.json()).code, 'INVALID_MEASUREMENT_UNIT');
-
     const itemRes = await fetch(`${base}/shopping-list/items`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ foodId: spinach.id, amount: 2, unit: 'bunch' }) });
     assert.equal(itemRes.status, 201);
     const itemBody = await itemRes.json();
@@ -164,7 +162,18 @@ test('manual shopping lists require catalog foods and enforce food measurement u
     assert.equal(itemBody.item.unit, 'bunch');
     assert.equal(itemBody.item.purchased, false);
     assert.equal(itemBody.item.source.id, 'vietnam-nin');
+    assert.deepEqual(itemBody.item.source.measurement.allowedUnits, ['bunch', 'g', 'kg', 'pack']);
+    sourceUnavailable = true;
+
+    const badPatchUnit = await fetch(`${base}/shopping-list/items/82b4fefe-81fd-44f1-8be0-905e33f10b16`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ amount: 1, unit: 'l' }) });
+    assert.equal(badPatchUnit.status, 400);
+    assert.equal((await badPatchUnit.json()).code, 'INVALID_MEASUREMENT_UNIT');
+
+    const validPatchUnit = await fetch(`${base}/shopping-list/items/82b4fefe-81fd-44f1-8be0-905e33f10b16`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ amount: 250, unit: 'g' }) });
+    assert.equal(validPatchUnit.status, 200);
+
   });
   assert.deepEqual(calls[0], ['createManual', { db: { scoped: true }, userId: user.id, requestKey: 'grocery-manual-1' }]);
-  assert.equal(calls[1][1].item.foodId, spinach.id);
+  assert.equal(calls.find(call => call[0] === 'addShoppingItem')[1].item.foodId, spinach.id);
+  assert.equal(lookupCalls, 2, 'only item creation should consult the source');
 });

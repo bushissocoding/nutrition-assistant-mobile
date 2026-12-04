@@ -1,6 +1,6 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import { api } from '../../services/api';
 import { colors, radius, spacing } from '../../theme/tokens';
@@ -351,11 +351,15 @@ export default function MealPlanScreen({
   const [selectedForDeletion, setSelectedForDeletion] = useState([]);
   const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
   const [restoreError, setRestoreError] = useState('');
+  const [createPlanError, setCreatePlanError] = useState('');
+  const [createPlanSuccess, setCreatePlanSuccess] = useState('');
+  const [creatingPlan, setCreatingPlan] = useState(false);
   const [suggestionError, setSuggestionError] = useState('');
   const [carouselOffset, setCarouselOffset] = useState(0);
   const [carouselViewport, setCarouselViewport] = useState(0);
   const [carouselContent, setCarouselContent] = useState(0);
   const carouselRef = useRef(null);
+  const createPlanIntentRef = useRef(null);
   const previousMenusProp = useRef(weeklyMenusFromShell);
 
   useEffect(() => {
@@ -461,6 +465,36 @@ export default function MealPlanScreen({
     if (!editable || !editDraftPlan) return;
     setMenuForDate(selectedDateKey, editDraftPlan);
     cancelEditing();
+  }
+
+  async function createAndSavePlan() {
+    if (!editable || creatingPlan) return;
+    const targetDateKey = selectedDateKey;
+    const payload = { contractVersion: 1, dietaryVariety: 'balanced' };
+    if (!createPlanIntentRef.current) {
+      createPlanIntentRef.current = {
+        payload,
+        idempotencyKey: `meal-plan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`,
+      };
+    }
+    const intent = createPlanIntentRef.current;
+    setCreatingPlan(true);
+    setCreatePlanError('');
+    setCreatePlanSuccess('');
+    try {
+      const saved = await api.createMyMealPlan(intent.payload, intent.idempotencyKey);
+      if (!isDisplayablePlan(saved) || typeof saved.savedPlan?.id !== 'string') {
+        setCreatePlanError(saved?.unavailability?.message || saved?.error || 'Máy chủ chưa tạo và lưu được thực đơn.');
+        return;
+      }
+      setWeeklyMenus(current => ({ ...current, [targetDateKey]: saved }));
+      createPlanIntentRef.current = null;
+      setCreatePlanSuccess('Thực đơn đã được lưu trên máy chủ.');
+    } catch (error) {
+      setCreatePlanError(error?.message || 'Không tạo được thực đơn. Hãy thử lại.');
+    } finally {
+      setCreatingPlan(false);
+    }
   }
 
   function toggleDeleteSelection(id) {
@@ -577,7 +611,25 @@ export default function MealPlanScreen({
 
         {!editable && <View style={styles.readOnlyNotice}><Text style={styles.readOnlyIcon}>⌑</Text><Text style={styles.readOnlyText}>Ngày đã qua — chỉ xem, không thể chỉnh sửa thực đơn.</Text></View>}
         {restoreError ? <Text accessibilityRole="alert" style={styles.error}>{restoreError}</Text> : null}
+        {createPlanError ? <Text accessibilityRole="alert" style={styles.error}>{createPlanError}</Text> : null}
+        {createPlanSuccess ? <Text accessibilityLiveRegion="polite" style={styles.success}>{createPlanSuccess}</Text> : null}
         {suggestionError ? <Text accessibilityRole="alert" style={styles.error}>{suggestionError}</Text> : null}
+
+        {isSample || !hasMeals ? (
+          <View style={styles.createPlanPanel}>
+            {isSample && <Text style={styles.disclaimer}>Thực đơn đang xem chỉ là minh họa trên thiết bị; chưa được tạo hoặc lưu trên máy chủ.</Text>}
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Tạo và lưu thực đơn"
+              accessibilityState={{ disabled: !editable || creatingPlan }}
+              disabled={!editable || creatingPlan}
+              onPress={createAndSavePlan}
+              style={[styles.createPlanButton, (!editable || creatingPlan) && styles.actionDisabled]}
+            >
+              {creatingPlan ? <ActivityIndicator color={colors.primary} /> : <Text style={styles.createPlanButtonText}>Tạo và lưu thực đơn</Text>}
+            </TouchableOpacity>
+          </View>
+        ) : null}
 
         {hasMeals ? (
           <>
@@ -739,6 +791,9 @@ const styles = StyleSheet.create({
   dayChipDate: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: 2 },
   dayChipTextSelected: { color: colors.surface },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.sm, marginBottom: spacing.sm },
+  createPlanPanel: { gap: spacing.xs, marginBottom: spacing.sm },
+  createPlanButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.softBlue },
+  createPlanButtonText: { color: colors.primary, fontWeight: '700' },
   sectionHeadingCopy: { flex: 1, minWidth: 0 },
   sectionTitle: { color: colors.text, fontSize: 15, lineHeight: 19, fontWeight: '800' },
   selectedDate: { color: colors.muted, fontSize: 12, marginTop: 2, textTransform: 'capitalize' },

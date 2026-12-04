@@ -47,10 +47,10 @@
     "react-native-safe-area-context": "~5.11.1"
   },
   "overrides": {
-    "glob@>=9.0.0 <=14.0.1": "14.0.2",
-    "minimatch@>=7.0.0 <11.0.1": "11.0.1",
+    "glob@>=9.0.0 <=14.0.5": "14.0.7",
+    "minimatch@>=7.0.0 <=11.0.7": "11.0.10",
     "@expo/fingerprint": {
-      "minimatch": "11.0.1"
+      "minimatch": "11.0.10"
     }
   },
   "devDependencies": {
