@@ -2,6 +2,12 @@ import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import AuthScreen from './AuthScreen';
 
+test.each(['login', 'register'])('shows the CLINICARE mark on the %s screen', mode => {
+  const screen = render(<AuthScreen mode={mode} />);
+
+  expect(screen.getByLabelText('Biểu tượng CLINICARE')).toBeTruthy();
+});
+
 test('rejects invalid login input before calling the account service', async () => {
   const onSubmit = jest.fn();
   const screen = render(<AuthScreen mode="login" onSubmit={onSubmit} />);

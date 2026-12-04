@@ -9,6 +9,7 @@ test('shows the splash, loading and welcome quote before continuing', () => {
   const onComplete = jest.fn();
   const screen = render(<LaunchScreen onComplete={onComplete} ready />);
 
+  expect(screen.getByLabelText('Biểu tượng CLINICARE')).toBeTruthy();
   expect(screen.getByText('THIẾT KẾ BỞI NHÓM 05')).toBeTruthy();
   act(() => jest.advanceTimersByTime(650));
   expect(screen.getByText('Đang tải…')).toBeTruthy();
