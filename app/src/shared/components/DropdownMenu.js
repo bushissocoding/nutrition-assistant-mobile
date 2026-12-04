@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Text from './ScalableText';
+import AppIcon from './AppIcon';
 import MotionPressable from './MotionPressable';
 import ModalTransitionView from './ModalTransitionView';
 import { colors, radius, spacing } from '../../theme/tokens';
@@ -93,7 +94,7 @@ export default function DropdownMenu({ visible, title, options, selectedValue, a
               onPress={() => selectOption(option.value)}
             >
               <Text style={[styles.optionText, selected && styles.optionTextSelected]}>{option.label}</Text>
-              {selected && <Text accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.check}>✓</Text>}
+              {selected && <AppIcon name="check" size={16} />}
             </MotionPressable>;
           })}
         </ScrollView>
@@ -111,5 +112,4 @@ const styles = StyleSheet.create({
   optionSelected: { backgroundColor: colors.softBlue },
   optionText: { color: colors.text, fontSize: 15, fontWeight: '600' },
   optionTextSelected: { color: colors.primaryDark, fontWeight: '800' },
-  check: { color: colors.primary, fontSize: 17, fontWeight: '900' },
 });

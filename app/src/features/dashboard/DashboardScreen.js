@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
+import AppIcon from '../../shared/components/AppIcon';
 import MotionPressable from '../../shared/components/MotionPressable';
 import { api } from '../../services/api';
 import { colors, radius, spacing } from '../../theme/tokens';
@@ -49,11 +50,11 @@ const AnimatedChartBar = memo(function AnimatedChartBar({ height, reducedMotion 
 });
 
 const metrics = [
-  { key: 'proteinG', label: 'Protein', unit: 'g', icon: '♧' },
-  { key: 'fatG', label: 'Lipid', unit: 'g', icon: '♙' },
-  { key: 'fiberG', label: 'Chất xơ', unit: 'g', icon: '⌁' },
-  { key: 'carbohydrateG', label: 'Glucid', unit: 'g', icon: '⌘' },
-  { key: 'energyKcal', label: 'Năng lượng', unit: 'kcal', icon: 'ϟ' },
+  { key: 'proteinG', label: 'Protein', unit: 'g', icon: 'leaf' },
+  { key: 'fatG', label: 'Lipid', unit: 'g', icon: 'droplets' },
+  { key: 'fiberG', label: 'Chất xơ', unit: 'g', icon: 'wheat' },
+  { key: 'carbohydrateG', label: 'Glucid', unit: 'g', icon: 'chart-no-axes-column' },
+  { key: 'energyKcal', label: 'Năng lượng', unit: 'kcal', icon: 'zap' },
 ];
 
 function rounded(value) {
@@ -142,7 +143,7 @@ export default function DashboardScreen({ profile, diaryTotals = {}, diary = [],
     <View style={styles.header}>
       <Text accessibilityRole="header" style={styles.title}>Chỉ số</Text>
       <MotionPressable ref={datePickerRef} accessibilityRole="button" accessibilityLabel={`Chọn ngày báo cáo: ${selectedDateLabel}`} haptic="selection" pressScale={0.96} style={styles.todayButton} onPress={() => setDatePickerVisible(true)}>
-        <Text style={styles.todayText}>{selectedDateLabel}　⌄</Text>
+        <View style={styles.todayText}><Text style={styles.todayLabel}>{selectedDateLabel}</Text><AppIcon name="chevron-down" size={15} color={colors.muted} /></View>
       </MotionPressable>
     </View>
 
@@ -151,7 +152,7 @@ export default function DashboardScreen({ profile, diaryTotals = {}, diary = [],
         const rawValue = selectedDayTotals[metric.key];
         const value = selectedDayHasEntries && !selectedDayLoading && !selectedDayError && Number.isFinite(rawValue) ? rounded(rawValue) : '—';
         return <View key={metric.key} style={[styles.metricCard, index < 3 ? styles.thirdCard : styles.halfCard]}>
-          <View style={styles.metricCardHeader}><Text style={styles.metricLabel}>{metric.label}</Text><Text style={styles.metricIcon}>{metric.icon}</Text></View>
+          <View style={styles.metricCardHeader}><Text style={styles.metricLabel}>{metric.label}</Text><AppIcon name={metric.icon} size={17} color={colors.text} /></View>
           <Text style={styles.metricValue}>{value}<Text style={styles.metricUnit}> {metric.unit}</Text></Text>
         </View>;
       })}
@@ -180,7 +181,7 @@ export default function DashboardScreen({ profile, diaryTotals = {}, diary = [],
     <View style={styles.chartHeading}>
       <Text accessibilityRole="header" style={styles.chartTitle}>Biểu đồ 7 ngày gần nhất</Text>
       <MotionPressable ref={metricPickerRef} accessibilityRole="button" accessibilityLabel={`Chỉ số đang xem: ${activeMetric.label}`} haptic="selection" pressScale={0.96} style={styles.metricPicker} onPress={() => setMetricPickerVisible(true)}>
-        <Text style={styles.metricPickerText}>{activeMetric.label}　⌄</Text>
+        <View style={styles.metricPickerText}><Text style={styles.metricPickerLabel}>{activeMetric.label}</Text><AppIcon name="chevron-down" size={15} color={colors.muted} /></View>
       </MotionPressable>
     </View>
 
@@ -214,7 +215,7 @@ export default function DashboardScreen({ profile, diaryTotals = {}, diary = [],
     </View>
 
     <View style={styles.noteCard}>
-      <Text style={styles.noteIcon}>ⓘ</Text>
+      <AppIcon name="info" size={17} color={colors.primary} style={styles.noteIcon} />
       <Text style={styles.noteText}>Giá trị lấy từ các snapshot nguồn đã lưu trong nhật ký tài khoản. Tra cứu nguồn dinh dưỡng mới đang chờ xác nhận quyền sử dụng dữ liệu của Viện Dinh dưỡng; thông tin không thay thế tư vấn chuyên môn.</Text>
     </View>
     <View style={styles.loggedSummary}>
@@ -248,7 +249,8 @@ const styles = StyleSheet.create({
   header: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 15 },
   title: { color: colors.text, fontSize: 24, fontWeight: '800' },
   todayButton: { minHeight: 54, minWidth: 90, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill },
-  todayText: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  todayText: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  todayLabel: { color: colors.text, fontSize: 14, fontWeight: '700' },
   metricGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 },
   targetCard: { padding: 14, borderWidth: 1, borderColor: colors.border, borderRadius: 17, backgroundColor: 'white', marginTop: spacing.md },
   targetRow: { paddingVertical: 10, borderTopWidth: 1, borderColor: colors.border },
@@ -260,13 +262,13 @@ const styles = StyleSheet.create({
   halfCard: { width: '48%' },
   metricCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   metricLabel: { color: colors.text, fontSize: 13, fontWeight: '600' },
-  metricIcon: { color: colors.text, fontSize: 18 },
   metricValue: { color: colors.text, fontSize: 28, fontWeight: '600', marginTop: 8 },
   metricUnit: { color: colors.text, fontSize: 12, fontWeight: '700' },
   chartHeading: { minHeight: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 17, gap: 8 },
   chartTitle: { color: colors.text, fontSize: 16, fontWeight: '800', flex: 1 },
   metricPicker: { minHeight: 54, minWidth: 92, paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill },
-  metricPickerText: { color: colors.text, fontSize: 13, fontWeight: '700' },
+  metricPickerText: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  metricPickerLabel: { color: colors.text, fontSize: 13, fontWeight: '700' },
   chartCard: { backgroundColor: 'white', borderRadius: 18, padding: 14, borderWidth: 1, borderColor: '#EDF0F5' },
   chartGrid: { height: 210, justifyContent: 'space-between', paddingTop: 6 },
   chartLine: { height: 1, backgroundColor: '#EEF0F4' },
@@ -282,7 +284,7 @@ const styles = StyleSheet.create({
   retryButton: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 8 },
   retryText: { color: colors.primary, fontSize: 13, fontWeight: '800' },
   noteCard: { flexDirection: 'row', gap: 9, padding: 13, marginTop: spacing.md, backgroundColor: '#F5F8FF', borderRadius: radius.sm },
-  noteIcon: { color: colors.primary, fontSize: 18, fontWeight: '800' },
+  noteIcon: { marginTop: 1 },
   noteText: { flex: 1, color: colors.muted, fontSize: 13, lineHeight: 19 },
   loggedSummary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: spacing.md, borderTopWidth: 1, borderColor: colors.border, marginTop: spacing.md },
   loggedTitle: { color: colors.text, fontWeight: '800', fontSize: 15 },

@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
+import AppIcon from '../../shared/components/AppIcon';
 import TextInput from '../../shared/components/ScalableTextInput';
 import { api } from '../../services/api';
 import { colors, radius } from '../../theme/tokens';
@@ -75,7 +76,7 @@ const PantryRow = memo(function PantryRow({ item, disabled, onChangeAmount, onAd
   return (
     <View style={styles.pantryRow}>
       <View style={[styles.pantryState, isLow && styles.pantryStateLow]}>
-        <Text style={[styles.pantryStateText, isLow && styles.pantryStateTextLow]}>{isLow ? '!' : '✓'}</Text>
+        <AppIcon name={isLow ? 'triangle-alert' : 'circle-check'} size={17} color={isLow ? colors.warning : colors.success} />
       </View>
       <View style={styles.pantryCopy}>
         <Text style={styles.pantryName}>{item.name}</Text>
@@ -95,7 +96,7 @@ const PantryRow = memo(function PantryRow({ item, disabled, onChangeAmount, onAd
             style={styles.amountButton}
             onPress={() => onChangeAmount(item, -delta)}
           >
-            <Text style={styles.amountButtonText}>−</Text>
+            <AppIcon name="minus" size={15} color={colors.primaryDark} />
           </Pressable>
           <Text accessibilityLabel={`${item.name}, ${item.amount} ${item.unit}`} style={styles.amountValue} numberOfLines={1}>
             {item.amount} {formatGroceryUnit(item.unit)}
@@ -107,7 +108,7 @@ const PantryRow = memo(function PantryRow({ item, disabled, onChangeAmount, onAd
             style={styles.amountButton}
             onPress={() => onChangeAmount(item, delta)}
           >
-            <Text style={styles.amountButtonText}>＋</Text>
+            <AppIcon name="plus" size={15} color={colors.primaryDark} />
           </Pressable>
         </View>
         <View style={styles.pantrySubActions}>
@@ -127,7 +128,7 @@ const PantryRow = memo(function PantryRow({ item, disabled, onChangeAmount, onAd
             style={styles.inlineDeleteButton}
             onPress={() => onConfirmDelete(item)}
           >
-            <Text style={styles.deleteIconText}>×</Text>
+            <AppIcon name="x" size={16} color={colors.danger} />
           </Pressable>
         </View>
       </View>
@@ -162,7 +163,7 @@ const ShoppingRow = memo(function ShoppingRow({
           disabled={locked}
           onPress={() => onTogglePurchased(item)}
         >
-          <Text style={styles.checkText}>{item.purchased ? '✓' : ''}</Text>
+          {item.purchased && <AppIcon name="check" size={15} color="white" />}
         </Pressable>
         <Pressable style={styles.shoppingMainCopy} onPress={() => onToggleExpand(item.id)}>
           <Text style={[styles.name, item.purchased && styles.strike]}>{item.name}</Text>
@@ -186,7 +187,7 @@ const ShoppingRow = memo(function ShoppingRow({
           style={styles.rowDeleteIconButton}
           onPress={() => onConfirmDelete(item)}
         >
-          <Text style={styles.deleteIconText}>×</Text>
+          <AppIcon name="x" size={16} color={colors.danger} />
         </Pressable>
       </View>
       {isExpanded ? (
@@ -958,7 +959,7 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
             style={styles.backButton}
             onPress={() => (isShopMode ? setViewMode('overview') : onBack?.())}
           >
-            <Text style={styles.backGlyph}>‹</Text>
+            <AppIcon name="chevron-left" size={22} />
           </Pressable>
           <View style={styles.headerCopy}>
             <Text accessibilityRole="header" style={[styles.title, isShopMode && styles.shopTitle]}>
@@ -1260,7 +1261,6 @@ const styles = StyleSheet.create({
   content: { padding: 15, paddingTop: 8, paddingBottom: 124 },
   header: { height: 50, flexDirection: 'row', alignItems: 'center', gap: 8 },
   backButton: { width: 38, height: 44, justifyContent: 'center', alignItems: 'flex-start' },
-  backGlyph: { color: colors.primary, fontSize: 30, lineHeight: 32 },
   headerCopy: { flex: 1 },
   title: { color: colors.text, fontWeight: '800', fontSize: 22 },
   shopTitle: { color: colors.primary, textAlign: 'center' },
@@ -1282,8 +1282,6 @@ const styles = StyleSheet.create({
   pantryRow: { minHeight: 80, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
   pantryState: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E7EEFF' },
   pantryStateLow: { backgroundColor: '#FFF3E0' },
-  pantryStateText: { color: colors.primary, fontSize: 16, fontWeight: '900' },
-  pantryStateTextLow: { color: colors.warning },
   pantryCopy: { flex: 1, minWidth: 0 },
   pantryName: { color: colors.text, fontSize: 14, fontWeight: '800' },
   pantryHint: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 3 },
@@ -1291,13 +1289,11 @@ const styles = StyleSheet.create({
   pantryActionsCol: { width: 132, gap: 6 },
   amountControls: { width: '100%', height: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 3, borderWidth: 1, borderColor: colors.softBlue, borderRadius: 10, backgroundColor: '#F8FAFF' },
   amountButton: { width: 32, height: 30, borderRadius: 8, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
-  amountButtonText: { color: colors.primaryDark, fontSize: 16, fontWeight: '900' },
   amountValue: { flex: 1, color: colors.text, fontSize: 12, fontWeight: '800', textAlign: 'center', paddingHorizontal: 2 },
   pantrySubActions: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 6 },
   inlinePillButton: { flex: 1, height: 32, borderRadius: 10, backgroundColor: colors.softBlue, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 8 },
   inlinePillText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' },
   inlineDeleteButton: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#FDF1F0', justifyContent: 'center', alignItems: 'center' },
-  deleteIconText: { color: colors.danger, fontSize: 18, fontWeight: '800', lineHeight: 20 },
   addPanel: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 12, marginTop: 10 },
   catalogHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   catalogTitle: { color: colors.text, fontSize: 15, fontWeight: '900' },
@@ -1362,7 +1358,6 @@ const styles = StyleSheet.create({
   shoppingTopRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   check: { width: 30, height: 30, borderRadius: 8, borderWidth: 1.5, borderColor: '#B9C3D3', backgroundColor: colors.surface, justifyContent: 'center', alignItems: 'center' },
   checked: { backgroundColor: colors.primary, borderColor: colors.primary },
-  checkText: { color: 'white', fontWeight: '900', fontSize: 15 },
   shoppingMainCopy: { flex: 1, minWidth: 0 },
   name: { color: colors.text, fontWeight: '800', fontSize: 14 },
   strike: { textDecorationLine: 'line-through', color: colors.muted },

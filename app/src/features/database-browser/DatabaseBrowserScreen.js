@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import AppIcon from '../../shared/components/AppIcon';
 import { api } from '../../services/api';
 import { colors, radius, spacing } from '../../theme/tokens';
 
@@ -151,7 +152,7 @@ export default function DatabaseBrowserScreen({ onBack }) {
   const categories = Array.isArray(index?.priceCategories) ? index.priceCategories : [];
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back} onPress={onBack}><Text style={styles.backText}>‹</Text></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back} onPress={onBack}><AppIcon name="chevron-left" size={22} /></TouchableOpacity>
       <Text accessibilityRole="header" style={styles.title}>Kho dữ liệu</Text>
     </View>
     <View style={styles.notice}>
@@ -185,7 +186,6 @@ const styles = StyleSheet.create({
   content: { padding: spacing.md, paddingBottom: 48 },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
   back: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
-  backText: { color: colors.primaryDark, fontSize: 29, lineHeight: 34 },
   title: { color: colors.text, fontSize: 23, fontWeight: '800' },
   notice: { borderRadius: radius.md, backgroundColor: '#FFF7E6', padding: spacing.md, marginBottom: spacing.md, gap: 6 },
   noticeTitle: { color: '#855900', fontWeight: '800', fontSize: 14 },

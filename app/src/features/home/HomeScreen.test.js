@@ -32,7 +32,8 @@ test('shows the designed shortcuts and routes them to their matching features', 
   expect(screen.queryByRole('button', { name: 'Báo cáo' })).toBeNull();
   expect(StyleSheet.flatten(screen.getByLabelText('Tìm món ăn và ghi nhật ký').props.style).flex).toBe(1);
   expect(screen.getByRole('button', { name: 'Mở báo cáo tổng quát' })).toBeTruthy();
-  expect(screen.getByText('▥')).toBeTruthy();
+  expect(screen.getByTestId('shortcut-icon-appointments')).toBeTruthy();
+  expect(screen.getByTestId('home-dashboard-icon')).toBeTruthy();
 
   fireEvent.press(screen.getByRole('button', { name: 'Kho dữ liệu' }));
   expect(onNavigate).toHaveBeenCalledWith('database');

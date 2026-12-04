@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
+import AppIcon from '../../shared/components/AppIcon';
 import TextInput from '../../shared/components/ScalableTextInput';
 import MotionPressable from '../../shared/components/MotionPressable';
 import ModalTransitionView from '../../shared/components/ModalTransitionView';
@@ -131,12 +132,12 @@ function sourceLine(food) {
 
 function foodIllustration(food) {
   const name = `${food?.name || ''}`.toLocaleLowerCase('vi-VN');
-  if (/trứng|egg/.test(name)) return '🥚';
-  if (/cơm|gạo|rice|bún|phở|bread|bánh/.test(name)) return '🍚';
-  if (/cá|fish|seafood/.test(name)) return '🐟';
-  if (/gà|chicken|thịt|beef|pork/.test(name)) return '🍗';
-  if (/rau|cải|vegetable|spinach/.test(name)) return '🥬';
-  return '🥣';
+  if (/trứng|egg/.test(name)) return 'egg';
+  if (/cơm|gạo|rice|bún|phở|bread|bánh/.test(name)) return 'wheat';
+  if (/cá|fish|seafood/.test(name)) return 'fish';
+  if (/gà|chicken|thịt|beef|pork/.test(name)) return 'drumstick';
+  if (/rau|cải|vegetable|spinach/.test(name)) return 'leafy-green';
+  return 'soup';
 }
 
 function foodReferenceCrop(food) {
@@ -150,10 +151,9 @@ function foodReferenceCrop(food) {
 
 function FoodThumbnail({ food, size }) {
   const crop = foodReferenceCrop(food);
-  const glyphStyle = size > 48 ? styles.foodThumbLargeGlyph : styles.foodThumbGlyph;
   return crop
     ? <CroppedReferenceImage source={FOOD_SEARCH_REFERENCE} crop={crop} size={size} radius={size * 0.2} />
-    : <Text style={[glyphStyle, { fontSize: size * 0.56 }]}>{foodIllustration(food)}</Text>;
+    : <AppIcon name={foodIllustration(food)} size={size * 0.56} color={colors.primary} />;
 }
 
 function MacroSummary({ totals }) {
@@ -437,18 +437,18 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     const nutrientCards = NUTRIENTS.filter(nutrient => ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG'].includes(nutrient.key));
     return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View style={styles.addHeader}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={addStep === 'portion' ? 'Quay lại kết quả tìm kiếm' : 'Quay lại nhật ký'} onPress={back} style={styles.backButton}><Text style={styles.backArrow}>‹</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={addStep === 'portion' ? 'Quay lại kết quả tìm kiếm' : 'Quay lại nhật ký'} onPress={back} style={styles.backButton}><AppIcon name="chevron-left" size={22} color={colors.text} /></TouchableOpacity>
         <Text accessibilityRole="header" style={styles.addTitle}>{addStep === 'portion' ? 'Chi tiết món ăn' : 'Ghi nhận bữa ăn'}</Text>
       </View>
       <View style={styles.mealContext}>
-        <View style={styles.contextIcon}><Text style={styles.contextGlyph}>♜</Text></View>
+        <View style={styles.contextIcon}><AppIcon name="utensils-crossed" size={18} /></View>
         <View style={styles.contextCopy}><Text style={styles.contextTitle}>Bữa {formatMealType(mealType)} <Text style={styles.contextTime}>• {time}</Text></Text><Text style={styles.contextDate}>{selectedDate} · {timeZone}</Text></View>
       </View>
 
       {addStep === 'search' && <>
         <View style={styles.searchRow}>
           <TextInput accessibilityLabel="Tên thực phẩm" value={query} onChangeText={setQuery} placeholder="Tìm món ăn, cơm, thịt, canh…" style={[styles.searchInput, { flex: 1 }]} onSubmitEditing={searchFoods} returnKeyType="search" />
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Tìm thực phẩm" style={styles.searchIconButton} onPress={searchFoods} disabled={searchLoading}><Text style={styles.searchIconText}>⌕</Text></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Tìm thực phẩm" style={styles.searchIconButton} onPress={searchFoods} disabled={searchLoading}><AppIcon name="search" size={20} /></TouchableOpacity>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
           {FOOD_CATEGORIES.map(category => <TouchableOpacity key={category.key} accessibilityRole="button" accessibilityState={{ selected: foodCategory === category.key }} onPress={() => setFoodCategory(category.key)} style={[styles.categoryChip, foodCategory === category.key && styles.categoryChipActive]}><Text style={[styles.categoryText, foodCategory === category.key && styles.categoryTextActive]}>{category.label}</Text></TouchableOpacity>)}
@@ -471,7 +471,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
           }}>
             <View style={styles.foodThumb}><FoodThumbnail food={food} size={48} /></View>
             <View style={styles.foodResultCopy}><Text style={styles.foodName}>{food.name}</Text>{Number.isFinite(food.nutrition?.values?.energyKcal?.value) && <Text style={styles.small}>{food.nutrition.values.energyKcal.value} kcal · {food.basis?.amount || 100} {food.basis?.unit || 'g'}</Text>}<Text style={styles.sourceText}>{sourceLine(food)}</Text></View>
-            <View style={[styles.selectMark, selected && styles.selectMarkActive]}><Text style={[styles.selectCheck, selected && styles.selectCheckActive]}>{selected ? '✓' : '+'}</Text></View>
+            <View style={[styles.selectMark, selected && styles.selectMarkActive]}><AppIcon name={selected ? 'check' : 'plus'} size={16} color={selected ? 'white' : colors.primary} /></View>
           </TouchableOpacity>;
         })}
         {!searchLoading && foods.length > 0 && !filteredFoods.length && <Text style={styles.small}>Không có kết quả trong nhóm món này.</Text>}
@@ -483,7 +483,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
             setGrams(String(firstFood.grams || (firstFood.basis?.unit === 'g' ? firstFood.basis.amount : 100)));
             setPortionIndex(0);
             setAddStep('portion');
-          }}><Text style={styles.primaryButtonText}>Xem khẩu phần ({selectedFoods.length}) →</Text></TouchableOpacity>
+          }} accessibilityLabel={`Xem khẩu phần (${selectedFoods.length})`}><View style={styles.primaryButtonContent}><Text style={styles.primaryButtonText}>Xem khẩu phần ({selectedFoods.length})</Text><AppIcon name="arrow-right" size={16} color="white" /></View></TouchableOpacity>
         </View>}
       </>}
 
@@ -494,12 +494,12 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         </View>
         {portionIndex > 0 && <Text style={styles.progressCopy}>Món {portionIndex + 1} · các món trước đã được lưu thành công.</Text>}
         <View style={styles.portionCard}>
-          <View style={styles.sectionRow}><Text style={styles.heading}>⌛　Định lượng khẩu phần</Text><View style={styles.unitBadge}><Text style={styles.unitBadgeText}>Gram (g)⌄</Text></View></View>
+          <View style={styles.sectionRow}><View style={styles.portionHeading}><AppIcon name="scale" size={17} color={colors.text} /><Text style={styles.heading}>Định lượng khẩu phần</Text></View><View style={styles.unitBadge}><Text style={styles.unitBadgeText}>Gram (g)</Text><AppIcon name="chevron-down" size={12} color={colors.primaryDark} /></View></View>
           <View style={styles.portionControl}>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Giảm khẩu phần" style={styles.portionAdjust} onPress={() => adjustPortion(Number(grams) - 10)}><Text style={styles.portionAdjustText}>−</Text></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Giảm khẩu phần" style={styles.portionAdjust} onPress={() => adjustPortion(Number(grams) - 10)}><AppIcon name="minus" size={18} /></TouchableOpacity>
             <TextInput accessibilityLabel="Khối lượng" value={grams} onChangeText={setGrams} keyboardType="decimal-pad" maxLength={7} style={styles.portionInput} placeholder="Khối lượng (g)" />
             <Text style={styles.gramsUnit}>g</Text>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Tăng khẩu phần" style={styles.portionAdjust} onPress={() => adjustPortion(Number(grams) + 10)}><Text style={styles.portionAdjustText}>+</Text></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Tăng khẩu phần" style={styles.portionAdjust} onPress={() => adjustPortion(Number(grams) + 10)}><AppIcon name="plus" size={18} /></TouchableOpacity>
           </View>
           <View style={styles.presetRow}>{[100, 150, 200, sourceAmount].map((amount, index) => <TouchableOpacity key={`${amount}-${index}`} accessibilityRole="button" accessibilityState={{ selected: grams === String(amount) }} onPress={() => adjustPortion(amount)} style={[styles.presetChip, grams === String(amount) && styles.presetChipActive]}><Text style={[styles.presetText, grams === String(amount) && styles.presetTextActive]}>{index === 3 ? '1 phần' : `${amount}g`}</Text></TouchableOpacity>)}</View>
         </View>
@@ -513,7 +513,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         <View style={styles.formMetaRow}><View style={styles.formMetaField}><Text style={styles.formLabel}>Ngày dùng</Text><TextInput accessibilityLabel="Ngày dùng" value={dateDraft} onChangeText={setDateDraft} style={styles.input} placeholder="YYYY-MM-DD" /></View><View style={styles.formMetaField}><Text style={styles.formLabel}>Giờ dùng</Text><TextInput accessibilityLabel="Giờ dùng" value={time} onChangeText={setTime} style={styles.input} placeholder="HH:MM" /></View></View>
         <TextInput accessibilityLabel="Ghi chú" value={notes} onChangeText={setNotes} placeholder="Ghi chú (tùy chọn)" maxLength={500} style={styles.input} />
         <Text style={styles.disclaimer}>Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={editingId ? 'Lưu thay đổi' : mutationError ? 'Thử lưu lại' : 'Lưu bữa ăn'} style={[styles.confirmButton, mutationLoading && styles.buttonDisabled]} onPress={saveEntry} disabled={mutationLoading}><Text style={styles.confirmButtonText}>{mutationLoading ? 'Đang lưu…' : editingId ? 'Lưu thay đổi' : mutationError ? 'Thử lưu lại' : '⊕ Xác nhận thêm vào bữa'}</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={editingId ? 'Lưu thay đổi' : mutationError ? 'Thử lưu lại' : 'Lưu bữa ăn'} style={[styles.confirmButton, mutationLoading && styles.buttonDisabled]} onPress={saveEntry} disabled={mutationLoading}><View style={styles.confirmButtonContent}>{!editingId && !mutationError && <AppIcon name="circle-plus" size={18} color="white" />}<Text style={styles.confirmButtonText}>{mutationLoading ? 'Đang lưu…' : editingId ? 'Lưu thay đổi' : mutationError ? 'Thử lưu lại' : 'Xác nhận thêm vào bữa'}</Text></View></TouchableOpacity>
         {editingId && <TouchableOpacity style={styles.cancelButton} onPress={resetForm}><Text style={styles.link}>Hủy sửa</Text></TouchableOpacity>}
       </>}
       {!!mutationError && <Text accessibilityRole="alert" style={styles.error}>{mutationError}</Text>}
@@ -523,7 +523,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
 
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
     <View style={styles.pageHeader}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.pageBackButton} onPress={onBack}><Text style={styles.pageBackArrow}>‹</Text></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.pageBackButton} onPress={onBack}><AppIcon name="chevron-left" size={22} /></TouchableOpacity>
       <Text accessibilityRole="header" style={styles.title}>Nhật ký bữa ăn</Text>
       <View style={styles.pageHeaderSpace} />
     </View>
@@ -560,7 +560,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     {!listLoading && !listError && mealGroups.map(({ meal, items }) => {
       const calories = items.reduce((sum, entry) => sum + (Number.isFinite(entry.nutrients?.energyKcal) ? entry.nutrients.energyKcal : 0), 0);
       return <View key={meal.value} style={[styles.timelineCard, { borderLeftColor: meal.value === 'BREAKFAST' ? '#21B7E8' : meal.value === 'LUNCH' ? colors.primary : '#9373F7' }]}>
-        <View style={styles.timelineCardHeader}><View style={styles.timelineIcon}><Text style={styles.timelineIconText}>{meal.value === 'BREAKFAST' ? '☼' : meal.value === 'LUNCH' ? '♜' : meal.value === 'DINNER' ? '☾' : '✦'}</Text></View><View style={styles.timelineMealCopy}><Text style={styles.timelineMealName}>Bữa {meal.label}</Text><Text style={styles.timelineTime}>{items[0] ? formatEntryTime(items[0]) : ''}</Text></View><View style={styles.timelineEnergy}><Text style={styles.timelineCalories}>{displayValue(calories)} kcal</Text><Text style={styles.small}>Tổng: {items.length} món</Text></View></View>
+        <View style={styles.timelineCardHeader}><View style={styles.timelineIcon}><AppIcon name={meal.value === 'BREAKFAST' ? 'sunrise' : meal.value === 'LUNCH' ? 'sun' : meal.value === 'DINNER' ? 'moon' : 'sparkles'} size={16} /></View><View style={styles.timelineMealCopy}><Text style={styles.timelineMealName}>Bữa {meal.label}</Text><Text style={styles.timelineTime}>{items[0] ? formatEntryTime(items[0]) : ''}</Text></View><View style={styles.timelineEnergy}><Text style={styles.timelineCalories}>{displayValue(calories)} kcal</Text><Text style={styles.small}>Tổng: {items.length} món</Text></View></View>
         {items.map(entry => <View key={entry.id} style={styles.timelineEntry}>
           <View style={styles.entryCopy}><Text style={styles.entryFoodName}>{entry.foodName}</Text><Text style={styles.entryMeta}>{entry.portion.amount} {entry.portion.unit || 'g'} · {displayValue(entry.nutrients.energyKcal)} kcal</Text><Text style={styles.entryMacros}>Đạm {displayValue(entry.nutrients.proteinG)} g · Carb {displayValue(entry.nutrients.carbohydrateG)} g · Béo {displayValue(entry.nutrients.fatG)} g</Text>{!!entry.notes && <Text style={styles.entryMacros}>{entry.notes}</Text>}</View>
           <View style={styles.entryActions}><TouchableOpacity accessibilityRole="button" style={styles.textButton} onPress={() => startEditing(entry)} disabled={mutationLoading}><Text style={styles.link}>Sửa</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" style={styles.textButton} onPress={() => deleteEntry(entry)} disabled={mutationLoading}><Text style={styles.deleteText}>Xóa</Text></TouchableOpacity></View>
@@ -576,12 +576,12 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         <ModalTransitionView visible={datePickerVisible} variant="sheet" style={styles.datePickerSheet}>
           <View style={styles.datePickerTitleRow}>
             <Text accessibilityRole="header" style={styles.datePickerTitle}>Chọn ngày</Text>
-            <MotionPressable accessibilityRole="button" accessibilityLabel="Đóng lịch chọn ngày" haptic="selection" pressScale={0.92} style={styles.datePickerClose} onPress={() => setDatePickerVisible(false)}><Text style={styles.datePickerCloseText}>×</Text></MotionPressable>
+            <MotionPressable accessibilityRole="button" accessibilityLabel="Đóng lịch chọn ngày" haptic="selection" pressScale={0.92} style={styles.datePickerClose} onPress={() => setDatePickerVisible(false)}><AppIcon name="x" size={17} /></MotionPressable>
           </View>
           <View style={styles.calendarMonthRow}>
-            <MotionPressable accessibilityRole="button" accessibilityLabel="Tháng trước" haptic="selection" pressScale={0.92} style={styles.calendarMonthButton} onPress={() => changePickerMonth(-1)}><Text style={styles.calendarMonthArrow}>‹</Text></MotionPressable>
+            <MotionPressable accessibilityRole="button" accessibilityLabel="Tháng trước" haptic="selection" pressScale={0.92} style={styles.calendarMonthButton} onPress={() => changePickerMonth(-1)}><AppIcon name="chevron-left" size={17} /></MotionPressable>
             <Text accessibilityRole="header" style={styles.calendarMonthTitle}>{calendarMonthLabel}</Text>
-            <MotionPressable accessibilityRole="button" accessibilityLabel="Tháng sau" haptic="selection" pressScale={0.92} style={styles.calendarMonthButton} onPress={() => changePickerMonth(1)}><Text style={styles.calendarMonthArrow}>›</Text></MotionPressable>
+            <MotionPressable accessibilityRole="button" accessibilityLabel="Tháng sau" haptic="selection" pressScale={0.92} style={styles.calendarMonthButton} onPress={() => changePickerMonth(1)}><AppIcon name="chevron-right" size={17} /></MotionPressable>
           </View>
           <View style={styles.calendarGrid}>
             {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map(day => <Text key={day} style={styles.calendarWeekday}>{day}</Text>)}
@@ -603,7 +603,6 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 134 },
   pageHeader: { minHeight: 53, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
   pageBackButton: { width: 42, height: 44, justifyContent: 'center' },
-  pageBackArrow: { color: colors.primary, fontSize: 32, lineHeight: 35 },
   pageHeaderSpace: { width: 42 },
   title: { flex: 1, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' },
   disclaimer: { backgroundColor: '#F7F9FD', color: colors.muted, paddingVertical: 7, fontSize: 11, lineHeight: 16, marginTop: 8 },
@@ -638,10 +637,8 @@ const styles = StyleSheet.create({
   datePickerTitleRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   datePickerTitle: { color: colors.text, fontSize: 18, fontWeight: '800' },
   datePickerClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  datePickerCloseText: { color: colors.muted, fontSize: 28, lineHeight: 32 },
   calendarMonthRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   calendarMonthButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  calendarMonthArrow: { color: colors.primary, fontSize: 28, lineHeight: 32 },
   calendarMonthTitle: { color: colors.text, fontSize: 15, fontWeight: '800', textTransform: 'capitalize' },
   calendarGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   calendarWeekday: { width: '14.2857%', height: 36, color: colors.muted, textAlign: 'center', textAlignVertical: 'center', fontSize: 12, fontWeight: '700' },
@@ -662,7 +659,6 @@ const styles = StyleSheet.create({
   timelineCard: { backgroundColor: colors.surface, borderRadius: 19, borderWidth: 1, borderColor: '#E7EDF6', borderLeftWidth: 4, padding: 11, marginTop: 11, shadowColor: '#153463', shadowOpacity: 0.04, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
   timelineCardHeader: { flexDirection: 'row', alignItems: 'center', paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: '#F0F3F8' },
   timelineIcon: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center', marginRight: 8 },
-  timelineIconText: { color: colors.primary, fontSize: 17, fontWeight: '700' },
   timelineMealCopy: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 9 },
   timelineMealName: { color: colors.text, fontSize: 13, fontWeight: '800' },
   timelineTime: { color: '#7C90AE', fontSize: 10 },
@@ -685,14 +681,13 @@ const styles = StyleSheet.create({
   emptyDiary: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: 18, padding: 18, marginTop: 12, borderWidth: 1, borderColor: colors.border },
   emptyDiaryTitle: { color: colors.text, fontSize: 14, fontWeight: '800', marginTop: 9 },
   primaryButton: { minHeight: 48, backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', marginTop: 12, shadowColor: colors.primary, shadowOpacity: 0.2, shadowRadius: 5, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+  primaryButtonContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   primaryButtonText: { color: 'white', fontSize: 13, fontWeight: '800' },
   addHeader: { minHeight: 53, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   backButton: { width: 42, height: 44, justifyContent: 'center' },
-  backArrow: { color: colors.text, fontSize: 32, lineHeight: 35 },
   addTitle: { flex: 1, color: colors.text, fontSize: 17, fontWeight: '800' },
   mealContext: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 12, backgroundColor: colors.surface, borderRadius: 17, marginTop: 5, marginBottom: 10, borderWidth: 1, borderColor: '#EEF1F6' },
   contextIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
-  contextGlyph: { color: colors.primary, fontSize: 21 },
   contextCopy: { flex: 1 },
   contextTitle: { color: colors.text, fontSize: 13, fontWeight: '800' },
   contextTime: { color: colors.muted, fontWeight: '500' },
@@ -700,7 +695,6 @@ const styles = StyleSheet.create({
   searchRow: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 2 },
   searchInput: { minHeight: 50, borderRadius: radius.pill, paddingHorizontal: 15, backgroundColor: colors.surface, color: colors.text, fontSize: 13, shadowColor: '#172236', shadowOpacity: 0.05, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
   searchIconButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#EEF1F6' },
-  searchIconText: { color: colors.primary, fontSize: 26 },
   categoryRow: { gap: 8, paddingVertical: 11 },
   categoryChip: { minHeight: 38, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: '#EEF1F6', backgroundColor: colors.surface },
   categoryChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
@@ -708,13 +702,11 @@ const styles = StyleSheet.create({
   categoryTextActive: { color: 'white', fontWeight: '700' },
   foodResult: { minHeight: 78, flexDirection: 'row', alignItems: 'center', gap: 9, padding: 8, backgroundColor: colors.surface, borderRadius: 15, borderWidth: 1, borderColor: '#EEF1F6', marginTop: 7 },
   foodThumb: { width: 48, height: 48, borderRadius: 11, backgroundColor: '#F7EDE5', alignItems: 'center', justifyContent: 'center' },
-  foodThumbGlyph: { fontSize: 27 },
   foodResultCopy: { flex: 1, minWidth: 0 },
   foodName: { color: colors.text, fontWeight: '800', fontSize: 13 },
   sourceText: { color: colors.muted, fontSize: 9, lineHeight: 13, marginTop: 3 },
   selectMark: { width: 30, height: 30, borderRadius: 15, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
   selectMarkActive: { backgroundColor: colors.primary },
-  selectCheck: { color: colors.primary, fontSize: 20, lineHeight: 23 },
   selectCheckActive: { color: 'white', fontSize: 17, fontWeight: '800' },
   selectionFooter: { marginTop: 12, padding: 11, backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: '#E7EDF6' },
   selectedCount: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, alignItems: 'center' },
@@ -723,7 +715,6 @@ const styles = StyleSheet.create({
   selectedFoodCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, padding: 12, borderRadius: 16, marginTop: 7, borderWidth: 1, borderColor: '#EEF1F6' },
   progressCopy: { color: colors.success, fontSize: 11, lineHeight: 16, marginTop: 7, marginLeft: 2 },
   foodThumbLarge: { width: 66, height: 66, borderRadius: 13, backgroundColor: '#F7EDE5', alignItems: 'center', justifyContent: 'center' },
-  foodThumbLargeGlyph: { fontSize: 36 },
   selectedFoodCopy: { flex: 1, minWidth: 0 },
   tagRow: { flexDirection: 'row', gap: 6, marginBottom: 4 },
   sourceTag: { color: colors.primaryDark, backgroundColor: '#DCEAFF', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, fontSize: 9, fontWeight: '800' },
@@ -731,11 +722,11 @@ const styles = StyleSheet.create({
   selectedFoodTitle: { color: colors.text, fontSize: 15, fontWeight: '800' },
   portionCard: { backgroundColor: colors.surface, padding: 13, borderRadius: 17, marginTop: 10, borderWidth: 1, borderColor: '#EEF1F6' },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  unitBadge: { paddingHorizontal: 9, paddingVertical: 6, backgroundColor: colors.softBlue, borderRadius: radius.pill },
+  unitBadge: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 9, paddingVertical: 6, backgroundColor: colors.softBlue, borderRadius: radius.pill },
+  portionHeading: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   unitBadgeText: { color: colors.primaryDark, fontSize: 10, fontWeight: '700' },
   portionControl: { minHeight: 57, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 9, backgroundColor: '#EDF3FF', borderRadius: 14, marginTop: 10 },
   portionAdjust: { width: 39, height: 39, borderRadius: 11, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-  portionAdjustText: { color: colors.primary, fontSize: 25, lineHeight: 28 },
   portionInput: { width: 80, color: colors.text, fontSize: 22, fontWeight: '800', textAlign: 'right', padding: 0 },
   gramsUnit: { color: colors.muted, fontSize: 11, marginLeft: -24 },
   presetRow: { flexDirection: 'row', gap: 6, marginTop: 8 },
@@ -760,6 +751,7 @@ const styles = StyleSheet.create({
   formLabel: { color: colors.muted, fontSize: 10, marginTop: 8 },
   input: { minHeight: 44, borderWidth: 1, borderColor: colors.border, borderRadius: 11, paddingHorizontal: 11, paddingVertical: 8, backgroundColor: colors.surface, marginTop: 5, color: colors.text, fontSize: 13 },
   confirmButton: { minHeight: 50, backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', marginTop: 11, shadowColor: colors.primary, shadowOpacity: 0.2, shadowRadius: 5, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+  confirmButtonContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   confirmButtonText: { color: 'white', fontWeight: '800', fontSize: 13 },
   buttonDisabled: { opacity: 0.6 },
   cancelButton: { minHeight: 44, paddingHorizontal: 9, paddingVertical: 10, alignSelf: 'center', justifyContent: 'center' },

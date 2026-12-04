@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
+import AppIcon from '../../shared/components/AppIcon';
 import TextInput from '../../shared/components/ScalableTextInput';
 import { colors, radius, spacing } from '../../theme/tokens';
 import { formatDateOfBirth, isValidProfileName, normalizeProfileName, parseDateOfBirthInput } from './profile-model.cjs';
@@ -58,7 +59,7 @@ export default function PersonalInfoScreen({ profile, account, onBack, onSave, o
 
   return <View style={styles.root}>
     <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.backButton} onPress={onBack}><Text style={styles.backGlyph}>‹</Text></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.backButton} onPress={onBack}><AppIcon name="chevron-left" size={22} /></TouchableOpacity>
       <Text accessibilityRole="header" style={styles.title}>Thông tin cá nhân</Text>
       <View style={styles.headerSpacer} />
     </View>
@@ -96,7 +97,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surface },
   header: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.md },
   backButton: { width: 44, height: 44, justifyContent: 'center' },
-  backGlyph: { color: colors.primary, fontSize: 32, lineHeight: 38 },
   title: { color: colors.primary, fontSize: 20, fontWeight: '800' },
   headerSpacer: { width: 44 },
   scroll: { flex: 1 },
