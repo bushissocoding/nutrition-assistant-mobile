@@ -9,6 +9,7 @@ jest.mock('../../services/api', () => ({
   api: {
     createMyMealPlan: jest.fn(),
     getMyMealPlans: jest.fn(),
+    getMyPersonalization: jest.fn(),
   },
 }));
 
@@ -47,6 +48,7 @@ const persistedPlan = {
 beforeEach(() => {
   jest.clearAllMocks();
   api.getMyMealPlans.mockResolvedValue({ items: [] });
+  api.getMyPersonalization.mockResolvedValue({ preferences: { monthlyBudgetVnd: null } });
 });
 
 afterEach(() => {
@@ -323,6 +325,7 @@ test('creates a plan through the API and replaces the local example only after i
   const onWeeklyMenusChange = jest.fn();
   api.createMyMealPlan.mockResolvedValue(persistedPlan);
   const screen = render(<MealPlanScreen profile={profile} onWeeklyMenusChange={onWeeklyMenusChange} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo và lưu thực đơn' }).props.accessibilityState.disabled).toBe(false));
   await pressButton(screen, 'Tạo và lưu thực đơn');
 
   await waitFor(() => expect(screen.getByText('Thực đơn đã được lưu trên máy chủ.')).toBeTruthy());
@@ -336,9 +339,23 @@ test('creates a plan through the API and replaces the local example only after i
   await waitFor(() => expect(onWeeklyMenusChange.mock.calls.some(([menus]) => menus?.[todayKey]?.savedPlan?.id === 'saved-plan-1')).toBe(true));
 });
 
+test('converts the saved monthly budget to a daily plan cap', async () => {
+  api.getMyPersonalization.mockResolvedValue({ preferences: { monthlyBudgetVnd: 3100000 } });
+  api.createMyMealPlan.mockResolvedValue(persistedPlan);
+  const screen = render(<MealPlanScreen profile={profile} />);
+  await waitFor(() => expect(screen.getByText(/Ngân sách thực đơn mỗi ngày/)).toBeTruthy());
+  await pressButton(screen, 'Tạo và lưu thực đơn');
+
+  await waitFor(() => expect(api.createMyMealPlan).toHaveBeenCalledWith(
+    { contractVersion: 1, dietaryVariety: 'balanced', budgetVnd: 100000 },
+    expect.any(String),
+  ));
+});
+
 test('retries plan creation with the same payload and idempotency key after a network error', async () => {
   api.createMyMealPlan.mockRejectedValueOnce(new Error('Mạng bị ngắt.')).mockResolvedValueOnce(persistedPlan);
   const screen = render(<MealPlanScreen profile={profile} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo và lưu thực đơn' }).props.accessibilityState.disabled).toBe(false));
   await pressButton(screen, 'Tạo và lưu thực đơn');
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Mạng bị ngắt.'));
   await pressButton(screen, 'Tạo và lưu thực đơn');
@@ -356,6 +373,7 @@ test('keeps the example labeled when the server cannot produce a source-verified
     unavailability: { code: 'FOOD_SOURCE_UNAVAILABLE', message: 'Nguồn thực phẩm chưa sẵn sàng.' },
   });
   const screen = render(<MealPlanScreen profile={profile} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo và lưu thực đơn' }).props.accessibilityState.disabled).toBe(false));
   await pressButton(screen, 'Tạo và lưu thực đơn');
 
   expect(screen.getByRole('alert')).toHaveTextContent('Nguồn thực phẩm chưa sẵn sàng.');

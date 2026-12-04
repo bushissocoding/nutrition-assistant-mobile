@@ -4,6 +4,7 @@ import { ActivityIndicator, Modal, ScrollView, StyleSheet, TouchableOpacity, Vie
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
 import { api } from '../../services/api';
+import { getDailyMealBudgetVnd } from './meal-plan-budget.cjs';
 import { colors, radius, spacing } from '../../theme/tokens';
 import {
   dateInWeek,
@@ -356,6 +357,9 @@ export default function MealPlanScreen({
   const [createPlanSuccess, setCreatePlanSuccess] = useState('');
   const [creatingPlan, setCreatingPlan] = useState(false);
   const [suggestionError, setSuggestionError] = useState('');
+  const [monthlyBudgetVnd, setMonthlyBudgetVnd] = useState(null);
+  const [budgetLoading, setBudgetLoading] = useState(true);
+  const [budgetError, setBudgetError] = useState('');
   const [carouselOffset, setCarouselOffset] = useState(0);
   const [carouselViewport, setCarouselViewport] = useState(0);
   const [carouselContent, setCarouselContent] = useState(0);
@@ -414,6 +418,18 @@ export default function MealPlanScreen({
     return () => { active = false; };
   }, [initialPlan, todayKey]);
 
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => api.getMyPersonalization()).then(result => {
+      if (active) setMonthlyBudgetVnd(Number.isSafeInteger(result?.preferences?.monthlyBudgetVnd) ? result.preferences.monthlyBudgetVnd : null);
+    }).catch(error => {
+      if (active) setBudgetError(error?.message || 'Không tải được ngân sách cá nhân hóa. Thực đơn chưa áp dụng ngân sách.');
+    }).finally(() => {
+      if (active) setBudgetLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
+
   const weekDates = useMemo(() => getWeekDates(new Date(), mode), [mode, todayKey]);
   const selectedDate = weekDates.find(date => toDateKey(date) === selectedDateKey)
     || new Date(selectedDateKey + 'T00:00:00');
@@ -426,6 +442,7 @@ export default function MealPlanScreen({
   const carouselMax = Math.max(0, carouselContent - carouselViewport);
   const carouselProgress = carouselMax === 0 ? 1 : Math.min(1, (carouselOffset + carouselViewport) / carouselContent);
   const weekLabel = mode === 'current' ? 'TUẦN NÀY' : 'TUẦN SAU';
+  const dailyBudgetVnd = getDailyMealBudgetVnd(monthlyBudgetVnd, selectedDate);
 
   function setMenuForDate(dateKey, menu) {
     setWeeklyMenus(current => ({ ...current, [dateKey]: menu }));
@@ -469,9 +486,9 @@ export default function MealPlanScreen({
   }
 
   async function createAndSavePlan() {
-    if (!editable || creatingPlan) return;
+    if (!editable || creatingPlan || budgetLoading) return;
     const targetDateKey = selectedDateKey;
-    const payload = { contractVersion: 1, dietaryVariety: 'balanced' };
+    const payload = { contractVersion: 1, dietaryVariety: 'balanced', ...(dailyBudgetVnd === null ? {} : { budgetVnd: dailyBudgetVnd }) };
     if (!createPlanIntentRef.current) {
       createPlanIntentRef.current = {
         payload,
@@ -613,6 +630,7 @@ export default function MealPlanScreen({
 
         {!editable && <View style={styles.readOnlyNotice}><AppIcon name="calendar-clock" size={17} color={colors.muted} /><Text style={styles.readOnlyText}>Ngày đã qua — chỉ xem, không thể chỉnh sửa thực đơn.</Text></View>}
         {restoreError ? <Text accessibilityRole="alert" style={styles.error}>{restoreError}</Text> : null}
+        {budgetError ? <Text accessibilityRole="alert" style={styles.error}>{budgetError}</Text> : null}
         {createPlanError ? <Text accessibilityRole="alert" style={styles.error}>{createPlanError}</Text> : null}
         {createPlanSuccess ? <Text accessibilityLiveRegion="polite" style={styles.success}>{createPlanSuccess}</Text> : null}
         {suggestionError ? <Text accessibilityRole="alert" style={styles.error}>{suggestionError}</Text> : null}
@@ -620,15 +638,16 @@ export default function MealPlanScreen({
         {isSample || !hasMeals ? (
           <View style={styles.createPlanPanel}>
             {isSample && <Text style={styles.disclaimer}>Thực đơn đang xem chỉ là minh họa trên thiết bị; chưa được tạo hoặc lưu trên máy chủ.</Text>}
+            {budgetLoading ? <Text style={styles.disclaimer}>Đang tải ngân sách cá nhân hóa…</Text> : dailyBudgetVnd !== null ? <Text style={styles.dailyBudget}>Ngân sách thực đơn mỗi ngày: ~{dailyBudgetVnd.toLocaleString('vi-VN')} đồng</Text> : null}
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="Tạo và lưu thực đơn"
-              accessibilityState={{ disabled: !editable || creatingPlan }}
-              disabled={!editable || creatingPlan}
+              accessibilityState={{ disabled: !editable || creatingPlan || budgetLoading }}
+              disabled={!editable || creatingPlan || budgetLoading}
               onPress={createAndSavePlan}
-              style={[styles.createPlanButton, (!editable || creatingPlan) && styles.actionDisabled]}
+              style={[styles.createPlanButton, (!editable || creatingPlan || budgetLoading) && styles.actionDisabled]}
             >
-              {creatingPlan ? <ActivityIndicator color={colors.primary} /> : <Text style={styles.createPlanButtonText}>Tạo và lưu thực đơn</Text>}
+              {creatingPlan || budgetLoading ? <ActivityIndicator color={colors.primary} /> : <Text style={styles.createPlanButtonText}>Tạo và lưu thực đơn</Text>}
             </TouchableOpacity>
           </View>
         ) : null}
@@ -793,6 +812,7 @@ const styles = StyleSheet.create({
   dayChipTextSelected: { color: colors.surface },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.sm, marginBottom: spacing.sm },
   createPlanPanel: { gap: spacing.xs, marginBottom: spacing.sm },
+  dailyBudget: { color: colors.primaryDark, fontSize: 12, fontWeight: '700' },
   createPlanButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.md, backgroundColor: colors.softBlue },
   createPlanButtonText: { color: colors.primary, fontWeight: '700' },
   sectionHeadingCopy: { flex: 1, minWidth: 0 },

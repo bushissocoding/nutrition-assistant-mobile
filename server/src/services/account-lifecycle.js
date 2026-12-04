@@ -156,7 +156,7 @@ async function exportAccount({ db, user }) {
     .eq('user_id', user.id).maybeSingle();
   if (notificationPreferenceError) throw notificationPreferenceError;
   const { data: nutritionPreferences, error: nutritionPreferenceError } = await db.from('nutrition_preferences')
-    .select('dietary_variety,food_preferences,allergy_reminder,track_confirmed_targets,updated_at')
+    .select('dietary_variety,food_preferences,allergy_reminder,track_confirmed_targets,monthly_budget_vnd,updated_at')
     .eq('user_id', user.id).maybeSingle();
   if (nutritionPreferenceError) throw nutritionPreferenceError;
   const notifications = await fetchAllPages(db.from('notifications')
@@ -243,6 +243,7 @@ async function exportAccount({ db, user }) {
       foodPreferences: nutritionPreferences.food_preferences,
       allergyReminder: nutritionPreferences.allergy_reminder,
       trackConfirmedTargets: nutritionPreferences.track_confirmed_targets,
+      monthlyBudgetVnd: nutritionPreferences.monthly_budget_vnd ?? null,
       updatedAt: nutritionPreferences.updated_at,
     } : null,
     notifications: (notifications || []).map(item => ({ id: item.id, kind: item.kind, referenceId: item.reference_id, title: item.title, body: item.body, readAt: item.read_at, createdAt: item.created_at })),

@@ -46,11 +46,20 @@ test('loads and saves account personalization without sending server timestamps'
   fireEvent.press(screen.getByRole('button', { name: 'Đa dạng' }));
   fireEvent.press(screen.getByRole('button', { name: 'Ăn chay' }));
   fireEvent.press(screen.getByRole('switch', { name: 'Nhắc kiểm tra thành phần gây dị ứng' }));
+  fireEvent.changeText(screen.getByLabelText('Ngân sách tháng (đồng)'), '5200000');
   fireEvent.press(screen.getByRole('button', { name: 'Lưu lựa chọn' }));
 
-  await waitFor(() => expect(api.saveMyPersonalization).toHaveBeenCalledWith({ dietaryVariety: 'varied', foodPreferences: ['Vietnamese', 'vegetarian'], allergyReminder: false, trackConfirmedTargets: false }));
+  await waitFor(() => expect(api.saveMyPersonalization).toHaveBeenCalledWith({ dietaryVariety: 'varied', foodPreferences: ['Vietnamese', 'vegetarian'], allergyReminder: false, trackConfirmedTargets: false, monthlyBudgetVnd: 5200000 }));
   expect(screen.getByText('Lựa chọn cá nhân hóa đã được lưu vào tài khoản.')).toBeTruthy();
   expect(api.getMyPersonalization).toHaveBeenCalledTimes(1);
+});
+
+test('requires a valid monthly budget amount before saving a typed value', async () => {
+  const screen = render(<PersonalizationScreen profile={profile} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Cân bằng' }).props.accessibilityState.selected).toBe(true));
+  fireEvent.changeText(screen.getByLabelText('Ngân sách tháng (đồng)'), '99999');
+  expect(screen.getByRole('button', { name: 'Lưu lựa chọn' }).props.accessibilityState.disabled).toBe(true);
+  expect(api.saveMyPersonalization).not.toHaveBeenCalled();
 });
 
 test('keeps edits visible and offers a retry after an account preference save failure', async () => {
