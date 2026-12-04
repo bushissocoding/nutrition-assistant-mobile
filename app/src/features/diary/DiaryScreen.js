@@ -23,11 +23,33 @@ const FOOD_CATEGORIES = [
   { key: 'vegetable', label: 'Rau củ' },
 ];
 const FOOD_CATEGORY_PATTERNS = {
-  grain: /rice|grain|cereal|bread|oat|wheat|corn|cơm|gạo|bún|miến|phở|bánh|yến mạch/i,
-  protein: /meat|chicken|beef|pork|fish|seafood|shrimp|poultry|egg|thịt|cá|tôm|trứng|gà|bò|heo/i,
-  vegetable: /vegetable|fruit|lettuce|spinach|carrot|rau|củ|quả|trái|cải/i,
+  grain: /rice|grain|cereal|bread|oat|wheat|corn|cơm|gạo|bún|miến|phở|bánh|xôi|cháo|mỳ|ngũ cốc|yến mạch/i,
+  protein: /meat|chicken|beef|pork|fish|seafood|shrimp|poultry|egg|thịt|cá|tôm|trứng|gà|bò|heo|mực|ốc|lươn|cua|đậu phụ|hải sản|món mặn/i,
+  vegetable: /vegetable|fruit|lettuce|spinach|carrot|rau|củ|quả|trái|cải|salad|nộm|gỏi|bí|cà chua|dưa|táo|đào|chuối/i,
 };
+const QUICK_SEARCH_TERMS = ['Cơm', 'Phở', 'Bún', 'Gà', 'Cá', 'Đậu phụ', 'Rau', 'Trái cây'];
 const EMPTY_TOTALS = { energyKcal: 0, proteinG: 0, carbohydrateG: 0, fatG: 0, fiberG: 0, sodiumMg: 0 };
+
+function formatVnd(value) {
+  return Number.isFinite(value) ? `${Math.round(value).toLocaleString('vi-VN')} ₫` : null;
+}
+
+function formatPriceReference(priceReference) {
+  if (!priceReference) return '';
+  const unit = priceReference.packageBaseUnit || 'g';
+  if (priceReference.priceKind === 'category-estimate' && priceReference.priceEstimateRangeVnd) {
+    const low = formatVnd(priceReference.priceEstimateRangeVnd.lowVnd);
+    const high = formatVnd(priceReference.priceEstimateRangeVnd.highVnd);
+    if (low && high) return `Ước tính nhóm ${priceReference.category || ''}: ${low}–${high} / 100 ${unit}`.trim();
+  }
+  if (Number.isFinite(priceReference.effectivePriceVnd)) {
+    const per100 = Number.isFinite(priceReference.pricePer100BaseUnitsVnd)
+      ? ` (${formatVnd(priceReference.pricePer100BaseUnitsVnd)} / 100 ${unit})`
+      : '';
+    return `Quan sát WinMart (không rõ ngày chụp): ${formatVnd(priceReference.effectivePriceVnd)}${per100}`;
+  }
+  return '';
+}
 
 function pad(value) {
   return String(value).padStart(2, '0');
@@ -233,21 +255,41 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     return () => { loadSequence.current += 1; };
   }, [selectedDate, timeZone, reloadCount]);
 
-  async function searchFoods() {
+  function applyFoodListResponse(result) {
+    setFoods(Array.isArray(result?.items) ? result.items : []);
+    setCatalogInfo(result?.catalogVersion ? {
+      version: result.catalogVersion,
+      status: result.environmentScope === 'development-and-test-only' ? 'snapshot' : 'live',
+      notice: result.notice || 'Kết quả từ nguồn dữ liệu đã đăng ký.',
+      limitations: result.limitations || [],
+    } : null);
+  }
+
+  async function searchFoods(overrideQuery) {
+    const term = typeof overrideQuery === 'string' ? overrideQuery.trim() : query.trim();
+    if (typeof overrideQuery === 'string') setQuery(overrideQuery);
     setSearchLoading(true);
     setSearchError('');
     setSuccessMessage('');
     try {
-      const result = await api.searchSourcedFoods(query.trim());
-      setFoods(Array.isArray(result?.items) ? result.items : []);
-      setCatalogInfo(result?.catalogVersion ? {
-        version: result.catalogVersion,
-        status: result.environmentScope === 'development-and-test-only' ? 'snapshot' : 'live',
-        notice: result.notice || 'Kết quả từ nguồn dữ liệu đã đăng ký.',
-        limitations: result.limitations || [],
-      } : null);
+      const result = await api.searchSourcedFoods(term);
+      applyFoodListResponse(result);
     } catch (error) {
       setSearchError(error?.message || 'Không tìm được thực phẩm. Hãy kiểm tra kết nối rồi thử lại.');
+    } finally {
+      setSearchLoading(false);
+    }
+  }
+
+  async function loadInitialFoods() {
+    if (typeof api.browseSourcedFoods !== 'function') return;
+    setSearchLoading(true);
+    setSearchError('');
+    try {
+      const result = await api.browseSourcedFoods({ page: 1 });
+      applyFoodListResponse(result);
+    } catch {
+      /* Allow manual search retry if initial browse is unavailable. */
     } finally {
       setSearchLoading(false);
     }
@@ -265,6 +307,9 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     setNotes('');
     setMutationError('');
     setSuccessMessage('');
+    if (!foods.length && !query.trim() && typeof api.browseSourcedFoods === 'function') {
+      loadInitialFoods();
+    }
   }
 
   function resetForm() {
@@ -292,7 +337,16 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     }
     setSelectedDate(entryDate);
     setTime(`${localParts.hour}:${localParts.minute}`);
-    setSelectedFood({ id: entry.foodId, name: entry.foodName, source: entry.source, nutrition: entry.foodSnapshot?.nutrition, basis: entry.foodSnapshot?.basis });
+    setSelectedFood({
+      id: entry.foodId,
+      name: entry.foodName,
+      category: entry.foodSnapshot?.category || null,
+      source: entry.source,
+      nutrition: entry.foodSnapshot?.nutrition,
+      basis: entry.foodSnapshot?.basis,
+      recipeDraft: entry.foodSnapshot?.recipeDraft || null,
+      priceReference: entry.foodSnapshot?.priceReference || null,
+    });
     setSelectedFoods([]);
     setPortionIndex(0);
     setGrams(String(entry.portion.amount));
@@ -417,7 +471,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
 
   const filteredFoods = foodCategory === 'all'
     ? foods
-    : foods.filter(food => FOOD_CATEGORY_PATTERNS[foodCategory]?.test(food.name || ''));
+    : foods.filter(food => FOOD_CATEGORY_PATTERNS[foodCategory]?.test(`${food.name || ''} ${food.category || ''}`));
 
   const mealGroups = MEAL_TYPES.map(meal => ({ meal, items: entries.filter(entry => entry.mealType === meal.value) })).filter(group => group.items.length > 0);
 
@@ -446,6 +500,9 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
           {FOOD_CATEGORIES.map(category => <TouchableOpacity key={category.key} accessibilityRole="button" accessibilityState={{ selected: foodCategory === category.key }} onPress={() => setFoodCategory(category.key)} style={[styles.categoryChip, foodCategory === category.key && styles.categoryChipActive]}><Text style={[styles.categoryText, foodCategory === category.key && styles.categoryTextActive]}>{category.label}</Text></TouchableOpacity>)}
         </ScrollView>
+        {query.trim() === '' && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickTermRow}>
+          {QUICK_SEARCH_TERMS.map(term => <TouchableOpacity key={term} accessibilityRole="button" accessibilityLabel={`Tìm nhanh ${term}`} onPress={() => searchFoods(term)} style={styles.quickTermChip}><Text style={styles.quickTermText}>{term}</Text></TouchableOpacity>)}
+        </ScrollView>}
         {searchLoading && <ActivityIndicator accessibilityLabel="Đang tìm thực phẩm" color={colors.primary} style={styles.spinner} />}
         {!!searchError && <View><Text accessibilityRole="alert" style={styles.error}>{searchError}</Text><TouchableOpacity onPress={searchFoods} style={styles.retryInline}><Text style={styles.link}>Thử tìm lại</Text></TouchableOpacity></View>}
         {!searchLoading && !searchError && foods.length === 0 && query.trim() !== '' && <Text style={styles.small}>Không tìm thấy thực phẩm phù hợp.</Text>}
@@ -501,6 +558,14 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
           <Text style={styles.small}>Giá trị dưới đây lấy từ bản ghi nguồn, không phải tổng đã tính cho khẩu phần.</Text>
           <View style={styles.sourceNutrientGrid}>{nutrientCards.map(nutrient => <View key={nutrient.key} style={styles.sourceNutrientItem}><Text style={styles.sourceNutrientLabel}>{nutrient.label}</Text><Text style={styles.sourceNutrientValue}>{selectedFood.nutrition?.values?.[nutrient.key]?.value ?? '—'} <Text style={styles.sourceNutrientUnit}>{nutrient.unit}</Text></Text></View>)}</View>
         </View>
+        {(selectedFood.priceReference || selectedFood.recipeDraft) && <View style={styles.sourceNutrientsCard}>
+          <Text style={styles.heading}>Thông tin tham khảo từ kho dữ liệu</Text>
+          {!!formatPriceReference(selectedFood.priceReference) && <Text style={styles.small}>Giá tham khảo: {formatPriceReference(selectedFood.priceReference)} · không dùng để tính ngân sách.</Text>}
+          {selectedFood.recipeDraft && <>
+            <Text style={styles.small}>Công thức nháp: {selectedFood.recipeDraft.dishType || 'Món ăn'}{selectedFood.recipeDraft.cookingTimeMinutes ? ` · ${selectedFood.recipeDraft.cookingTimeMinutes} phút` : ''} (bản nháp minh họa, không dùng để tính dưỡng chất).</Text>
+            {!!selectedFood.recipeDraft.cookingMethod && <Text style={styles.small}>{selectedFood.recipeDraft.cookingMethod}</Text>}
+          </>}
+        </View>}
         <Text style={styles.formSectionTitle}>Phân bổ bữa ăn</Text>
         <View style={styles.mealRow}>{MEAL_TYPES.map(meal => <TouchableOpacity key={meal.value} accessibilityRole="button" accessibilityState={{ selected: mealType === meal.value }} onPress={() => setMealType(meal.value)} style={[styles.chip, mealType === meal.value && styles.chipActive]}><Text style={[styles.chipText, mealType === meal.value && styles.chipTextActive]}>{meal.label}</Text></TouchableOpacity>)}</View>
         <View style={styles.formMetaRow}><View style={styles.formMetaField}><Text style={styles.formLabel}>Ngày dùng</Text><TextInput accessibilityLabel="Ngày dùng" value={selectedDate} onChangeText={setSelectedDate} style={styles.input} placeholder="YYYY-MM-DD" /></View><View style={styles.formMetaField}><Text style={styles.formLabel}>Giờ dùng</Text><TextInput accessibilityLabel="Giờ dùng" value={time} onChangeText={setTime} style={styles.input} placeholder="HH:MM" /></View></View>
@@ -557,6 +622,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         </View>)}
       </View>;
     })}
+    {!listLoading && !listError && entries.length > 0 && <TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={openAddFood}><Text style={styles.primaryButtonText}>Thêm món ăn</Text></TouchableOpacity>}
     {!listLoading && !listError && entries.length === 0 && <View style={styles.emptyDiary}><Text style={styles.emptyDiaryTitle}>Chưa có món nào trong ngày này.</Text><Text style={styles.small}>Tìm một thực phẩm có nguồn và ghi lại khẩu phần của bạn.</Text><TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={openAddFood}><Text style={styles.primaryButtonText}>Thêm món ăn</Text></TouchableOpacity></View>}
     {!!successMessage && <Text accessibilityLiveRegion="polite" style={styles.success}>{successMessage}</Text>}
     {!!mutationError && <Text accessibilityRole="alert" style={styles.error}>{mutationError}</Text>}
@@ -694,6 +760,9 @@ const styles = StyleSheet.create({
   categoryChipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
   categoryText: { color: colors.text, fontSize: 12 },
   categoryTextActive: { color: 'white', fontWeight: '700' },
+  quickTermRow: { gap: 6, paddingBottom: 8 },
+  quickTermChip: { minHeight: 32, paddingHorizontal: 11, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: '#EEF3FF' },
+  quickTermText: { color: colors.primaryDark, fontSize: 11, fontWeight: '700' },
   foodResult: { minHeight: 78, flexDirection: 'row', alignItems: 'center', gap: 9, padding: 8, backgroundColor: colors.surface, borderRadius: 15, borderWidth: 1, borderColor: '#EEF1F6', marginTop: 7 },
   foodThumb: { width: 48, height: 48, borderRadius: 11, backgroundColor: '#F7EDE5', alignItems: 'center', justifyContent: 'center' },
   foodThumbGlyph: { fontSize: 27 },

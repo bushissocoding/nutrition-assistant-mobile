@@ -333,3 +333,35 @@ test('preserves the original instant when editing an entry saved in another time
   expect(Date.parse(payload.consumedAt)).toBe(Date.parse(consumedAt));
   expect(payload.timeZone).toBe(testTimeZone);
 });
+
+test('allows adding another meal when entries already exist and shows linked recipe/price reference metadata', async () => {
+  api.getMyMealEntries.mockResolvedValue(savedDiary);
+  api.browseSourcedFoods = jest.fn().mockResolvedValue({
+    catalogVersion: 'local-snapshot-v1',
+    environmentScope: 'development-and-test-only',
+    items: [{
+      id: 'vietnam-nin:VPF-000013-420',
+      name: 'Cơm sườn',
+      category: 'Cơm, xôi và cháo',
+      basis: { amount: 100, unit: 'g' },
+      nutrition: { values: { energyKcal: { value: 616 }, proteinG: { value: 24.5 } } },
+      source: { label: 'Viện Dinh dưỡng Quốc gia', recordId: 'VPF-000013-420', edition: 'online lookup snapshot' },
+      recipeDraft: { dishType: 'Món cơm', cookingTimeMinutes: 25, cookingMethod: 'Ướp sườn rồi nướng chín.', status: 'draft' },
+      priceReference: { category: 'Cơm, xôi và cháo', priceKind: 'category-estimate', priceEstimateRangeVnd: { lowVnd: 12000, highVnd: 22000 }, packageBaseUnit: 'g', budgetEligible: false },
+    }],
+  });
+  try {
+    const screen = renderDiary();
+    await screen.findByText('Cơm trắng');
+    await press(screen, 'Thêm món ăn');
+    await waitFor(() => expect(api.browseSourcedFoods).toHaveBeenCalledWith({ page: 1 }));
+    await screen.findByText('Cơm sườn');
+    await press(screen, 'Cơm sườn');
+    await press(screen, 'Xem khẩu phần (1) →');
+    expect(screen.getByText('Thông tin tham khảo từ kho dữ liệu')).toBeTruthy();
+    expect(screen.getByText(/Ước tính nhóm Cơm, xôi và cháo/)).toBeTruthy();
+    expect(screen.getByText(/Ướp sườn rồi nướng chín/)).toBeTruthy();
+  } finally {
+    delete api.browseSourcedFoods;
+  }
+});

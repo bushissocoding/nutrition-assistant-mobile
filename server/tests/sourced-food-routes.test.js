@@ -100,5 +100,18 @@ test('development snapshot supports source search and deterministic calculations
     assert.equal(calculationBody.items[0].nutrients.energyKcal, 80.5);
     assert.equal(calculationBody.items[0].nutrients.carbohydrateG, null);
     assert.match(calculationBody.disclaimer, /phát triển/);
+
+    const browse = await fetch(`${base}/foods/browse?page=1`);
+    const browseBody = await browse.json();
+    assert.equal(browse.status, 200);
+    assert.equal(browseBody.items.length, 30);
+    assert.ok(browseBody.items[0].recipeDraft);
+    assert.ok(browseBody.items[0].priceReference);
+  });
+
+  await withServer(createSourcedFoodRouter({ foodSource: createPendingInstituteFoodSource() }), async base => {
+    const browseUnavailable = await fetch(`${base}/foods/browse?page=1`);
+    assert.equal(browseUnavailable.status, 503);
+    assert.equal((await browseUnavailable.json()).code, 'FOOD_SOURCE_UNAVAILABLE');
   });
 });

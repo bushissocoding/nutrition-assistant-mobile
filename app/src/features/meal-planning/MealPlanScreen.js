@@ -50,6 +50,29 @@ function moneyText(value) {
   return Number.isSafeInteger(value) ? `${value.toLocaleString('vi-VN')}đ` : 'Chưa có giá có nguồn';
 }
 
+function referencePriceText(summary) {
+  if (!summary || !Number.isFinite(summary.lowVnd) || !Number.isFinite(summary.highVnd)) return '';
+  const low = Math.round(summary.lowVnd).toLocaleString('vi-VN');
+  const high = Math.round(summary.highVnd).toLocaleString('vi-VN');
+  return `Khoảng giá tham khảo: ${low}–${high} ₫ · ước tính nhóm, không tính ngân sách`;
+}
+
+function searchFoodMeta(food) {
+  const parts = [
+    food.category,
+    Number.isFinite(food.recipeDraft?.cookingTimeMinutes) ? `Nháp ${food.recipeDraft.cookingTimeMinutes} phút` : null,
+  ];
+  if (food.priceReference?.priceKind === 'category-estimate' && food.priceReference.priceEstimateRangeVnd) {
+    const { lowVnd, highVnd } = food.priceReference.priceEstimateRangeVnd;
+    if (Number.isFinite(lowVnd) && Number.isFinite(highVnd)) {
+      parts.push(`Tham khảo ${Math.round(lowVnd).toLocaleString('vi-VN')}–${Math.round(highVnd).toLocaleString('vi-VN')} ₫/100${food.priceReference.packageBaseUnit || 'g'}`);
+    }
+  } else if (Number.isFinite(food.priceReference?.effectivePriceVnd)) {
+    parts.push(`WinMart ${Math.round(food.priceReference.effectivePriceVnd).toLocaleString('vi-VN')} ₫`);
+  }
+  return parts.filter(Boolean).join(' · ');
+}
+
 function provenanceText(meal, catalogVersion) {
   const sources = meal.provenance?.foods || [];
   const sourceLabels = [...new Set(sources.map(source => `${source.sourceName || source.sourceId} · ${source.edition || 'chưa rõ phiên bản'}`))];
@@ -101,9 +124,11 @@ const preferenceLabels = { vegetarian: 'ăn chay', low_sugar: 'ít đường', l
 const varietyLabels = { simple: 'đơn giản', balanced: 'cân bằng', varied: 'đa dạng' };
 
 function MealDetails({ meal, catalogVersion }) {
+  const refPrice = referencePriceText(meal.referencePriceSummary);
   return <View style={styles.card}>
     <Text accessibilityRole="header" style={styles.heading}>{meal.name}</Text>
     <Text style={styles.small}>{meal.slot} · {moneyText(meal.estimatedCostVnd)}</Text>
+    {!!refPrice && <Text style={styles.provenance}>{refPrice}</Text>}
     {meal.portions.map(item => <Text key={item.foodId} style={styles.small}>• {item.food}: {item.grams} g{item.household ? ` (${item.household})` : ''}</Text>)}
     <View style={styles.nutrientGrid}>
       {NUTRIENTS.map(nutrient => <Text key={nutrient.key} style={styles.nutrientCell}>{nutrient.label}: {meal.nutrients?.[nutrient.key] ?? '—'} {nutrient.unit}</Text>)}
@@ -349,15 +374,19 @@ export default function MealPlanScreen({ profile, onOpenProfile, onOpenGrocery, 
     <Text style={styles.disclaimer}>Thông tin dinh dưỡng chỉ mang tính tham khảo, không thay thế tư vấn y tế.</Text>
     <View style={styles.card}>
       <Text accessibilityRole="header" style={styles.heading}>Tra cứu thành phần thực phẩm</Text>
-      <Text style={styles.helper}>Tra cứu và tính dinh dưỡng dùng snapshot nguồn trong môi trường phát triển. Một số thành phần có thể thiếu; dữ liệu chưa được thẩm định lâm sàng và không tạo thực đơn cá nhân.</Text>
+      <Text style={styles.helper}>Tra cứu, tính dinh dưỡng và mẫu thực đơn minh họa dùng snapshot nguồn trong môi trường phát triển. Một số thành phần có thể thiếu; dữ liệu chưa được thẩm định lâm sàng và không thay thế tư vấn y tế.</Text>
       <TextInput accessibilityLabel="Tìm thực phẩm" value={foodQuery} onChangeText={setFoodQuery} placeholder="Tìm thực phẩm từ 2 ký tự" style={styles.input} maxLength={100} />
       {foodSearchLoading && <View style={styles.loadingRow}><ActivityIndicator accessibilityLabel="Đang tìm thực phẩm" /><Text style={styles.helper}>Đang tra cứu nguồn dữ liệu…</Text></View>}
       {!!foodSearchError && <Text accessibilityRole="alert" style={styles.error}>{foodSearchError}</Text>}
       {!foodSearchLoading && !foodSearchError && foodQuery.trim().length >= 2 && !foodResults.length && <Text style={styles.helper}>Không tìm thấy thực phẩm phù hợp trong snapshot.</Text>}
-      {foodResults.map(food => <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Thêm ${food.name}`} key={food.id} style={styles.searchResult} onPress={() => addSourcedFood(food)}>
-        <Text style={styles.heading}>{food.name}</Text>
-        <Text style={styles.provenance}>{food.dataType} · {food.source?.label || food.source?.id} #{food.source?.recordId} · {food.source?.edition}</Text>
-      </TouchableOpacity>)}
+      {foodResults.map(food => {
+        const extraMeta = searchFoodMeta(food);
+        return <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Thêm ${food.name}`} key={food.id} style={styles.searchResult} onPress={() => addSourcedFood(food)}>
+          <Text style={styles.heading}>{food.name}</Text>
+          {!!extraMeta && <Text style={styles.provenance}>{extraMeta}</Text>}
+          <Text style={styles.provenance}>{food.dataType} · {food.source?.label || food.source?.id} #{food.source?.recordId} · {food.source?.edition}</Text>
+        </TouchableOpacity>;
+      })}
       <Text style={styles.label}>Thực phẩm đã chọn</Text>
       {!selectedFoods.length && <Text style={styles.helper}>Chọn một kết quả để bắt đầu tính dinh dưỡng theo khẩu phần.</Text>}
       {selectedFoods.map(({ food, grams }) => <View key={food.id} style={styles.selectedFood}>
@@ -430,6 +459,7 @@ export default function MealPlanScreen({ profile, onOpenProfile, onOpenGrocery, 
 function RecipeView({ meal, onBack, isSample = false }) {
   const portions = Array.isArray(meal.portions) ? meal.portions : [];
   const instructions = Array.isArray(meal.instructions) ? meal.instructions : [];
+  const refPrice = referencePriceText(meal.referencePriceSummary);
   const descriptionHeading = isSample || !instructions.length
     ? (meal.explanation && !isSample ? 'Lý do lựa chọn' : 'Mô tả món ăn')
     : 'Cách chế biến';
@@ -450,6 +480,7 @@ function RecipeView({ meal, onBack, isSample = false }) {
       <View style={styles.recipeFactCard}><Text style={styles.recipeFactLabel}>Năng lượng</Text><Text style={styles.recipeFact}>{meal.nutrients?.energyKcal ?? '—'} kcal</Text></View>
       <View style={styles.recipeFactCard}><Text style={styles.recipeFactLabel}>Nguyên liệu</Text><Text style={styles.recipeFact}>{portions.length ? `${portions.length} loại` : 'Chưa có dữ liệu'}</Text></View>
     </View>
+    {!!refPrice && !isSample && <Text style={styles.provenance}>{refPrice}</Text>}
     <Text accessibilityRole="header" style={styles.recipeSectionTitle}>Nguyên liệu</Text>
     <View style={styles.recipeIngredients}>
       {portions.length ? portions.map((portion, index) => <View key={`${portion.foodId}-${index}`} style={styles.recipeIngredient}>

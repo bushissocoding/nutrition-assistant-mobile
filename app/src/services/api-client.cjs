@@ -169,6 +169,7 @@ function createApiMethods(apiClient) {
     generateMealPlan: payload => request('/api/v1/meal-plans/generate', { method: 'POST', body: JSON.stringify(payload) }),
     calculateNutrition: items => request('/api/v1/nutrition/calculate', { method: 'POST', body: JSON.stringify({ items }) }),
     getFoods: query => request(`/api/v1/foods${query ? `?q=${encodeURIComponent(query)}` : ''}`),
+    browseSourcedFoods: ({ page = 1, signal } = {}) => request(`/api/v1/foods/browse?page=${page}`, { signal }),
     searchSourcedFoods: (query, { page = 1, signal } = {}) => request(`/api/v1/foods/search?q=${encodeURIComponent(query)}&page=${page}`, { signal }),
     getSourcedFood: (foodId, signal) => {
       const [sourceId, ...recordParts] = String(foodId).split(':');

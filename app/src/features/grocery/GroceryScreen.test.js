@@ -8,6 +8,7 @@ jest.mock('../../services/api', () => ({
   api: {
     getMyShoppingList: jest.fn(),
     createMyShoppingList: jest.fn(),
+    createMyShoppingListItem: jest.fn(),
     updateMyShoppingListItem: jest.fn(),
     deleteMyShoppingListItem: jest.fn(),
     getMyPantry: jest.fn(),
@@ -246,4 +247,84 @@ test('reconciles a delete timeout from the server when retry discovers the item 
   expect(api.deleteMyShoppingListItem).toHaveBeenCalledTimes(1);
   expect(alertSpy).toHaveBeenCalled();
   alertSpy.mockRestore();
+});
+
+test('auto-discovers latest feasible saved plan and renders reference price estimates on grocery items', async () => {
+  const planId = '82b4fefe-81fd-44f1-8be0-905e33f10b16';
+  const pricedItem = {
+    ...item,
+    foodId: 'vietnam-nin:VPF-000013-420',
+    category: 'Cơm, xôi và cháo',
+    priceReference: {
+      priceKind: 'category-estimate',
+      priceEstimateRangeVnd: { lowVnd: 10000, highVnd: 15000 },
+      packageBaseUnit: 'g',
+      budgetEligible: false,
+    },
+  };
+  api.getMyShoppingList.mockResolvedValue({ list: { ...savedList, items: [pricedItem] } });
+  api.getMyMealPlans = jest.fn().mockResolvedValue({ items: [{ id: planId, plan: { status: 'feasible' } }] });
+  try {
+    const screen = render(<GroceryScreen />);
+    await waitFor(() => expect(screen.getByText('Tạo danh sách từ thực đơn đã lưu')).toBeTruthy());
+    expect(api.getMyMealPlans).toHaveBeenCalledWith({ limit: 5, offset: 0 });
+    expect(screen.getByText(/Ước tính tham khảo theo nhóm \(1\/1 món\): 30\.000 ₫–45\.000 ₫/)).toBeTruthy();
+    expect(screen.getByText(/Cơm, xôi và cháo · Tham khảo \(không phải báo giá\): 30\.000 ₫–45\.000 ₫/)).toBeTruthy();
+  } finally {
+    delete api.getMyMealPlans;
+  }
+});
+
+test('adds sourced and custom ingredients directly to the shopping list even before a meal plan list exists', async () => {
+  const sourcedFood = {
+    id: 'vietnam-nin:VPF-000013-420',
+    name: 'Cơm sườn',
+    category: 'Cơm, xôi và cháo',
+    source: { label: 'Viện Dinh dưỡng Quốc gia', recordId: 'VPF-000013-420' },
+  };
+  const addedSourcedItem = {
+    id: 'item-sourced',
+    foodId: sourcedFood.id,
+    name: 'Cơm sườn',
+    amount: 100,
+    unit: 'g',
+    purchased: false,
+    source: { id: 'vietnam-nin', recordId: 'VPF-000013-420' },
+  };
+  const addedCustomItem = {
+    id: 'item-custom',
+    foodId: 'custom:1234',
+    name: 'Hành lá',
+    amount: 100,
+    unit: 'g',
+    purchased: false,
+    source: { id: 'USER-ENTERED' },
+  };
+  api.searchSourcedFoods.mockResolvedValue({ items: [sourcedFood] });
+  api.createMyShoppingListItem
+    .mockResolvedValueOnce({ item: addedSourcedItem })
+    .mockResolvedValueOnce({ item: addedCustomItem });
+  api.getMyShoppingList
+    .mockResolvedValueOnce({ list: null })
+    .mockResolvedValueOnce({ list: { id: 'list-manual', items: [addedSourcedItem] } });
+
+  const screen = render(<GroceryScreen />);
+  await waitFor(() => expect(screen.getByText('Chưa có danh sách đi chợ đã lưu.')).toBeTruthy());
+
+  await press(screen, 'Tìm & thêm món cần mua');
+  await act(async () => { fireEvent.changeText(screen.getByLabelText('Tìm nguyên liệu hoặc nhập tên tự do'), 'Cơm sườn'); });
+  await press(screen, 'Tra cứu');
+  await waitFor(() => expect(screen.getByText('Thêm vào danh sách')).toBeTruthy());
+  await press(screen, 'Thêm vào danh sách');
+
+  await waitFor(() => expect(api.createMyShoppingListItem).toHaveBeenCalledWith({ foodId: sourcedFood.id, amount: 100, unit: 'g' }));
+  await waitFor(() => expect(screen.getByLabelText('Cơm sườn, 100 g')).toBeTruthy());
+  expect(screen.getByText('Đã thêm nguyên liệu vào danh sách.')).toBeTruthy();
+
+  await press(screen, 'Thêm nguyên liệu');
+  await act(async () => { fireEvent.changeText(screen.getByLabelText('Tìm nguyên liệu hoặc nhập tên tự do'), '  Hành lá '); });
+  await press(screen, 'Thêm tên tự nhập vào danh sách');
+
+  await waitFor(() => expect(api.createMyShoppingListItem).toHaveBeenCalledWith({ customName: 'Hành lá', amount: 100, unit: 'g' }));
+  await waitFor(() => expect(screen.getByLabelText('Hành lá, 100 g')).toBeTruthy());
 });

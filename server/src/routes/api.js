@@ -35,14 +35,17 @@ function createApiRouter({ foods, mealTemplates, catalog }, demoContext, { authM
     return next();
   });
   if (authMiddleware) {
+    const snapshotPlanner = typeof databaseBrowser?.createMealPlanningContext === 'function'
+      ? databaseBrowser.createMealPlanningContext()
+      : null;
     router.use('/me', createCurrentUserRouter(authMiddleware));
     router.use('/me', createAccountRouter({ authMiddleware, deleteAccount }));
     router.use('/me/consent', authMiddleware, createConsentRouter());
     router.use('/me/profile', authMiddleware, createProfileRouter());
-    router.use('/me/meal-plans', authMiddleware, createMealPlanRouter({ foods, mealTemplates, catalog, foodSource }));
+    router.use('/me/meal-plans', authMiddleware, createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, snapshotPlanner }));
     router.use('/me/meal-entries', authMiddleware, createAccountMealEntryRouter({ foodSource }));
     router.use('/me/nutrition-report', authMiddleware, createNutritionReportRouter());
-    router.use('/me/grocery', authMiddleware, createAccountGroceryRouter({ foodSource }));
+    router.use('/me/grocery', authMiddleware, createAccountGroceryRouter({ foodSource, databaseBrowser }));
     router.use('/me/care', authMiddleware, createCareBookingRouter({ repository: careBookingRepository, paymentRepository, payosGateway, requireCurrentConsent }));
     router.use('/me/chat', authMiddleware, createChatRouter({ repository: chatRepository, assistantProvider, requireCurrentConsent }));
     router.use('/me/health-records', authMiddleware, createHealthRecordRouter({ repository: healthRecordRepository }));

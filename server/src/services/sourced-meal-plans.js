@@ -60,11 +60,11 @@ function toPlannerFood(templateFood, sourcedFood) {
   };
 }
 
-async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, foodSource, input } = {}) {
-  const currentCatalogVersion = catalog?.version || null;
+async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, foodSource, snapshotPlanner, input } = {}) {
+  const currentCatalogVersion = snapshotPlanner?.catalog?.version || catalog?.version || null;
   if (!profile) return unavailable('PROFILE_REQUIRED', 'Hãy hoàn tất hồ sơ trước khi tạo kế hoạch.', currentCatalogVersion);
   if (Array.isArray(profile.red_flags) && profile.red_flags.length) return unavailable('HEALTH_REVIEW_REQUIRED', 'Hồ sơ có dấu hiệu cần được nhân viên y tế đánh giá; chưa tạo kế hoạch.', currentCatalogVersion);
-  if (catalog?.status === 'pending' || !foodSource) {
+  if (!snapshotPlanner && (catalog?.status === 'pending' || !foodSource)) {
     return unavailable('FOOD_SOURCE_UNAVAILABLE', PENDING_DATASET_MESSAGE, currentCatalogVersion);
   }
   const allergies = Array.isArray(profile.allergies) ? profile.allergies : [];
@@ -86,6 +86,29 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
   } catch (error) {
     if (error?.code === 'INVALID_MEAL_PLAN_REQUEST') return unavailable(error.code, error.message, currentCatalogVersion);
     throw error;
+  }
+
+  if (snapshotPlanner) {
+    const result = generatePlan({
+      foods: snapshotPlanner.foods,
+      mealTemplates: snapshotPlanner.mealTemplates,
+      catalog: snapshotPlanner.catalog,
+      request,
+    });
+    if (result.status === 'feasible' && typeof snapshotPlanner.enrichMeal === 'function') {
+      result.plan = result.plan.map(meal => snapshotPlanner.enrichMeal(meal));
+    }
+    result.constraintsApplied.profileUpdatedAt = profile.updated_at || null;
+    result.metadata.catalogVersion = currentCatalogVersion;
+    result.metadata.profileUpdatedAt = profile.updated_at || null;
+    result.metadata.environmentScope = 'development-and-test-only';
+    result.limitations = [
+      ...(result.limitations || []),
+      'Thực đơn minh họa được tạo từ các bản ghi đủ 6 dưỡng chất cốt lõi trong snapshot cục bộ (chỉ bật trong môi trường phát triển/kiểm thử).',
+      'Nguồn dữ liệu không xác nhận nhiễm chéo dị ứng; không dùng kế hoạch này để điều trị bệnh.',
+      'Hướng dẫn nấu là bản nháp minh họa và khoảng giá chỉ để tham khảo theo nhóm, không dùng để tính dưỡng chất hoặc xét ngân sách.',
+    ];
+    return result;
   }
 
   const templateFoodById = new Map((foods || []).map(food => [food.id, food]));

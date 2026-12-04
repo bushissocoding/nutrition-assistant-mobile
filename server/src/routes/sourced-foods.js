@@ -5,14 +5,18 @@ const { FOOD_ID_PATTERN, INSTITUTE_SOURCE_ID, FoodSourceError, PENDING_DATASET_M
 const RECORD_ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 const SOURCE_SLUG_PATTERN = /^[a-z][a-z0-9-]{1,63}$/;
 
+function parseFoodPage(rawPage) {
+  if (typeof rawPage !== 'string' || !/^\d{1,3}$/.test(rawPage) || Number(rawPage) < 1 || Number(rawPage) > 100) {
+    throw new FoodSourceError('INVALID_FOOD_PAGE', 'Trang tìm kiếm phải là số từ 1 đến 100.');
+  }
+  return Number(rawPage);
+}
+
 function parseFoodSearch(query, rawPage) {
   if (typeof query !== 'string' || query.trim().length < 2 || query.trim().length > 100) {
     throw new FoodSourceError('INVALID_FOOD_QUERY', 'Từ khóa cần dài từ 2 đến 100 ký tự.');
   }
-  if (typeof rawPage !== 'string' || !/^\d{1,3}$/.test(rawPage) || Number(rawPage) < 1 || Number(rawPage) > 100) {
-    throw new FoodSourceError('INVALID_FOOD_PAGE', 'Trang tìm kiếm phải là số từ 1 đến 100.');
-  }
-  return { query: query.trim(), page: Number(rawPage) };
+  return { query: query.trim(), page: parseFoodPage(rawPage) };
 }
 
 function sendFoodSourceError(res, error) {
@@ -26,6 +30,15 @@ function sendFoodSourceError(res, error) {
 
 function createSourcedFoodRouter({ foodSource } = {}) {
   const router = express.Router();
+
+  router.get('/foods/browse', async (req, res) => {
+    const rawPage = req.query.page === undefined ? '1' : req.query.page;
+    try {
+      const page = parseFoodPage(rawPage);
+      if (!foodSource || typeof foodSource.list !== 'function') throw new FoodSourceError('FOOD_SOURCE_UNAVAILABLE');
+      return res.json(await foodSource.list({ page }));
+    } catch (error) { return sendFoodSourceError(res, error); }
+  });
 
   router.get('/foods/search', async (req, res) => {
     const query = typeof req.query.q === 'string' ? req.query.q : '';

@@ -159,3 +159,28 @@ test('dataset API pages the three supplied data tables and rejects malformed que
   assert.equal(invalid.status, 400);
   assert.equal((await invalid.json()).code, 'INVALID_DATASET_QUERY');
 });
+
+test('database browser exposes cross-linked references, browse listing, and validated 6-nutrient meal planning context', async () => {
+  const browser = loadDatabaseBrowser();
+  const source = browser.createNutritionFoodSource();
+  const browsePage = await source.list({ page: 1 });
+  assert.equal(browsePage.page, 1);
+  assert.equal(browsePage.items.length, 30);
+  assert.equal(browsePage.count, 1024);
+  assert.ok(browsePage.items[0].recipeDraft);
+  assert.ok(browsePage.items[0].priceReference);
+  assert.equal(browsePage.items[0].priceReference.budgetEligible, false);
+
+  const ref = browser.getFoodReference('vietnam-nin:VPF-000428-5');
+  assert.equal(ref.nutritionFoodId, 'vietnam-nin:VPF-000428-5');
+  assert.equal(ref.priceReference.priceKind, 'category-estimate');
+  assert.equal(ref.recipeDraft.status, 'draft');
+  assert.equal(browser.getFoodReference('custom:unknown'), null);
+
+  const plannerContext = browser.createMealPlanningContext();
+  assert.equal(plannerContext.catalog.status, 'development-snapshot');
+  assert.equal(plannerContext.mealTemplates.length, 12);
+  assert.ok(plannerContext.foods.every(food =>
+    ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'].every(key => Number.isFinite(food.per100g[key]))));
+  assert.ok(plannerContext.mealTemplates.every(template => template.price.status === 'missing' && template.instructions.length > 0));
+});

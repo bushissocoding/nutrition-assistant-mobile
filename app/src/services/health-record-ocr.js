@@ -1,16 +1,40 @@
-import { getVisionAvailability, prepareVision, recognizeText } from 'expo-ai-kit';
 import { MAX_RECORD_SOURCE_BYTES, parseLabCandidates, validateHealthRecordCandidates } from './health-record-ocr.cjs';
 
-export async function recognizeLabImage(uri) {
+function createOcrUnavailableError(message, cause) {
+  const error = new Error(message);
+  error.code = 'OCR_UNAVAILABLE';
+  if (cause) error.cause = cause;
+  return error;
+}
+
+function loadDefaultVisionModule() {
+  return require('expo-ai-kit');
+}
+
+export async function recognizeLabImage(uri, { loadVision = loadDefaultVisionModule } = {}) {
   if (typeof uri !== 'string' || !uri) throw new Error('Không đọc được đường dẫn ảnh trên thiết bị.');
+  let vision;
+  try {
+    vision = loadVision();
+  } catch (cause) {
+    if (cause?.code === 'OCR_UNAVAILABLE') throw cause;
+    throw createOcrUnavailableError(
+      'Bản cài đặt này chưa bật nhận diện văn bản. Hãy cài bản ứng dụng có hỗ trợ OCR.',
+      cause,
+    );
+  }
+  const { getVisionAvailability, prepareVision, recognizeText } = vision || {};
+  if (typeof getVisionAvailability !== 'function' || typeof prepareVision !== 'function' || typeof recognizeText !== 'function') {
+    throw createOcrUnavailableError('Bản cài đặt này chưa bật nhận diện văn bản. Hãy cài bản ứng dụng có hỗ trợ OCR.');
+  }
   const availability = await getVisionAvailability();
   const capability = availability?.textRecognition;
   if (capability?.status === 'unavailable') {
-    const error = new Error(capability.reason === 'not-enabled'
-      ? 'Bản cài đặt này chưa bật nhận diện văn bản. Hãy cài bản ứng dụng có hỗ trợ OCR.'
-      : 'Thiết bị hiện không hỗ trợ nhận diện văn bản ngoại tuyến.');
-    error.code = 'OCR_UNAVAILABLE';
-    throw error;
+    throw createOcrUnavailableError(
+      capability.reason === 'not-enabled'
+        ? 'Bản cài đặt này chưa bật nhận diện văn bản. Hãy cài bản ứng dụng có hỗ trợ OCR.'
+        : 'Thiết bị hiện không hỗ trợ nhận diện văn bản ngoại tuyến.',
+    );
   }
   await prepareVision({ features: ['text-recognition'] });
   const recognized = await recognizeText({ uri }, { recognitionLevel: 'accurate', minTextHeight: 0.008 });

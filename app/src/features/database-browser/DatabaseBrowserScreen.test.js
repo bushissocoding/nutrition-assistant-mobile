@@ -79,3 +79,15 @@ test('ignores a late load-more response after switching datasets', async () => {
   expect(screen.queryByText('Dữ liệu cũ')).toBeNull();
   expect(screen.getByText('Mực hấp')).toBeTruthy();
 });
+
+test('jumps between linked nutrition, recipe draft, and reference price tabs from cards', async () => {
+  const screen = render(<DatabaseBrowserScreen onBack={jest.fn()} />);
+  await screen.findByText('Chuối khô');
+
+  fireEvent.press(screen.getByRole('button', { name: 'Xem công thức nháp' }));
+  await waitFor(() => expect(api.searchDatasetRecipes).toHaveBeenLastCalledWith({ q: 'VPF-1', limit: 30, offset: 0, category: '' }));
+  expect(await screen.findByText('Mực hấp')).toBeTruthy();
+
+  fireEvent.press(screen.getByRole('button', { name: 'Xem bảng dinh dưỡng' }));
+  await waitFor(() => expect(api.searchDatasetNutrition).toHaveBeenLastCalledWith({ q: 'VPF-000100', limit: 30, offset: 0, category: '' }));
+});

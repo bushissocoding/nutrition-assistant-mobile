@@ -11,6 +11,55 @@ function createIntentKey() {
   return `grocery-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 }
 
+function formatVnd(value) {
+  return Number.isFinite(value) ? `${Math.round(value).toLocaleString('vi-VN')} ₫` : null;
+}
+
+function formatReferencePrice(priceReference, amount, unit) {
+  if (!priceReference) return '';
+  const baseUnit = priceReference.packageBaseUnit || 'g';
+  const scalable = unit === 'g' && baseUnit === 'g' && Number.isFinite(amount) && amount > 0;
+  if (priceReference.priceKind === 'category-estimate' && priceReference.priceEstimateRangeVnd) {
+    const { lowVnd, highVnd } = priceReference.priceEstimateRangeVnd;
+    if (Number.isFinite(lowVnd) && Number.isFinite(highVnd)) {
+      if (scalable) {
+        return `Tham khảo (không phải báo giá): ${formatVnd((lowVnd * amount) / 100)}–${formatVnd((highVnd * amount) / 100)} (${formatVnd(lowVnd)}–${formatVnd(highVnd)} / 100 g)`;
+      }
+      return `Tham khảo (không phải báo giá): ${formatVnd(lowVnd)}–${formatVnd(highVnd)} / 100 ${baseUnit}`;
+    }
+  }
+  if (Number.isFinite(priceReference.effectivePriceVnd)) {
+    if (scalable && Number.isFinite(priceReference.pricePer100BaseUnitsVnd)) {
+      return `Tham khảo WinMart (không phải báo giá): ~${formatVnd((priceReference.pricePer100BaseUnitsVnd * amount) / 100)} (${formatVnd(priceReference.effectivePriceVnd)})`;
+    }
+    return `Tham khảo WinMart (không phải báo giá): ${formatVnd(priceReference.effectivePriceVnd)}`;
+  }
+  return '';
+}
+
+function computeReferenceListRange(items) {
+  if (!Array.isArray(items) || !items.length) return null;
+  let low = 0;
+  let high = 0;
+  let pricedCount = 0;
+  for (const item of items) {
+    const ref = item?.priceReference;
+    if (!ref || item.unit !== 'g' || ref.packageBaseUnit !== 'g' || !Number.isFinite(item.amount) || item.amount <= 0) continue;
+    if (ref.priceEstimateRangeVnd && Number.isFinite(ref.priceEstimateRangeVnd.lowVnd) && Number.isFinite(ref.priceEstimateRangeVnd.highVnd)) {
+      low += (ref.priceEstimateRangeVnd.lowVnd * item.amount) / 100;
+      high += (ref.priceEstimateRangeVnd.highVnd * item.amount) / 100;
+      pricedCount += 1;
+    } else if (Number.isFinite(ref.pricePer100BaseUnitsVnd)) {
+      const value = (ref.pricePer100BaseUnitsVnd * item.amount) / 100;
+      low += value;
+      high += value;
+      pricedCount += 1;
+    }
+  }
+  if (!pricedCount) return null;
+  return { lowVnd: Math.round(low), highVnd: Math.round(high), pricedCount, totalCount: items.length };
+}
+
 function readListResponse(result) {
   if (!result || !Object.prototype.hasOwnProperty.call(result, 'list')) {
     throw new Error('Máy chủ trả về danh sách không đúng định dạng. Hãy tải lại.');
@@ -47,6 +96,7 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
   const [pantryAmount, setPantryAmount] = useState('100');
   const [pantryRetry, setPantryRetry] = useState(null);
   const [list, setList] = useState(null);
+  const [latestSavedPlanId, setLatestSavedPlanId] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [loadVersion, setLoadVersion] = useState(0);
@@ -57,10 +107,13 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
   const [retryAction, setRetryAction] = useState(null);
   const [successMessage, setSuccessMessage] = useState('');
   const createIntent = useRef(null);
+  const scrollRef = useRef(null);
+  const effectiveSavedPlanId = savedPlanId || latestSavedPlanId;
   const itemCount = list?.items?.length || 0;
   const purchasedCount = list?.items?.filter(item => item.purchased).length || 0;
   const purchaseProgress = itemCount ? purchasedCount / itemCount * 100 : 0;
   const lowStockCount = pantryItems.filter(item => item.amount <= (item.unit === 'g' ? 100 : 1)).length;
+  const referenceListRange = computeReferenceListRange(list?.items);
 
   async function changePantryAmount(item, delta) {
     const amount = Math.max(0.001, Number((item.amount + delta).toFixed(3)));
@@ -136,8 +189,23 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
     } finally { setPendingItemId(''); }
   }
 
+  async function syncAddedShoppingItem(item, currentList) {
+    if (currentList) {
+      setList(current => current && ({ ...current, items: [...current.items.filter(row => row.foodId !== item.foodId && row.id !== item.id), item] }));
+      return;
+    }
+    try {
+      const refreshed = readListResponse(await api.getMyShoppingList());
+      if (refreshed) {
+        const hasItem = refreshed.items.some(row => row.id === item.id || row.foodId === item.foodId);
+        setList(hasItem ? refreshed : { ...refreshed, items: [...refreshed.items, item] });
+        return;
+      }
+    } catch { /* Fall back to displaying the server-confirmed item. */ }
+    setList({ id: item.listId || 'manual-list', items: [item] });
+  }
+
   async function addShoppingItem(food, reconcileFirst = false) {
-    if (!list) { setMutationError('Tạo danh sách từ thực đơn trước khi thêm nguyên liệu.'); return; }
     const amount = Number(pantryAmount);
     if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) { setMutationError('Nhập số lượng từ trên 0 đến 1.000.000 g.'); return; }
     setPendingItemId(`shopping:${food.id}`); clearMutationFeedback();
@@ -146,6 +214,15 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
       if (reconcileFirst) latest = readListResponse(await api.getMyShoppingList());
       const existing = latest?.items?.find(item => item.foodId === food.id);
       if (existing) {
+        if (existing.unit === 'g') {
+          const nextAmount = Math.min(1_000_000, Number((existing.amount + amount).toFixed(3)));
+          const updated = readItemResponse(await api.updateMyShoppingListItem(existing.id, { amount: nextAmount, unit: 'g' }), existing.id);
+          setList(current => (latest || current) && ({ ...(latest || current), items: (latest || current).items.map(row => row.id === existing.id ? updated : row) }));
+          setDrafts(current => ({ ...current, [existing.id]: { amount: String(updated.amount), unit: updated.unit } }));
+          setPantryDraft(''); setPantryResults([]); setAddingPantryItem(false);
+          setSuccessMessage(`Đã cộng thêm ${amount} g ${food.name} vào danh sách.`);
+          return;
+        }
         setList(latest);
         setSuccessMessage(`${food.name} đã có trong danh sách.`);
         return;
@@ -153,12 +230,57 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
       const result = await api.createMyShoppingListItem({ foodId: food.id, amount, unit: 'g' });
       const item = result?.item;
       if (!item || typeof item.id !== 'string' || item.foodId !== food.id) throw new Error('Máy chủ chưa xác nhận nguyên liệu trong danh sách.');
-      setList(current => current && ({ ...current, items: [...current.items.filter(row => row.foodId !== food.id), item] }));
+      await syncAddedShoppingItem(item, latest);
+      setPantryDraft(''); setPantryResults([]); setAddingPantryItem(false);
       setSuccessMessage('Đã thêm nguyên liệu vào danh sách.');
     } catch (error) {
       setMutationError(error?.message || 'Không thêm được nguyên liệu vào danh sách.');
       setRetryAction(() => () => addShoppingItem(food, true));
     } finally { setPendingItemId(''); }
+  }
+
+  async function addCustomShoppingItem(reconcileFirst = false) {
+    const customName = pantryDraft.trim().replace(/\s+/g, ' ');
+    const amount = Number(pantryAmount);
+    if (!customName || customName.length > 100) { setMutationError('Tên nguyên liệu tự nhập phải dài từ 1 đến 100 ký tự.'); return; }
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) { setMutationError('Nhập số lượng từ trên 0 đến 1.000.000.'); return; }
+    setPendingItemId(`shopping-custom:${customName}`); clearMutationFeedback();
+    try {
+      let latest = list;
+      if (reconcileFirst) latest = readListResponse(await api.getMyShoppingList());
+      const normalized = customName.normalize('NFC').toLocaleLowerCase('vi');
+      const existing = latest?.items?.find(row => row.source?.id === 'USER-ENTERED'
+        && row.name.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi') === normalized);
+      if (existing) {
+        if (existing.unit === 'g') {
+          const nextAmount = Math.min(1_000_000, Number((existing.amount + amount).toFixed(3)));
+          const updated = readItemResponse(await api.updateMyShoppingListItem(existing.id, { amount: nextAmount, unit: 'g' }), existing.id);
+          setList(current => (latest || current) && ({ ...(latest || current), items: (latest || current).items.map(row => row.id === existing.id ? updated : row) }));
+          setDrafts(current => ({ ...current, [existing.id]: { amount: String(updated.amount), unit: updated.unit } }));
+          setPantryDraft(''); setPantryResults([]); setAddingPantryItem(false);
+          setSuccessMessage(`Đã cộng thêm ${amount} g ${customName} vào danh sách.`);
+          return;
+        }
+        setList(latest);
+        setSuccessMessage(`${customName} đã có trong danh sách.`);
+        return;
+      }
+      const result = await api.createMyShoppingListItem({ customName, amount, unit: 'g' });
+      const item = result?.item;
+      if (!item || typeof item.id !== 'string' || item.name !== customName) throw new Error('Máy chủ chưa xác nhận nguyên liệu trong danh sách.');
+      await syncAddedShoppingItem(item, latest);
+      setPantryDraft(''); setPantryResults([]); setAddingPantryItem(false);
+      setSuccessMessage('Đã thêm nguyên liệu vào danh sách.');
+    } catch (error) {
+      setMutationError(error?.message || 'Không thêm được nguyên liệu tự nhập vào danh sách.');
+      setRetryAction(() => () => addCustomShoppingItem(true));
+    } finally { setPendingItemId(''); }
+  }
+
+  function openAddIngredientPanel() {
+    setAddingPantryItem(true);
+    setPantryError('');
+    scrollRef.current?.scrollTo?.({ y: 0, animated: true });
   }
 
   async function removePantryItem(item, reconcileFirst = false) {
@@ -204,6 +326,19 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
     return () => { active = false; };
   }, [loadVersion]);
 
+  useEffect(() => {
+    if (savedPlanId || typeof api.getMyMealPlans !== 'function') return undefined;
+    let active = true;
+    api.getMyMealPlans({ limit: 5, offset: 0 }).then(result => {
+      if (!active) return;
+      const feasible = (Array.isArray(result?.items) ? result.items : []).find(
+        entry => typeof entry?.id === 'string' && entry?.plan?.status === 'feasible',
+      );
+      if (feasible?.id) setLatestSavedPlanId(feasible.id);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [savedPlanId, loadVersion]);
+
   async function loadMorePantry() {
     if (pantryPageLoading || pantryOffset >= pantryTotal) return;
     setPantryPageLoading(true); setPantryError('');
@@ -226,7 +361,10 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
   }
 
   async function submitCreate() {
-    if (!createIntent.current) createIntent.current = { savedPlanId, key: createIntentKey() };
+    if (!effectiveSavedPlanId) return;
+    if (!createIntent.current || createIntent.current.savedPlanId !== effectiveSavedPlanId) {
+      createIntent.current = { savedPlanId: effectiveSavedPlanId, key: createIntentKey() };
+    }
     const intent = createIntent.current;
     setCreating(true);
     clearMutationFeedback();
@@ -245,7 +383,7 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
   }
 
   function createFromPlan() {
-    if (loading || loadError || !savedPlanId || creating || pendingItemId) return;
+    if (loading || loadError || !effectiveSavedPlanId || creating || pendingItemId) return;
     if (!list) {
       submitCreate();
       return;
@@ -335,35 +473,47 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
     }));
   }
 
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+  return <ScrollView ref={scrollRef} style={styles.screen} contentContainerStyle={styles.content}>
     <View style={styles.header}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.backButton} onPress={() => onBack?.()}><Text style={styles.backGlyph}>‹</Text></TouchableOpacity>
       <View style={styles.headerCopy}><Text accessibilityRole="header" style={styles.title}>Nguyên liệu</Text></View>
     </View>
-    <Text style={styles.disclaimer}>Kho nhà và danh sách đi chợ thuộc tài khoản hiện tại. Tra cứu dùng snapshot thực phẩm trong môi trường phát triển; giá WinMart và dữ liệu này chưa được ghép với nhau để tính chi phí. Tên tự nhập chỉ dùng để theo dõi kho.</Text>
+    <Text style={styles.disclaimer}>Kho nhà và danh sách đi chợ thuộc tài khoản hiện tại. Tra cứu dùng snapshot thực phẩm trong môi trường phát triển; khoảng giá kèm theo chỉ mang tính tham khảo từ kho dữ liệu cục bộ, không phải báo giá cửa hàng và không dùng để tính ngân sách. Tên tự nhập chỉ dùng để theo dõi kho.</Text>
 
     <View style={styles.pantrySummary}>
       <View style={styles.pantrySummaryTop}><View><Text style={styles.pantrySummaryTitle}>Tóm tắt kho</Text><Text style={styles.pantrySummaryCopy}>{pantryItems.length}/{pantryTotal} món đã tải · {lowStockCount} món sắp hết trong phần đã tải</Text></View><View style={styles.needBadge}><Text style={styles.needBadgeText}>{lowStockCount} cần mua</Text></View></View>
       <View style={styles.pantryProgress}><View style={[styles.pantryProgressFill, { width: `${pantryItems.length ? Math.max(12, (pantryItems.length - lowStockCount) / pantryItems.length * 100) : 0}%` }]} /></View>
     </View>
     <View style={styles.sectionHeader}><Text accessibilityRole="header" style={styles.section}>Nguyên liệu trong nhà</Text><Text style={styles.sectionCount}>{pantryItems.length}/{pantryTotal}</Text></View>
-    {pantryLoading ? <View style={styles.loadingRow}><ActivityIndicator color={colors.primary} /><Text style={styles.stateText}>Đang tải kho nhà…</Text></View> : !pantryItems.length ? <View style={styles.empty}><Text style={styles.small}>Kho nhà chưa có nguyên liệu đã lưu.</Text></View> : <View style={styles.pantryList}>{pantryItems.map(item => <View key={item.id} style={styles.pantryRow}>
+    {pantryLoading ? <View style={styles.loadingRow}><ActivityIndicator color={colors.primary} /><Text style={styles.stateText}>Đang tải kho nhà…</Text></View> : !pantryItems.length ? <View style={styles.empty}><Text style={styles.small}>Kho nhà chưa có nguyên liệu đã lưu.</Text></View> : <View style={styles.pantryList}>{pantryItems.map(item => {
+      const priceNote = formatReferencePrice(item.priceReference, item.amount, item.unit);
+      return <View key={item.id} style={styles.pantryRow}>
       <View style={styles.pantryState}><Text style={styles.pantryStateText}>{item.amount <= 1 ? '!' : '✓'}</Text></View>
-      <View style={styles.pantryCopy}><Text style={styles.pantryName}>{item.name}</Text><Text style={styles.pantryHint}>{item.source?.id === 'USER-ENTERED' ? 'Tự nhập · không dùng trong tính toán dinh dưỡng' : `${item.source?.label || item.source?.id || 'Snapshot nguồn'} · ${item.source?.recordId || item.foodId} · Đã lưu trong tài khoản`}</Text></View>
+      <View style={styles.pantryCopy}><Text style={styles.pantryName}>{item.name}</Text><Text style={styles.pantryHint}>{item.source?.id === 'USER-ENTERED' ? 'Tự nhập · không dùng trong tính toán dinh dưỡng' : `${item.source?.label || item.source?.id || 'Snapshot nguồn'} · ${item.source?.recordId || item.foodId} · Đã lưu trong tài khoản`}</Text>{!!priceNote && <Text style={styles.pantryHint}>{item.category ? `${item.category} · ` : ''}{priceNote}</Text>}</View>
       <View style={styles.amountControls}><TouchableOpacity accessibilityRole="button" accessibilityLabel={`Giảm ${item.name}`} disabled={pendingItemId === item.id} style={styles.amountButton} onPress={() => changePantryAmount(item, item.unit === 'g' ? -100 : -1)}><Text style={styles.amountButtonText}>−</Text></TouchableOpacity><Text accessibilityLabel={`${item.name}, ${item.amount} ${item.unit}`} style={styles.amountValue}>{item.amount} {item.unit}</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel={`Tăng ${item.name}`} disabled={pendingItemId === item.id} style={styles.amountButton} onPress={() => changePantryAmount(item, item.unit === 'g' ? 100 : 1)}><Text style={styles.amountButtonText}>＋</Text></TouchableOpacity></View>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Xóa ${item.name} khỏi kho`} style={styles.smallButton} disabled={pendingItemId === item.id} onPress={() => Alert.alert('Xóa nguyên liệu?', `Xóa ${item.name} khỏi kho nhà?`, [{ text: 'Hủy', style: 'cancel' }, { text: 'Xóa', style: 'destructive', onPress: () => removePantryItem(item) }])}><Text style={styles.deleteText}>×</Text></TouchableOpacity>
-    </View>)}</View>}
+    </View>;
+    })}</View>}
     {pantryOffset < pantryTotal && <TouchableOpacity accessibilityRole="button" style={styles.secondary} disabled={pantryPageLoading} onPress={loadMorePantry}>{pantryPageLoading ? <ActivityIndicator color="white" /> : <Text style={styles.secondaryText}>Tải thêm nguyên liệu ({pantryOffset}/{pantryTotal})</Text>}</TouchableOpacity>}
     {addingPantryItem && <View>
       <View style={styles.addPantryRow}><TextInput accessibilityLabel="Tìm nguyên liệu hoặc nhập tên tự do" value={pantryDraft} onChangeText={value => { setPantryDraft(value); setPantryResults([]); }} placeholder="Tra cứu thực phẩm hoặc nhập tên" style={styles.pantryInput} returnKeyType="search" maxLength={100} /><TouchableOpacity accessibilityRole="button" style={styles.addPantryButton} disabled={pantrySearchLoading} onPress={searchPantryFood}>{pantrySearchLoading ? <ActivityIndicator color="white" /> : <Text style={styles.addPantryButtonText}>Tra cứu</Text>}</TouchableOpacity></View>
       <View style={styles.addPantryRow}><TextInput accessibilityLabel="Số lượng trong kho (g)" value={pantryAmount} onChangeText={setPantryAmount} keyboardType="decimal-pad" placeholder="Số gram" style={styles.pantryInput} /><Text style={styles.small}>g</Text></View>
-      <TouchableOpacity accessibilityRole="button" style={styles.smallButton} disabled={!!pendingItemId || !pantryDraft.trim()} onPress={addCustomPantryItem}><Text style={styles.actionText}>Thêm tên tự nhập vào kho</Text></TouchableOpacity>
+      <View style={styles.actions}>
+        <TouchableOpacity accessibilityRole="button" style={styles.smallButton} disabled={!!pendingItemId || !pantryDraft.trim()} onPress={addCustomPantryItem}><Text style={styles.actionText}>Thêm tên tự nhập vào kho</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" style={styles.smallButton} disabled={!!pendingItemId || !pantryDraft.trim()} onPress={() => addCustomShoppingItem()}><Text style={styles.actionText}>Thêm tên tự nhập vào danh sách</Text></TouchableOpacity>
+      </View>
       <Text style={styles.pantryHint}>Nguyên liệu tự nhập chỉ để theo dõi kho; không được dùng để tính dinh dưỡng.</Text>
-      {pantryResults.map(food => <View key={food.id} style={styles.searchResult}><View><Text style={styles.pantryName}>{food.name}</Text><Text style={styles.pantryHint}>{food.source?.label || food.source?.id} #{food.source?.recordId}</Text></View><View style={styles.actions}><TouchableOpacity accessibilityRole="button" style={styles.smallButton} disabled={!!pendingItemId} onPress={() => addPantryItem(food)}><Text style={styles.actionText}>Thêm vào kho</Text></TouchableOpacity>{list && <TouchableOpacity accessibilityRole="button" style={styles.smallButton} disabled={!!pendingItemId} onPress={() => addShoppingItem(food)}><Text style={styles.actionText}>Thêm vào danh sách</Text></TouchableOpacity>}</View></View>)}
+      {pantryResults.map(food => {
+        const resultPriceNote = formatReferencePrice(food.priceReference);
+        return <View key={food.id} style={styles.searchResult}><View><Text style={styles.pantryName}>{food.name}</Text><Text style={styles.pantryHint}>{food.category ? `${food.category} · ` : ''}{food.source?.label || food.source?.id} #{food.source?.recordId}</Text>{!!resultPriceNote && <Text style={styles.pantryHint}>{resultPriceNote}</Text>}</View><View style={styles.actions}><TouchableOpacity accessibilityRole="button" style={styles.smallButton} disabled={!!pendingItemId} onPress={() => addPantryItem(food)}><Text style={styles.actionText}>Thêm vào kho</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" style={styles.smallButton} disabled={!!pendingItemId} onPress={() => addShoppingItem(food)}><Text style={styles.actionText}>Thêm vào danh sách</Text></TouchableOpacity></View></View>;
+      })}
     </View>}
     {!!pantryError && <Text accessibilityRole="alert" style={styles.error}>{pantryError}</Text>}
     {!!pantryRetry && <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={pantryRetry}><Text style={styles.secondaryText}>Thử lưu kho lại</Text></TouchableOpacity>}
     <View style={styles.actions}><TouchableOpacity accessibilityRole="button" style={styles.smallButton} onPress={() => { setAddingPantryItem(value => !value); setPantryError(''); }}><Text style={styles.actionText}>{addingPantryItem ? 'Đóng tìm kiếm' : 'Thêm nguyên liệu'}</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" style={styles.smallButton} onPress={() => setLoadVersion(value => value + 1)}><Text style={styles.actionText}>Đồng bộ</Text></TouchableOpacity></View>
+    {!!mutationError && <Text accessibilityRole="alert" style={styles.error}>{mutationError}</Text>}
+    {!!mutationError && !!retryAction && <TouchableOpacity style={styles.secondary} disabled={creating || !!pendingItemId} onPress={() => retryAction()}><Text style={styles.secondaryText}>Thử thao tác lại</Text></TouchableOpacity>}
+    {!!successMessage && <Text accessibilityLiveRegion="polite" style={styles.success}>{successMessage}</Text>}
 
     <Text style={styles.disclaimer}>Giá trị dinh dưỡng trong thực đơn chỉ là ước tính, không phải tư vấn y tế.</Text>
 
@@ -376,18 +526,21 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
               <View style={styles.countBadge}><Text style={styles.countText}>{itemCount - purchasedCount} còn lại</Text></View>
             </View>
             <View accessibilityRole="progressbar" accessibilityLabel="Tiến độ đi chợ" accessibilityValue={{ min: 0, max: 100, now: Math.round(purchaseProgress) }} style={styles.progressTrack}><View style={[styles.progressFill, { width: `${purchaseProgress}%` }]} /></View>
+            {referenceListRange && <Text style={styles.pantryHint}>Ước tính tham khảo theo nhóm ({referenceListRange.pricedCount}/{referenceListRange.totalCount} món): {formatVnd(referenceListRange.lowVnd)}–{formatVnd(referenceListRange.highVnd)} · không phải báo giá cửa hàng.</Text>}
           </View>
 
-          {!!savedPlanId && <TouchableOpacity style={styles.primary} disabled={creating || !!pendingItemId} onPress={createFromPlan}>
+          {!!effectiveSavedPlanId && <TouchableOpacity style={styles.primary} disabled={creating || !!pendingItemId} onPress={createFromPlan}>
             {creating ? <ActivityIndicator color="white" /> : <Text style={styles.primaryText}>Tạo danh sách từ thực đơn đã lưu</Text>}
           </TouchableOpacity>}
 
           <View style={styles.sectionHeader}><Text accessibilityRole="header" style={styles.section}>Danh sách hiện tại</Text>{!!list?.items?.length && <Text style={styles.sectionCount}>{itemCount} món</Text>}</View>
-          {!list ? <View style={styles.empty}><Text style={styles.heading}>Chưa có danh sách đi chợ đã lưu.</Text>{!!savedPlanId && <Text style={styles.small}>Tạo danh sách từ thực đơn đã lưu trong tài khoản.</Text>}</View>
+          <TouchableOpacity accessibilityRole="button" style={styles.smallButton} disabled={creating || !!pendingItemId} onPress={openAddIngredientPanel}><Text style={styles.actionText}>Tìm & thêm món cần mua</Text></TouchableOpacity>
+          {!list ? <View style={styles.empty}><Text style={styles.heading}>Chưa có danh sách đi chợ đã lưu.</Text>{!!effectiveSavedPlanId && <Text style={styles.small}>Tạo danh sách từ thực đơn đã lưu trong tài khoản.</Text>}</View>
             : list.items.length === 0 ? <View style={styles.empty}><Text style={styles.heading}>Danh sách hiện tại chưa có nguyên liệu.</Text></View>
               : <View style={styles.card}>{list.items.map(item => {
                 const draft = drafts[item.id] || { amount: String(item.amount), unit: item.unit };
                 const isPending = pendingItemId === item.id;
+                const itemPriceNote = formatReferencePrice(item.priceReference, item.amount, item.unit);
                 return <View key={item.id} style={styles.row}>
                   <TouchableOpacity
                     accessibilityRole="checkbox"
@@ -400,6 +553,7 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
                   <View style={styles.itemContent}>
                     <Text style={[styles.name, item.purchased && styles.strike]}>{item.name}</Text>
                     <Text accessibilityLabel={`${item.name}, ${item.amount} ${item.unit}`} style={styles.savedAmount}>{item.amount} {item.unit}</Text>
+                    {!!itemPriceNote && <Text style={styles.pantryHint}>{item.category ? `${item.category} · ` : ''}{itemPriceNote}</Text>}
                     <View style={styles.editRow}>
                       <TextInput
                         accessibilityLabel={`Số lượng ${item.name}`}
@@ -432,10 +586,6 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
                 </View>;
               })}</View>}
         </>}
-
-    {!!mutationError && <Text accessibilityRole="alert" style={styles.error}>{mutationError}</Text>}
-    {!!mutationError && !!retryAction && <TouchableOpacity style={styles.secondary} disabled={creating || !!pendingItemId} onPress={() => retryAction()}><Text style={styles.secondaryText}>Thử thao tác lại</Text></TouchableOpacity>}
-    {!!successMessage && <Text accessibilityLiveRegion="polite" style={styles.success}>{successMessage}</Text>}
   </ScrollView>;
 }
 

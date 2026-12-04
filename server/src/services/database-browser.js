@@ -14,7 +14,127 @@ const CORE_NUTRIENTS = Object.freeze({
   xo: { key: 'fiberG', unit: 'g', max: 100 },
   natri: { key: 'sodiumMg', unit: 'mg', max: 100000 },
 });
+const CORE_NUTRIENT_KEYS = Object.freeze(Object.values(CORE_NUTRIENTS).map(spec => spec.key));
+const NUTRIENT_UNITS = Object.freeze(Object.fromEntries(Object.values(CORE_NUTRIENTS).map(spec => [spec.key, spec.unit])));
 const FOOD_PAGE_SIZE = 30;
+const SNAPSHOT_MEAL_TEMPLATES = Object.freeze([
+  {
+    id: 'vn-breakfast-xoi-ngo-tao',
+    slot: 'Bữa sáng',
+    name: 'Xôi ngô và táo ta',
+    items: [
+      { recordId: 'VPF-000362-71', grams: 140 },
+      { recordId: 'VPF-000422-11', grams: 140 },
+    ],
+  },
+  {
+    id: 'vn-breakfast-banh-canh-ga-dao',
+    slot: 'Bữa sáng',
+    name: 'Bánh canh thịt gà và đào',
+    items: [
+      { recordId: 'VPF-000215-218', grams: 170 },
+      { recordId: 'VPF-000406-27', grams: 150 },
+    ],
+  },
+  {
+    id: 'vn-breakfast-banh-my-op-la-rau',
+    slot: 'Bữa sáng',
+    name: 'Bánh mỳ ốp la, cà chua và chuối tiêu',
+    items: [
+      { recordId: 'VPF-000309-124', grams: 120 },
+      { recordId: 'VPF-000198-235', grams: 100 },
+      { recordId: 'VPF-000401-32', grams: 140 },
+    ],
+  },
+  {
+    id: 'vn-breakfast-chao-do-xanh-chay',
+    slot: 'Bữa sáng',
+    name: 'Cháo đỗ xanh, đậu phụ rán và chuối tiêu (ăn chay)',
+    items: [
+      { recordId: 'VPF-000242-191', grams: 220 },
+      { recordId: 'VPF-000124-309', grams: 80 },
+      { recordId: 'VPF-000401-32', grams: 140 },
+    ],
+  },
+  {
+    id: 'vn-lunch-com-suon-cai-chip-nam',
+    slot: 'Bữa trưa',
+    name: 'Cơm sườn và rau cải chíp xào nấm',
+    items: [
+      { recordId: 'VPF-000013-420', grams: 120 },
+      { recordId: 'VPF-000174-259', grams: 140 },
+    ],
+  },
+  {
+    id: 'vn-lunch-bo-cuon-cai-dau-dua',
+    slot: 'Bữa trưa',
+    name: 'Bò cuốn lá cải, đậu đũa luộc và táo ta',
+    items: [
+      { recordId: 'VPF-000196-237', grams: 150 },
+      { recordId: 'VPF-000070-363', grams: 130 },
+      { recordId: 'VPF-000422-11', grams: 140 },
+    ],
+  },
+  {
+    id: 'vn-lunch-chay-dau-nam-dau-dua',
+    slot: 'Bữa trưa',
+    name: 'Đậu phụ kho nấm, đậu đũa luộc và táo ta (ăn chay)',
+    items: [
+      { recordId: 'VPF-000048-385', grams: 120 },
+      { recordId: 'VPF-000070-363', grams: 140 },
+      { recordId: 'VPF-000422-11', grams: 150 },
+    ],
+  },
+  {
+    id: 'vn-lunch-com-hen-cai-ngong',
+    slot: 'Bữa trưa',
+    name: 'Cơm hến và rau cải ngồng xào tỏi',
+    items: [
+      { recordId: 'VPF-000008-425', grams: 200 },
+      { recordId: 'VPF-000176-257', grams: 150 },
+    ],
+  },
+  {
+    id: 'vn-dinner-muc-hap-dau-dua-salad',
+    slot: 'Bữa tối',
+    name: 'Mực hấp, đậu đũa luộc và salad rau củ',
+    items: [
+      { recordId: 'VPF-000080-353', grams: 110 },
+      { recordId: 'VPF-000070-363', grams: 130 },
+      { recordId: 'VPF-000213-220', grams: 130 },
+    ],
+  },
+  {
+    id: 'vn-dinner-bo-xao-nam-canh-bi-do',
+    slot: 'Bữa tối',
+    name: 'Thịt bò xào nấm, canh bí đỏ và đậu đũa luộc',
+    items: [
+      { recordId: 'VPF-000189-244', grams: 80 },
+      { recordId: 'VPF-000020-413', grams: 130 },
+      { recordId: 'VPF-000070-363', grams: 120 },
+    ],
+  },
+  {
+    id: 'vn-dinner-chay-cai-chip-dau-phu-tao',
+    slot: 'Bữa tối',
+    name: 'Rau cải chíp xào nấm, đậu phụ rán và đào (ăn chay)',
+    items: [
+      { recordId: 'VPF-000174-259', grams: 140 },
+      { recordId: 'VPF-000124-309', grams: 90 },
+      { recordId: 'VPF-000406-27', grams: 150 },
+    ],
+  },
+  {
+    id: 'vn-dinner-tom-nuong-sup-ngo-cai-ngong',
+    slot: 'Bữa tối',
+    name: 'Tôm nướng, súp ngô cua và rau cải ngồng xào tỏi',
+    items: [
+      { recordId: 'VPF-000110-323', grams: 100 },
+      { recordId: 'VPF-000254-179', grams: 180 },
+      { recordId: 'VPF-000176-257', grams: 150 },
+    ],
+  },
+]);
 
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
@@ -223,6 +343,33 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
       ? { ...record.source, url: record.url || WINMART_URL, file: 'database/data/price/food_prices.json' }
       : { ...record.source, snapshot: priceSource.snapshot, file: priceSource.file },
   }));
+  const recipeByFoodId = new Map(recipes.map(record => [record.nutritionFoodId, record]));
+  const priceByFoodId = new Map(prices.map(record => [record.nutritionFoodId, record]));
+  for (const item of nutrition) {
+    const nutritionFoodId = `vietnam-nin:${item.id.replace(/^nin-/, '')}`;
+    const recipe = recipeByFoodId.get(nutritionFoodId) || null;
+    const price = priceByFoodId.get(nutritionFoodId) || null;
+    item.nutritionFoodId = nutritionFoodId;
+    item.category = price?.category || null;
+    item.recipeSummary = recipe ? {
+      id: recipe.id,
+      dishType: recipe.dishType || null,
+      cookingTimeMinutes: recipe.cookingTimeMinutes ?? null,
+      servingSize: recipe.servingSize || null,
+      status: recipe.status || 'draft',
+    } : null;
+    item.priceSummary = price ? {
+      id: price.id,
+      category: price.category || null,
+      priceKind: price.priceKind || 'category-estimate',
+      effectivePriceVnd: price.effectivePriceVnd ?? null,
+      pricePer100BaseUnitsVnd: price.pricePer100BaseUnitsVnd ?? null,
+      priceEstimateRangeVnd: price.priceEstimateRangeVnd || null,
+      packageBaseUnit: price.packageBaseUnit || 'g',
+      budgetEligible: false,
+    } : null;
+  }
+
   const matchedPrice = priceRecords.find(record => record.priceKind === 'observed-exact-name-match');
   const winmartSource = matchedPrice
     ? createSource('winmart-price-snapshot', 'WinMart — bản giá được cung cấp, ngày chụp chưa xác định', WINMART_URL, matchedPrice.source.snapshot, 'database/data/price/food_prices.json', 'Chỉ giữ các sản phẩm khớp chính xác với tên thực phẩm; ngày chụp không có và không phải báo giá hiện tại.')
@@ -247,23 +394,51 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     },
     priceCategories,
     sources,
-    notice: `Có ${recipes.length.toLocaleString('vi-VN')} bản nháp công thức minh họa; ${priceRecords.filter(price => price.priceKind === 'category-estimate').length.toLocaleString('vi-VN')} trong ${prices.length.toLocaleString('vi-VN')} giá là khoảng ước tính theo nhóm, còn ${prices.filter(price => price.priceKind === 'observed-exact-name-match').length.toLocaleString('vi-VN')} quan sát WinMart chưa rõ ngày chụp. Các bản ghi được nối bằng mã dòng dinh dưỡng nhưng chưa được thẩm định; không dùng để tính dinh dưỡng, lập thực đơn hoặc tính ngân sách.`,
+    notice: `Trong môi trường phát triển/kiểm thử, snapshot dinh dưỡng NIN hỗ trợ tra cứu, tính nhật ký theo gram và các mẫu thực đơn minh họa đủ 6 dưỡng chất. Có ${recipes.length.toLocaleString('vi-VN')} bản nháp công thức và ${priceRecords.filter(price => price.priceKind === 'category-estimate').length.toLocaleString('vi-VN')} khoảng giá ước tính theo nhóm (cùng ${prices.filter(price => price.priceKind === 'observed-exact-name-match').length.toLocaleString('vi-VN')} quan sát WinMart chưa rõ ngày chụp) chỉ để tham khảo, không dùng để tính dưỡng chất hoặc xét ngân sách.`,
   });
   const nutritionBySourceRecordId = new Map();
+  const completeRecordIds = [];
+  const incompleteRecordIds = [];
   for (const [rowIndex, row] of nutritionRows.entries()) {
     const browseRecord = nutrition[rowIndex];
     const recordId = browseRecord.id.replace(/^nin-/, '');
+    const foodId = `vietnam-nin:${recordId}`;
     const sourceReference = `sha256:${nutritionSource.snapshot}#/database/data/Nutrition/vdd_mon_an.json/${rowIndex}`;
     const mapped = mapSnapshotNutrition(row.nutritional_components, sourceReference);
-    nutritionBySourceRecordId.set(recordId, {
-      id: `vietnam-nin:${recordId}`,
+    const recipeRecord = recipeByFoodId.get(foodId) || null;
+    const priceRecord = priceByFoodId.get(foodId) || null;
+    const foodRecord = {
+      id: foodId,
       name: browseRecord.name,
       nameEnglish: browseRecord.nameEnglish,
       categoryId: browseRecord.categoryId,
+      category: priceRecord?.category || null,
       basis: { amount: 100, unit: 'g', ediblePortion: true },
       nutrition: { values: mapped.values },
       dataType: 'NIN online lookup snapshot',
       qualityWarnings: mapped.warnings,
+      recipeDraft: recipeRecord ? {
+        id: recipeRecord.id,
+        dishType: recipeRecord.dishType || null,
+        servingSize: recipeRecord.servingSize || null,
+        cookingTimeMinutes: recipeRecord.cookingTimeMinutes ?? null,
+        ingredients: recipeRecord.ingredients || [],
+        cookingMethod: recipeRecord.cookingMethod || '',
+        nutritionUsage: recipeRecord.nutritionUsage || '',
+        status: recipeRecord.status || 'draft',
+      } : null,
+      priceReference: priceRecord ? {
+        id: priceRecord.id,
+        category: priceRecord.category || null,
+        priceKind: priceRecord.priceKind || 'category-estimate',
+        effectivePriceVnd: priceRecord.effectivePriceVnd ?? null,
+        pricePer100BaseUnitsVnd: priceRecord.pricePer100BaseUnitsVnd ?? null,
+        priceEstimateRangeVnd: priceRecord.priceEstimateRangeVnd || null,
+        packageAmount: priceRecord.packageAmount ?? null,
+        packageBaseUnit: priceRecord.packageBaseUnit || 'g',
+        budgetEligible: false,
+        sourceName: priceRecord.source?.name || null,
+      } : null,
       source: {
         id: 'vietnam-nin',
         label: 'Viện Dinh dưỡng Quốc gia · bản tra cứu được cung cấp',
@@ -278,7 +453,162 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
         note: 'Cơ sở 100 g phần ăn được theo trang tra cứu của Viện; phiên bản sách của bản scrape chưa được xác nhận. Giá trị ngoài phạm vi hỗ trợ được để trống, không tự sửa.',
       },
       catalogVersion: index.version,
-    });
+    };
+    nutritionBySourceRecordId.set(recordId, foodRecord);
+    const hasAllCoreNutrients = CORE_NUTRIENT_KEYS.every(key =>
+      mapped.values[key]?.status === 'reported' && Number.isFinite(mapped.values[key].value));
+    if (hasAllCoreNutrients) completeRecordIds.push(recordId);
+    else incompleteRecordIds.push(recordId);
+  }
+  const orderedBrowseRecordIds = [...completeRecordIds, ...incompleteRecordIds];
+
+  const referencedTemplateRecordIds = [...new Set(SNAPSHOT_MEAL_TEMPLATES.flatMap(template => template.items.map(item => item.recordId)))];
+  for (const recordId of referencedTemplateRecordIds) {
+    const food = nutritionBySourceRecordId.get(recordId);
+    if (!food) throw new Error(`Snapshot meal template references unknown nutrition record ${recordId}.`);
+    const missingKey = CORE_NUTRIENT_KEYS.find(key => food.nutrition.values[key]?.status !== 'reported' || !Number.isFinite(food.nutrition.values[key].value));
+    if (missingKey) throw new Error(`Snapshot meal template record ${recordId} is missing core nutrient ${missingKey}.`);
+  }
+
+  const snapshotPlannerFoods = referencedTemplateRecordIds.map(recordId => {
+    const detail = nutritionBySourceRecordId.get(recordId);
+    const values = detail.nutrition.values;
+    const per100g = Object.fromEntries(CORE_NUTRIENT_KEYS.map(key => [key, values[key].value]));
+    const cookingMinutes = detail.recipeDraft?.cookingTimeMinutes;
+    const aliases = [
+      'món Việt',
+      ...(Number.isFinite(cookingMinutes) && cookingMinutes <= 15 ? ['dễ nấu'] : []),
+      ...(per100g.sodiumMg <= 250 ? ['ít muối'] : []),
+    ];
+    return {
+      id: detail.id,
+      version: `${recordId}-${detail.source.edition}`,
+      name: detail.name,
+      aliases,
+      category: detail.category || 'Món ăn',
+      allergens: [],
+      tags: [],
+      serving: { amount: 100, unit: 'g', household: '', conversions: [] },
+      nutrition: { basis: detail.basis, values },
+      per100g,
+      provenance: {
+        groups: {
+          nutrition: {
+            sourceId: detail.source.id,
+            sourceRecordId: recordId,
+            edition: detail.source.edition,
+            method: 'Mapped from local NIN lookup snapshot by component key and unit.',
+          },
+          serving: null,
+        },
+      },
+      source: detail.source,
+      review: { status: 'needs-source-verification' },
+    };
+  });
+
+  const snapshotPlannerCatalog = {
+    version: index.version,
+    status: 'development-snapshot',
+    environmentScope: index.environmentScope,
+    sources: [
+      {
+        id: 'vietnam-nin',
+        kind: 'external',
+        name: 'Viện Dinh dưỡng Quốc gia · bản tra cứu được cung cấp',
+        url: NIN_LOOKUP_URL,
+      },
+      {
+        id: 'project-snapshot-meal-templates',
+        kind: 'internal',
+        name: 'Mẫu bữa ăn minh họa từ kho dữ liệu cục bộ',
+        url: null,
+      },
+    ],
+    nutrientUnits: { ...NUTRIENT_UNITS },
+  };
+
+  const templateMetaById = new Map();
+  const snapshotMealTemplates = SNAPSHOT_MEAL_TEMPLATES.map(template => {
+    const instructions = [];
+    let maxCookingMinutes = 0;
+    for (const item of template.items) {
+      const detail = nutritionBySourceRecordId.get(item.recordId);
+      const method = detail?.recipeDraft?.cookingMethod;
+      if (typeof method === 'string' && method.trim()) {
+        instructions.push(`${detail.name}: ${method.trim()}`);
+      }
+      const minutes = detail?.recipeDraft?.cookingTimeMinutes;
+      if (Number.isFinite(minutes) && minutes > maxCookingMinutes) maxCookingMinutes = minutes;
+    }
+    const preparationTimeMinutes = maxCookingMinutes || 15;
+    templateMetaById.set(template.id, { preparationTimeMinutes });
+    return {
+      id: template.id,
+      version: `snapshot-${index.version}`,
+      slot: template.slot,
+      name: template.name,
+      instructions,
+      provenance: {
+        sourceId: 'project-snapshot-meal-templates',
+        sourceRecordId: template.id,
+        edition: index.version,
+        method: 'Mẫu bữa ăn minh họa ghép từ các bản ghi đủ 6 dưỡng chất cốt lõi trong snapshot cục bộ.',
+      },
+      price: { unit: 'VND', status: 'missing' },
+      items: template.items.map(item => ({ foodId: `vietnam-nin:${item.recordId}`, grams: item.grams })),
+    };
+  });
+
+  function enrichPlannedMeal(meal) {
+    const meta = templateMetaById.get(meal.id);
+    let low = 0;
+    let high = 0;
+    let pricedPortions = 0;
+    const portions = Array.isArray(meal.portions) ? meal.portions : [];
+    for (const portion of portions) {
+      const recordId = String(portion.foodId || '').startsWith('vietnam-nin:')
+        ? String(portion.foodId).slice('vietnam-nin:'.length)
+        : '';
+      const ref = recordId ? nutritionBySourceRecordId.get(recordId)?.priceReference : null;
+      if (!ref || ref.packageBaseUnit !== 'g' || !Number.isFinite(portion.grams)) continue;
+      if (ref.priceEstimateRangeVnd && Number.isFinite(ref.priceEstimateRangeVnd.lowVnd) && Number.isFinite(ref.priceEstimateRangeVnd.highVnd)) {
+        low += (ref.priceEstimateRangeVnd.lowVnd * portion.grams) / 100;
+        high += (ref.priceEstimateRangeVnd.highVnd * portion.grams) / 100;
+        pricedPortions += 1;
+      } else if (Number.isFinite(ref.pricePer100BaseUnitsVnd)) {
+        const estimated = (ref.pricePer100BaseUnitsVnd * portion.grams) / 100;
+        low += estimated;
+        high += estimated;
+        pricedPortions += 1;
+      }
+    }
+    const referencePriceSummary = pricedPortions > 0 && pricedPortions === portions.length ? {
+      lowVnd: Math.round(low),
+      highVnd: Math.round(high),
+      unit: 'VND',
+      budgetEligible: false,
+      note: 'Khoảng giá tham khảo ước tính theo nhóm (không phải báo giá cửa hàng, không tính ngân sách).',
+    } : null;
+    return {
+      ...meal,
+      preparationTimeMinutes: meta?.preparationTimeMinutes ?? 15,
+      ...(referencePriceSummary ? { referencePriceSummary } : {}),
+    };
+  }
+
+  function getFoodReference(foodId) {
+    const recordId = String(foodId || '').startsWith('vietnam-nin:')
+      ? String(foodId).slice('vietnam-nin:'.length)
+      : '';
+    const food = recordId ? nutritionBySourceRecordId.get(recordId) : null;
+    if (!food) return null;
+    return {
+      nutritionFoodId: food.id,
+      category: food.category,
+      recipeDraft: food.recipeDraft,
+      priceReference: food.priceReference,
+    };
   }
 
   function search(collection, query, predicate = () => true) {
@@ -290,6 +620,12 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     ].filter(Boolean).join(' ')).includes(needle)));
   }
 
+  const foodSourceLimitations = [
+    'Khẩu phần mặc định là 100 g phần ăn được theo cổng tra cứu của Viện; edition sách trong snapshot chưa xác định.',
+    'Dưỡng chất thiếu hoặc ngoài phạm vi kiểm tra hiển thị là chưa có dữ liệu; không được xem là 0.',
+    'Bản nháp công thức và khoảng giá kèm theo chỉ mang tính tham khảo; dữ liệu không xác nhận dị ứng hay thay thế tư vấn y tế.',
+  ];
+
   return Object.freeze({
     index,
     searchNutrition(query) { return search(nutrition, query); },
@@ -297,6 +633,15 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     searchPrices(query, category) {
       const categoryKey = normalizeSearch(category);
       return search(prices, query, item => !categoryKey || normalizeSearch(item.category) === categoryKey || normalizeSearch(item.subcategory) === categoryKey || normalizeSearch(item.categorySlug) === categoryKey);
+    },
+    getFoodReference,
+    createMealPlanningContext() {
+      return Object.freeze({
+        catalog: snapshotPlannerCatalog,
+        foods: snapshotPlannerFoods,
+        mealTemplates: snapshotMealTemplates,
+        enrichMeal: enrichPlannedMeal,
+      });
     },
     createNutritionFoodSource() {
       return Object.freeze({
@@ -311,7 +656,20 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
             catalogVersion: index.version,
             environmentScope: index.environmentScope,
             notice: index.notice,
-            limitations: ['Khẩu phần mặc định là 100 g phần ăn được theo cổng tra cứu của Viện; edition sách trong snapshot chưa xác định.', 'Dưỡng chất thiếu hoặc ngoài phạm vi kiểm tra hiển thị là chưa có dữ liệu; không được xem là 0.', 'Không dùng snapshot này để tạo thực đơn cá nhân hoặc đánh giá dị ứng.'],
+            limitations: foodSourceLimitations,
+          };
+        },
+        async list({ page = 1 } = {}) {
+          const start = (page - 1) * FOOD_PAGE_SIZE;
+          return {
+            items: orderedBrowseRecordIds.slice(start, start + FOOD_PAGE_SIZE).map(recordId => nutritionBySourceRecordId.get(recordId)),
+            page,
+            pageSize: FOOD_PAGE_SIZE,
+            count: orderedBrowseRecordIds.length,
+            catalogVersion: index.version,
+            environmentScope: index.environmentScope,
+            notice: index.notice,
+            limitations: foodSourceLimitations,
           };
         },
         async getFood(recordId) {
@@ -328,4 +686,4 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
   });
 }
 
-module.exports = { DEFAULT_DATA_DIRECTORY, loadDatabaseBrowser, mapSnapshotNutrition, normalizeSearch, numberOrNull, parseCsv, readNutritionLinkedDataset, validateAlignedRecords };
+module.exports = { DEFAULT_DATA_DIRECTORY, SNAPSHOT_MEAL_TEMPLATES, loadDatabaseBrowser, mapSnapshotNutrition, normalizeSearch, numberOrNull, parseCsv, readNutritionLinkedDataset, validateAlignedRecords };

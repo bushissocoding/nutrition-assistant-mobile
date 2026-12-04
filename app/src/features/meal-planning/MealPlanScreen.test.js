@@ -221,3 +221,24 @@ test('shows a direct retry after a network error and repeats the same plan reque
   expect(api.createMyMealPlan).toHaveBeenCalledTimes(2);
   expect(api.createMyMealPlan.mock.calls[1]).toEqual(api.createMyMealPlan.mock.calls[0]);
 });
+
+test('shows reference price range alongside missing sourced cost in plan details and recipe view', async () => {
+  const planWithReferencePrice = {
+    ...persistedPlan,
+    plan: [{
+      ...persistedPlan.plan[0],
+      preparationTimeMinutes: 25,
+      referencePriceSummary: { lowVnd: 15000, highVnd: 26000, unit: 'VND', budgetEligible: false },
+    }],
+  };
+  api.createMyMealPlan.mockResolvedValue(planWithReferencePrice);
+  const screen = render(<MealPlanScreen profile={profile} />);
+
+  await screen.findByText(/Ưu tiên lưu: độ phong phú/);
+  await act(async () => { fireEvent.press(screen.getByText('Tạo thực đơn')); });
+  await waitFor(() => expect(screen.getByText(/Khoảng giá tham khảo: 15\.000–26\.000 ₫/)).toBeTruthy());
+  expect(screen.getAllByText(/Chưa có giá có nguồn/).length).toBeGreaterThan(0);
+
+  fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Cơm trứng và bắp cải' }));
+  expect(screen.getByText(/Khoảng giá tham khảo: 15\.000–26\.000 ₫/)).toBeTruthy();
+});

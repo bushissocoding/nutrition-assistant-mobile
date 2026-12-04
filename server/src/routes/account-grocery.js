@@ -59,13 +59,32 @@ function createCustomPantryFoodId(name) {
   return `custom:${createHash('sha256').update(normalized).digest('hex')}`;
 }
 
-function createAccountGroceryRouter({ foodSource, repository = createAccountGroceryRepository(), requireCurrentConsent = createCurrentConsentMiddleware() } = {}) {
+function createAccountGroceryRouter({ foodSource, databaseBrowser = null, repository = createAccountGroceryRepository(), requireCurrentConsent = createCurrentConsentMiddleware() } = {}) {
   const router = express.Router();
   router.use(requireCurrentConsent);
 
+  function enrichGroceryItem(item) {
+    if (!item || typeof databaseBrowser?.getFoodReference !== 'function' || typeof item.foodId !== 'string') return item;
+    const reference = databaseBrowser.getFoodReference(item.foodId);
+    if (!reference) return item;
+    return {
+      ...item,
+      category: reference.category,
+      priceReference: reference.priceReference,
+    };
+  }
+
+  function enrichShoppingList(list) {
+    if (!list || !Array.isArray(list.items) || typeof databaseBrowser?.getFoodReference !== 'function') return list;
+    return {
+      ...list,
+      items: list.items.map(enrichGroceryItem),
+    };
+  }
+
   router.get('/shopping-list', asyncRoute(async (req, res) => {
     const list = await repository.getCurrent({ db: req.userDatabase, userId: req.auth.user.id });
-    return res.json({ list });
+    return res.json({ list: enrichShoppingList(list) });
   }));
 
   router.post('/shopping-list', asyncRoute(async (req, res) => {
@@ -76,7 +95,7 @@ function createAccountGroceryRouter({ foodSource, repository = createAccountGroc
     const requestKey = req.get('Idempotency-Key');
     if (!validIdempotencyKey(requestKey)) return res.status(400).json({ error: 'Cần Idempotency-Key dài 8–128 ký tự ASCII.', code: 'INVALID_IDEMPOTENCY_KEY' });
     const result = await repository.createFromPlan({ db: req.userDatabase, userId: req.auth.user.id, savedPlanId: req.body.savedPlanId, requestKey });
-    return res.status(result.replayed ? 200 : 201).json({ list: result.list, replayed: result.replayed });
+    return res.status(result.replayed ? 200 : 201).json({ list: enrichShoppingList(result.list), replayed: result.replayed });
   }));
 
   router.delete('/shopping-list', asyncRoute(async (req, res) => {
@@ -86,11 +105,19 @@ function createAccountGroceryRouter({ foodSource, repository = createAccountGroc
 
   router.post('/shopping-list/items', asyncRoute(async (req, res) => {
     const input = normalizePantryMutation(req.body);
-    const food = await resolveFood(foodSource, input.foodId);
+    const food = input.customName ? null : await resolveFood(foodSource, input.foodId);
     const item = await repository.addShoppingItem({
       db: req.userDatabase,
       userId: req.auth.user.id,
-      item: {
+      item: input.customName ? {
+        foodId: createCustomPantryFoodId(input.customName),
+        amount: input.amount,
+        unit: input.unit,
+        name: input.customName,
+        purchased: false,
+        source: { id: 'USER-ENTERED' },
+        catalogVersion: 'user-entered-v1',
+      } : {
         ...input,
         name: food.name,
         purchased: false,
@@ -98,7 +125,7 @@ function createAccountGroceryRouter({ foodSource, repository = createAccountGroc
         catalogVersion: food.catalogVersion,
       },
     });
-    return res.status(201).json({ item });
+    return res.status(201).json({ item: enrichGroceryItem(item) });
   }));
 
   router.patch('/shopping-list/items/:id', asyncRoute(async (req, res) => {
@@ -107,7 +134,7 @@ function createAccountGroceryRouter({ foodSource, repository = createAccountGroc
     const row = { ...(patch.amount === undefined ? {} : { amount: patch.amount }), ...(patch.unit === undefined ? {} : { unit: patch.unit }), ...(patch.purchased === undefined ? {} : { purchased: patch.purchased }) };
     const item = await repository.updateShoppingItem({ db: req.userDatabase, userId: req.auth.user.id, itemId: req.params.id, patch: row });
     if (!item) return res.status(404).json({ error: 'Không tìm thấy nguyên liệu.', code: 'SHOPPING_ITEM_NOT_FOUND' });
-    return res.json({ item });
+    return res.json({ item: enrichGroceryItem(item) });
   }));
 
   router.delete('/shopping-list/items/:id', asyncRoute(async (req, res) => {
@@ -121,21 +148,21 @@ function createAccountGroceryRouter({ foodSource, repository = createAccountGroc
   router.get('/pantry', asyncRoute(async (req, res) => {
     const page = parsePantryPage(req.query);
     const result = await repository.listPantry({ db: req.userDatabase, userId: req.auth.user.id, ...page });
-    return res.json({ items: result.items, pagination: { limit: result.limit, offset: result.offset, total: result.total, hasMore: result.total !== null && result.offset + result.items.length < result.total } });
+    return res.json({ items: result.items.map(enrichGroceryItem), pagination: { limit: result.limit, offset: result.offset, total: result.total, hasMore: result.total !== null && result.offset + result.items.length < result.total } });
   }));
 
   router.get('/pantry/food/:foodId', asyncRoute(async (req, res) => {
     if (!FOOD_ID_PATTERN.test(req.params.foodId)) return res.status(404).json({ error: 'Không tìm thấy nguyên liệu trong kho.', code: 'PANTRY_ITEM_NOT_FOUND' });
     const item = await repository.getPantryItemByFoodId({ db: req.userDatabase, userId: req.auth.user.id, foodId: req.params.foodId });
     if (!item) return res.status(404).json({ error: 'Không tìm thấy nguyên liệu trong kho.', code: 'PANTRY_ITEM_NOT_FOUND' });
-    return res.json({ item });
+    return res.json({ item: enrichGroceryItem(item) });
   }));
 
   router.get('/pantry/:id', asyncRoute(async (req, res) => {
     if (!UUID.test(req.params.id)) return res.status(404).json({ error: 'Không tìm thấy nguyên liệu trong kho.', code: 'PANTRY_ITEM_NOT_FOUND' });
     const item = await repository.getPantryItem({ db: req.userDatabase, userId: req.auth.user.id, itemId: req.params.id });
     if (!item) return res.status(404).json({ error: 'Không tìm thấy nguyên liệu trong kho.', code: 'PANTRY_ITEM_NOT_FOUND' });
-    return res.json({ item });
+    return res.json({ item: enrichGroceryItem(item) });
   }));
 
   router.post('/pantry', asyncRoute(async (req, res) => {
@@ -160,7 +187,7 @@ function createAccountGroceryRouter({ foodSource, repository = createAccountGroc
         }),
       },
     });
-    return res.status(result.replayed ? 200 : 201).json(result);
+    return res.status(result.replayed ? 200 : 201).json({ ...result, item: enrichGroceryItem(result.item) });
   }));
 
   router.patch('/pantry/:id', asyncRoute(async (req, res) => {
@@ -168,7 +195,7 @@ function createAccountGroceryRouter({ foodSource, repository = createAccountGroc
     const patch = normalizePantryItemPatch(req.body);
     const item = await repository.updatePantryItem({ db: req.userDatabase, userId: req.auth.user.id, itemId: req.params.id, patch });
     if (!item) return res.status(404).json({ error: 'Không tìm thấy nguyên liệu trong kho.', code: 'PANTRY_ITEM_NOT_FOUND' });
-    return res.json({ item });
+    return res.json({ item: enrichGroceryItem(item) });
   }));
 
   router.delete('/pantry/:id', asyncRoute(async (req, res) => {
