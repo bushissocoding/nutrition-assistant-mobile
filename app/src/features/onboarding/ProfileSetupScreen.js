@@ -6,6 +6,7 @@ import { colors, radius } from '../../theme/tokens';
 import { buildProfileDraft, calculateAdultBmi, createEmptyProfile, isValidProfileName, NUTRIENTS, RED_FLAG_SYMPTOMS, validateProfile } from '../profile/profile-model.cjs';
 import RulerPicker, { stepNumericValue } from './RulerPicker';
 import { api } from '../../services/api';
+import AgeWheelPicker from './AgeWheelPicker';
 
 const ACTIVITIES = [['low', 'Thấp'], ['moderate', 'Vừa'], ['high', 'Cao']];
 const CONDITIONS = [
@@ -113,7 +114,7 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
       <View style={styles.progressTrack} accessibilityRole="progressbar" accessibilityLabel={`Bước ${step + 1} trên ${STEP_COUNT}`} accessibilityValue={{ min: 0, max: STEP_COUNT, now: step + 1 }}><View style={[styles.progressFill, { width: `${((step + 1) / STEP_COUNT) * 100}%` }]} /></View>
       {step === 0 || step === 4 || step === 6 || (step === 5 && !isPatient) ? <TouchableOpacity accessibilityRole="button" style={styles.skipButton} onPress={skipStep}><Text style={styles.skipText}>Bỏ qua</Text></TouchableOpacity> : <View style={styles.skipSpace} />}
     </View>
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" scrollEnabled={step !== 3}>
       <Text accessibilityRole="header" style={styles.title}>{stepTitles[step]}</Text>
       {!!stepSubtitles[step] && <Text style={styles.subtitle}>{stepSubtitles[step]}</Text>}
 
@@ -240,15 +241,26 @@ function NumericStep({
 }
 
 function AgeStep({ value, onChange, error }) {
-  const age = Number(value) || 19;
-  return <View style={styles.ageStep}>
-    <Text style={styles.ageFar}>{Math.max(1, age - 2)}</Text>
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Chọn tuổi ${Math.max(1, age - 1)}`} style={styles.ageNeighborButton} onPress={() => onChange(String(Math.max(1, age - 1)))}><Text style={styles.ageNeighbor}>{Math.max(1, age - 1)}</Text></TouchableOpacity>
-    <View style={styles.ageSelected}><TextInput accessibilityLabel="Tuổi" value={String(value)} onChangeText={onChange} keyboardType="number-pad" style={styles.ageInput} placeholder="19" selectTextOnFocus /></View>
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Chọn tuổi ${age + 1}`} style={styles.ageNeighborButton} onPress={() => onChange(String(Math.min(120, age + 1)))}><Text style={styles.ageNeighbor}>{age + 1}</Text></TouchableOpacity>
-    <Text style={styles.ageFar}>{Math.min(120, age + 2)}</Text>
-    {error}
-  </View>;
+  return (
+    <View style={styles.ageStep}>
+      <AgeWheelPicker value={value} onChange={onChange} />
+      <View style={styles.ageQuickInputRow}>
+        <Text style={styles.ageQuickLabel}>Nhập trực tiếp</Text>
+        <TextInput
+          accessibilityLabel="Tuổi"
+          value={String(value)}
+          onChangeText={onChange}
+          keyboardType="number-pad"
+          style={styles.ageQuickInput}
+          placeholder="20"
+          selectTextOnFocus
+          maxLength={3}
+        />
+        <Text style={styles.ageQuickUnit}>tuổi</Text>
+      </View>
+      {error}
+    </View>
+  );
 }
 
 function Field({ label, value, onChangeText, keyboardType = 'default', placeholder }) {
@@ -261,7 +273,11 @@ const styles = StyleSheet.create({
   genderGrid: { flexDirection: 'row', gap: 16, marginTop: 37 }, genderCard: { flex: 1, minWidth: 0, minHeight: 120, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F1F4FA', borderWidth: 1, borderColor: '#D9E1EF', borderRadius: 20, position: 'relative' }, genderFemale: { backgroundColor: '#DE2947', borderColor: '#DE2947' }, genderMale: { backgroundColor: colors.primary, borderColor: colors.primary }, genderIcon: { color: '#62728F', fontSize: 30, marginBottom: 7 }, genderText: { color: '#62728F', fontSize: 15, fontWeight: '800' }, whiteText: { color: 'white' }, genderCheck: { position: 'absolute', top: 10, right: 10, width: 26, height: 26, overflow: 'hidden', borderRadius: 13, backgroundColor: 'white', color: colors.primary, textAlign: 'center', textAlignVertical: 'center', fontSize: 16, fontWeight: '900' },
   noAnswer: { minHeight: 56, borderRadius: 13, backgroundColor: '#D3E5FF', alignItems: 'center', justifyContent: 'center', marginTop: 31 }, noAnswerSelected: { borderWidth: 2, borderColor: colors.primary }, noAnswerText: { color: colors.primaryDark, fontSize: 14, fontWeight: '900' }, noAnswerTextSelected: { color: colors.primary },
   valueSwitch: { alignSelf: 'center', width: 164, minHeight: 54, borderRadius: 16, borderWidth: 4, borderColor: '#C8CCD4', backgroundColor: '#26314F', alignItems: 'center', justifyContent: 'center', marginTop: 13 }, unitPill: { color: 'white', fontSize: 14, fontWeight: '800' }, valueRow: { minHeight: 96, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 27 }, bigInput: { minHeight: 64, minWidth: 112, maxWidth: 160, color: '#26314F', fontSize: 48, fontWeight: '900', textAlign: 'center', padding: 0 }, bigUnit: { color: '#5F6F8D', fontSize: 18, fontWeight: '800' }, adjust: { width: 48, height: 48, borderRadius: 18, backgroundColor: '#EFF3FC', alignItems: 'center', justifyContent: 'center' }, adjustText: { color: colors.primary, fontSize: 23, fontWeight: '800' },
-  ageStep: { alignItems: 'center', justifyContent: 'center', flex: 1, paddingVertical: 24 }, ageFar: { color: '#BBC4D2', fontSize: 27, lineHeight: 37, fontWeight: '800' }, ageNeighborButton: { minHeight: 60, minWidth: 80, alignItems: 'center', justifyContent: 'center' }, ageNeighbor: { color: '#5F6F8D', fontSize: 42, lineHeight: 50, fontWeight: '900' }, ageSelected: { width: 168, height: 174, borderRadius: 27, borderWidth: 5, borderColor: '#C6DDFF', backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginVertical: 1 }, ageInput: { width: 150, height: 150, color: 'white', fontSize: 96, lineHeight: 112, fontWeight: '900', textAlign: 'center', padding: 0 },
+  ageStep: { alignItems: 'center', justifyContent: 'center', flex: 1, paddingVertical: 8 },
+  ageQuickInputRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14, paddingHorizontal: 14, height: 46, borderRadius: 23, backgroundColor: '#F1F5FF', borderWidth: 1, borderColor: '#D6E2FA' },
+  ageQuickLabel: { color: '#5F6F8D', fontSize: 12, fontWeight: '700' },
+  ageQuickInput: { minWidth: 48, height: 34, borderRadius: 10, backgroundColor: 'white', borderWidth: 1, borderColor: '#C6DDFF', color: colors.primaryDark, fontSize: 16, fontWeight: '900', textAlign: 'center', paddingHorizontal: 8, paddingVertical: 0 },
+  ageQuickUnit: { color: '#5F6F8D', fontSize: 12, fontWeight: '700' },
   conditionList: { marginTop: 20, gap: 8 }, conditionRow: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 13, borderRadius: 14, borderWidth: 1, borderColor: '#F0F2F7', backgroundColor: 'white', shadowColor: '#26314F', shadowOpacity: 0.04, shadowRadius: 6, elevation: 1 }, conditionSelected: { backgroundColor: colors.primary, borderWidth: 3, borderColor: '#C7DAFF' }, conditionRadio: { width: 21, height: 21, borderRadius: 11, borderWidth: 2, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center' }, conditionRadioSelected: { borderColor: 'white' }, conditionRadioDot: { width: 9, height: 9, borderRadius: 5 }, conditionDotSelected: { backgroundColor: 'white' }, conditionText: { flex: 1, color: '#536887', fontSize: 14, fontWeight: '700' }, conditionTextSelected: { color: 'white' }, conditionDisclaimer: { color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 6 },
   modeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 9 }, modeCard: { flex: 1, minWidth: 136, minHeight: 48, padding: 9, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 11 }, modeSelected: { backgroundColor: colors.softBlue, borderColor: colors.primary }, modeText: { color: colors.text, fontWeight: '700', fontSize: 11, lineHeight: 16, textAlign: 'center' }, modeTextSelected: { color: colors.primaryDark }, label: { color: colors.text, fontWeight: '700', fontSize: 11, marginTop: 12 }, chip: { minHeight: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: colors.softBlue, paddingHorizontal: 12, paddingVertical: 7 }, chipSelected: { backgroundColor: colors.primary }, chipText: { color: colors.primary, fontWeight: '700', fontSize: 11 }, chipTextSelected: { color: 'white' },
   limitCard: { padding: 11, marginTop: 15, borderRadius: 12, backgroundColor: '#F5F8FF' }, referenceCard: { padding: 10, borderRadius: 10, backgroundColor: 'white', marginTop: 10, borderWidth: 1, borderColor: colors.border }, referenceBadge: { color: '#855900', fontSize: 10, lineHeight: 15, fontWeight: '700', marginTop: 5 }, prefillButton: { minHeight: 42, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softBlue, borderRadius: 9, marginTop: 8, paddingHorizontal: 8 }, prefillText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' }, heading: { color: colors.text, fontSize: 13, fontWeight: '800' }, inputRow: { flexDirection: 'row', gap: 7 }, field: { flex: 1, minWidth: 90 }, input: { minHeight: 48, backgroundColor: '#F7F9FD', borderColor: colors.border, borderWidth: 1, borderRadius: 9, paddingHorizontal: 10, marginTop: 4, color: colors.text, fontSize: 13 }, screening: { padding: 11, marginTop: 15, borderRadius: 12, backgroundColor: '#F5F8FF' }, checkRow: { flexDirection: 'row', gap: 9, alignItems: 'flex-start', minHeight: 48, paddingVertical: 8 }, checkbox: { width: 22, height: 22, borderWidth: 1.5, borderColor: '#9AA8C3', borderRadius: 6, alignItems: 'center', justifyContent: 'center' }, checkboxOn: { backgroundColor: colors.primary, borderColor: colors.primary }, checkmark: { color: 'white', fontWeight: '800', fontSize: 13 }, checkLabel: { flex: 1, color: colors.text, fontSize: 11, lineHeight: 16 }, multiline: { minHeight: 65, textAlignVertical: 'top', paddingTop: 9 },

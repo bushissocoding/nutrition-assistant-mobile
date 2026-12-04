@@ -1,72 +1,152 @@
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
-import TextInput from '../../shared/components/ScalableTextInput';
 import { api } from '../../services/api';
-import { NUTRIENTS } from '../profile/profile-model.cjs';
 import { colors, radius, spacing } from '../../theme/tokens';
+import {
+  dateInWeek,
+  getMenuItemId,
+  getWeekDates,
+  isDateEditable,
+  replaceMenuItemsWithSuggestions,
+  toDateKey,
+  weekdayIndex,
+} from './menu-week-model.cjs';
 
 const SAMPLE_PLAN = {
   status: 'feasible',
   planFeasible: true,
   plan: [
     {
-      id: 'reference-breakfast', slot: 'Bữa sáng', name: 'Trứng và bánh mì',
+      id: 'reference-breakfast',
+      slot: 'Bữa sáng',
+      name: 'Trứng và bánh mì',
       preparationTimeMinutes: 15,
-      instructions: ['Ví dụ minh họa món trứng dùng cùng bánh mì.'],
+      instructions: ['Dùng trứng cùng bánh mì và cà chua. Đây là món minh họa giao diện.'],
       portions: [
         { foodId: 'sample-egg', food: 'Trứng gà', grams: 50 },
         { foodId: 'sample-bread', food: 'Bánh mì', grams: 38 },
         { foodId: 'sample-tomato', food: 'Cà chua', grams: 90 },
       ],
-      nutrients: { energyKcal: 458 },
-      explanation: 'Bữa ăn minh họa giao diện, không được tạo từ hồ sơ người dùng.',
+      nutrients: { energyKcal: 458, proteinG: 18, carbohydrateG: 47, fatG: 19, fiberG: 2 },
     },
     {
-      id: 'reference-lunch', slot: 'Bữa trưa', name: 'Tô salad',
+      id: 'reference-lunch',
+      slot: 'Bữa trưa',
+      name: 'Tô salad',
       preparationTimeMinutes: 20,
       portions: [],
-      nutrients: { energyKcal: 600 },
-      explanation: 'Bữa ăn minh họa giao diện, không được tạo từ hồ sơ người dùng.',
+      nutrients: { energyKcal: 600, proteinG: 25, carbohydrateG: 68, fatG: 22, fiberG: 3 },
     },
   ],
-  dailyTotals: { energyKcal: 1058, proteinG: 43, carbohydrateG: 136, fatG: 23 },
+  dailyTotals: { energyKcal: 1058, proteinG: 43, carbohydrateG: 115, fatG: 41, fiberG: 5 },
   metadata: {},
 };
 
+const SUGGESTED_MEALS_BY_SLOT = {
+  'Bữa sáng': [
+    {
+      id: 'suggestion-breakfast-oatmeal',
+      slot: 'Bữa sáng',
+      name: 'Yến mạch chuối',
+      preparationTimeMinutes: 10,
+      instructions: ['Nấu yến mạch mềm rồi dùng cùng chuối cắt lát.'],
+      portions: [
+        { foodId: 'sample-oats', food: 'Yến mạch', grams: 40 },
+        { foodId: 'sample-banana', food: 'Chuối', grams: 60 },
+      ],
+      nutrients: { energyKcal: 320, proteinG: 8, carbohydrateG: 55, fatG: 7, fiberG: 6 },
+    },
+    {
+      id: 'suggestion-breakfast-yogurt',
+      slot: 'Bữa sáng',
+      name: 'Sữa chua trái cây',
+      preparationTimeMinutes: 5,
+      instructions: ['Dùng sữa chua cùng phần trái cây đã chuẩn bị.'],
+      portions: [
+        { foodId: 'sample-yogurt', food: 'Sữa chua', grams: 100 },
+        { foodId: 'sample-fruit', food: 'Trái cây', grams: 80 },
+      ],
+      nutrients: { energyKcal: 280, proteinG: 10, carbohydrateG: 38, fatG: 8, fiberG: 4 },
+    },
+  ],
+  'Bữa trưa': [
+    {
+      id: 'suggestion-lunch-tofu',
+      slot: 'Bữa trưa',
+      name: 'Đậu phụ rau củ',
+      preparationTimeMinutes: 20,
+      instructions: ['Nấu đậu phụ cùng rau củ đã sơ chế.'],
+      portions: [
+        { foodId: 'sample-tofu', food: 'Đậu phụ', grams: 100 },
+        { foodId: 'sample-vegetables', food: 'Rau củ', grams: 120 },
+      ],
+      nutrients: { energyKcal: 360, proteinG: 20, carbohydrateG: 36, fatG: 14, fiberG: 8 },
+    },
+    {
+      id: 'suggestion-lunch-fish',
+      slot: 'Bữa trưa',
+      name: 'Cơm cá và rau xanh',
+      preparationTimeMinutes: 25,
+      instructions: ['Dùng cá và rau xanh cùng cơm đã nấu chín.'],
+      portions: [
+        { foodId: 'sample-fish', food: 'Cá', grams: 90 },
+        { foodId: 'sample-rice', food: 'Cơm trắng', grams: 100 },
+        { foodId: 'sample-greens', food: 'Rau xanh', grams: 80 },
+      ],
+      nutrients: { energyKcal: 410, proteinG: 27, carbohydrateG: 48, fatG: 11, fiberG: 5 },
+    },
+  ],
+};
+
+const EMPTY_WEEKLY_MENUS = Object.freeze({});
+const WEEKDAY_SHORT = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+const MACRONUTRIENTS = [
+  { key: 'proteinG', label: 'Protein', unit: 'g', displayMaximum: 60 },
+  { key: 'fatG', label: 'Lipid', unit: 'g', displayMaximum: 60 },
+  { key: 'fiberG', label: 'Chất xơ', unit: 'g', displayMaximum: 35 },
+  { key: 'carbohydrateG', label: 'Glucid', unit: 'g', displayMaximum: 220 },
+];
+function hasOwn(object, key) {
+  return Object.prototype.hasOwnProperty.call(object, key);
+}
+
 function isDisplayablePlan(plan) {
-  return plan?.status === 'feasible' && plan.planFeasible === true && Array.isArray(plan.plan) && plan.plan.length > 0;
+  return plan?.status === 'feasible'
+    && plan.planFeasible === true
+    && Array.isArray(plan.plan)
+    && plan.plan.length > 0;
 }
 
-function warningText(warning) {
-  return typeof warning === 'string' ? warning : warning?.message || '';
+function isPlanAlreadyScheduled(menus, plan) {
+  const planId = plan?.savedPlan?.id;
+  return Object.values(menus || {}).some(menu => menu === plan || (planId && menu?.savedPlan?.id === planId));
 }
 
-function createPlanIntentKey() {
-  return `plan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+function formatDate(date, options) {
+  return date.toLocaleDateString('vi-VN', options);
 }
 
-function moneyText(value) {
-  return Number.isSafeInteger(value) ? `${value.toLocaleString('vi-VN')}đ` : 'Chưa có giá có nguồn';
+function formatDayMonth(date) {
+  return String(date.getDate()).padStart(2, '0') + '/' + String(date.getMonth() + 1).padStart(2, '0');
 }
 
-function provenanceText(meal, catalogVersion) {
-  const sources = meal.provenance?.foods || [];
-  const sourceLabels = [...new Set(sources.map(source => `${source.sourceName || source.sourceId} · ${source.edition || 'chưa rõ phiên bản'}`))];
-  const servingSources = [...new Set(sources.map(source => source.servingSource?.sourceName).filter(Boolean))];
-  const records = sources.map(source => `${source.foodId} ${source.foodVersion || ''}`.trim()).join(', ');
-  const template = meal.provenance?.template;
-  return [
-    `Dữ liệu: ${sourceLabels.join('; ') || 'không có nguồn thành phần'}`,
-    `Nguồn khẩu phần: ${servingSources.join(', ') || 'chưa ghi nhận'}`,
-    `Công thức: ${template?.sourceName || template?.sourceId || 'không rõ'} · ${template?.edition || 'chưa rõ phiên bản'} · ${template?.sourceRecordId || 'chưa rõ bản ghi'}`,
-    `Phiên bản món: ${template?.templateVersion || 'không rõ'} · bản ghi thực phẩm: ${records || 'không rõ'}`,
-    `Catalog: ${catalogVersion || 'không rõ'}`
-  ].join('\n');
+function accessibleDate(date) {
+  return formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+function selectedDateLabel(date) {
+  const weekday = formatDate(date, { weekday: 'long' });
+  return weekday.charAt(0).toLocaleUpperCase('vi-VN') + weekday.slice(1) + ', ' + formatDayMonth(date);
+}
+
+function weekRangeLabel(days) {
+  return formatDayMonth(days[0]) + ' – ' + formatDayMonth(days[6]);
 }
 
 function mealIllustration(meal) {
-  const identity = `${meal?.name || ''} ${meal?.slot || ''}`.toLocaleLowerCase('vi-VN');
+  const identity = (String(meal?.name || '') + ' ' + String(meal?.slot || '')).toLocaleLowerCase('vi-VN');
   if (/salad|rau|gỏi/.test(identity)) return '🥗';
   if (/trứng|egg|sáng|breakfast/.test(identity)) return '🍳';
   if (/cơm|rice|trưa|lunch/.test(identity)) return '🍚';
@@ -75,7 +155,7 @@ function mealIllustration(meal) {
 }
 
 function ingredientIllustration(portion) {
-  const name = `${portion?.food || ''}`.toLocaleLowerCase('vi-VN');
+  const name = String(portion?.food || '').toLocaleLowerCase('vi-VN');
   if (/trứng|egg/.test(name)) return '🥚';
   if (/bánh mì|bread|wheat/.test(name)) return '🍞';
   if (/cà chua|tomato/.test(name)) return '🍅';
@@ -84,494 +164,672 @@ function ingredientIllustration(portion) {
   return '🥣';
 }
 
-function NutrientBar({ nutrient, value, maxValue, label, showProgress = true }) {
-  const percentage = Number.isFinite(value) && maxValue > 0 ? Math.min(100, Math.round((value / maxValue) * 100)) : 0;
-  return <View style={styles.trackerRow}>
-    <View style={styles.trackerRowHeader}>
-      <Text style={styles.trackerLabel}>{label || nutrient.label}</Text>
-      <Text style={styles.trackerValue}>{Number.isFinite(value) ? `${value} ${nutrient.unit}` : 'Chưa có dữ liệu'}</Text>
-    </View>
-    {showProgress && <View accessibilityRole="progressbar" accessibilityLabel={`${label || nutrient.label}, ước tính minh họa`} accessibilityValue={{ min: 0, max: 100, now: percentage }} style={styles.progressTrack}>
-      <View style={[styles.progressFill, { width: `${percentage}%` }]} />
-    </View>}
-  </View>;
-}
-
-const preferenceLabels = { vegetarian: 'ăn chay', low_sugar: 'ít đường', low_salt: 'ít muối', mild: 'không cay', Vietnamese: 'món Việt', easy_cook: 'dễ nấu' };
-const varietyLabels = { simple: 'đơn giản', balanced: 'cân bằng', varied: 'đa dạng' };
-
-function MealDetails({ meal, catalogVersion }) {
-  return <View style={styles.card}>
-    <Text accessibilityRole="header" style={styles.heading}>{meal.name}</Text>
-    <Text style={styles.small}>{meal.slot} · {moneyText(meal.estimatedCostVnd)}</Text>
-    {meal.portions.map(item => <Text key={item.foodId} style={styles.small}>• {item.food}: {item.grams} g{item.household ? ` (${item.household})` : ''}</Text>)}
-    <View style={styles.nutrientGrid}>
-      {NUTRIENTS.map(nutrient => <Text key={nutrient.key} style={styles.nutrientCell}>{nutrient.label}: {meal.nutrients?.[nutrient.key] ?? '—'} {nutrient.unit}</Text>)}
-    </View>
-    <Text style={styles.explanation}>Lý do chọn: {meal.explanation}</Text>
-    {(meal.selectionReasons || []).map((reason, index) => <Text key={`selection-reason-${index}`} style={styles.provenance}>{reason.message}</Text>)}
-    <View style={styles.sourceBox}><Text style={styles.sourceHeading}>Nguồn dữ liệu</Text><Text accessibilityRole="text" style={styles.provenance}>{provenanceText(meal, catalogVersion)}</Text></View>
-    {(meal.warnings || []).map((warning, index) => <Text key={`meal-warning-${index}`} style={styles.warning}>{warningText(warning)}</Text>)}
-  </View>;
-}
-
-function PlanResult({ result, onOpenGrocery, onViewRecipe, isSample = false }) {
-  const plan = Array.isArray(result.plan) ? result.plan : [];
-  const macroNutrients = NUTRIENTS.filter(nutrient => ['proteinG', 'carbohydrateG', 'fatG'].includes(nutrient.key));
-  const sampleMacroScale = { proteinG: 60, carbohydrateG: 220, fatG: 60 };
-  const macroLabels = { proteinG: 'Đạm', carbohydrateG: 'Tinh bột', fatG: 'Chất béo' };
-  const energy = result.dailyTotals?.energyKcal;
-  return <View>
-    <View style={styles.sectionHeadingRow}>
-      <Text accessibilityRole="header" style={styles.scheduleHeading}>Các bữa trong ngày</Text>
-      <Text style={styles.mealCount}>{plan.length} bữa</Text>
-    </View>
-    {isSample && <Text style={styles.sampleBadge}>Thực đơn mẫu</Text>}
-    {!isSample && <>
-      <Text style={styles.helper}>Ưu tiên xếp hạng: {varietyLabels[result.metadata?.dietaryVariety] || 'cân bằng'}. Đây chỉ là gợi ý mềm, không bảo đảm thành phần phù hợp.</Text>
-      {(result.warnings || []).map((warning, index) => <Text key={`warning-${index}`} style={styles.warning}>{warningText(warning)}</Text>)}
-    </>}
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.meals}>
-      {plan.map((meal, index) => <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Xem công thức ${meal.name}`} key={`${meal.slot}-${index}`} style={styles.mealCard} onPress={() => onViewRecipe?.(meal, isSample)}>
-          <View style={styles.mealCardTop}>
-            <View style={styles.mealImage}><Text style={styles.mealGlyph}>{mealIllustration(meal)}</Text></View>
-            <Text style={styles.mealSlot}>{meal.slot}</Text>
-          </View>
-          <Text style={styles.mealName} numberOfLines={2}>{meal.name}</Text>
-          <View style={styles.mealMeta}>
-            <Text style={styles.mealCalories}>{meal.nutrients?.energyKcal ?? '—'} kcal</Text>
-            {(meal.preparationTimeMinutes || meal.cookTimeMinutes) && <Text style={styles.mealTime}>◷ {meal.preparationTimeMinutes || meal.cookTimeMinutes} phút</Text>}
-          </View>
-          <Text style={styles.recipeLink}>Xem công thức ›</Text>
-        </TouchableOpacity>)}
-    </ScrollView>
-    <View style={styles.trackerCard}>
-      <View style={styles.nutritionSummary}>
-        <View style={styles.nutritionSummaryCopy}>
-          <Text accessibilityRole="header" style={styles.trackerTitle}>Dinh dưỡng trong ngày</Text>
-          <Text style={styles.trackerSubtitle}>Tổng năng lượng</Text>
+function MealCard({ meal, onPress, editing, checked, onToggleSelection }) {
+  return (
+    <View style={[styles.mealCard, editing && styles.mealCardEditing]}>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={'Xem công thức ' + meal.name}
+        style={styles.mealCardContent}
+        onPress={onPress}
+        activeOpacity={0.86}
+      >
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.mealPhoto}>
+          <Text style={styles.mealPhotoGlyph}>{mealIllustration(meal)}</Text>
         </View>
-        <View style={styles.energyBadge}><Text style={styles.energyValue}>{energy ?? '—'}</Text><Text style={styles.energyUnit}>kcal</Text></View>
-      </View>
-      {isSample && <View accessibilityRole="progressbar" accessibilityLabel="Tổng năng lượng, mốc minh họa" accessibilityValue={{ min: 0, max: 1400, now: Math.min(1400, energy || 0) }} style={styles.progressTrack}>
-        <View style={[styles.progressFill, { width: `${Math.min(100, Math.round(((energy || 0) / 1400) * 100))}%` }]} />
-      </View>}
-      <View style={styles.trackerDivider} />
-      <Text accessibilityRole="header" style={styles.trackerSubtitle}>Thành phần dinh dưỡng</Text>
-      {macroNutrients.map(nutrient => <NutrientBar key={nutrient.key} nutrient={nutrient} label={macroLabels[nutrient.key]} value={result.dailyTotals?.[nutrient.key]} maxValue={sampleMacroScale[nutrient.key]} showProgress={isSample} />)}
-    </View>
-    {isSample
-      ? <Text style={styles.sampleNotice}>Số liệu minh họa giao diện, không được cá nhân hóa và không phải tư vấn dinh dưỡng.</Text>
-      : <>
-        {plan.map((meal, index) => <MealDetails key={`detail-${meal.slot}-${index}`} meal={meal} catalogVersion={result.metadata?.catalogVersion} />)}
-        <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={() => onOpenGrocery?.(result.savedPlan?.id || null)}>
-          <Text style={styles.secondaryText}>Tạo danh sách đi chợ</Text>
+        <Text style={styles.mealSlot} numberOfLines={1}>{meal.slot || 'Bữa ăn'}</Text>
+        <Text style={styles.mealName} numberOfLines={2}>{meal.name}</Text>
+        <View style={styles.mealFacts}>
+          <Text style={styles.mealFact}>Calories <Text style={styles.mealFactValue}>{meal.nutrients?.energyKcal ?? '—'} kcal</Text></Text>
+          <Text style={styles.mealFact}>Time <Text style={styles.mealFactValue}>{meal.preparationTimeMinutes || meal.cookTimeMinutes || '—'} phút</Text></Text>
+        </View>
+      </TouchableOpacity>
+      {editing && (
+        <TouchableOpacity
+          accessibilityRole="checkbox"
+          accessibilityLabel={'Chọn món ' + (meal.slot || 'Bữa ăn') + ' · ' + meal.name}
+          accessibilityState={{ checked }}
+          onPress={onToggleSelection}
+          style={[styles.mealCheckbox, checked && styles.checkboxChecked]}
+        >
+          {checked && <Text style={styles.checkboxCheck}>✓</Text>}
         </TouchableOpacity>
-        {(result.limitations || []).map((limitation, index) => <Text key={`limitation-${index}`} style={styles.footnote}>{limitation}</Text>)}
-      </>}
-  </View>;
+      )}
+    </View>
+  );
 }
 
-export default function MealPlanScreen({ profile, onOpenProfile, onOpenGrocery, onPlanGenerated, initialPlan, onBack }) {
-  const [preferences, setPreferences] = useState('');
-  const [personalization, setPersonalization] = useState(null);
-  const [personalizationLoading, setPersonalizationLoading] = useState(true);
-  const [personalizationError, setPersonalizationError] = useState('');
-  const [result, setResult] = useState(() => isDisplayablePlan(initialPlan) ? initialPlan : null);
-  const [restoreError, setRestoreError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [retryable, setRetryable] = useState(false);
-  const [selectedMeal, setSelectedMeal] = useState(null);
-  const [foodQuery, setFoodQuery] = useState('');
-  const [foodResults, setFoodResults] = useState([]);
-  const [selectedFoods, setSelectedFoods] = useState([]);
-  const [foodSearchLoading, setFoodSearchLoading] = useState(false);
-  const [foodSearchError, setFoodSearchError] = useState('');
-  const [nutritionResult, setNutritionResult] = useState(null);
-  const [nutritionLoading, setNutritionLoading] = useState(false);
-  const [nutritionError, setNutritionError] = useState('');
-  const [savedPlans, setSavedPlans] = useState([]);
-  const [savedPlansVisible, setSavedPlansVisible] = useState(false);
-  const [savedPlansLoading, setSavedPlansLoading] = useState(false);
-  const [savedPlansError, setSavedPlansError] = useState('');
-  const searchRequest = useRef(0);
-  const planIntent = useRef(null);
-
-  async function loadPersonalization() {
-    setPersonalizationLoading(true); setPersonalizationError('');
-    try {
-      const result = await api.getMyPersonalization();
-      if (!result?.preferences || !Array.isArray(result.preferences.foodPreferences)) throw new Error('API chưa trả về lựa chọn cá nhân hóa hợp lệ.');
-      setPersonalization(result.preferences);
-    } catch (requestError) { setPersonalization(null); setPersonalizationError(requestError?.message || 'Không tải được lựa chọn cá nhân hóa.'); }
-    finally { setPersonalizationLoading(false); }
-  }
-
-  useEffect(() => { loadPersonalization(); }, []);
-
-  useEffect(() => {
-    if (isDisplayablePlan(initialPlan)) {
-      setResult(initialPlan);
-      setRestoreError('');
-      return undefined;
-    }
-    let active = true;
-    Promise.resolve().then(() => api.getMyMealPlans({ limit: 20, offset: 0 })).then(data => {
-      if (!active) return;
-      const saved = (Array.isArray(data?.items) ? data.items : []).find(item => isDisplayablePlan(item?.plan));
-      if (saved) {
-        setResult({ ...saved.plan, savedPlan: { id: saved.id, createdAt: saved.createdAt, catalogVersion: saved.catalogVersion, profileUpdatedAt: saved.profileUpdatedAt } });
-      }
-    }).catch(requestError => {
-      if (active) setRestoreError(requestError?.message || 'Không tải được thực đơn đã lưu.');
-    });
-    return () => { active = false; };
-  }, [initialPlan]);
-
-  useEffect(() => {
-    const query = foodQuery.trim();
-    const requestId = ++searchRequest.current;
-    if (query.length < 2) {
-      setFoodResults([]); setFoodSearchError(''); setFoodSearchLoading(false);
-      return undefined;
-    }
-    setFoodResults([]); setFoodSearchLoading(false); setFoodSearchError('');
-    const controller = new AbortController();
-    const timer = setTimeout(async () => {
-      setFoodSearchLoading(true); setFoodSearchError('');
-      try {
-        const data = await api.searchSourcedFoods(query, { signal: controller.signal });
-        if (searchRequest.current === requestId) setFoodResults(Array.isArray(data?.items) ? data.items : []);
-      } catch (requestError) {
-        if (requestError?.code !== 'API_REQUEST_ABORTED' && searchRequest.current === requestId) {
-          setFoodResults([]); setFoodSearchError(requestError?.message || 'Tra cứu thực phẩm hiện chưa khả dụng.');
-        }
-      } finally {
-        if (searchRequest.current === requestId) setFoodSearchLoading(false);
-      }
-    }, 350);
-    return () => {
-      clearTimeout(timer); controller.abort();
-      if (searchRequest.current === requestId) searchRequest.current += 1;
-    };
-  }, [foodQuery]);
-
-  function addSourcedFood(food) {
-    setSelectedFoods(current => current.some(item => item.food.id === food.id)
-      ? current
-      : [...current, { food, grams: '100' }]);
-    setNutritionResult(null); setNutritionError('');
-  }
-
-  function updateSourcedFood(foodId, updates) {
-    setSelectedFoods(current => current.map(item => item.food.id === foodId ? { ...item, ...updates } : item));
-    setNutritionResult(null);
-  }
-
-  async function calculateSourcedSelection() {
-    const items = selectedFoods.map(item => ({ foodId: item.food.id, grams: Number(item.grams) }));
-    if (!items.length || items.some(item => !Number.isFinite(item.grams) || item.grams <= 0 || item.grams > 5000)) {
-      setNutritionError('Nhập khối lượng mỗi thực phẩm từ trên 0 đến 5.000 g.'); return;
-    }
-    setNutritionLoading(true); setNutritionError(''); setNutritionResult(null);
-    try { setNutritionResult(await api.calculateSourcedNutrition(items)); }
-    catch (requestError) { setNutritionError(requestError?.message || 'Không thể tính dinh dưỡng từ nguồn dữ liệu.'); }
-    finally { setNutritionLoading(false); }
-  }
-
-  async function generatePlan() {
-    if (profile?.mode === 'healthy' && profile.redFlags?.length) {
-      setResult(null); setRetryable(false); setError('Có dấu hiệu cần được nhân viên y tế đánh giá. Ứng dụng không tạo thực đơn trong trường hợp này.');
-      return;
-    }
-    if (profile?.mode === 'patient' && (!profile.medicalLimitsConfirmed || Object.keys(profile.hardLimits || {}).length === 0)) {
-      setResult(null); setRetryable(false); setError('Hồ sơ cần có ít nhất một giới hạn dinh dưỡng đã đối chiếu với bác sĩ. Hãy cập nhật hồ sơ trước.');
-      return;
-    }
-    const request = {
-      contractVersion: 1,
-      dietaryVariety: personalization?.dietaryVariety || 'balanced',
-      preferences: [preferences.trim(), ...(personalization?.foodPreferences || []).map(value => preferenceLabels[value]).filter(Boolean)].filter(Boolean).join('; ').slice(0, 200),
-    };
-    const signature = `${JSON.stringify(request)}:${profile?.updatedAt || ''}`;
-    if (planIntent.current?.signature !== signature) planIntent.current = { signature, key: createPlanIntentKey() };
-    setLoading(true); setError(''); setRetryable(false); setResult(null);
-    try {
-      const data = await api.createMyMealPlan(request, planIntent.current.key);
-      setResult(data);
-      if (data?.status === 'feasible' && data.planFeasible && data.savedPlan?.id && Array.isArray(data.plan) && data.plan.length > 0) {
-        onPlanGenerated?.(data);
-        setSavedPlans(current => [data.savedPlan ? { ...data.savedPlan, plan: data } : null, ...current.filter(item => item?.id !== data.savedPlan.id)].filter(Boolean));
-      }
-      else if (!['infeasible', 'unavailable'].includes(data?.status)) {
-        setResult(null);
-        setError('API trả về trạng thái thực đơn không hợp lệ. Hãy thử lại.');
-        setRetryable(true);
-      }
-    } catch (requestError) {
-      setError(requestError.message || 'Không kết nối được API.');
-      setRetryable(true);
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function loadSavedPlans() {
-    setSavedPlansLoading(true); setSavedPlansError(''); setSavedPlansVisible(true);
-    try {
-      const data = await api.getMyMealPlans({ limit: 20, offset: 0 });
-      setSavedPlans(Array.isArray(data?.items) ? data.items : []);
-    } catch (requestError) { setSavedPlansError(requestError?.message || 'Không tải được kế hoạch đã lưu.'); }
-    finally { setSavedPlansLoading(false); }
-  }
-
-  function showSavedPlan(saved) {
-    if (!saved?.plan) return;
-    setResult({ ...saved.plan, savedPlan: { id: saved.id, createdAt: saved.createdAt, catalogVersion: saved.catalogVersion, profileUpdatedAt: saved.profileUpdatedAt } });
-    setSavedPlansVisible(false);
-  }
-
-  if (selectedMeal) return <RecipeView meal={selectedMeal} isSample={selectedMeal.isSamplePreview} onBack={() => setSelectedMeal(null)} />;
-
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-    <View style={styles.screenHeader}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại trang chủ" style={styles.screenBack} onPress={onBack}>
-        <Text style={styles.screenBackText}>‹</Text>
-      </TouchableOpacity>
-      <Text accessibilityRole="header" style={styles.title}>Thực đơn</Text>
-    </View>
-    {restoreError ? <Text accessibilityRole="alert" style={styles.restoreError}>Không tải được thực đơn đã lưu: {restoreError}. Đang hiển thị mẫu minh họa.</Text> : null}
-    <Text accessibilityRole="header" style={styles.pageSectionTitle}>Lịch ăn trong ngày</Text>
-    {isDisplayablePlan(result)
-      ? <PlanResult result={result} onOpenGrocery={onOpenGrocery} onViewRecipe={(meal, isSample) => setSelectedMeal(isSample ? { ...meal, isSamplePreview: true } : meal)} />
-      : !result && <PlanResult result={SAMPLE_PLAN} isSample onViewRecipe={(meal) => setSelectedMeal({ ...meal, isSamplePreview: true })} />}
-    <Text style={styles.disclaimer}>Thông tin dinh dưỡng chỉ mang tính tham khảo, không thay thế tư vấn y tế.</Text>
-    <View style={styles.card}>
-      <Text accessibilityRole="header" style={styles.heading}>Tra cứu thành phần thực phẩm</Text>
-      <Text style={styles.helper}>Tra cứu và tính dinh dưỡng dùng snapshot nguồn trong môi trường phát triển. Một số thành phần có thể thiếu; dữ liệu chưa được thẩm định lâm sàng và không tạo thực đơn cá nhân.</Text>
-      <TextInput accessibilityLabel="Tìm thực phẩm" value={foodQuery} onChangeText={setFoodQuery} placeholder="Tìm thực phẩm từ 2 ký tự" style={styles.input} maxLength={100} />
-      {foodSearchLoading && <View style={styles.loadingRow}><ActivityIndicator accessibilityLabel="Đang tìm thực phẩm" /><Text style={styles.helper}>Đang tra cứu nguồn dữ liệu…</Text></View>}
-      {!!foodSearchError && <Text accessibilityRole="alert" style={styles.error}>{foodSearchError}</Text>}
-      {!foodSearchLoading && !foodSearchError && foodQuery.trim().length >= 2 && !foodResults.length && <Text style={styles.helper}>Không tìm thấy thực phẩm phù hợp trong snapshot.</Text>}
-      {foodResults.map(food => <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Thêm ${food.name}`} key={food.id} style={styles.searchResult} onPress={() => addSourcedFood(food)}>
-        <Text style={styles.heading}>{food.name}</Text>
-        <Text style={styles.provenance}>{food.dataType} · {food.source?.label || food.source?.id} #{food.source?.recordId} · {food.source?.edition}</Text>
-      </TouchableOpacity>)}
-      <Text style={styles.label}>Thực phẩm đã chọn</Text>
-      {!selectedFoods.length && <Text style={styles.helper}>Chọn một kết quả để bắt đầu tính dinh dưỡng theo khẩu phần.</Text>}
-      {selectedFoods.map(({ food, grams }) => <View key={food.id} style={styles.selectedFood}>
-        <View style={styles.selectedFoodCopy}><Text style={styles.profileValue}>{food.name}</Text><Text style={styles.provenance}>{food.source?.label || food.source?.id} #{food.source?.recordId} · {food.dataType}</Text></View>
-        <TextInput accessibilityLabel={`Khối lượng ${food.name} (g)`} value={grams} onChangeText={value => updateSourcedFood(food.id, { grams: value })} keyboardType="decimal-pad" maxLength={7} style={styles.gramsInput} />
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Bỏ ${food.name}`} onPress={() => { setSelectedFoods(current => current.filter(item => item.food.id !== food.id)); setNutritionResult(null); }}><Text style={styles.editLink}>Bỏ</Text></TouchableOpacity>
-      </View>)}
-      <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: nutritionLoading || !selectedFoods.length }} disabled={nutritionLoading || !selectedFoods.length} style={styles.secondary} onPress={calculateSourcedSelection}>
-        {nutritionLoading ? <ActivityIndicator color="white" /> : <Text style={styles.secondaryText}>Tính dinh dưỡng theo nguồn dữ liệu</Text>}
-      </TouchableOpacity>
-      {!!nutritionError && <Text accessibilityRole="alert" style={styles.error}>{nutritionError}</Text>}
-      {nutritionResult && <View accessibilityLiveRegion="polite" style={styles.sourceBox}>
-        <Text accessibilityRole="header" style={styles.sourceHeading}>Kết quả theo khẩu phần</Text>
-        {NUTRIENTS.map(nutrient => <Text key={nutrient.key} style={styles.small}>{nutrient.label}: {nutritionResult.totals?.[nutrient.key] ?? 'Chưa có dữ liệu'} {nutrient.unit}</Text>)}
-        <Text style={styles.provenance}>Nguồn: {nutritionResult.sources?.map(source => `${source.label} #${source.recordId} (${source.edition})`).join('; ') || 'không rõ'} · {nutritionResult.items?.[0]?.catalogVersion}</Text>
-        <Text style={styles.footnote}>{nutritionResult.disclaimer}</Text>
-      </View>}
-    </View>
-    <TouchableOpacity accessibilityRole="button" style={styles.savedListButton} onPress={loadSavedPlans}>
-      <Text style={styles.savedListText}>Xem kế hoạch đã lưu</Text>
-    </TouchableOpacity>
-    {savedPlansVisible && <View style={styles.card}>
-      <Text accessibilityRole="header" style={styles.heading}>Kế hoạch tài khoản</Text>
-      {savedPlansLoading && <ActivityIndicator accessibilityLabel="Đang tải kế hoạch" />}
-      {!!savedPlansError && <Text accessibilityRole="alert" style={styles.error}>{savedPlansError}</Text>}
-      {!savedPlansLoading && !savedPlansError && !savedPlans.length && <Text style={styles.helper}>Chưa có kế hoạch nào được lưu.</Text>}
-      {savedPlans.map(saved => <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Xem kế hoạch ${saved.plan?.plan?.[0]?.name || 'dinh dưỡng'}`} key={saved.id} style={styles.searchResult} onPress={() => showSavedPlan(saved)}>
-        <Text style={styles.profileValue}>{saved.plan?.plan?.[0]?.name || 'Kế hoạch dinh dưỡng'}</Text>
-        <Text style={styles.provenance}>{saved.createdAt || ''} · {saved.catalogVersion || saved.plan?.metadata?.catalogVersion}</Text>
-      </TouchableOpacity>)}
-    </View>}
-    <View style={styles.card}>
-      <Text accessibilityRole="header" style={styles.heading}>Tùy chỉnh thực đơn</Text>
-      {personalizationLoading && <View style={styles.loadingRow}><ActivityIndicator accessibilityLabel="Đang tải lựa chọn cá nhân hóa" /><Text style={styles.helper}>Đang tải lựa chọn tài khoản…</Text></View>}
-      {!!personalizationError && <View accessibilityRole="alert"><Text style={styles.error}>{personalizationError}</Text><TouchableOpacity accessibilityRole="button" onPress={loadPersonalization}><Text style={styles.retryText}>Tải lại lựa chọn</Text></TouchableOpacity><Text style={styles.helper}>Nếu tiếp tục, các lựa chọn đã lưu chưa tải được sẽ không được gửi; giới hạn và dị ứng của hồ sơ vẫn do API áp dụng.</Text></View>}
-      {profile?.allergies?.length > 0 && personalization?.allergyReminder && <View accessibilityRole="alert" style={styles.warning}><Text style={styles.profileHint}>Nhắc dị ứng: {profile.allergies.join(', ')}. Kiểm tra nhãn, thành phần và nguy cơ nhiễm chéo; dữ liệu nguồn không xác nhận độ an toàn.</Text></View>}
-      {!personalizationLoading && !personalizationError && personalization && <Text style={styles.helper}>Ưu tiên lưu: độ phong phú {varietyLabels[personalization.dietaryVariety] || 'cân bằng'}{personalization.foodPreferences.length ? ` · ${personalization.foodPreferences.map(value => preferenceLabels[value]).filter(Boolean).join(', ')}` : ''}. Các lựa chọn chỉ xếp hạng gợi ý và không phải bộ lọc an toàn.</Text>}
-      <Text style={styles.label}>Món bạn yêu thích</Text>
-      <TextInput accessibilityLabel="Món bạn yêu thích" value={preferences} onChangeText={setPreferences} placeholder="Ví dụ: canh bí, món hấp..." style={styles.input} maxLength={120} />
-      <Text style={styles.helper}>Giá thực phẩm chưa có nguồn xác minh; kế hoạch hiện không đánh giá chi phí.</Text>
-      <Text style={styles.label}>Hồ sơ tài khoản</Text>
-      <View style={styles.profileSummary}>
-        <Text style={styles.profileValue}>{profile?.mode === 'patient' ? 'Có chỉ tiêu được xác nhận' : 'Tham khảo cơ bản'}</Text>
-        <Text style={styles.profileHint}>Dị ứng và giới hạn được API lấy trực tiếp từ hồ sơ đã lưu; app không gửi lại các ràng buộc này khi tạo kế hoạch.</Text>
-        <Text style={styles.profileHint}>Dị ứng: {profile?.allergies?.length ? profile.allergies.join(', ') : 'chưa nhập'}</Text>
-        {profile?.mode === 'patient' && <Text style={styles.profileHint}>Các hardLimits đã xác nhận được áp dụng bắt buộc.</Text>}
-        <TouchableOpacity accessibilityRole="button" onPress={onOpenProfile} style={{ minWidth: 48, minHeight: 54, justifyContent: "center", alignItems: "center" }}><Text style={styles.editLink}>Chỉnh sửa hồ sơ ›</Text></TouchableOpacity>
+function MetricBar({ label, value, unit, maximum, accessibilityLabel }) {
+  const valid = Number.isFinite(value) && value >= 0;
+  const percent = valid ? Math.min(100, Math.round((value / maximum) * 100)) : 0;
+  const formattedValue = valid ? value + ' ' + unit : 'Chưa có dữ liệu';
+  return (
+    <View style={styles.metricRow}>
+      <View style={styles.metricHeader}>
+        <Text style={styles.metricLabel}>{label}</Text>
+        <Text style={styles.metricValue}>{formattedValue}</Text>
       </View>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={loading ? 'Đang tạo thực đơn' : 'Tạo thực đơn'} style={[styles.button, (loading || personalizationLoading) && styles.disabledButton]} disabled={loading || personalizationLoading} accessibilityState={{ disabled: loading || personalizationLoading }} onPress={generatePlan}>
-        {loading ? <View style={styles.loadingRow}><ActivityIndicator accessibilityLabel="Đang tạo thực đơn" color="white" /><Text style={styles.buttonText}>Đang tạo thực đơn</Text></View> : <Text style={styles.buttonText}>{personalizationLoading ? 'Đang tải lựa chọn…' : 'Tạo thực đơn'}</Text>}
-      </TouchableOpacity>
-      {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-      {retryable && <TouchableOpacity accessibilityRole="button" style={styles.retryButton} disabled={loading || personalizationLoading} accessibilityState={{ disabled: loading || personalizationLoading }} onPress={generatePlan}>
-        <Text style={styles.retryText}>{loading ? 'Đang thử lại…' : 'Thử lại tạo thực đơn'}</Text>
-      </TouchableOpacity>}
+      <View
+        accessibilityRole="progressbar"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityValue={valid ? { min: 0, max: maximum, now: value } : { min: 0, max: maximum }}
+        style={styles.progressTrack}
+      >
+        <View style={[styles.progressFill, { width: percent + '%' }]} />
+      </View>
     </View>
-    {result?.status === 'infeasible' && <View accessibilityRole="alert" style={styles.emptyState}>
-      <Text style={styles.emptyHeading}>Chưa có thực đơn khả thi</Text>
-      <Text style={styles.emptyText}>{result.infeasibility?.message || 'Không có tổ hợp bữa ăn đáp ứng đồng thời các ràng buộc đã gửi.'}</Text>
-      {(result.infeasibility?.details || []).map((detail, index) => <Text key={`infeasible-detail-${index}`} style={styles.small}>{detail.slot || detail.nutrient || detail.budgetVnd || ''}</Text>)}
-      <Text style={styles.footnote}>Các dị ứng và hardLimits được giữ nguyên; không có bữa nào bị trả như một kế hoạch thành công.</Text>
-    </View>}
-    {result?.status === 'unavailable' && <View accessibilityRole="alert" style={styles.emptyState}>
-      <Text style={styles.emptyHeading}>Dữ liệu chưa đủ để tạo thực đơn</Text>
-      <Text style={styles.emptyText}>{result.unavailability?.message || 'Thiếu dữ liệu có nguồn để đánh giá các điều kiện.'}</Text>
-    </View>}
-  </ScrollView>;
+  );
 }
 
-function RecipeView({ meal, onBack, isSample = false }) {
+function NutritionTracker({ plan }) {
+  const totals = plan.dailyTotals || {};
+  return (
+    <View style={styles.trackerCard}>
+      <Text accessibilityRole="header" style={styles.trackerTitle}>Calories Tracker</Text>
+      <MetricBar label="Tổng Calories" value={totals.energyKcal} unit="kcal" maximum={1400} accessibilityLabel="Tổng Calories, mốc minh họa" />
+      <Text accessibilityRole="header" style={styles.macroTitle}>Macronutrient tracking</Text>
+      {MACRONUTRIENTS.map(item => (
+        <MetricBar
+          key={item.key}
+          label={item.label}
+          value={totals[item.key]}
+          unit={item.unit}
+          maximum={item.displayMaximum}
+          accessibilityLabel={item.label + ', mốc minh họa'}
+        />
+      ))}
+    </View>
+  );
+}
+
+function WeekModeSelector({ mode, onChange }) {
+  return (
+    <View accessibilityRole="tablist" accessibilityLabel="Chọn tuần" style={styles.weekSelector}>
+      {[
+        { value: 'current', label: 'Tuần này' },
+        { value: 'next', label: 'Tuần sau' },
+      ].map(option => (
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={option.label}
+          accessibilityState={{ selected: mode === option.value }}
+          key={option.value}
+          onPress={() => onChange(option.value)}
+          style={[styles.weekOption, mode === option.value && styles.weekOptionSelected]}
+        >
+          <Text style={[styles.weekOptionText, mode === option.value && styles.weekOptionTextSelected]}>
+            {option.label}
+          </Text>
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
+}
+
+function RecipeView({ meal, onBack, isSample }) {
   const portions = Array.isArray(meal.portions) ? meal.portions : [];
   const instructions = Array.isArray(meal.instructions) ? meal.instructions : [];
-  const descriptionHeading = isSample || !instructions.length
-    ? (meal.explanation && !isSample ? 'Lý do lựa chọn' : 'Mô tả món ăn')
-    : 'Cách chế biến';
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.recipeContent}>
-    <View style={styles.recipeHeader}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại lịch ăn" style={styles.recipeBack} onPress={onBack}><Text style={styles.recipeBackText}>‹</Text></TouchableOpacity>
-      <Text accessibilityRole="header" style={styles.recipeHeaderTitle}>Chi tiết món ăn</Text>
-    </View>
-    <View style={styles.recipeIntro}>
-      <View style={styles.recipeHero}><Text style={styles.recipeHeroGlyph}>{mealIllustration(meal)}</Text></View>
-      <View style={styles.recipeIntroCopy}>
-        <Text style={styles.recipeSlot}>{meal.slot}</Text>
-        <Text accessibilityRole="header" style={styles.recipeTitle}>{meal.name}</Text>
+  const time = meal.preparationTimeMinutes || meal.cookTimeMinutes || '—';
+  const energy = meal.nutrients?.energyKcal ?? '—';
+  const description = instructions.length
+    ? instructions
+    : [meal.explanation || (isSample
+      ? 'Món và định lượng chỉ minh họa cách trình bày.'
+      : 'Chưa có mô tả cho món ăn này.')];
+
+  return (
+    <ScrollView style={styles.recipeScreen} contentContainerStyle={styles.recipeContent}>
+      <View style={styles.recipeHeader}>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại lịch ăn" style={styles.recipeBack} onPress={onBack}>
+          <Text style={styles.recipeBackText}>‹</Text>
+        </TouchableOpacity>
+        <Text accessibilityRole="header" style={styles.recipeHeaderTitle}>FOOD</Text>
+        <View style={styles.recipeHeaderBalance} />
       </View>
-    </View>
-    <View style={styles.recipeFacts}>
-      <View style={styles.recipeFactCard}><Text style={styles.recipeFactLabel}>Thời gian</Text><Text style={styles.recipeFact}>◷ {meal.preparationTimeMinutes || meal.cookTimeMinutes || '—'} phút</Text></View>
-      <View style={styles.recipeFactCard}><Text style={styles.recipeFactLabel}>Năng lượng</Text><Text style={styles.recipeFact}>{meal.nutrients?.energyKcal ?? '—'} kcal</Text></View>
-      <View style={styles.recipeFactCard}><Text style={styles.recipeFactLabel}>Nguyên liệu</Text><Text style={styles.recipeFact}>{portions.length ? `${portions.length} loại` : 'Chưa có dữ liệu'}</Text></View>
-    </View>
-    <Text accessibilityRole="header" style={styles.recipeSectionTitle}>Nguyên liệu</Text>
-    <View style={styles.recipeIngredients}>
-      {portions.length ? portions.map((portion, index) => <View key={`${portion.foodId}-${index}`} style={styles.recipeIngredient}>
-        <View style={styles.ingredientIcon}><Text style={styles.ingredientGlyph}>{ingredientIllustration(portion)}</Text></View>
-        <Text style={styles.ingredientName}>{portion.food}</Text>
-        <Text style={styles.ingredientAmount}>{portion.grams} g</Text>
-      </View>) : <Text style={styles.helper}>Chưa có thành phần trong dữ liệu bữa ăn.</Text>}
-    </View>
-    <Text accessibilityRole="header" style={styles.recipeSectionTitle}>{descriptionHeading}</Text>
-    <View style={styles.recipeDescription}>
-      {isSample
-        ? <Text style={styles.recipeDescriptionText}>Món và định lượng chỉ minh họa cách trình bày. Hãy tạo thực đơn để xem dữ liệu từ kế hoạch của bạn.</Text>
-        : instructions.length
-          ? instructions.map((step, index) => <Text key={`recipe-step-${index}`} style={styles.recipeDescriptionText}>{index + 1}. {step}</Text>)
-          : <Text style={styles.recipeDescriptionText}>{meal.explanation || 'Chưa có mô tả cho món ăn này.'}</Text>}
-    </View>
-    {isSample
-      ? <Text style={styles.sampleNotice}>Đây là nội dung minh họa, không phải thực đơn cá nhân hay tư vấn dinh dưỡng.</Text>
-      : <Text style={styles.recipeDisclaimer}>Giá trị dinh dưỡng mang tính tham khảo; không phải chỉ định điều trị.</Text>}
-  </ScrollView>;
+      <View accessibilityLabel={'Hình minh họa ' + meal.name} style={styles.recipeHero}>
+        <Text style={styles.recipeHeroGlyph}>{mealIllustration(meal)}</Text>
+      </View>
+      <View style={styles.recipeFacts}>
+        <View style={styles.recipeFact}><Text style={styles.recipeFactIcon}>◷</Text><Text style={styles.recipeFactText}>{time} phút</Text></View>
+        <View style={styles.recipeFact}><Text style={styles.recipeFactIcon}>ϟ</Text><Text style={styles.recipeFactText}>{energy} kcal</Text></View>
+        <View style={styles.recipeFact}><Text style={styles.recipeFactIcon}>♙</Text><Text style={styles.recipeFactText}>1 phần</Text></View>
+      </View>
+      <Text accessibilityRole="header" style={styles.recipeSectionTitle}>Nguyên liệu</Text>
+      {portions.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recipeIngredients}>
+          {portions.map((portion, index) => (
+            <View key={String(portion.foodId || portion.food || index) + ':' + index} style={styles.recipeIngredient}>
+              <View style={styles.ingredientIcon}><Text style={styles.ingredientGlyph}>{ingredientIllustration(portion)}</Text></View>
+              <Text style={styles.ingredientName} numberOfLines={2}>{portion.food || 'Thực phẩm'}</Text>
+              <Text style={styles.ingredientAmount}>{portion.grams ?? '—'} grams</Text>
+            </View>
+          ))}
+        </ScrollView>
+      ) : (
+        <Text style={styles.recipeEmptyIngredients}>Chưa có dữ liệu nguyên liệu cho món này.</Text>
+      )}
+      <Text accessibilityRole="header" style={styles.recipeSectionTitle}>Mô tả chi tiết</Text>
+      <View style={styles.recipeDescription}>
+        {description.map((line, index) => (
+          <Text key={'recipe-description-' + index} style={styles.recipeDescriptionText}>
+            {instructions.length ? (index + 1) + '. ' : ''}{line}
+          </Text>
+        ))}
+      </View>
+      <Text style={styles.recipeDisclaimer}>Thành phần và giá trị dinh dưỡng là ước tính minh họa; không thay thế tư vấn y tế.</Text>
+    </ScrollView>
+  );
+}
+
+export default function MealPlanScreen({
+  profile,
+  initialPlan,
+  weeklyMenus: weeklyMenusFromShell = EMPTY_WEEKLY_MENUS,
+  onWeeklyMenusChange,
+  onOpenGrocery,
+  onBack,
+}) {
+  const today = new Date();
+  const todayKey = toDateKey(today);
+  const [mode, setMode] = useState('current');
+  const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
+  const [weeklyMenus, setWeeklyMenus] = useState(() => {
+    const menus = { ...(weeklyMenusFromShell || {}) };
+    if (!hasOwn(menus, todayKey) && isDisplayablePlan(initialPlan) && !isPlanAlreadyScheduled(menus, initialPlan)) {
+      menus[todayKey] = initialPlan;
+    }
+    for (const date of [...getWeekDates(today, 'current'), ...getWeekDates(today, 'next')]) {
+      const dateKey = toDateKey(date);
+      if (!hasOwn(menus, dateKey)) menus[dateKey] = SAMPLE_PLAN;
+    }
+    return menus;
+  });
+  const [selectedMeal, setSelectedMeal] = useState(null);
+  const [editing, setEditing] = useState(false);
+  const [editDraftPlan, setEditDraftPlan] = useState(null);
+  const [excludedMeals, setExcludedMeals] = useState([]);
+  const [selectedForDeletion, setSelectedForDeletion] = useState([]);
+  const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
+  const [restoreError, setRestoreError] = useState('');
+  const [suggestionError, setSuggestionError] = useState('');
+  const [carouselOffset, setCarouselOffset] = useState(0);
+  const [carouselViewport, setCarouselViewport] = useState(0);
+  const [carouselContent, setCarouselContent] = useState(0);
+  const carouselRef = useRef(null);
+  const previousMenusProp = useRef(weeklyMenusFromShell);
+
+  useEffect(() => {
+    if (weeklyMenusFromShell !== previousMenusProp.current) {
+      previousMenusProp.current = weeklyMenusFromShell;
+      setWeeklyMenus(weeklyMenusFromShell || {});
+    }
+  }, [weeklyMenusFromShell]);
+
+  useEffect(() => {
+    if (!isDisplayablePlan(initialPlan)) return;
+    setWeeklyMenus(current => {
+      if (current[todayKey] !== SAMPLE_PLAN || isPlanAlreadyScheduled(current, initialPlan)) return current;
+      return { ...current, [todayKey]: initialPlan };
+    });
+  }, [initialPlan, todayKey]);
+
+  useEffect(() => {
+    onWeeklyMenusChange?.(weeklyMenus);
+  }, [onWeeklyMenusChange, weeklyMenus]);
+
+  useEffect(() => {
+    const currentShellMenu = weeklyMenusFromShell?.[todayKey];
+    if (isDisplayablePlan(initialPlan)
+      || (currentShellMenu !== SAMPLE_PLAN && isDisplayablePlan(currentShellMenu))) return undefined;
+    let active = true;
+    Promise.resolve()
+      .then(() => api.getMyMealPlans({ limit: 20, offset: 0 }))
+      .then(data => {
+        if (!active) return;
+        const saved = (Array.isArray(data?.items) ? data.items : []).find(item => isDisplayablePlan(item?.plan));
+        if (!saved) return;
+        const restored = {
+          ...saved.plan,
+          savedPlan: {
+            id: saved.id,
+            createdAt: saved.createdAt,
+            catalogVersion: saved.catalogVersion,
+            profileUpdatedAt: saved.profileUpdatedAt,
+          },
+        };
+        setWeeklyMenus(current => {
+          if (hasOwn(current, todayKey) && current[todayKey] !== SAMPLE_PLAN) return current;
+          if (isPlanAlreadyScheduled(current, restored)) return current;
+          return { ...current, [todayKey]: restored };
+        });
+      })
+      .catch(requestError => {
+        if (active) setRestoreError(requestError?.message || 'Không tải được thực đơn đã lưu.');
+      });
+    return () => { active = false; };
+  }, [initialPlan, todayKey]);
+
+  const weekDates = useMemo(() => getWeekDates(new Date(), mode), [mode, todayKey]);
+  const selectedDate = weekDates.find(date => toDateKey(date) === selectedDateKey)
+    || new Date(selectedDateKey + 'T00:00:00');
+  const selectedIndex = weekdayIndex(selectedDate);
+  const editable = isDateEditable(mode, selectedDate, today);
+  const activePlan = (editing && editDraftPlan) || weeklyMenus[selectedDateKey] || SAMPLE_PLAN;
+  const activeMeals = Array.isArray(activePlan?.plan) ? activePlan.plan : [];
+  const hasMeals = activeMeals.length > 0;
+  const isSample = activePlan === SAMPLE_PLAN;
+  const carouselMax = Math.max(0, carouselContent - carouselViewport);
+  const carouselProgress = carouselMax === 0 ? 1 : Math.min(1, (carouselOffset + carouselViewport) / carouselContent);
+  const weekLabel = mode === 'current' ? 'TUẦN NÀY' : 'TUẦN SAU';
+
+  function setMenuForDate(dateKey, menu) {
+    setWeeklyMenus(current => ({ ...current, [dateKey]: menu }));
+  }
+
+  function changeMode(nextMode) {
+    if (nextMode === mode) return;
+    const dayIndex = selectedIndex;
+    setMode(nextMode);
+    setSelectedDateKey(toDateKey(dateInWeek(new Date(), nextMode, dayIndex)));
+    cancelEditing();
+    setCarouselOffset(0);
+    carouselRef.current?.scrollTo({ x: 0, animated: false });
+  }
+
+  function openDeleteDialog() {
+    if (!selectedForDeletion.length) return;
+    setDeleteDialogVisible(true);
+  }
+
+  function startEditing() {
+    setEditDraftPlan(activePlan);
+    setExcludedMeals([]);
+    setSuggestionError('');
+    setEditing(true);
+  }
+
+  function cancelEditing() {
+    setEditing(false);
+    setEditDraftPlan(null);
+    setExcludedMeals([]);
+    setSelectedForDeletion([]);
+    setDeleteDialogVisible(false);
+    setSuggestionError('');
+  }
+
+  function confirmEditing() {
+    if (!editable || !editDraftPlan) return;
+    setMenuForDate(selectedDateKey, editDraftPlan);
+    cancelEditing();
+  }
+
+  function toggleDeleteSelection(id) {
+    setSuggestionError('');
+    setSelectedForDeletion(current => current.includes(id)
+      ? current.filter(selectedId => selectedId !== id)
+      : [...current, id]);
+  }
+
+  function toggleAllDeleteSelection() {
+    setSuggestionError('');
+    const ids = activeMeals.map((meal, index) => getMenuItemId(meal, index));
+    setSelectedForDeletion(current => current.length === ids.length ? [] : ids);
+  }
+
+  function confirmDelete() {
+    if (!editable || !selectedForDeletion.length || !editDraftPlan) return;
+    const hasUnsupportedProfileConstraints = profile?.mode === 'patient'
+      || Object.keys(profile?.hardLimits || {}).length > 0
+      || (profile?.allergies?.length || 0) > 0;
+    const result = hasUnsupportedProfileConstraints
+      ? null
+      : replaceMenuItemsWithSuggestions(editDraftPlan, selectedForDeletion, excludedMeals, SUGGESTED_MEALS_BY_SLOT);
+    if (!result) {
+      setSuggestionError('Không có thực đơn phù hợp để thay thế món đã chọn. Thực đơn chưa thay đổi.');
+      setDeleteDialogVisible(false);
+      return;
+    }
+    setEditDraftPlan(result.plan);
+    setExcludedMeals(result.excludedMeals);
+    setSelectedForDeletion([]);
+    setDeleteDialogVisible(false);
+    setSuggestionError('');
+    setCarouselOffset(0);
+    carouselRef.current?.scrollTo({ x: 0, animated: false });
+  }
+
+  if (selectedMeal) {
+    return <RecipeView meal={selectedMeal.meal} isSample={selectedMeal.isSample} onBack={() => setSelectedMeal(null)} />;
+  }
+
+  return (
+    <>
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+        <View style={styles.header}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại trang chủ" style={styles.headerBack} onPress={onBack}>
+            <Text style={styles.headerBackText}>‹</Text>
+          </TouchableOpacity>
+          <Text accessibilityRole="header" pointerEvents="none" style={styles.title}>Thực Đơn</Text>
+          <WeekModeSelector mode={mode} onChange={changeMode} />
+        </View>
+
+        <View style={styles.weekHeading}>
+          <Text style={styles.weekEyebrow}>{weekLabel}</Text>
+          <Text style={styles.weekRange}>{weekRangeLabel(weekDates)}</Text>
+        </View>
+        <View
+          testID="weekday-strip"
+          accessibilityLabel="Chọn ngày trong tuần"
+          style={styles.weekdays}
+        >
+          {weekDates.map((date, index) => {
+            const key = toDateKey(date);
+            const past = mode === 'current' && key < todayKey;
+            return (
+              <TouchableOpacity
+                key={key}
+                accessibilityRole="button"
+                accessibilityLabel={accessibleDate(date) + (past ? ', đã qua, chỉ xem' : '')}
+                accessibilityState={{ selected: key === selectedDateKey }}
+                onPress={() => {
+                  setSelectedDateKey(key);
+                  cancelEditing();
+                  setCarouselOffset(0);
+                  carouselRef.current?.scrollTo({ x: 0, animated: false });
+                }}
+                style={[styles.dayChip, key === selectedDateKey && styles.dayChipSelected, past && styles.dayChipPast]}
+              >
+                <Text style={[styles.dayChipName, key === selectedDateKey && styles.dayChipTextSelected]}>{WEEKDAY_SHORT[index]}</Text>
+                <Text style={[styles.dayChipDate, key === selectedDateKey && styles.dayChipTextSelected]}>{date.getDate()}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        <View style={styles.sectionHeading}>
+          <View style={styles.sectionHeadingCopy}>
+            <Text accessibilityRole="header" style={styles.sectionTitle}>Thực đơn trong ngày</Text>
+            <Text style={styles.selectedDate}>{selectedDateLabel(selectedDate)}</Text>
+          </View>
+          {!editing ? (
+            <>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Chỉnh sửa thực đơn"
+                accessibilityState={{ disabled: !editable || !hasMeals }}
+                disabled={!editable || !hasMeals}
+                onPress={startEditing}
+                style={[styles.editButton, (!editable || !hasMeals) && styles.actionDisabled]}
+              >
+                <Text style={styles.editButtonText}>Chỉnh sửa</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Đi chợ"
+                onPress={() => onOpenGrocery?.(activePlan?.savedPlan?.id)}
+                style={styles.groceryButton}
+              >
+                <Text style={styles.groceryButtonText}>Đi chợ</Text>
+              </TouchableOpacity>
+            </>
+          ) : null}
+        </View>
+
+        {!editable && <View style={styles.readOnlyNotice}><Text style={styles.readOnlyIcon}>⌑</Text><Text style={styles.readOnlyText}>Ngày đã qua — chỉ xem, không thể chỉnh sửa thực đơn.</Text></View>}
+        {restoreError ? <Text accessibilityRole="alert" style={styles.error}>{restoreError}</Text> : null}
+        {suggestionError ? <Text accessibilityRole="alert" style={styles.error}>{suggestionError}</Text> : null}
+
+        {hasMeals ? (
+          <>
+            <ScrollView
+              ref={carouselRef}
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              decelerationRate="fast"
+              snapToInterval={192}
+              scrollEventThrottle={16}
+              onLayout={event => setCarouselViewport(event.nativeEvent.layout.width)}
+              onContentSizeChange={width => setCarouselContent(width)}
+              onScroll={event => setCarouselOffset(event.nativeEvent.contentOffset.x)}
+              contentContainerStyle={styles.mealCarousel}
+            >
+              {activeMeals.map((meal, index) => {
+                const id = getMenuItemId(meal, index);
+                return (
+                  <MealCard
+                    key={String(meal.id || meal.slot || index) + ':' + index}
+                    meal={meal}
+                    editing={editing}
+                    checked={selectedForDeletion.includes(id)}
+                    onToggleSelection={() => toggleDeleteSelection(id)}
+                    onPress={() => setSelectedMeal({ meal, isSample })}
+                  />
+                );
+              })}
+            </ScrollView>
+            <View accessibilityLabel="Tiến độ danh sách món ăn" accessibilityRole="progressbar" style={styles.carouselTrack}>
+              <View style={[styles.carouselProgress, { width: (carouselProgress * 100) + '%' }]} />
+            </View>
+            {editing && (
+              <View testID="edit-actions" style={styles.editActions}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại, hủy thay đổi" onPress={cancelEditing} style={styles.cancelEditButton}>
+                  <Text style={styles.cancelEditText}>Quay lại</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={'Xóa (' + selectedForDeletion.length + ')'}
+                  accessibilityState={{ disabled: selectedForDeletion.length === 0 }}
+                  disabled={selectedForDeletion.length === 0}
+                  onPress={openDeleteDialog}
+                  style={[styles.deleteButton, !selectedForDeletion.length && styles.actionDisabled]}
+                >
+                  <Text style={styles.deleteButtonText}>Xóa ({selectedForDeletion.length})</Text>
+                </TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Xác nhận thực đơn" onPress={confirmEditing} style={styles.confirmEditButton}>
+                  <Text style={styles.confirmEditText}>Xác nhận thực đơn</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+            <NutritionTracker plan={activePlan} />
+            {!isSample && activePlan?.limitations?.length > 0 && (
+              <Text style={styles.disclaimer}>
+                {activePlan.limitations.join(' ')}
+              </Text>
+            )}
+          </>
+        ) : (
+          <View style={styles.emptyState}>
+            <View style={styles.emptyIllustration}><Text style={styles.emptyGlyph}>🍽️</Text></View>
+            <Text accessibilityRole="header" style={styles.emptyHeading}>Bạn chưa có món trong ngày này</Text>
+            <Text style={styles.emptyText}>
+              {editing ? 'Bạn đã bỏ hết món. Nhấn Xác nhận để kết thúc chỉnh sửa.' : 'Thực đơn ngày này hiện chưa có món.'}
+            </Text>
+            {!editable && <Text style={styles.readOnlyText}>Ngày đã qua — chế độ chỉ xem.</Text>}
+            {editing && (
+              <View testID="edit-actions" style={[styles.editActions, styles.emptyEditActions]}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại, hủy thay đổi" onPress={cancelEditing} style={styles.cancelEditButton}>
+                  <Text style={styles.cancelEditText}>Quay lại</Text>
+                </TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Xóa (0)" accessibilityState={{ disabled: true }} disabled style={[styles.deleteButton, styles.actionDisabled]}>
+                  <Text style={styles.deleteButtonText}>Xóa (0)</Text>
+                </TouchableOpacity>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Xác nhận thực đơn" onPress={confirmEditing} style={styles.confirmEditButton}>
+                  <Text style={styles.confirmEditText}>Xác nhận thực đơn</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        )}
+      </ScrollView>
+
+      <Modal visible={deleteDialogVisible} transparent animationType="fade" onRequestClose={() => setDeleteDialogVisible(false)}>
+        <View style={styles.modalBackdrop}>
+          <View accessibilityViewIsModal style={styles.deleteDialog}>
+            <Text accessibilityRole="header" style={styles.dialogTitle}>Xóa món khỏi thực đơn?</Text>
+            <Text style={styles.dialogCopy}>Chọn những món bạn muốn bỏ khỏi ngày đang xem.</Text>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Chọn tất cả món" onPress={toggleAllDeleteSelection} style={styles.selectAllButton}>
+              <Text style={styles.selectAllText}>{selectedForDeletion.length === activeMeals.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}</Text>
+            </TouchableOpacity>
+            <ScrollView style={styles.deleteList} contentContainerStyle={styles.deleteListContent}>
+              {activeMeals.map((meal, index) => {
+                const id = getMenuItemId(meal, index);
+                const checked = selectedForDeletion.includes(id);
+                return (
+                  <TouchableOpacity
+                    key={id}
+                    accessibilityRole="checkbox"
+                    accessibilityLabel={(meal.slot || 'Bữa ăn') + ' · ' + meal.name}
+                    accessibilityState={{ checked }}
+                    onPress={() => toggleDeleteSelection(id)}
+                    style={styles.deleteItem}
+                  >
+                    <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
+                      {checked && <Text style={styles.checkboxCheck}>✓</Text>}
+                    </View>
+                    <View style={styles.deleteItemCopy}>
+                      <Text style={styles.deleteItemName}>{meal.name}</Text>
+                      <Text style={styles.deleteItemSlot}>{meal.slot || 'Bữa ăn'}</Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+            <View style={styles.dialogActions}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Hủy xóa món" onPress={() => setDeleteDialogVisible(false)} style={styles.cancelButton}>
+                <Text style={styles.cancelButtonText}>Hủy</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={selectedForDeletion.length ? 'Xóa ' + selectedForDeletion.length + ' món đã chọn' : 'Xóa món đã chọn'}
+                accessibilityState={{ disabled: selectedForDeletion.length === 0 }}
+                disabled={selectedForDeletion.length === 0}
+                onPress={confirmDelete}
+                style={[styles.confirmDeleteButton, !selectedForDeletion.length && styles.actionDisabled]}
+              >
+                <Text style={styles.confirmDeleteText}>Xóa món{selectedForDeletion.length ? ' (' + selectedForDeletion.length + ')' : ''}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.canvas },
-  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl },
-  screenHeader: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.sm },
-  screenBack: { width: 46, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  screenBackText: { color: colors.primary, fontSize: 28, lineHeight: 34 },
-  title: { flex: 1, color: colors.text, fontWeight: '800', fontSize: 21, textAlign: 'left' },
-  pageSectionTitle: { color: colors.text, fontSize: 20, fontWeight: '800', marginTop: spacing.sm, marginBottom: spacing.sm },
-  sectionHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.sm },
-  scheduleHeading: { fontSize: 16, color: colors.text, fontWeight: '800' },
-  mealCount: { color: colors.primaryDark, fontSize: 12, fontWeight: '700', backgroundColor: colors.softBlue, paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radius.pill },
-  sampleBadge: { color: colors.primaryDark, backgroundColor: colors.softBlue, alignSelf: 'flex-start', fontSize: 12, fontWeight: '700', paddingHorizontal: spacing.md, paddingVertical: spacing.xs, borderRadius: radius.pill, marginTop: spacing.sm },
-  restoreError: { color: colors.warning, fontSize: 12, lineHeight: 17, marginTop: spacing.xs },
-  nutrientGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: spacing.sm, marginTop: spacing.md },
-  nutrientCell: { width: '48%', color: colors.text, fontSize: 14, backgroundColor: colors.canvas, padding: spacing.sm, borderRadius: radius.sm, lineHeight: 18 },
-  profileSummary: { backgroundColor: colors.canvas, padding: spacing.md, borderRadius: radius.sm, marginTop: spacing.xs },
-  profileValue: { color: colors.primaryDark, fontSize: 14, fontWeight: '800' },
-  profileHint: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: spacing.xs },
-  editLink: { color: colors.primary, fontSize: 13, fontWeight: '800', marginTop: spacing.sm },
-  disclaimer: { color: colors.muted, fontSize: 12, lineHeight: 17, backgroundColor: colors.surface, padding: spacing.md, borderRadius: radius.sm, marginVertical: spacing.sm },
-  savedListButton: { minHeight: 50, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: colors.primary, marginBottom: spacing.sm, backgroundColor: colors.surface },
-  savedListText: { color: colors.primary, fontWeight: '800', fontSize: 13 },
-  card: { padding: spacing.lg, borderRadius: radius.md, backgroundColor: colors.surface, marginVertical: spacing.sm, borderWidth: 1, borderColor: colors.border },
-  heading: { fontSize: 17, color: colors.text, fontWeight: '800', marginBottom: spacing.xs },
-  label: { fontSize: 13, color: colors.text, fontWeight: '700', marginTop: spacing.md },
-  input: { minHeight: 50, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, marginTop: spacing.xs, color: colors.text, fontSize: 14 },
-  helper: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: spacing.xs },
-  button: { minHeight: 52, borderRadius: radius.pill, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center', marginTop: spacing.lg },
-  disabledButton: { opacity: 0.5 },
-  loadingRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  buttonText: { color: 'white', fontWeight: '800' },
-  error: { color: colors.danger, marginTop: spacing.sm },
-  retryButton: { minHeight: 50, alignSelf: 'flex-start', borderWidth: 1, borderColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, marginTop: spacing.sm },
-  retryText: { color: colors.primary, fontWeight: '800', fontSize: 14 },
-  warning: { color: colors.warning, backgroundColor: '#FFF7E6', padding: spacing.md, borderRadius: radius.sm, marginTop: spacing.sm, fontSize: 13, lineHeight: 18 },
-  meals: { gap: spacing.md, paddingTop: spacing.md, paddingBottom: spacing.sm },
-  mealCard: { width: 218, minHeight: 176, alignItems: 'stretch', backgroundColor: colors.surface, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border },
-  mealCardTop: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  mealImage: { width: 44, height: 44, borderRadius: radius.sm, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
-  mealGlyph: { color: colors.primaryDark, fontSize: 23 },
-  mealSlot: { fontWeight: '700', color: colors.muted, fontSize: 13 },
-  mealName: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: spacing.md, minHeight: 40, lineHeight: 20 },
-  mealMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.md, marginTop: spacing.xs },
-  mealCalories: { color: colors.text, fontSize: 13, fontWeight: '700' },
-  mealTime: { color: colors.muted, fontSize: 12 },
-  recipeLink: { color: colors.primary, fontSize: 13, fontWeight: '800', marginTop: spacing.md },
-  trackerCard: { padding: spacing.lg, borderRadius: radius.md, backgroundColor: colors.surface, marginTop: spacing.sm, marginBottom: spacing.sm, borderWidth: 1, borderColor: colors.border },
-  nutritionSummary: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.md },
-  nutritionSummaryCopy: { flex: 1 },
-  trackerTitle: { color: colors.text, fontWeight: '800', fontSize: 16 },
-  trackerSubtitle: { color: colors.muted, fontSize: 13, marginTop: spacing.xs },
-  energyBadge: { flexDirection: 'row', alignItems: 'baseline', gap: spacing.xs, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.sm, backgroundColor: colors.softBlue },
-  energyValue: { color: colors.primaryDark, fontSize: 18, fontWeight: '800' },
-  energyUnit: { color: colors.primaryDark, fontSize: 12, fontWeight: '700' },
-  trackerDivider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.md },
-  sampleNotice: { color: colors.primaryDark, fontSize: 12, lineHeight: 18, backgroundColor: colors.softBlue, padding: spacing.md, borderRadius: radius.sm, marginTop: spacing.sm },
-  trackerRow: { marginTop: spacing.md },
-  trackerRowHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
-  trackerLabel: { color: colors.text, fontSize: 13, fontWeight: '700' },
-  trackerValue: { color: colors.muted, fontSize: 12 },
-  progressTrack: { height: 8, backgroundColor: colors.canvas, borderRadius: radius.pill, marginTop: spacing.sm, overflow: 'hidden' },
-  progressFill: { height: '100%', backgroundColor: colors.primary, borderRadius: radius.pill },
-  small: { color: colors.muted, fontSize: 14, lineHeight: 21, marginTop: spacing.xs },
-  explanation: { color: colors.primaryDark, fontSize: 14, lineHeight: 20, marginTop: spacing.md },
-  provenance: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: spacing.xs },
-  sourceBox: { marginTop: spacing.md, padding: spacing.md, backgroundColor: colors.canvas, borderRadius: radius.sm },
-  searchResult: { paddingVertical: spacing.md, borderBottomWidth: 1, borderColor: colors.border },
-  selectedFood: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 62, borderBottomWidth: 1, borderColor: colors.border },
-  selectedFoodCopy: { flex: 1 },
-  gramsInput: { width: 70, minHeight: 46, textAlign: 'center', borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.canvas, color: colors.text },
-  sourceHeading: { color: colors.text, fontWeight: '800', fontSize: 14 },
-  secondary: { minHeight: 52, backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: spacing.lg, alignItems: 'center', justifyContent: 'center', marginTop: spacing.md },
-  secondaryText: { color: 'white', fontWeight: '800' },
-  footnote: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: spacing.md },
-  emptyState: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.warning, borderRadius: radius.md, padding: spacing.lg, marginVertical: spacing.sm },
-  emptyHeading: { fontSize: 18, color: colors.text, fontWeight: '800' },
-  emptyText: { fontSize: 15, color: colors.text, lineHeight: 22, marginTop: spacing.sm },
-  recipeContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl },
-  recipeHeader: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-  recipeBack: { width: 46, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
-  recipeBackText: { color: colors.primary, fontSize: 28, lineHeight: 34 },
-  recipeHeaderTitle: { flex: 1, color: colors.text, fontSize: 17, fontWeight: '800' },
-  recipeIntro: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginTop: spacing.md },
-  recipeHero: { width: 68, height: 68, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softBlue },
-  recipeHeroGlyph: { fontSize: 34 },
-  recipeIntroCopy: { flex: 1 },
-  recipeSlot: { color: colors.muted, fontSize: 13, fontWeight: '700' },
-  recipeTitle: { color: colors.text, fontSize: 19, lineHeight: 24, fontWeight: '800', marginTop: spacing.xs },
-  recipeFacts: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.lg },
-  recipeFactCard: { flex: 1, minWidth: 0, backgroundColor: colors.surface, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, padding: spacing.sm },
-  recipeFactLabel: { color: colors.muted, fontSize: 11, marginBottom: spacing.xs },
-  recipeFact: { color: colors.primaryDark, fontSize: 12, lineHeight: 17, fontWeight: '700' },
-  recipeSectionTitle: { color: colors.text, fontSize: 16, fontWeight: '800', marginTop: spacing.xl, marginBottom: spacing.sm },
-  recipeIngredients: { gap: spacing.sm },
-  recipeIngredient: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: spacing.md, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.sm, padding: spacing.sm },
-  ingredientIcon: { width: 38, height: 38, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softBlue },
-  ingredientGlyph: { color: colors.primaryDark, fontSize: 21 },
-  ingredientName: { flex: 1, color: colors.text, fontSize: 14, fontWeight: '700' },
-  ingredientAmount: { color: colors.primaryDark, fontSize: 12, fontWeight: '700' },
-  recipeDescription: { backgroundColor: colors.surface, padding: spacing.md, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, gap: spacing.sm },
-  recipeDescriptionText: { color: colors.text, fontSize: 14, lineHeight: 21 },
-  recipeDisclaimer: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: spacing.md }
+  screen: { flex: 1, backgroundColor: colors.surface },
+  content: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.xxl, backgroundColor: colors.surface },
+  header: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  headerBack: { width: 110, minHeight: 44, alignItems: 'flex-start', justifyContent: 'center' },
+  headerBackText: { color: colors.primary, fontSize: 34, lineHeight: 38 },
+  title: { flex: 1, minWidth: 0, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' },
+  weekSelector: { flexDirection: 'row', alignItems: 'center', width: 110, padding: 2, borderRadius: radius.pill, backgroundColor: colors.softBlue },
+  weekOption: { flex: 1, minHeight: 28, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, paddingHorizontal: 2 },
+  weekOptionSelected: { backgroundColor: colors.surface, shadowColor: '#1D2C49', shadowOpacity: 0.1, shadowRadius: 3, elevation: 1 },
+  weekOptionText: { color: colors.text, fontSize: 10, fontWeight: '600' },
+  weekOptionTextSelected: { color: colors.primaryDark, fontWeight: '800' },
+  weekHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.sm },
+  weekEyebrow: { color: colors.muted, fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
+  weekRange: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+  weekdays: { width: '100%', flexDirection: 'row', gap: spacing.xs, paddingBottom: spacing.md },
+  dayChip: { flex: 1, minWidth: 0, minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
+  dayChipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  dayChipPast: { opacity: 0.62 },
+  dayChipName: { color: colors.muted, fontSize: 10, fontWeight: '700' },
+  dayChipDate: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: 2 },
+  dayChipTextSelected: { color: colors.surface },
+  sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.sm, marginBottom: spacing.sm },
+  sectionHeadingCopy: { flex: 1, minWidth: 0 },
+  sectionTitle: { color: colors.text, fontSize: 15, lineHeight: 19, fontWeight: '800' },
+  selectedDate: { color: colors.muted, fontSize: 12, marginTop: 2, textTransform: 'capitalize' },
+  editButton: { minHeight: 38, paddingHorizontal: spacing.sm, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.softBlue },
+  editButtonText: { color: colors.primaryDark, fontSize: 11, fontWeight: '800' },
+  groceryButton: { minHeight: 38, paddingHorizontal: spacing.sm, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.primary },
+  groceryButtonText: { color: colors.surface, fontSize: 11, fontWeight: '800' },
+  deleteButton: { flex: 1, minWidth: 0, minHeight: 42, paddingHorizontal: spacing.xs, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, borderWidth: 1, borderColor: '#F2C7C4', backgroundColor: '#FFF8F7' },
+  deleteButtonText: { color: colors.danger, fontSize: 12, fontWeight: '800' },
+  editActions: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.xs, marginBottom: spacing.md },
+  emptyEditActions: { marginTop: spacing.md, marginBottom: 0 },
+  cancelEditButton: { flex: 1, minWidth: 0, minHeight: 42, paddingHorizontal: spacing.xs, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.softBlue },
+  cancelEditText: { color: colors.primaryDark, fontSize: 11, fontWeight: '800' },
+  confirmEditButton: { flex: 1, minWidth: 0, minHeight: 42, paddingHorizontal: spacing.xs, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.primary },
+  confirmEditText: { color: colors.surface, fontSize: 11, lineHeight: 14, fontWeight: '800', textAlign: 'center' },
+  actionDisabled: { opacity: 0.45 },
+  readOnlyNotice: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.sm, backgroundColor: colors.canvas },
+  readOnlyIcon: { color: colors.muted, fontSize: 17, fontWeight: '700' },
+  readOnlyText: { flex: 1, color: colors.muted, fontSize: 12, lineHeight: 17 },
+  mealCarousel: { gap: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.sm },
+  mealCard: { position: 'relative', width: 180, minHeight: 220, alignItems: 'center', backgroundColor: colors.surface, paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: spacing.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, shadowColor: '#1D2C49', shadowOpacity: 0.12, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  mealCardEditing: { borderColor: colors.primary },
+  mealCardContent: { width: '100%', flex: 1, alignItems: 'center' },
+  mealCheckbox: { position: 'absolute', top: 8, right: 8, width: 23, height: 23, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.muted, borderRadius: 5, backgroundColor: colors.surface },
+  mealPhoto: { width: 112, height: 112, alignItems: 'center', justifyContent: 'center', borderRadius: 56, backgroundColor: colors.canvas, marginBottom: spacing.sm },
+  mealPhotoGlyph: { fontSize: 57 },
+  mealSlot: { color: colors.text, fontSize: 14, fontWeight: '800', textAlign: 'center' },
+  mealName: { minHeight: 36, color: colors.text, fontSize: 12, lineHeight: 17, fontWeight: '600', textAlign: 'center', marginTop: 2 },
+  mealFacts: { alignSelf: 'stretch', gap: 2, marginTop: spacing.xs },
+  mealFact: { color: colors.muted, fontSize: 10 },
+  mealFactValue: { color: colors.text, fontWeight: '700' },
+  carouselTrack: { width: '72%', height: 5, alignSelf: 'center', overflow: 'hidden', borderRadius: radius.pill, backgroundColor: '#DCE2EC', marginTop: 2, marginBottom: spacing.md },
+  carouselProgress: { height: '100%', borderRadius: radius.pill, backgroundColor: '#65789E' },
+  trackerCard: { minHeight: 332, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, shadowColor: '#1D2C49', shadowOpacity: 0.1, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  trackerTitle: { color: colors.text, fontSize: 15, fontWeight: '800', marginBottom: spacing.sm },
+  macroTitle: { color: colors.text, fontSize: 14, fontWeight: '800', marginTop: spacing.md, marginBottom: spacing.sm },
+  metricRow: { marginBottom: spacing.sm },
+  metricHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.xs },
+  metricLabel: { color: colors.muted, fontSize: 11, fontWeight: '600' },
+  metricValue: { color: colors.text, fontSize: 10, fontWeight: '700' },
+  progressTrack: { height: 13, borderRadius: radius.pill, backgroundColor: '#D8D8D8', overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.primary },
+  emptyState: { alignItems: 'center', borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.xl, paddingVertical: spacing.xxl, marginTop: spacing.md, backgroundColor: colors.surface },
+  emptyIllustration: { width: 74, height: 74, alignItems: 'center', justifyContent: 'center', borderRadius: 37, backgroundColor: colors.softBlue, marginBottom: spacing.md },
+  emptyGlyph: { fontSize: 36 },
+  emptyHeading: { color: colors.text, fontSize: 16, fontWeight: '800', textAlign: 'center' },
+  emptyText: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: spacing.sm },
+  error: { color: colors.danger, fontSize: 13, lineHeight: 19, marginBottom: spacing.xs },
+  disclaimer: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: spacing.md },
+  modalBackdrop: { flex: 1, justifyContent: 'center', padding: spacing.lg, backgroundColor: 'rgba(20, 30, 48, 0.38)' },
+  deleteDialog: { maxHeight: '82%', padding: spacing.lg, borderRadius: radius.lg, backgroundColor: colors.surface },
+  dialogTitle: { color: colors.text, fontSize: 18, lineHeight: 24, fontWeight: '800' },
+  dialogCopy: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: spacing.xs },
+  selectAllButton: { alignSelf: 'flex-start', minHeight: 38, justifyContent: 'center', marginTop: spacing.sm },
+  selectAllText: { color: colors.primaryDark, fontSize: 13, fontWeight: '700' },
+  deleteList: { flexGrow: 0, maxHeight: 300, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.border },
+  deleteListContent: { paddingVertical: spacing.xs },
+  deleteItem: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
+  checkbox: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.muted, borderRadius: 5, backgroundColor: colors.surface },
+  checkboxChecked: { borderColor: colors.primary, backgroundColor: colors.primary },
+  checkboxCheck: { color: colors.surface, fontSize: 15, lineHeight: 18, fontWeight: '800' },
+  deleteItemCopy: { flex: 1 },
+  deleteItemName: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  deleteItemSlot: { color: colors.muted, fontSize: 11, marginTop: 2 },
+  dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.md },
+  cancelButton: { minWidth: 78, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.softBlue },
+  cancelButtonText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
+  confirmDeleteButton: { minWidth: 130, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.danger },
+  confirmDeleteText: { color: colors.surface, fontSize: 13, fontWeight: '800' },
+  recipeScreen: { flex: 1, backgroundColor: colors.surface },
+  recipeContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl },
+  recipeHeader: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
+  recipeBack: { width: 42, minHeight: 44, alignItems: 'flex-start', justifyContent: 'center' },
+  recipeBackText: { color: colors.primary, fontSize: 34, lineHeight: 38 },
+  recipeHeaderTitle: { flex: 1, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' },
+  recipeHeaderBalance: { width: 42 },
+  recipeHero: { width: 190, height: 190, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', borderRadius: 95, backgroundColor: colors.canvas, marginTop: spacing.xl, shadowColor: '#1D2C49', shadowOpacity: 0.16, shadowRadius: 9, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
+  recipeHeroGlyph: { fontSize: 104 },
+  recipeFacts: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', gap: spacing.xs, marginTop: 52, marginBottom: spacing.lg },
+  recipeFact: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
+  recipeFactIcon: { color: '#6D8FFF', fontSize: 21, fontWeight: '800' },
+  recipeFactText: { color: colors.text, fontSize: 10, fontWeight: '600' },
+  recipeSectionTitle: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: spacing.md, marginBottom: spacing.md },
+  recipeIngredients: { gap: spacing.md, paddingBottom: spacing.xs },
+  recipeIngredient: { width: 92, minHeight: 138, alignItems: 'center', justifyContent: 'flex-start' },
+  ingredientIcon: { width: 90, height: 88, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, shadowColor: '#1D2C49', shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  ingredientGlyph: { fontSize: 44 },
+  ingredientName: { color: colors.text, fontSize: 13, lineHeight: 17, fontWeight: '700', textAlign: 'center', marginTop: spacing.sm },
+  ingredientAmount: { color: colors.muted, fontSize: 12, marginTop: spacing.xs },
+  recipeEmptyIngredients: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  recipeDescription: { gap: spacing.sm },
+  recipeDescriptionText: { color: colors.text, fontSize: 13, lineHeight: 19 },
+  recipeDisclaimer: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: spacing.md },
 });

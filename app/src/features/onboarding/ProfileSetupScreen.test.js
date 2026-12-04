@@ -206,3 +206,41 @@ test('updates weight and height in decimal increments when swiping the rulers', 
     heightCm: '165.5',
   }));
 });
+
+test('updates age smoothly when scrolling or tapping the vertical age wheel', () => {
+  const onComplete = jest.fn();
+  const screen = render(
+    <ProfileSetupScreen
+      initialProfile={{ username: 'patient_1', weightKg: '60', heightCm: '165', age: '20', activityLevel: 'moderate' }}
+      onComplete={onComplete}
+    />,
+  );
+
+  fireEvent.press(screen.getByText('Bỏ qua'));
+  fireEvent.press(screen.getByText(/Tiếp tục/));
+  fireEvent.press(screen.getByText(/Tiếp tục/));
+
+  const ageWheel = screen.getByTestId('age-wheel');
+  const yForAge = age => (age - 1) * 76;
+
+  fireEvent(ageWheel, 'scrollBeginDrag');
+  fireEvent.scroll(ageWheel, {
+    nativeEvent: {
+      contentOffset: { x: 0, y: yForAge(25) },
+      contentSize: { width: 220, height: 120 * 76 },
+      layoutMeasurement: { width: 220, height: 380 },
+    },
+  });
+  fireEvent(ageWheel, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: yForAge(25) } } });
+  expect(screen.getByLabelText('Tuổi').props.value).toBe('25');
+
+  fireEvent.press(screen.getByRole('button', { name: 'Chọn tuổi 24' }));
+  expect(screen.getByLabelText('Tuổi').props.value).toBe('24');
+
+  fireEvent.press(screen.getByText(/Tiếp tục/));
+  fireEvent.press(screen.getByText('Bỏ qua'));
+  fireEvent.press(screen.getByText('Bỏ qua'));
+  fireEvent.press(screen.getByText('Bỏ qua'));
+
+  expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ age: '24' }));
+});
