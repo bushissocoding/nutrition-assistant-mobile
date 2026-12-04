@@ -19,7 +19,7 @@ function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function normalizeAccountMealEntryInput(input) {
+function normalizeAccountMealEntryInput(input, now = new Date()) {
   if (!isRecord(input) || Object.keys(input).some(key => !ENTRY_FIELDS.has(key))) {
     throw new AccountMealEntryValidationError('Nội dung nhật ký không hợp lệ hoặc có trường không được hỗ trợ.');
   }
@@ -43,6 +43,9 @@ function normalizeAccountMealEntryInput(input) {
   const requestedDate = input.consumedAt.slice(0, 10);
   if (localDateKey(formatter, consumedAt) !== requestedDate) {
     throw new AccountMealEntryValidationError('Ngày và múi giờ phải khớp với thời điểm bữa ăn.');
+  }
+  if (requestedDate > localDateKey(formatter, now)) {
+    throw new AccountMealEntryValidationError('Không thể ghi nhật ký cho ngày chưa đến.');
   }
   if (input.notes !== undefined && input.notes !== null && typeof input.notes !== 'string') {
     throw new AccountMealEntryValidationError('notes phải là chuỗi hoặc null.');

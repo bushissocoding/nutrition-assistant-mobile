@@ -8,9 +8,7 @@ import { colors, radius } from '../../theme/tokens';
 import { motionOffsets, useReducedMotion } from '../../theme/motion';
 import DropdownMenu from '../../shared/components/DropdownMenu';
 import { formatLocalDateKey } from '../diary/diary-history.cjs';
-import { getAccountMonthOptions, getDateInMonth, getMonthDateOptions, monthLabel } from './home-calendar.cjs';
-
-const weekdayFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
+import { formatDateLabel, formatWeekdayLabel, getAccountMonthOptions, getDateInMonth, getMonthDateOptions, monthLabel } from './home-calendar.cjs';
 
 const shortcuts = [
   ['calendar-plus', 'Đặt khám', 'appointments'],
@@ -25,6 +23,7 @@ const shortcuts = [
 ];
 
 const mealLabels = { BREAKFAST: 'Bữa sáng', LUNCH: 'Bữa trưa', DINNER: 'Bữa tối', SNACK: 'Bữa phụ' };
+const mealIcons = { BREAKFAST: 'sun', LUNCH: 'salad', SNACK: 'apple', DINNER: 'moon' };
 const mealTimes = { BREAKFAST: '08:30', LUNCH: '12:00', DINNER: '18:30', SNACK: '15:30' };
 function formatNumber(value) {
   return Math.round(Number(value) || 0).toLocaleString('vi-VN');
@@ -97,7 +96,10 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
       const entries = meals.filter(item => item.mealType === type);
       return entries.length ? entries.map(entry => ({ type, entry, time: mealTimes[type] })) : [{ type, entry: null, time: mealTimes[type] }];
     });
-    const snackEvents = meals.filter(item => item.mealType === 'SNACK').map(entry => ({ type: 'SNACK', entry, time: mealTimes.SNACK }));
+    const snackEntries = meals.filter(item => item.mealType === 'SNACK');
+    const snackEvents = snackEntries.length
+      ? snackEntries.map(entry => ({ type: 'SNACK', entry, time: mealTimes.SNACK }))
+      : [{ type: 'SNACK', entry: null, time: mealTimes.SNACK }];
     const order = { BREAKFAST: 0, LUNCH: 1, SNACK: 2, DINNER: 3 };
     return [...mealEvents, ...snackEvents].sort((left, right) => order[left.type] - order[right.type]);
   }, [meals]);
@@ -144,17 +146,17 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
       </MotionPressable>
       <MotionPressable accessibilityRole="button" accessibilityLabel="Mở báo cáo tổng quát" haptic="selection" pressScale={0.93} style={styles.calendarButton} onPress={() => onNavigate('dashboard')}><View testID="home-dashboard-icon"><AppIcon name="chart-no-axes-column" size={21} color="#343A46" /></View></MotionPressable>
     </View>
-    <ScrollView ref={dateStripRef} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" accessibilityLabel="Các ngày trong tháng" style={styles.dateScroller} contentContainerStyle={styles.dateStrip}>
+    <ScrollView ref={dateStripRef} horizontal nestedScrollEnabled directionalLockEnabled showsHorizontalScrollIndicator={false} accessibilityRole="tablist" accessibilityLabel="Các ngày trong tháng" accessibilityHint="Vuốt ngang để xem các ngày khác trong tháng" style={styles.dateScroller} contentContainerStyle={styles.dateStrip}>
       {dateOptions.map(date => {
         const dateObject = new Date(`${date}T12:00:00`);
-        const label = weekdayFormatter.format(dateObject);
+        const label = formatWeekdayLabel(dateObject);
         const key = date;
         const selected = selectedDate === date;
         return <MotionPressable
           key={key}
           accessibilityRole="tab"
           accessibilityLabel={`${label} ${dateObject.getDate()}`}
-          accessibilityHint={date}
+          accessibilityHint={formatDateLabel(date)}
           accessibilityState={{ selected }}
           haptic="selection"
           pressScale={0.94}
@@ -167,12 +169,12 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
     <View style={styles.timeline}>
       {events.map(({ type, entry, time }, index) => <View key={entry?.id || type} style={styles.timelineRow}>
         <Text style={styles.timeLabel}>{time}</Text>
-        <View style={styles.timelineRail}>
+          <View testID={`home-timeline-rail-${type}-${entry?.id || 'empty'}`} style={styles.timelineRail}>
           <View style={styles.timelineDot} />
           {index < events.length - 1 && <View style={styles.timelineLine} />}
         </View>
         <MotionPressable accessibilityRole="button" haptic="selection" pressScale={motionOffsets.pressScaleCard} style={[styles.mealCard, entry && styles.mealCardLogged]} onPress={() => onNavigate('diary')}>
-          <View style={[styles.mealIcon, type === 'BREAKFAST' ? styles.breakfastIcon : type === 'LUNCH' ? styles.lunchIcon : styles.otherMealIcon]}><AppIcon name={type === 'BREAKFAST' ? 'sun' : 'utensils'} size={18} color="#27B9C6" /></View>
+          <View testID={`home-meal-icon-${type.toLowerCase()}-${mealIcons[type]}`} style={[styles.mealIcon, type === 'BREAKFAST' ? styles.breakfastIcon : type === 'LUNCH' ? styles.lunchIcon : styles.otherMealIcon]}><AppIcon name={mealIcons[type]} size={18} color="#27B9C6" /></View>
           <View style={styles.mealCopy}>
             <Text style={styles.mealName}>{entry?.foodName || mealLabels[type]}</Text>
             <Text style={styles.mealDetails}>{entry ? `${formatNumber(entry.nutrients?.energyKcal)} kcal` : (showingToday ? diaryLoading ? 'Đang tải nhật ký…' : 'Chưa ghi món ăn' : selectedDateLoading ? 'Đang tải nhật ký…' : selectedDateError ? 'Không tải được nhật ký' : 'Chưa ghi món ăn')}</Text>
@@ -182,7 +184,7 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
     </View>
 
     {(showingToday ? diaryError : selectedDateError) ? <View style={styles.errorNotice}>
-      <Text accessibilityRole="alert" style={styles.errorText}>{showingToday ? diaryError : `Không tải được nhật ký ngày ${selectedDate}: ${selectedDateError}`}</Text>
+      <Text accessibilityRole="alert" style={styles.errorText}>{showingToday ? diaryError : `Không tải được nhật ký ngày ${formatDateLabel(selectedDate)}: ${selectedDateError}`}</Text>
       <MotionPressable accessibilityRole="button" haptic="light" style={styles.retryButton} onPress={() => showingToday ? onRetryDiary?.() : setRetryVersion(value => value + 1)}><Text style={styles.retryText}>Thử lại</Text></MotionPressable>
     </View> : null}
     <Text style={styles.disclaimer}>Giá trị dinh dưỡng là ước tính và không thay thế tư vấn y tế.</Text>
@@ -240,7 +242,7 @@ const styles = StyleSheet.create({
   timeline: { paddingHorizontal: 11, paddingTop: 1 },
   timelineRow: { minHeight: 68, flexDirection: 'row', alignItems: 'center' },
   timeLabel: { width: 62, color: '#323844', fontSize: 12, fontWeight: '500' },
-  timelineRail: { width: 18, height: '100%', alignItems: 'center', justifyContent: 'center' },
+  timelineRail: { width: 18, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
   timelineDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#CACFD6', zIndex: 1 },
   timelineLine: { position: 'absolute', width: 1, height: '100%', backgroundColor: '#E1E4E9' },
   mealCard: { minHeight: 68, flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 17, borderWidth: 1, borderColor: '#E4E7EB', backgroundColor: 'white', marginLeft: 5, marginBottom: 4 },

@@ -43,6 +43,15 @@ test('account diary input validates and normalizes fields without accepting clie
   assert.throws(() => normalizeAccountMealEntryInput({ ...input, consumedAt: '2026-11-24T23:30:00-08:00' }), error => error.code === 'VALIDATION_ERROR');
 });
 
+test('rejects diary dates after today in the entry timezone', () => {
+  const now = new Date('2026-11-24T05:15:00.000Z');
+  const futureDate = { ...input, consumedAt: '2026-11-25T12:15:00+07:00' };
+  const laterSameDay = { ...input, consumedAt: '2026-11-24T23:45:00+07:00' };
+
+  assert.throws(() => normalizeAccountMealEntryInput(futureDate, now), error => error.code === 'VALIDATION_ERROR');
+  assert.doesNotThrow(() => normalizeAccountMealEntryInput(laterSameDay, now));
+});
+
 test('account diary snapshots source attribution and computes portion nutrients on the server', () => {
   const item = createAccountMealEntry(normalizeAccountMealEntryInput(input), food, 'entry-1', new Date('2026-11-24T06:00:00Z'));
   assert.equal(item.foodName, 'Beans, cooked');
