@@ -3,9 +3,9 @@ import { Animated, StatusBar, StyleSheet, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import MotionPressable from '../../shared/components/MotionPressable';
 import { motionCurves, motionDurations, useReducedMotion } from '../../theme/motion';
-import BrandMark from './BrandMark';
+import BrandMark, { BRAND_BLUE } from './BrandMark';
 
-const BLUE = '#245CFF';
+const BLUE = BRAND_BLUE;
 
 export default function LaunchScreen({ onComplete, ready = false }) {
   const reducedMotion = useReducedMotion();

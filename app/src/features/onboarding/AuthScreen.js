@@ -3,10 +3,10 @@ import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import TextInput from '../../shared/components/ScalableTextInput';
 import AppIcon from '../../shared/components/AppIcon';
-import BrandMark from './BrandMark';
+import BrandMark, { BRAND_BLUE } from './BrandMark';
 import { colors } from '../../theme/tokens';
 
-const BLUE = '#245CFF';
+const BLUE = BRAND_BLUE;
 
 function maskEmail(value) {
   const [local = '', domain = ''] = value.trim().split('@');
