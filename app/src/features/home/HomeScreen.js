@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
+import AppIcon from '../../shared/components/AppIcon';
 import MotionPressable from '../../shared/components/MotionPressable';
 import { api } from '../../services/api';
 import { colors, radius } from '../../theme/tokens';
@@ -12,15 +13,15 @@ import { getAccountMonthOptions, getDateInMonth, getMonthDateOptions, monthLabel
 const weekdayFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'short' });
 
 const shortcuts = [
-  ['♙', 'Đặt khám', 'appointments'],
-  ['▣', 'Lịch hẹn', 'appointments-list'],
-  ['▤', 'Hồ sơ y tế', 'medical-record'],
-  ['⚒', 'Thực đơn', 'planner'],
-  ['⌕', 'Kho dữ liệu', 'database'],
-  ['☷', 'Nhật ký', 'diary'],
-  ['♧', 'Đi chợ', 'grocery'],
-  ['◉', 'Cá nhân hóa', 'personalization'],
-  ['?', 'Hướng dẫn', 'settings-help'],
+  ['calendar-plus', 'Đặt khám', 'appointments'],
+  ['calendar-clock', 'Lịch hẹn', 'appointments-list'],
+  ['file-heart', 'Hồ sơ y tế', 'medical-record'],
+  ['soup', 'Thực đơn', 'planner'],
+  ['database', 'Kho dữ liệu', 'database'],
+  ['book-open', 'Nhật ký', 'diary'],
+  ['shopping-cart', 'Đi chợ', 'grocery'],
+  ['sliders-horizontal', 'Cá nhân hóa', 'personalization'],
+  ['circle-help', 'Hướng dẫn', 'settings-help'],
 ];
 
 const mealLabels = { BREAKFAST: 'Bữa sáng', LUNCH: 'Bữa trưa', DINNER: 'Bữa tối', SNACK: 'Bữa phụ' };
@@ -109,14 +110,14 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
         <Text style={styles.name}>{displayName}</Text>
       </View>
       <View style={styles.headerActions}>
-        <MotionPressable accessibilityRole="button" accessibilityLabel="Thông báo" haptic="selection" pressScale={0.93} style={styles.headerAction} onPress={() => onNavigate('notifications')}><Text style={styles.headerActionText}>♧</Text></MotionPressable>
-        <MotionPressable accessibilityRole="button" accessibilityLabel="Cài đặt" haptic="selection" pressScale={0.93} style={styles.headerAction} onPress={() => onNavigate('settings')}><Text style={styles.headerActionText}>⚙</Text></MotionPressable>
+        <MotionPressable accessibilityRole="button" accessibilityLabel="Thông báo" haptic="selection" pressScale={0.93} style={styles.headerAction} onPress={() => onNavigate('notifications')}><AppIcon name="bell" size={19} color={colors.text} /></MotionPressable>
+        <MotionPressable accessibilityRole="button" accessibilityLabel="Cài đặt" haptic="selection" pressScale={0.93} style={styles.headerAction} onPress={() => onNavigate('settings')}><AppIcon name="settings" size={19} color={colors.text} /></MotionPressable>
       </View>
     </View>
 
     <View style={styles.quickRow}>
       <MotionPressable accessibilityRole="button" accessibilityLabel="Tìm món ăn và ghi nhật ký" haptic="selection" pressScale={motionOffsets.pressScaleCard} style={styles.searchAction} onPress={() => onNavigate('diary')}>
-        <Text style={styles.searchGlass}>⌕</Text><Text style={styles.searchPlaceholder}>Tìm kiếm</Text><Text style={styles.searchIcon}>⌕</Text>
+        <View style={styles.searchGlass}><AppIcon name="search" size={17} color={colors.primaryDark} /></View><Text style={styles.searchPlaceholder}>Tìm kiếm</Text><AppIcon name="search" size={17} color={colors.muted} style={styles.searchIcon} />
       </MotionPressable>
     </View>
 
@@ -131,7 +132,7 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
           style={styles.shortcut}
           onPress={() => onNavigate(target)}
         >
-          <Text style={styles.shortcutIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{icon}</Text>
+          <View style={styles.shortcutIcon} testID={`shortcut-icon-${target}`}><AppIcon name={icon} size={22} /></View>
           <Text style={styles.shortcutText}>{label}</Text>
         </MotionPressable>)}
       </View>
@@ -139,9 +140,9 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
 
     <View style={styles.calendarHeader}>
       <MotionPressable ref={monthPickerRef} accessibilityRole="button" accessibilityLabel="Tháng đang chọn" haptic="selection" pressScale={0.96} style={styles.monthSelect} onPress={() => setMonthPickerVisible(true)}>
-        <Text style={styles.monthLabel}>{monthLabel(selectedMonth)}</Text><Text style={styles.monthChevron}>⌄</Text>
+        <Text style={styles.monthLabel}>{monthLabel(selectedMonth)}</Text><AppIcon name="chevron-down" size={15} color={colors.muted} style={styles.monthChevron} />
       </MotionPressable>
-      <MotionPressable accessibilityRole="button" accessibilityLabel="Mở báo cáo tổng quát" haptic="selection" pressScale={0.93} style={styles.calendarButton} onPress={() => onNavigate('dashboard')}><Text style={styles.calendarGlyph}>▥</Text></MotionPressable>
+      <MotionPressable accessibilityRole="button" accessibilityLabel="Mở báo cáo tổng quát" haptic="selection" pressScale={0.93} style={styles.calendarButton} onPress={() => onNavigate('dashboard')}><View testID="home-dashboard-icon"><AppIcon name="chart-no-axes-column" size={21} color="#343A46" /></View></MotionPressable>
     </View>
     <ScrollView ref={dateStripRef} horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" accessibilityLabel="Các ngày trong tháng" style={styles.dateScroller} contentContainerStyle={styles.dateStrip}>
       {dateOptions.map(date => {
@@ -171,7 +172,7 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
           {index < events.length - 1 && <View style={styles.timelineLine} />}
         </View>
         <MotionPressable accessibilityRole="button" haptic="selection" pressScale={motionOffsets.pressScaleCard} style={[styles.mealCard, entry && styles.mealCardLogged]} onPress={() => onNavigate('diary')}>
-          <View style={[styles.mealIcon, type === 'BREAKFAST' ? styles.breakfastIcon : type === 'LUNCH' ? styles.lunchIcon : styles.otherMealIcon]}><Text style={styles.mealGlyph}>{type === 'BREAKFAST' ? '♨' : '⚒'}</Text></View>
+          <View style={[styles.mealIcon, type === 'BREAKFAST' ? styles.breakfastIcon : type === 'LUNCH' ? styles.lunchIcon : styles.otherMealIcon]}><AppIcon name={type === 'BREAKFAST' ? 'sun' : 'utensils'} size={18} color="#27B9C6" /></View>
           <View style={styles.mealCopy}>
             <Text style={styles.mealName}>{entry?.foodName || mealLabels[type]}</Text>
             <Text style={styles.mealDetails}>{entry ? `${formatNumber(entry.nutrients?.energyKcal)} kcal` : (showingToday ? diaryLoading ? 'Đang tải nhật ký…' : 'Chưa ghi món ăn' : selectedDateLoading ? 'Đang tải nhật ký…' : selectedDateError ? 'Không tải được nhật ký' : 'Chưa ghi món ăn')}</Text>
@@ -187,9 +188,9 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
     <Text style={styles.disclaimer}>Giá trị dinh dưỡng là ước tính và không thay thế tư vấn y tế.</Text>
 
     {plan?.plan?.length ? <MotionPressable accessibilityRole="button" haptic="selection" pressScale={motionOffsets.pressScaleCard} style={styles.planBanner} onPress={() => onNavigate('planner')}>
-      <View style={styles.planMark}><Text style={styles.planMarkText}>✓</Text></View>
+      <View style={styles.planMark}><AppIcon name="check" size={17} color="white" /></View>
       <View style={styles.planCopy}><Text style={styles.planTitle}>Thực đơn đã sẵn sàng</Text><Text style={styles.planCaption}>{plan.plan.length} bữa trong ngày · Xem chi tiết</Text></View>
-      <Text style={styles.planArrow}>›</Text>
+      <AppIcon name="chevron-right" size={20} color={colors.primary} style={styles.planArrow} />
     </MotionPressable> : null}
     <DropdownMenu
       visible={monthPickerVisible}
@@ -214,23 +215,21 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: 1 },
   headerActions: { flexDirection: 'row', gap: 7 },
   headerAction: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#CED9FF' },
-  headerActionText: { color: colors.text, fontSize: 18, fontWeight: '800' },
   quickRow: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 20, paddingBottom: 7 },
   searchAction: { flex: 1, minWidth: 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, borderRadius: 24, backgroundColor: '#CED9FF' },
-  searchGlass: { width: 32, height: 32, textAlign: 'center', textAlignVertical: 'center', color: colors.primaryDark, fontSize: 21, backgroundColor: 'white', borderRadius: 16, overflow: 'hidden' },
+  searchGlass: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: 'white', borderRadius: 16, overflow: 'hidden' },
   searchPlaceholder: { flex: 1, color: '#71809D', fontSize: 14, marginLeft: 7 },
-  searchIcon: { color: colors.primary, fontSize: 20, marginHorizontal: 2 },
+  searchIcon: { marginHorizontal: 2 },
   shortcutSection: { backgroundColor: '#CED9FF', paddingHorizontal: 10, paddingVertical: 10 },
   shortcutGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   shortcut: { width: '25%', minHeight: 82, alignItems: 'center', justifyContent: 'center', paddingVertical: 4 },
-  shortcutIcon: { width: 48, height: 48, textAlign: 'center', textAlignVertical: 'center', color: colors.primary, backgroundColor: colors.surface, borderRadius: 14, overflow: 'hidden', fontSize: 25 },
+  shortcutIcon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderRadius: 14, overflow: 'hidden' },
   shortcutText: { color: colors.text, fontSize: 12, fontWeight: '700', marginTop: 5, textAlign: 'center' },
   calendarHeader: { minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 13, paddingTop: 3 },
   monthSelect: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, borderRadius: 20, borderWidth: 1, borderColor: '#E2E4E9', backgroundColor: 'white' },
   monthLabel: { color: colors.text, fontSize: 12, fontWeight: '700' },
-  monthChevron: { color: colors.text, fontSize: 16 },
+  monthChevron: { marginTop: 1 },
   calendarButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
-  calendarGlyph: { color: '#343A46', fontSize: 22 },
   dateScroller: { width: '100%', height: 72, flexGrow: 0, flexShrink: 0 },
   dateStrip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11, paddingVertical: 9 },
   dayCard: { width: 42, minHeight: 54, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: '#E3E6EA', backgroundColor: 'white' },
@@ -250,7 +249,6 @@ const styles = StyleSheet.create({
   breakfastIcon: { backgroundColor: '#D8F8F3' },
   lunchIcon: { backgroundColor: '#D7F4FF' },
   otherMealIcon: { backgroundColor: '#EBF0FF' },
-  mealGlyph: { color: '#27B9C6', fontSize: 20, fontWeight: '700' },
   mealCopy: { flex: 1, minWidth: 0 },
   mealName: { color: '#252B37', fontSize: 14, fontWeight: '800' },
   mealDetails: { color: '#616875', fontSize: 12, marginTop: 3 },
@@ -261,9 +259,8 @@ const styles = StyleSheet.create({
   disclaimer: { color: colors.muted, fontSize: 11, lineHeight: 15, textAlign: 'center', paddingHorizontal: 16, marginTop: 7 },
   planBanner: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, margin: 16, padding: 10, backgroundColor: colors.softBlue, borderRadius: radius.md },
   planMark: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  planMarkText: { color: colors.surface, fontWeight: '800' },
   planCopy: { flex: 1 },
   planTitle: { color: colors.text, fontSize: 13, fontWeight: '800' },
   planCaption: { color: colors.muted, fontSize: 12, marginTop: 3 },
-  planArrow: { color: colors.primary, fontSize: 23 },
+  planArrow: { marginLeft: 2 },
 });

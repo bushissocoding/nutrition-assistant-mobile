@@ -185,7 +185,7 @@ test('keeps the consent receipt and its actions inside Privacy', () => {
 
   expect(screen.getByText('Biên nhận đồng ý')).toBeTruthy();
   expect(screen.getByText(/2026-11-24-v1/)).toBeTruthy();
-  fireEvent.press(screen.getByText('Xem lại nội dung và lựa chọn ›'));
+  fireEvent.press(screen.getByRole('button', { name: 'Xem lại nội dung và lựa chọn' }));
   fireEvent.press(screen.getByRole('button', { name: 'Thu hồi quyền xử lý dữ liệu' }));
   expect(onReviewConsent).toHaveBeenCalledTimes(1);
   expect(onWithdrawConsent).toHaveBeenCalledTimes(1);

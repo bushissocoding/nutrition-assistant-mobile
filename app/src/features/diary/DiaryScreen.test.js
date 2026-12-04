@@ -211,7 +211,7 @@ test('shows catalog version, food source, units and serving limits in search res
   expect(screen.getByText(/Danh mục synthetic-test-v1 · live/)).toBeTruthy();
   expect(screen.getByText(/Nguồn thử nghiệm · #12345 · edition 2025-04-01/)).toBeTruthy();
   await press(screen, 'Synthetic food');
-  await press(screen, 'Xem khẩu phần (1) →');
+  await pressLabel(screen, 'Xem khẩu phần (1)');
   expect(screen.getByText(/Dữ liệu nguồn theo 100 g/)).toBeTruthy();
 });
 
@@ -234,10 +234,10 @@ test('preserves the form on create failure and retries the same intent with the 
   await pressLabel(screen, 'Tìm thực phẩm');
   await waitFor(() => expect(screen.getByText('Cơm trắng')).toBeTruthy());
   await press(screen, 'Cơm trắng');
-  await press(screen, 'Xem khẩu phần (1) →');
+  await pressLabel(screen, 'Xem khẩu phần (1)');
   await changeText(screen, 'Khối lượng (g)', '120');
   await changeText(screen, 'Ghi chú (tùy chọn)', 'bữa trưa');
-  await press(screen, '⊕ Xác nhận thêm vào bữa');
+  await pressLabel(screen, 'Lưu bữa ăn');
 
   await waitFor(() => expect(screen.getByText('Không kết nối được API.')).toBeTruthy());
   expect(screen.getByDisplayValue('120')).toBeTruthy();
@@ -272,11 +272,11 @@ test('confirms multiple selected foods sequentially with separate idempotency ke
   await press(screen, 'Cơm gạo lứt');
   await press(screen, 'Cá hồi');
   expect(screen.getByText('Đã chọn: 2 món')).toBeTruthy();
-  await press(screen, 'Xem khẩu phần (2) →');
-  await press(screen, '⊕ Xác nhận thêm vào bữa');
+  await pressLabel(screen, 'Xem khẩu phần (2)');
+  await pressLabel(screen, 'Lưu bữa ăn');
   await waitFor(() => expect(screen.getByText('Món 2 · các món trước đã được lưu thành công.')).toBeTruthy());
   expect(screen.getByText('Cá hồi')).toBeTruthy();
-  await press(screen, '⊕ Xác nhận thêm vào bữa');
+  await pressLabel(screen, 'Lưu bữa ăn');
   await waitFor(() => expect(screen.getByText('Không kết nối được API.')).toBeTruthy());
   await press(screen, 'Thử lưu lại');
 

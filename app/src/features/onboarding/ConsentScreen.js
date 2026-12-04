@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
+import AppIcon from '../../shared/components/AppIcon';
 import { colors, radius } from '../../theme/tokens';
 import {
   CONSENT_CHOICES,
@@ -21,7 +22,7 @@ export default function ConsentScreen({ onContinue, onWithdraw, onBack, initialC
 
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <View style={styles.brand}>
-      <Text style={styles.mark}>♡</Text>
+      <AppIcon name="heart" size={32} style={styles.mark} />
       <Text accessibilityRole="header" style={styles.title}>Nutrition Advisor</Text>
       <Text style={styles.subtitle}>Thông tin về dữ liệu tài khoản · {CONSENT_VERSION}</Text>
     </View>
@@ -46,7 +47,7 @@ export default function ConsentScreen({ onContinue, onWithdraw, onBack, initialC
         onPress={() => toggle(choice.key)}
       >
         <View style={[styles.checkbox, choices[choice.key] && styles.checked]}>
-          <Text style={styles.checkText}>{choices[choice.key] ? '✓' : ''}</Text>
+          {choices[choice.key] && <AppIcon name="check" size={15} color="white" />}
         </View>
         <Text style={styles.item}>{choice.label}{choice.required ? ' (bắt buộc)' : ' (tùy chọn)'}</Text>
       </TouchableOpacity>)}
@@ -73,7 +74,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
   content: { padding: 16, paddingBottom: 28 },
   brand: { alignItems: 'center', marginTop: 12, marginBottom: 14 },
-  mark: { fontSize: 36, color: colors.primary },
+  mark: { marginBottom: 4 },
   title: { color: colors.primary, fontSize: 25, fontWeight: '800', marginTop: 5 },
   subtitle: { color: colors.muted, textAlign: 'center', marginTop: 6, fontSize: 13 },
   card: { backgroundColor: colors.surface, borderRadius: radius.md, padding: 16, marginVertical: 7, borderWidth: 1, borderColor: colors.border },
@@ -85,7 +86,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10, minHeight: 48, paddingVertical: 10, alignItems: 'flex-start' },
   checkbox: { width: 24, height: 24, borderWidth: 1.5, borderColor: '#9AA8C3', borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   checked: { backgroundColor: colors.primary, borderColor: colors.primary },
-  checkText: { color: 'white', fontWeight: '800' },
   item: { flex: 1, color: colors.text, fontSize: 13, lineHeight: 19 },
   button: { minHeight: 48, backgroundColor: colors.primary, borderRadius: radius.pill, alignItems: 'center', padding: 14, marginTop: 9 },
   disabled: { opacity: 0.45 },

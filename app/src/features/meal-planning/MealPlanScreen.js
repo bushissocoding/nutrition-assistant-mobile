@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
+import AppIcon from '../../shared/components/AppIcon';
 import { api } from '../../services/api';
 import { colors, radius, spacing } from '../../theme/tokens';
 import {
@@ -147,21 +148,21 @@ function weekRangeLabel(days) {
 
 function mealIllustration(meal) {
   const identity = (String(meal?.name || '') + ' ' + String(meal?.slot || '')).toLocaleLowerCase('vi-VN');
-  if (/salad|rau|gỏi/.test(identity)) return '🥗';
-  if (/trứng|egg|sáng|breakfast/.test(identity)) return '🍳';
-  if (/cơm|rice|trưa|lunch/.test(identity)) return '🍚';
-  if (/cá|fish|hải sản/.test(identity)) return '🐟';
-  return '🍽️';
+  if (/salad|rau|gỏi/.test(identity)) return 'salad';
+  if (/trứng|egg|sáng|breakfast/.test(identity)) return 'egg';
+  if (/cơm|rice|trưa|lunch/.test(identity)) return 'wheat';
+  if (/cá|fish|hải sản/.test(identity)) return 'fish';
+  return 'utensils';
 }
 
 function ingredientIllustration(portion) {
   const name = String(portion?.food || '').toLocaleLowerCase('vi-VN');
-  if (/trứng|egg/.test(name)) return '🥚';
-  if (/bánh mì|bread|wheat/.test(name)) return '🍞';
-  if (/cà chua|tomato/.test(name)) return '🍅';
-  if (/cơm|gạo|rice/.test(name)) return '🍚';
-  if (/cá|fish/.test(name)) return '🐟';
-  return '🥣';
+  if (/trứng|egg/.test(name)) return 'egg';
+  if (/bánh mì|bread|wheat/.test(name)) return 'wheat';
+  if (/cà chua|tomato/.test(name)) return 'salad';
+  if (/cơm|gạo|rice/.test(name)) return 'wheat';
+  if (/cá|fish/.test(name)) return 'fish';
+  return 'soup';
 }
 
 function MealCard({ meal, onPress, editing, checked, onToggleSelection }) {
@@ -175,7 +176,7 @@ function MealCard({ meal, onPress, editing, checked, onToggleSelection }) {
         activeOpacity={0.86}
       >
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.mealPhoto}>
-          <Text style={styles.mealPhotoGlyph}>{mealIllustration(meal)}</Text>
+          <AppIcon name={mealIllustration(meal)} size={38} color={colors.primary} />
         </View>
         <Text style={styles.mealSlot} numberOfLines={1}>{meal.slot || 'Bữa ăn'}</Text>
         <Text style={styles.mealName} numberOfLines={2}>{meal.name}</Text>
@@ -192,7 +193,7 @@ function MealCard({ meal, onPress, editing, checked, onToggleSelection }) {
           onPress={onToggleSelection}
           style={[styles.mealCheckbox, checked && styles.checkboxChecked]}
         >
-          {checked && <Text style={styles.checkboxCheck}>✓</Text>}
+          {checked && <AppIcon name="check" size={15} color={colors.surface} />}
         </TouchableOpacity>
       )}
     </View>
@@ -281,25 +282,25 @@ function RecipeView({ meal, onBack, isSample }) {
     <ScrollView style={styles.recipeScreen} contentContainerStyle={styles.recipeContent}>
       <View style={styles.recipeHeader}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại lịch ăn" style={styles.recipeBack} onPress={onBack}>
-          <Text style={styles.recipeBackText}>‹</Text>
+            <AppIcon name="chevron-left" size={22} />
         </TouchableOpacity>
         <Text accessibilityRole="header" style={styles.recipeHeaderTitle}>FOOD</Text>
         <View style={styles.recipeHeaderBalance} />
       </View>
       <View accessibilityLabel={'Hình minh họa ' + meal.name} style={styles.recipeHero}>
-        <Text style={styles.recipeHeroGlyph}>{mealIllustration(meal)}</Text>
+        <AppIcon name={mealIllustration(meal)} size={78} color={colors.primary} />
       </View>
       <View style={styles.recipeFacts}>
-        <View style={styles.recipeFact}><Text style={styles.recipeFactIcon}>◷</Text><Text style={styles.recipeFactText}>{time} phút</Text></View>
-        <View style={styles.recipeFact}><Text style={styles.recipeFactIcon}>ϟ</Text><Text style={styles.recipeFactText}>{energy} kcal</Text></View>
-        <View style={styles.recipeFact}><Text style={styles.recipeFactIcon}>♙</Text><Text style={styles.recipeFactText}>1 phần</Text></View>
+        <View style={styles.recipeFact}><AppIcon name="clock" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>{time} phút</Text></View>
+        <View style={styles.recipeFact}><AppIcon name="zap" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>{energy} kcal</Text></View>
+        <View style={styles.recipeFact}><AppIcon name="user-round" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>1 phần</Text></View>
       </View>
       <Text accessibilityRole="header" style={styles.recipeSectionTitle}>Nguyên liệu</Text>
       {portions.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recipeIngredients}>
           {portions.map((portion, index) => (
             <View key={String(portion.foodId || portion.food || index) + ':' + index} style={styles.recipeIngredient}>
-              <View style={styles.ingredientIcon}><Text style={styles.ingredientGlyph}>{ingredientIllustration(portion)}</Text></View>
+              <View style={styles.ingredientIcon}><AppIcon name={ingredientIllustration(portion)} size={38} color={colors.primary} /></View>
               <Text style={styles.ingredientName} numberOfLines={2}>{portion.food || 'Thực phẩm'}</Text>
               <Text style={styles.ingredientAmount}>{portion.grams ?? '—'} grams</Text>
             </View>
@@ -541,7 +542,7 @@ export default function MealPlanScreen({
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
         <View style={styles.header}>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại trang chủ" style={styles.headerBack} onPress={onBack}>
-            <Text style={styles.headerBackText}>‹</Text>
+            <AppIcon name="chevron-left" size={22} />
           </TouchableOpacity>
           <Text accessibilityRole="header" pointerEvents="none" style={styles.title}>Thực Đơn</Text>
           <WeekModeSelector mode={mode} onChange={changeMode} />
@@ -609,7 +610,7 @@ export default function MealPlanScreen({
           ) : null}
         </View>
 
-        {!editable && <View style={styles.readOnlyNotice}><Text style={styles.readOnlyIcon}>⌑</Text><Text style={styles.readOnlyText}>Ngày đã qua — chỉ xem, không thể chỉnh sửa thực đơn.</Text></View>}
+        {!editable && <View style={styles.readOnlyNotice}><AppIcon name="calendar-clock" size={17} color={colors.muted} /><Text style={styles.readOnlyText}>Ngày đã qua — chỉ xem, không thể chỉnh sửa thực đơn.</Text></View>}
         {restoreError ? <Text accessibilityRole="alert" style={styles.error}>{restoreError}</Text> : null}
         {createPlanError ? <Text accessibilityRole="alert" style={styles.error}>{createPlanError}</Text> : null}
         {createPlanSuccess ? <Text accessibilityLiveRegion="polite" style={styles.success}>{createPlanSuccess}</Text> : null}
@@ -691,7 +692,7 @@ export default function MealPlanScreen({
           </>
         ) : (
           <View style={styles.emptyState}>
-            <View style={styles.emptyIllustration}><Text style={styles.emptyGlyph}>🍽️</Text></View>
+            <View style={styles.emptyIllustration}><AppIcon name="utensils" size={34} color={colors.primary} /></View>
             <Text accessibilityRole="header" style={styles.emptyHeading}>Bạn chưa có món trong ngày này</Text>
             <Text style={styles.emptyText}>
               {editing ? 'Bạn đã bỏ hết món. Nhấn Xác nhận để kết thúc chỉnh sửa.' : 'Thực đơn ngày này hiện chưa có món.'}
@@ -736,7 +737,7 @@ export default function MealPlanScreen({
                     style={styles.deleteItem}
                   >
                     <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
-                      {checked && <Text style={styles.checkboxCheck}>✓</Text>}
+                      {checked && <AppIcon name="check" size={15} color={colors.surface} />}
                     </View>
                     <View style={styles.deleteItemCopy}>
                       <Text style={styles.deleteItemName}>{meal.name}</Text>
@@ -773,7 +774,6 @@ const styles = StyleSheet.create({
   content: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.xxl, backgroundColor: colors.surface },
   header: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   headerBack: { width: 110, minHeight: 44, alignItems: 'flex-start', justifyContent: 'center' },
-  headerBackText: { color: colors.primary, fontSize: 34, lineHeight: 38 },
   title: { flex: 1, minWidth: 0, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' },
   weekSelector: { flexDirection: 'row', alignItems: 'center', width: 110, padding: 2, borderRadius: radius.pill, backgroundColor: colors.softBlue },
   weekOption: { flex: 1, minHeight: 28, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, paddingHorizontal: 2 },
@@ -811,7 +811,6 @@ const styles = StyleSheet.create({
   confirmEditText: { color: colors.surface, fontSize: 11, lineHeight: 14, fontWeight: '800', textAlign: 'center' },
   actionDisabled: { opacity: 0.45 },
   readOnlyNotice: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.sm, backgroundColor: colors.canvas },
-  readOnlyIcon: { color: colors.muted, fontSize: 17, fontWeight: '700' },
   readOnlyText: { flex: 1, color: colors.muted, fontSize: 12, lineHeight: 17 },
   mealCarousel: { gap: spacing.md, paddingTop: spacing.sm, paddingBottom: spacing.sm },
   mealCard: { position: 'relative', width: 180, minHeight: 220, alignItems: 'center', backgroundColor: colors.surface, paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: spacing.md, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, shadowColor: '#1D2C49', shadowOpacity: 0.12, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
@@ -819,7 +818,6 @@ const styles = StyleSheet.create({
   mealCardContent: { width: '100%', flex: 1, alignItems: 'center' },
   mealCheckbox: { position: 'absolute', top: 8, right: 8, width: 23, height: 23, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.muted, borderRadius: 5, backgroundColor: colors.surface },
   mealPhoto: { width: 112, height: 112, alignItems: 'center', justifyContent: 'center', borderRadius: 56, backgroundColor: colors.canvas, marginBottom: spacing.sm },
-  mealPhotoGlyph: { fontSize: 57 },
   mealSlot: { color: colors.text, fontSize: 14, fontWeight: '800', textAlign: 'center' },
   mealName: { minHeight: 36, color: colors.text, fontSize: 12, lineHeight: 17, fontWeight: '600', textAlign: 'center', marginTop: 2 },
   mealFacts: { alignSelf: 'stretch', gap: 2, marginTop: spacing.xs },
@@ -838,7 +836,6 @@ const styles = StyleSheet.create({
   progressFill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.primary },
   emptyState: { alignItems: 'center', borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, paddingHorizontal: spacing.xl, paddingVertical: spacing.xxl, marginTop: spacing.md, backgroundColor: colors.surface },
   emptyIllustration: { width: 74, height: 74, alignItems: 'center', justifyContent: 'center', borderRadius: 37, backgroundColor: colors.softBlue, marginBottom: spacing.md },
-  emptyGlyph: { fontSize: 36 },
   emptyHeading: { color: colors.text, fontSize: 16, fontWeight: '800', textAlign: 'center' },
   emptyText: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: spacing.sm },
   error: { color: colors.danger, fontSize: 13, lineHeight: 19, marginBottom: spacing.xs },
@@ -854,7 +851,6 @@ const styles = StyleSheet.create({
   deleteItem: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
   checkbox: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: colors.muted, borderRadius: 5, backgroundColor: colors.surface },
   checkboxChecked: { borderColor: colors.primary, backgroundColor: colors.primary },
-  checkboxCheck: { color: colors.surface, fontSize: 15, lineHeight: 18, fontWeight: '800' },
   deleteItemCopy: { flex: 1 },
   deleteItemName: { color: colors.text, fontSize: 14, fontWeight: '700' },
   deleteItemSlot: { color: colors.muted, fontSize: 11, marginTop: 2 },
@@ -867,20 +863,16 @@ const styles = StyleSheet.create({
   recipeContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl },
   recipeHeader: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   recipeBack: { width: 42, minHeight: 44, alignItems: 'flex-start', justifyContent: 'center' },
-  recipeBackText: { color: colors.primary, fontSize: 34, lineHeight: 38 },
   recipeHeaderTitle: { flex: 1, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' },
   recipeHeaderBalance: { width: 42 },
   recipeHero: { width: 190, height: 190, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', borderRadius: 95, backgroundColor: colors.canvas, marginTop: spacing.xl, shadowColor: '#1D2C49', shadowOpacity: 0.16, shadowRadius: 9, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
-  recipeHeroGlyph: { fontSize: 104 },
   recipeFacts: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', gap: spacing.xs, marginTop: 52, marginBottom: spacing.lg },
   recipeFact: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
-  recipeFactIcon: { color: '#6D8FFF', fontSize: 21, fontWeight: '800' },
   recipeFactText: { color: colors.text, fontSize: 10, fontWeight: '600' },
   recipeSectionTitle: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: spacing.md, marginBottom: spacing.md },
   recipeIngredients: { gap: spacing.md, paddingBottom: spacing.xs },
   recipeIngredient: { width: 92, minHeight: 138, alignItems: 'center', justifyContent: 'flex-start' },
   ingredientIcon: { width: 90, height: 88, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, shadowColor: '#1D2C49', shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
-  ingredientGlyph: { fontSize: 44 },
   ingredientName: { color: colors.text, fontSize: 13, lineHeight: 17, fontWeight: '700', textAlign: 'center', marginTop: spacing.sm },
   ingredientAmount: { color: colors.muted, fontSize: 12, marginTop: spacing.xs },
   recipeEmptyIngredients: { color: colors.muted, fontSize: 13, lineHeight: 19 },

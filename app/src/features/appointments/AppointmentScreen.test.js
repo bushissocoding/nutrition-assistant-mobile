@@ -102,7 +102,7 @@ test('searches verified providers and opens a sourced profile before requesting 
   await press(screen, 'Tìm');
   await waitFor(() => expect(api.getMyProviders).toHaveBeenLastCalledWith({ query: 'Nguyễn An', specialty: '', limit: 25, offset: 0 }));
   await press(screen, 'Xem chi tiết Nguyễn An');
-  expect(screen.getByText('✓ Đã xác minh')).toBeTruthy();
+  expect(screen.getByText('Đã xác minh')).toBeTruthy();
   expect(screen.getByText('200.000 ₫ / lượt · do nhà cung cấp khai báo')).toBeTruthy();
   await press(screen, 'Chọn lịch trống');
   await waitFor(() => expect(api.getMyProviderAvailability).toHaveBeenCalledWith(provider.id, expect.objectContaining({ from: expect.any(String), to: expect.any(String) })));

@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import DashboardScreen from './DashboardScreen';
 import { api } from '../../services/api';
 import { formatLocalDateKey, getRecentLocalDays } from '../diary/diary-history.cjs';
@@ -72,12 +72,13 @@ test('opens the five-metric list and keeps unknown nutrients distinct', async ()
   expect(screen.getAllByText('— g')).toHaveLength(3);
   await waitFor(() => expect(screen.getByLabelText(new RegExp(`Protein ${today}: chưa có dữ liệu dưỡng chất`))).toBeTruthy());
   fireEvent.press(screen.getByRole('button', { name: 'Chỉ số đang xem: Protein' }));
-  expect(screen.getByRole('button', { name: 'Protein' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Lipid' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Chất xơ' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Glucid' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Năng lượng' })).toBeTruthy();
-  fireEvent.press(screen.getByRole('button', { name: 'Lipid' }));
+  const metricMenu = within(screen.getByTestId('dropdown-menu'));
+  expect(metricMenu.getByRole('button', { name: 'Protein' })).toBeTruthy();
+  expect(metricMenu.getByRole('button', { name: 'Lipid' })).toBeTruthy();
+  expect(metricMenu.getByRole('button', { name: 'Chất xơ' })).toBeTruthy();
+  expect(metricMenu.getByRole('button', { name: 'Glucid' })).toBeTruthy();
+  expect(metricMenu.getByRole('button', { name: 'Năng lượng' })).toBeTruthy();
+  fireEvent.press(metricMenu.getByRole('button', { name: 'Lipid' }));
   expect(screen.getByRole('button', { name: 'Chỉ số đang xem: Lipid' })).toBeTruthy();
   expect(screen.getByLabelText(new RegExp(`Lipid ${today}: 40 g`))).toBeTruthy();
 });

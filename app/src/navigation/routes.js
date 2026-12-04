@@ -19,8 +19,8 @@ export const routes = Object.freeze({
 });
 
 export const bottomTabs = Object.freeze([
-  { key: routes.home, icon: '⌂', title: 'Trang chủ' },
-  { key: routes.chat, icon: '◌', title: 'Trò chuyện' },
-  { key: routes.profile, icon: '♙', title: 'Hồ sơ' },
-  { key: routes.dashboard, icon: '▥', title: 'Báo cáo' },
+  { key: routes.home, icon: 'house', title: 'Trang chủ' },
+  { key: routes.chat, icon: 'message-circle', title: 'Trò chuyện' },
+  { key: routes.profile, icon: 'user', title: 'Hồ sơ' },
+  { key: routes.dashboard, icon: 'chart-no-axes-column', title: 'Báo cáo' },
 ]);

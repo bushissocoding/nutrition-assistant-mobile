@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import TextInput from '../../shared/components/ScalableTextInput';
+import AppIcon from '../../shared/components/AppIcon';
 import { colors, radius } from '../../theme/tokens';
 
 const emptyCard = { holder: '', number: '', expiry: '', cvv: '' };
 const paymentOptions = [
-  { key: 'apple-pay', icon: '●', label: 'Apple Pay' },
-  { key: 'paypal', icon: 'ℙ', label: 'PayPal' },
-  { key: 'google-pay', icon: 'G', label: 'Google Pay' },
+  { key: 'apple-pay', icon: 'apple', label: 'Apple Pay' },
+  { key: 'paypal', icon: 'wallet', label: 'PayPal' },
+  { key: 'google-pay', icon: 'smartphone', label: 'Google Pay' },
 ];
 
 function formatCardNumber(value) {
@@ -23,9 +24,9 @@ function PaymentOption({ icon, label, selected, onPress }) {
     style={styles.option}
     onPress={onPress}
   >
-    <Text style={[styles.optionIcon, label === 'Apple Pay' && styles.appleIcon]}>{icon}</Text>
+    <AppIcon name={icon} size={18} style={styles.optionIcon} />
     <Text style={styles.optionLabel}>{label}</Text>
-    <Text accessibilityElementsHidden style={styles.radio}>{selected ? '⦿' : '◎'}</Text>
+    <AppIcon name={selected ? 'circle-dot' : 'circle'} size={20} style={styles.radio} />
   </TouchableOpacity>;
 }
 
@@ -67,7 +68,7 @@ export default function PaymentMethodsScreen({ onBack }) {
   if (showAddCard) return <ScrollView style={styles.screen} contentContainerStyle={styles.addContent} keyboardShouldPersistTaps="handled">
     <View style={styles.header}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back} onPress={leaveCardForm}>
-        <Text style={styles.backText}>‹</Text>
+        <AppIcon name="chevron-left" size={22} />
       </TouchableOpacity>
       <Text accessibilityRole="header" style={styles.title}>Thêm Thẻ</Text>
       <View style={styles.headerSpace} />
@@ -76,12 +77,12 @@ export default function PaymentMethodsScreen({ onBack }) {
     <View accessibilityLabel="Xem trước thẻ" style={styles.cardPreview}>
       <View pointerEvents="none" style={styles.cardFacetLight} />
       <View pointerEvents="none" style={styles.cardFacetDeep} />
-      <View style={styles.cardChip}><Text style={styles.cardChipText}>▦</Text></View>
+      <View style={styles.cardChip}><AppIcon name="cpu" size={15} color="rgba(255,255,255,0.86)" /></View>
       <Text style={styles.previewNumber}>{formatCardNumber(card.number) || '000 000 000 00'}</Text>
       <View style={styles.previewDetails}>
         <View style={styles.previewName}><Text style={styles.previewCaption}>Tên Chủ Thẻ</Text><Text numberOfLines={1} style={styles.previewValue}>{card.holder.trim() || 'Tên chủ thẻ'}</Text></View>
         <View><Text style={styles.previewCaption}>Hạn Dùng</Text><Text style={styles.previewValue}>{card.expiry || '04/28'}</Text></View>
-        <Text accessibilityElementsHidden style={styles.previewMark}>▤</Text>
+        <AppIcon name="credit-card" size={20} color="rgba(255,255,255,0.78)" style={styles.previewMark} />
       </View>
     </View>
 
@@ -113,7 +114,7 @@ export default function PaymentMethodsScreen({ onBack }) {
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
     <View style={styles.header}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back} onPress={onBack}>
-        <Text style={styles.backText}>‹</Text>
+        <AppIcon name="chevron-left" size={22} />
       </TouchableOpacity>
       <Text accessibilityRole="header" style={styles.title}>Thanh Toán</Text>
       <View style={styles.headerSpace} />
@@ -121,13 +122,13 @@ export default function PaymentMethodsScreen({ onBack }) {
 
     <Text style={styles.sectionTitle}>Thẻ Tín Dụng/Ghi Nợ</Text>
     {savedCard && <PaymentOption
-      icon="▤"
+      icon="credit-card"
       label={`Thẻ •••• ${savedCard.lastFour}`}
       selected={selectedMethod === 'saved-card'}
       onPress={() => setSelectedMethod('saved-card')}
     />}
     <PaymentOption
-      icon="▤"
+      icon="credit-card"
       label="Thêm Thẻ Mới"
       selected={selectedMethod === 'new-card'}
       onPress={() => { setSelectedMethod('new-card'); setShowAddCard(true); }}
@@ -151,27 +152,24 @@ const styles = StyleSheet.create({
   addContent: { paddingHorizontal: 30, paddingTop: 0, paddingBottom: 28 },
   header: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 26 },
   back: { width: 34, height: 44, justifyContent: 'center' },
-  backText: { color: colors.primary, fontSize: 34, lineHeight: 38 },
   title: { color: colors.primary, fontSize: 22, fontWeight: '800', textAlign: 'center' },
   headerSpace: { width: 34 },
   sectionTitle: { color: '#141820', fontSize: 16, marginBottom: 12 },
   otherTitle: { marginTop: 26 },
   option: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, marginBottom: 8, borderRadius: radius.pill, backgroundColor: '#EAF0FF' },
-  optionIcon: { width: 26, color: colors.primary, fontSize: 20, fontWeight: '700', textAlign: 'left' },
-  appleIcon: { fontSize: 15 },
+  optionIcon: { width: 26 },
   optionLabel: { flex: 1, color: '#7895E8', fontSize: 16 },
-  radio: { color: colors.primary, fontSize: 22, lineHeight: 26 },
+  radio: { color: colors.primary },
   cardPreview: { height: 178, overflow: 'hidden', borderRadius: 16, padding: 22, justifyContent: 'flex-end', backgroundColor: '#3973FF' },
   cardFacetLight: { position: 'absolute', top: -74, right: -42, width: 230, height: 180, backgroundColor: '#6992FF', transform: [{ rotate: '32deg' }] },
   cardFacetDeep: { position: 'absolute', left: -72, bottom: -92, width: 380, height: 170, backgroundColor: '#1F58F6', transform: [{ rotate: '-27deg' }] },
   cardChip: { position: 'absolute', right: 17, bottom: 26, width: 29, height: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.8)', borderRadius: 3 },
-  cardChipText: { color: 'rgba(255,255,255,0.86)', fontSize: 18 },
   previewNumber: { color: 'white', fontSize: 17, letterSpacing: 0.3 },
   previewDetails: { flexDirection: 'row', alignItems: 'flex-end', marginTop: 12 },
   previewName: { flex: 1, marginRight: 18 },
   previewCaption: { color: 'white', fontSize: 9 },
   previewValue: { color: 'white', fontSize: 12, fontWeight: '700', marginTop: 2 },
-  previewMark: { color: 'rgba(255,255,255,0.78)', fontSize: 22, marginRight: 4 },
+  previewMark: { marginRight: 4 },
   field: { marginTop: 18 },
   fieldLabel: { color: '#141820', fontSize: 15, marginBottom: 9 },
   input: { minHeight: 44, paddingHorizontal: 18, borderRadius: radius.pill, backgroundColor: '#EAF0FF', color: colors.text, fontSize: 16 },
