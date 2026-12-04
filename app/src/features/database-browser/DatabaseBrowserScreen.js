@@ -83,6 +83,15 @@ function guidelineValue(value, unit) {
   return amount ? `${amount}${unit ? ` ${unit}` : ''}` : 'Chưa có dữ liệu đối chiếu';
 }
 
+const PEDIATRIC_AGE_LABELS = {
+  1: 'Nhóm 1 (<6 tháng)',
+  2: 'Nhóm 2 (7–12 tháng)',
+  3: 'Nhóm 3 (1–3 tuổi)',
+  4: 'Nhóm 4 (4–6 tuổi)',
+  5: 'Nhóm 5 (7–9 tuổi)',
+  6: 'Nhóm 6 (10–15 tuổi)',
+};
+
 function HospitalDietCard({ item, snapshotHash }) {
   const guidelines = item.guidelines || {};
   const macros = guidelines.macros || {};
@@ -93,6 +102,9 @@ function HospitalDietCard({ item, snapshotHash }) {
   const mealText = guidelines.mealsPerDay == null ? 'Chưa có dữ liệu đối chiếu'
     : typeof guidelines.mealsPerDay === 'object' ? `${guidelines.mealsPerDay.min}–${guidelines.mealsPerDay.max}` : guidelines.mealsPerDay;
   const foods = value => Array.isArray(value) && value.length ? value.join(', ') : 'Chưa có dữ liệu đối chiếu';
+  const ageBands = item.ageSpecificGuidelines && typeof item.ageSpecificGuidelines === 'object'
+    ? Object.entries(item.ageSpecificGuidelines).sort(([a], [b]) => Number(a) - Number(b))
+    : [];
   const provenance = item.provenance || {};
   const status = item.review?.status || 'Chưa có trạng thái rà soát';
   return <View style={styles.card}>
@@ -106,6 +118,15 @@ function HospitalDietCard({ item, snapshotHash }) {
     <Text style={styles.body}>Số bữa/ngày: {mealText}{guidelines.weightBasisNote ? ` · Cơ sở cân nặng: ${guidelines.weightBasisNote}` : ''}</Text>
     <Text style={styles.body}>Thực phẩm cho phép: {foods(guidelines.allowedFoods)}</Text>
     <Text style={styles.body}>Thực phẩm hạn chế/tránh: {foods(guidelines.restrictedOrAvoidedFoods)}</Text>
+    {ageBands.length > 0 ? <View>
+      <Text style={styles.sectionTitle}>Theo nhóm tuổi trẻ em ({ageBands.length} nhóm):</Text>
+      {ageBands.map(([band, bandGuide]) => {
+        const bandMacros = bandGuide?.macros || {};
+        return <Text key={band} style={styles.meta}>
+          {PEDIATRIC_AGE_LABELS[band] || `Nhóm ${band}`}: E {guidelineValue(bandGuide?.energyKcal, 'kcal')} · P {guidelineValue(bandMacros.protein, 'g')} · L {guidelineValue(bandMacros.fat, 'g')} · G {guidelineValue(bandMacros.carbohydrate, 'g')}{bandGuide?.sodiumMg ? ` · Na ${guidelineValue(bandGuide.sodiumMg, 'mg')}` : ''}
+        </Text>;
+      })}
+    </View> : null}
     <Text style={styles.source}>QĐ 2879/QĐ-BYT · 10/08/2006 · {provenance.page ? `trang ${provenance.page}` : provenance.section || provenance.note || 'Trang/mục đang chờ đối chiếu'} · TT 18/2020/TT-BYT · snapshot {(item.source?.snapshot || snapshotHash)?.slice(0, 12) || '—'} · {item.codeStatus || 'mã đang chờ xác minh'}</Text>
   </View>;
 }

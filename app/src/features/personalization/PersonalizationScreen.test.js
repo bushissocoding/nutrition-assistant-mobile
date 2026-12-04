@@ -12,7 +12,7 @@ jest.mock('expo-image-picker', () => ({
 }));
 jest.mock('../../services/health-record-ocr', () => ({ recognizeLabImage: jest.fn() }));
 
-const profile = { username: 'patient', mode: 'healthy', age: 30, heightCm: 170, weightKg: 70, gender: 'unspecified', activityLevel: 'moderate', conditionType: 'unspecified', allergies: [], hardLimits: {} };
+const profile = { username: 'patient', mode: 'patient', age: 30, heightCm: 170, weightKg: 70, gender: 'unspecified', activityLevel: 'moderate', conditionType: 'unspecified', hospitalDietCode: 'DD01-X', allergies: [], hardLimits: {} };
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -64,6 +64,7 @@ test('shows account health profile and opens the real scan consent flow', () => 
   const screen = render(<PersonalizationScreen profile={profile} onEditProfile={onEditProfile} />);
   expect(screen.getByText('170 cm')).toBeTruthy();
   expect(screen.getByText('70 kg')).toBeTruthy();
+  expect(screen.getByText(/Mã chế độ ăn tham khảo do bạn chọn: DD01-X/)).toBeTruthy();
   fireEvent.press(screen.getByText('Chỉnh sửa hồ sơ sức khỏe'));
   expect(onEditProfile).toHaveBeenCalledTimes(1);
   fireEvent.press(screen.getByText('Thêm kết quả xét nghiệm'));

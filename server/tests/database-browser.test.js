@@ -197,6 +197,11 @@ test('hospital diet search filters disease groups and non-unspecified condition 
   assert.equal(browser.searchHospitalDiets('DD01-X')[0].code, 'DD01-X');
   assert.ok(browser.searchHospitalDiets('', { conditionType: 'hypertension' }).every(record => record.conditionTypes.includes('hypertension')));
   assert.ok(browser.searchHospitalDiets('', { category: 'bệnh thận' }).length > 0);
+  const pediatricNormal = browser.searchHospitalDiets('BT-X').find(record => record.code === 'BT-X');
+  assert.ok(pediatricNormal);
+  assert.doesNotMatch(pediatricNormal.name, /suy tim/i);
+  assert.match(pediatricNormal.name, /thông thường/i);
+  assert.ok(pediatricNormal.ageSpecificGuidelines && Object.keys(pediatricNormal.ageSpecificGuidelines).length === 6);
 });
 
 test('hospital diet API is paginated and rejects invalid conditionType inputs', async t => {

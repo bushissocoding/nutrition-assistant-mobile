@@ -21,10 +21,12 @@ beforeEach(() => {
 });
 
 test('exports the current demo record locally and opens the platform share sheet', async () => {
-  const screen = render(<MedicalRecordScreen profile={{ age: 30, heightCm: 170, weightKg: 70, allergies: [], hardLimits: {} }} />);
+  const screen = render(<MedicalRecordScreen profile={{ mode: 'patient', age: 30, heightCm: 170, weightKg: 70, allergies: [], hardLimits: {}, hospitalDietCode: 'DD01-X' }} />);
+  expect(screen.getByText(/Mã chế độ ăn bệnh viện tham khảo do bạn chọn: DD01-X/)).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Xuất PDF cục bộ' }));
 
   await waitFor(() => expect(screen.getByText('Đã tạo PDF cục bộ và mở bảng chia sẻ.')).toBeTruthy());
+  expect(Print.printToFileAsync).toHaveBeenCalledWith(expect.objectContaining({ html: expect.stringContaining('DD01-X') }));
   expect(Print.printToFileAsync).toHaveBeenCalledWith(expect.objectContaining({ html: expect.stringContaining('70 kg') }));
   expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///cache/medical-record.pdf', expect.objectContaining({ mimeType: 'application/pdf' }));
 });

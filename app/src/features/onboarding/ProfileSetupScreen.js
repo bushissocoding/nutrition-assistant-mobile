@@ -52,21 +52,32 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
     let active = true;
     setHospitalDiets([]);
     setHospitalDietNotice('');
-    api.searchDatasetHospitalDiets({ conditionType: profile.conditionType, limit: 5 }, { signal: controller.signal })
+    api.searchDatasetHospitalDiets({ conditionType: profile.conditionType, limit: 20 }, { signal: controller.signal })
       .then(result => { if (active) setHospitalDiets(Array.isArray(result?.items) ? result.items : []); })
       .catch(() => { if (active) setHospitalDietNotice('Không tải được gợi ý tham khảo lúc này. Bạn vẫn có thể tự nhập hoặc bỏ qua.'); });
     return () => { active = false; controller.abort(); };
   }, [step, profile.mode, profile.conditionType]);
 
-  function setField(key, value) { setProfile(current => ({ ...current, [key]: value })); }
+  function setField(key, value) {
+    setProfile(current => ({
+      ...current,
+      [key]: value,
+      ...((key === 'mode' && value === 'healthy') || (key === 'conditionType' && value !== current.conditionType) ? { hospitalDietCode: null } : {}),
+    }));
+  }
   function toggleFlag(key) { setProfile(current => ({ ...current, redFlags: current.redFlags.includes(key) ? current.redFlags.filter(item => item !== key) : [...current.redFlags, key] })); }
   function prefillDietLimits(record) {
     const verified = record.review?.status === 'clinically-reviewed' && record.appHardLimitSuggestions && Object.keys(record.appHardLimitSuggestions).length > 0;
     const limits = verified ? record.appHardLimitSuggestions : record.demoPrefillExample?.limits;
     if (!limits || typeof limits !== 'object') return;
     const supported = Object.fromEntries(Object.entries(limits).filter(([key, range]) => NUTRIENTS.some(item => item.key === key) && range && typeof range === 'object'));
-    setLimitInputs(current => {
-      const next = { ...current };
+    const nextCode = typeof record.code === 'string' && /^[A-Z0-9-]{2,20}$/.test(record.code) ? record.code : null;
+    setLimitInputs(() => {
+      const next = {};
+      NUTRIENTS.forEach(item => {
+        next[`${item.key}Min`] = '';
+        next[`${item.key}Max`] = '';
+      });
       Object.entries(supported).forEach(([key, range]) => {
         for (const bound of ['min', 'max']) {
           const value = range[bound];
@@ -75,6 +86,7 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
       });
       return next;
     });
+    setField('hospitalDietCode', nextCode);
     setField('medicalLimitsConfirmed', false);
   }
   function toggleAllergy(option) {
@@ -160,8 +172,21 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
                 ? 'Chờ xác minh nguồn.'
                 : record.review?.status === 'clinically-reviewed'
                   ? 'Đã được chuyên môn rà soát.' : 'Chưa có trạng thái rà soát.';
-            return <View key={record.id} style={styles.referenceCard}><Text style={styles.heading}>{record.code || 'Mã chưa xác minh'} · {record.name}</Text><Text style={styles.small}>{record.diseaseGroupLabel || 'Nhóm bệnh tham khảo'} · {status} Không phải tư vấn y tế.</Text>{example && !verified ? <Text style={styles.referenceBadge}>Số liệu minh họa, chưa xác minh; không phải giới hạn y khoa.</Text> : <Text style={styles.referenceBadge}>Hướng dẫn tham khảo, cần chuyên môn xác nhận trước khi sử dụng.</Text>}{hasLimits ? <TouchableOpacity accessibilityRole="button" style={styles.prefillButton} onPress={() => prefillDietLimits(record)}><Text style={styles.prefillText}>Điền gợi ý tham khảo</Text></TouchableOpacity> : null}</View>;
+            const sourceLimits = verified ? record.appHardLimitSuggestions : example;
+            const preview = ['energyKcal', 'proteinG', 'fatG', 'carbohydrateG', 'fiberG', 'sodiumMg'].map(key => {
+              const item = NUTRIENTS.find(nutrient => nutrient.key === key);
+              const range = sourceLimits?.[key];
+              const label = ({ energyKcal: 'E', proteinG: 'P', fatG: 'L', carbohydrateG: 'G', fiberG: 'Fiber', sodiumMg: 'Natri' })[key];
+              if (!range || (range.min == null && range.max == null)) return `${label}: —`;
+              const op = ({ '<=': '≤', '>=': '≥' })[range.comparator] || range.comparator || '';
+              const formatted = range.min != null && range.max != null
+                ? `${range.min}–${range.max}`
+                : range.max != null ? `${op || '≤'}${range.max}` : `${op || '≥'}${range.min}`;
+              return `${label}: ${formatted} ${item.unit}`;
+            }).join(' · ');
+            return <View key={record.id} style={styles.referenceCard}><Text style={styles.heading}>{record.code || 'Mã chưa xác minh'} · {record.name}</Text><Text style={styles.small}>{record.diseaseGroupLabel || 'Nhóm bệnh tham khảo'} · {status} Không phải tư vấn y tế.</Text><Text testID={`hospital-diet-preview-${record.id}`} style={styles.small}>{preview}</Text>{example && !verified ? <Text style={styles.referenceBadge}>Số liệu minh họa, chưa xác minh; không phải giới hạn y khoa.</Text> : <Text style={styles.referenceBadge}>Hướng dẫn tham khảo, cần chuyên môn xác nhận trước khi sử dụng.</Text>}{hasLimits ? <TouchableOpacity accessibilityRole="button" style={styles.prefillButton} onPress={() => prefillDietLimits(record)}><Text style={styles.prefillText}>Điền gợi ý tham khảo</Text></TouchableOpacity> : null}</View>;
           })}
+          {profile.hospitalDietCode ? <TouchableOpacity accessibilityRole="button" onPress={() => setField('hospitalDietCode', null)}><Text style={styles.referenceBadge}>Mã tham khảo đã chọn: {profile.hospitalDietCode} · Bỏ chọn mã tham khảo</Text></TouchableOpacity> : null}
           {NUTRIENTS.map(nutrient => <View key={nutrient.key}><View style={styles.inputRow}><Field label={`${nutrient.label} min (${nutrient.unit})`} value={limitInputs[`${nutrient.key}Min`]} onChangeText={value => setLimitInputs(current => ({ ...current, [`${nutrient.key}Min`]: value }))} keyboardType="decimal-pad" placeholder="Min" /><Field label={`${nutrient.label} max (${nutrient.unit})`} value={limitInputs[`${nutrient.key}Max`]} onChangeText={value => setLimitInputs(current => ({ ...current, [`${nutrient.key}Max`]: value }))} keyboardType="decimal-pad" placeholder="Max" /></View>{attempted && (errors[`${nutrient.key}Min`] || errors[`${nutrient.key}Max`]) && <Text style={styles.error}>{errors[`${nutrient.key}Min`] || errors[`${nutrient.key}Max`]}</Text>}</View>)}
           <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel="Xác nhận đã đối chiếu các giới hạn với bác sĩ" accessibilityState={{ checked: profile.medicalLimitsConfirmed }} style={styles.checkRow} onPress={() => setField('medicalLimitsConfirmed', !profile.medicalLimitsConfirmed)}><View style={[styles.checkbox, profile.medicalLimitsConfirmed && styles.checkboxOn]}><Text style={styles.checkmark}>{profile.medicalLimitsConfirmed ? '✓' : ''}</Text></View><Text style={styles.checkLabel}>Tôi đã đối chiếu chỉ tiêu với hướng dẫn của bác sĩ.</Text></TouchableOpacity>{errorFor('medicalLimitsConfirmed')}</View> : <View style={styles.screening}><Text style={styles.heading}>Dấu hiệu cần lưu ý</Text><Text style={styles.small}>Đây không phải công cụ chẩn đoán. Triệu chứng nghiêm trọng cần được nhân viên y tế đánh giá.</Text>{RED_FLAG_SYMPTOMS.map(item => <TouchableOpacity key={item.key} accessibilityRole="checkbox" accessibilityLabel={item.label} accessibilityState={{ checked: profile.redFlags.includes(item.key) }} style={styles.checkRow} onPress={() => toggleFlag(item.key)}><View style={[styles.checkbox, profile.redFlags.includes(item.key) && styles.checkboxOn]}><Text style={styles.checkmark}>{profile.redFlags.includes(item.key) ? '✓' : ''}</Text></View><Text style={styles.checkLabel}>{item.label}</Text></TouchableOpacity>)}
           <Text style={styles.label}>Ghi chú tùy chọn</Text><TextInput accessibilityLabel="Triệu chứng hoặc ghi chú (tùy chọn)" value={profile.symptomNotes} onChangeText={value => setField('symptomNotes', value)} style={[styles.input, styles.multiline]} multiline maxLength={501} placeholder="Chỉ dùng nội dung tổng hợp" />{errorFor('symptomNotes')}{hasRedFlag && <Text accessibilityRole="alert" style={styles.error}>Đã đánh dấu dấu hiệu cảnh báo. App không tạo thực đơn cho hồ sơ này.</Text>}</View>}

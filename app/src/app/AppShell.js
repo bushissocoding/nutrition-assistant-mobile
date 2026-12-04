@@ -271,6 +271,7 @@ function AppShellContent() {
       weightKg: Number(nextProfile.weightKg),
       activityLevel: nextProfile.activityLevel,
       conditionType: nextProfile.conditionType,
+      hospitalDietCode: nextProfile.mode === 'patient' ? nextProfile.hospitalDietCode || null : null,
       allergies: nextProfile.allergies,
       symptomNotes: nextProfile.symptomNotes,
       redFlags: nextProfile.redFlags,

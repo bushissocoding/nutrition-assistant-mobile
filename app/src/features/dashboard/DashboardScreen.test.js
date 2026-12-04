@@ -138,3 +138,20 @@ test('shows an explicit empty-history state and no fabricated nutrient values', 
   expect(screen.getAllByText('— g')).toHaveLength(4);
   expect(screen.queryAllByTestId('chart-bar')).toHaveLength(0);
 });
+
+test('shows optional hospitalDietCode reference inside confirmed targets card when present', async () => {
+  api.getMyPersonalization.mockResolvedValueOnce({ preferences: { trackConfirmedTargets: true } });
+  const screen = render(
+    <DashboardScreen
+      profile={{
+        mode: 'patient',
+        medicalLimitsConfirmed: true,
+        hospitalDietCode: 'DD01-X',
+        hardLimits: { energyKcal: { min: 1500, max: 1700 } },
+      }}
+      diaryTotals={{ energyKcal: 1600 }}
+      diaryHasEntries
+    />,
+  );
+  expect(await screen.findByText(/Mã chế độ ăn tham khảo: DD01-X/)).toBeTruthy();
+});

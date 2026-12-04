@@ -159,6 +159,7 @@ export default function DashboardScreen({ profile, diaryTotals = {}, diary = [],
 
     {confirmedTargets.length > 0 && <View accessibilityLabel="Đối chiếu giới hạn do bạn xác nhận" style={styles.targetCard}>
       <Text accessibilityRole="header" style={styles.chartTitle}>Đối chiếu giới hạn đã xác nhận</Text>
+      {profile?.hospitalDietCode ? <Text style={styles.chartNotice}>Mã chế độ ăn tham khảo: {profile.hospitalDietCode} (chỉ là ngữ cảnh tham khảo; đối chiếu theo giới hạn bạn đã xác nhận).</Text> : null}
       <Text style={styles.chartNotice}>Các khoảng do bạn nhập trong hồ sơ; đây là phép đối chiếu nhật ký, không phải đánh giá y tế.</Text>
       {confirmedTargets.map(nutrient => {
         const range = profile.hardLimits[nutrient.key];

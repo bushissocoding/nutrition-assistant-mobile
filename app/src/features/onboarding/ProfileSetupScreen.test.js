@@ -42,17 +42,50 @@ test('uses the shared page inset without a duplicate wizard offset', () => {
 });
 
 test('shows a diabetes hospital reference and demo prefill without confirming medical limits', async () => {
-  api.searchDatasetHospitalDiets.mockResolvedValue({ items: [{ id: 'dd01-x', code: 'DD01-X', name: 'Chế độ ăn đái tháo đường', diseaseGroupLabel: 'Đái tháo đường', review: { status: 'pending-source-verification' }, appHardLimitSuggestions: {}, demoPrefillExample: { disclaimer: 'Minh họa tổng hợp.', limits: { energyKcal: { min: 1800, max: 2200 }, carbohydrateG: { max: 250 }, unknownNutrient: { max: 9 } } } }] });
-  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1', age: '30', heightCm: '170', weightKg: '65' }} onComplete={jest.fn()} />);
+  api.searchDatasetHospitalDiets.mockResolvedValue({ items: [{ id: 'dd01-x', code: 'DD01-X', name: 'Chế độ ăn đái tháo đường', diseaseGroupLabel: 'Đái tháo đường', review: { status: 'pending-source-verification' }, appHardLimitSuggestions: {}, demoPrefillExample: { disclaimer: 'Minh họa tổng hợp.', limits: { energyKcal: { min: 1800, max: 2200 }, proteinG: { min: 50 }, fatG: { max: 60 }, carbohydrateG: { max: 250 }, fiberG: { min: 20 }, sodiumMg: { max: 2000 }, unknownNutrient: { max: 9 } } } }] });
+  const onComplete = jest.fn();
+  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1', age: '30', heightCm: '170', weightKg: '65' }} onComplete={onComplete} />);
   openPatientDietStep(screen);
   expect(await screen.findByText(/DD01-X/)).toBeTruthy();
   expect(screen.getByText(/Số liệu minh họa, chưa xác minh/)).toBeTruthy();
-  expect(api.searchDatasetHospitalDiets).toHaveBeenCalledWith({ conditionType: 'diabetes', limit: 5 }, { signal: expect.anything() });
+  expect(api.searchDatasetHospitalDiets).toHaveBeenCalledWith({ conditionType: 'diabetes', limit: 20 }, { signal: expect.anything() });
   fireEvent.press(screen.getByRole('button', { name: 'Điền gợi ý tham khảo' }));
   expect(screen.getByLabelText('Năng lượng min (kcal)').props.value).toBe('1800');
   expect(screen.getByLabelText('Năng lượng max (kcal)').props.value).toBe('2200');
   expect(screen.getByLabelText('Tinh bột (Glucid) max (g)').props.value).toBe('250');
   expect(screen.getByLabelText('Xác nhận đã đối chiếu các giới hạn với bác sĩ').props.accessibilityState.checked).toBe(false);
+  expect(screen.getByTestId('hospital-diet-preview-dd01-x').props.children).toMatch(/E: 1800–2200 kcal · P: ≥50 g · L: ≤60 g · G: ≤250 g · Fiber: ≥20 g · Natri: ≤2000 mg/);
+  expect(screen.getByText(/Mã tham khảo đã chọn: DD01-X/)).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: /Bỏ chọn mã tham khảo/ }));
+  expect(screen.queryByText(/Mã tham khảo đã chọn: DD01-X/)).toBeNull();
+});
+
+test('clears stale nutrient inputs when switching prefill diet and clears code when changing condition', async () => {
+  api.searchDatasetHospitalDiets.mockResolvedValue({
+    items: [
+      { id: 'dd01-x', code: 'DD01-X', name: 'Đái tháo đường 1', diseaseGroupLabel: 'Đái tháo đường', review: { status: 'source-verified-awaiting-clinical' }, appHardLimitSuggestions: {}, demoPrefillExample: { limits: { energyKcal: { min: 1500, max: 1700 }, fiberG: { min: 20, max: 25 } } } },
+      { id: 'dd03-x', code: 'DD03-X', name: 'Đái tháo đường 3', diseaseGroupLabel: 'Đái tháo đường', review: { status: 'source-verified-awaiting-clinical' }, appHardLimitSuggestions: {}, demoPrefillExample: { limits: { energyKcal: { min: 1800, max: 1900 }, sodiumMg: { max: 2000, comparator: '<=' } } } },
+    ],
+  });
+  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1', age: '30', heightCm: '170', weightKg: '65' }} onComplete={jest.fn()} />);
+  openPatientDietStep(screen);
+  expect(await screen.findByText(/DD03-X/)).toBeTruthy();
+
+  const buttons = screen.getAllByRole('button', { name: 'Điền gợi ý tham khảo' });
+  fireEvent.press(buttons[0]);
+  expect(screen.getByLabelText('Chất xơ min (g)').props.value).toBe('20');
+  expect(screen.getByText(/Mã tham khảo đã chọn: DD01-X/)).toBeTruthy();
+
+  fireEvent.press(buttons[1]);
+  expect(screen.getByLabelText('Chất xơ min (g)').props.value).toBe('');
+  expect(screen.getByLabelText('Chất xơ max (g)').props.value).toBe('');
+  expect(screen.getByLabelText('Natri max (mg)').props.value).toBe('2000');
+  expect(screen.getByText(/Mã tham khảo đã chọn: DD03-X/)).toBeTruthy();
+
+  fireEvent.press(screen.getByRole('button', { name: 'Quay lại bước trước' }));
+  fireEvent.press(screen.getByRole('radio', { name: 'Tăng huyết áp' }));
+  fireEvent.press(screen.getByText(/Tiếp tục/));
+  expect(screen.queryByText(/Mã tham khảo đã chọn: DD03-X/)).toBeNull();
 });
 
 test('shows source-verified status as awaiting clinical review', async () => {

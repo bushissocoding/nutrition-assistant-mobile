@@ -146,11 +146,47 @@ def merge_continuation(record, cells, page_no):
         pages.append(page_no)
 
 
+def extract_index_names(pdf):
+    """Extract canonical diet names from Part III (pages 70-80)."""
+    names = {}
+    in_pediatric = False
+    current_ped_name = None
+    for page_no in range(70, min(81, len(pdf.pages) + 1)):
+        page = pdf.pages[page_no - 1]
+        text = page.extract_text() or ""
+        if "Danh mục và ký hiệu chế độ ăn của trẻ em" in text or "chế độ ăn cho trẻ em" in text.lower():
+            in_pediatric = True
+        for table in page.extract_tables():
+            for row in table:
+                if not row or len(row) < 3:
+                    continue
+                name = re.sub(r"\s+", " ", str(row[1] or "")).strip().rstrip(":")
+                code_cell = re.sub(r"\s+", "", str(row[2] or "")).upper()
+                if in_pediatric and name and not name.startswith("Nhóm") and name != "Chế độ ăn trong bệnh viện":
+                    current_ped_name = name
+                match = re.search(r"([1-6]?[A-Z]{2}\d{0,2}-X)", code_cell)
+                if not match:
+                    continue
+                raw = match.group(1)
+                if raw[0].isdigit():
+                    in_pediatric = True
+                    family = "PED-TN10-X" if raw[1:] == "TN10-X" else raw[1:]
+                    if current_ped_name:
+                        names.setdefault(family, current_ped_name)
+                elif name:
+                    if raw in ("BT01-X", "BT02-X"):
+                        names[raw] = f"Chế độ ăn thông thường ({name})"
+                    else:
+                        names.setdefault(raw, name)
+    return names
+
+
 def main():
     raw_pdf = PDF.read_bytes()
     with pdfplumber.open(PDF) as pdf:
         if len(pdf.pages) != 81:
             raise ValueError(f"Expected 81 PDF pages, found {len(pdf.pages)}")
+        index_names = extract_index_names(pdf)
         records = {}
         previous_page_record = None
         for page_no, page in enumerate(pdf.pages[:69], 1):
@@ -221,11 +257,12 @@ def main():
                     anomaly = "The pediatric TN10-X family overlaps adult TN10-X; PED- disambiguates the canonical catalog code while source age codes remain preserved."
                 category, label = GROUPS.get(prefix, (prefix.lower(), prefix))
                 raw_cells = [principle, *[str(cell or "") for cell in row]]
-                name = None
-                # Use the nearest numbered diet heading in the PDF text as a readable label.
-                headings = re.findall(r"(?m)^\s*\d+[.)]\s+([^\n:]+)\s*:?[ \t]*$", before)
-                if headings:
-                    name = headings[-1].strip().rstrip(":")
+                name = index_names.get(code)
+                if not name:
+                    # Fallback to the nearest numbered diet heading in the PDF text.
+                    headings = re.findall(r"(?m)^\s*\d+[.)]\s+([^\n:]+)\s*:?[ \t]*$", before)
+                    if headings:
+                        name = headings[-1].strip().rstrip(":")
                 if not name:
                     name = f"Chế độ ăn {label} · {raw_code}"
                 canonical = re.sub(r"[^a-z0-9]+", "-", code.lower()).strip("-")

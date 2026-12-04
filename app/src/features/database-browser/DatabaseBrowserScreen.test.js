@@ -125,3 +125,39 @@ test('ignores a late load-more response after switching datasets', async () => {
   expect(screen.queryByText('Dữ liệu cũ')).toBeNull();
   expect(screen.getByText('Mực hấp')).toBeTruthy();
 });
+
+test('renders pediatric age-specific guidelines when present on a hospital diet card', async () => {
+  api.searchDatasetHospitalDiets.mockResolvedValueOnce({
+    items: [{
+      id: 'bt-x',
+      code: 'BT-X',
+      codeStatus: 'verified-code',
+      name: 'Chế độ ăn thông thường',
+      diseaseGroup: 'general',
+      diseaseGroupLabel: 'Thông thường',
+      feedingRoute: 'oral',
+      dietConsistency: 'unspecified',
+      review: { status: 'source-verified-awaiting-clinical' },
+      provenance: { page: 34 },
+      guidelines: {
+        energyKcal: { min: 620, max: 620, unit: 'kcal' },
+        macros: {
+          protein: { min: 21, max: 21, unit: 'g/day' },
+          fat: { min: 36, max: 40, unit: 'g/day' },
+          carbohydrate: { min: 44, max: 53, unit: 'g/day' },
+        },
+        mealsPerDay: 8,
+      },
+      ageSpecificGuidelines: {
+        1: { energyKcal: { min: 620, max: 620 }, macros: { protein: { min: 21, max: 21 }, fat: { min: 36, max: 40 }, carbohydrate: { min: 44, max: 53 } } },
+        3: { energyKcal: { min: 1300, max: 1300 }, macros: { protein: { min: 35, max: 40 }, fat: { min: 35, max: 45 }, carbohydrate: { min: 190, max: 210 } }, sodiumMg: { min: 325, max: 650 } },
+      },
+    }],
+    pagination: { limit: 30, offset: 0, total: 1, hasMore: false },
+  });
+  const screen = render(<DatabaseBrowserScreen onBack={jest.fn()} />);
+  fireEvent.press(screen.getByRole('tab', { name: /Chế độ ăn BV/ }));
+  expect(await screen.findByText(/Theo nhóm tuổi trẻ em \(2 nhóm\)/)).toBeTruthy();
+  expect(screen.getByText(/Nhóm 1 \(<6 tháng\): E 620–620 kcal/)).toBeTruthy();
+  expect(screen.getByText(/Nhóm 3 \(1–3 tuổi\): E 1\.300–1\.300 kcal.*Na 325–650 mg/)).toBeTruthy();
+});
