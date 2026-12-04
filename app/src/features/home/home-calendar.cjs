@@ -61,7 +61,9 @@ function getMonthDateOptions(key, _createdAt, today = new Date()) {
   const todayMonth = parseMonth(localDateKey(today));
   if (selectedMonth.year > todayMonth.year || (selectedMonth.year === todayMonth.year && selectedMonth.month > todayMonth.month)) return [];
 
-  const lastDay = new Date(selectedMonth.year, selectedMonth.month, 0).getDate();
+  const monthLastDay = new Date(selectedMonth.year, selectedMonth.month, 0).getDate();
+  const isCurrentMonth = selectedMonth.year === todayMonth.year && selectedMonth.month === todayMonth.month;
+  const lastDay = isCurrentMonth ? Math.min(monthLastDay, today.getDate()) : monthLastDay;
   return Array.from({ length: lastDay }, (_, index) => `${key}-${String(index + 1).padStart(2, '0')}`);
 }
 

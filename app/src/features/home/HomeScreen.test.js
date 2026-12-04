@@ -91,6 +91,13 @@ test('opens account-bounded month options and changes Home month without navigat
   expect(onNavigate).not.toHaveBeenCalled();
 });
 
+test('does not offer future days in the current month on Home', () => {
+  const screen = render(<HomeScreen onNavigate={jest.fn()} today={calendarToday} />);
+
+  expect(screen.getByRole('tab', { name: `${formatWeekdayLabel(new Date(2026, 10, 25, 12))} 25` })).toBeTruthy();
+  expect(screen.queryByRole('tab', { name: `${formatWeekdayLabel(new Date(2026, 10, 26, 12))} 26` })).toBeNull();
+});
+
 test('closes the month list when tapping outside it', () => {
   const screen = render(<HomeScreen onNavigate={jest.fn()} />);
 
