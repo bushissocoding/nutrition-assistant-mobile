@@ -86,11 +86,12 @@ function guidelineValue(value, unit) {
 function HospitalDietCard({ item, snapshotHash }) {
   const guidelines = item.guidelines || {};
   const macros = guidelines.macros || {};
-  const macroText = ['protein', 'carbohydrate', 'fat'].map(key => {
+  const macroText = ['protein', 'fat', 'carbohydrate'].map(key => {
     const range = macros[key] || {};
-    const amount = range.min == null && range.max == null ? null : `${range.min == null ? '—' : formatAmount(range.min)}–${range.max == null ? '—' : formatAmount(range.max)}`;
-    return `${key === 'protein' ? 'Đạm' : key === 'carbohydrate' ? 'Tinh bột' : 'Chất béo'}: ${amount === null ? 'Chưa có dữ liệu đối chiếu' : `${amount} ${range.unit || ''}`}`;
+    return `${key === 'protein' ? 'P (g)' : key === 'carbohydrate' ? 'G (g)' : 'L (g)'}: ${guidelineValue(range, range.unit || 'g/day')}`;
   }).join(' · ');
+  const mealText = guidelines.mealsPerDay == null ? 'Chưa có dữ liệu đối chiếu'
+    : typeof guidelines.mealsPerDay === 'object' ? `${guidelines.mealsPerDay.min}–${guidelines.mealsPerDay.max}` : guidelines.mealsPerDay;
   const foods = value => Array.isArray(value) && value.length ? value.join(', ') : 'Chưa có dữ liệu đối chiếu';
   const provenance = item.provenance || {};
   const status = item.review?.status || 'Chưa có trạng thái rà soát';
@@ -98,9 +99,11 @@ function HospitalDietCard({ item, snapshotHash }) {
     <View style={styles.dietBadgeRow}><Text style={styles.dietCode}>{item.code || 'Mã chưa xác minh'}</Text><Text style={styles.reviewBadge}>{item.codeStatus || 'Mã chưa xác minh'}</Text><Text style={styles.reviewBadge}>{status}</Text></View>
     <Text accessibilityRole="header" style={styles.cardTitle}>{item.name}</Text>
     <Text style={styles.meta}>{item.diseaseGroupLabel || item.diseaseGroup || 'Nhóm bệnh chưa xác định'} · Đường nuôi: {item.feedingRoute || 'Chưa có dữ liệu đối chiếu'} · Độ đặc: {item.dietConsistency || 'Chưa có dữ liệu đối chiếu'}</Text>
-    <Text style={styles.nutrition}>Năng lượng: {guidelineValue(guidelines.energyKcal, 'kcal')} · Chất xơ: {guidelineValue(guidelines.fiberG, 'g')} · Natri: {guidelineValue(guidelines.sodiumMg, 'mg')} · Dịch: {guidelineValue(guidelines.fluidMl, 'ml')}</Text>
+    <Text style={styles.nutrition}>Năng lượng (E): {guidelineValue(guidelines.energyKcal, 'kcal')} · Chất xơ: {guidelineValue(guidelines.fiberG, 'g')} · Natri: {guidelineValue(guidelines.sodiumMg, 'mg')} · Dịch: {guidelineValue(guidelines.fluidMl, 'ml')}</Text>
     {guidelines.kaliMg || guidelines.phosphatMg || guidelines.cholesterolMg ? <Text style={styles.nutrition}>Kali: {guidelineValue(guidelines.kaliMg, 'mg')} · Phosphat: {guidelineValue(guidelines.phosphatMg, 'mg')} · Cholesterol: {guidelineValue(guidelines.cholesterolMg, 'mg')}</Text> : null}
     <Text style={styles.body}>{macroText}</Text>
+    {guidelines.macroPrinciples?.length ? <Text style={styles.body}>Nguyên tắc P/L/G: {guidelines.macroPrinciples.join(' · ')}</Text> : null}
+    <Text style={styles.body}>Số bữa/ngày: {mealText}{guidelines.weightBasisNote ? ` · Cơ sở cân nặng: ${guidelines.weightBasisNote}` : ''}</Text>
     <Text style={styles.body}>Thực phẩm cho phép: {foods(guidelines.allowedFoods)}</Text>
     <Text style={styles.body}>Thực phẩm hạn chế/tránh: {foods(guidelines.restrictedOrAvoidedFoods)}</Text>
     <Text style={styles.source}>QĐ 2879/QĐ-BYT · 10/08/2006 · {provenance.page ? `trang ${provenance.page}` : provenance.section || provenance.note || 'Trang/mục đang chờ đối chiếu'} · TT 18/2020/TT-BYT · snapshot {(item.source?.snapshot || snapshotHash)?.slice(0, 12) || '—'} · {item.codeStatus || 'mã đang chờ xác minh'}</Text>

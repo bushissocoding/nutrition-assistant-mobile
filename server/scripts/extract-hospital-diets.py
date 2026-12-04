@@ -49,13 +49,16 @@ def extract_values(cells):
     text = "\n".join(str(cell or "") for cell in cells)
     guidelines = {"energyKcal": None, "macros": {
         "protein": {"min": None, "max": None, "unit": "g/day"},
-        "carbohydrate": {"min": None, "max": None, "unit": "% energy"},
-        "fat": {"min": None, "max": None, "unit": "% energy"}},
+        "carbohydrate": {"min": None, "max": None, "unit": "g/day"},
+        "fat": {"min": None, "max": None, "unit": "g/day"}},
+        "macroPrinciples": [],
         "fiberG": None, "sodiumMg": None, "fluidMl": None,
         "allowedFoods": [], "restrictedOrAvoidedFoods": [],
         "mealDistributionNote": None, "contraindicationsOrExceptions": []}
-    fields = [(r"E\s*\(\s*kcal\s*\)\s*:\s*([^\n]+)", "energyKcal", "kcal"),
-              (r"P\s*\(\s*g\s*\)\s*:\s*([^\n]+)", "proteinG", "g"),
+    fields = [(r"E\s*\(\s*kcal\s*\)\s*[:;]\s*([^\n]+)", "energyKcal", "kcal"),
+              (r"P\s*\(\s*g\s*\)\s*[:;]\s*([^\n]+)", "proteinG", "g"),
+              (r"L\s*\(\s*g\s*\)\s*[:;]\s*([^\n]+)", "fatG", "g"),
+              (r"G\s*\(\s*g\s*\)\s*[:;]\s*([^\n]+)", "carbohydrateG", "g"),
               (r"Natri\s*\(\s*mg\s*\)\s*:\s*([^\n]+)", "sodiumMg", "mg"),
               (r"Kali\s*\(\s*mg\s*\)\s*:\s*([^\n]+)", "kaliMg", "mg"),
               (r"Phosphat\s*\(\s*mg\s*\)\s*:\s*([^\n]+)", "phosphatMg", "mg"),
@@ -67,9 +70,9 @@ def extract_values(cells):
             value = value_range(found.group(1), unit)
             if key in ("energyKcal", "fiberG"):
                 guidelines[key] = value
-            elif key == "proteinG":
+            elif key in ("proteinG", "fatG", "carbohydrateG"):
                 value["unit"] = "g/day"
-                guidelines["macros"]["protein"] = value
+                guidelines["macros"][{"proteinG": "protein", "fatG": "fat", "carbohydrateG": "carbohydrate"}[key]] = value
             else:
                 guidelines[key] = value
     fluid = re.search(r"Nước\s*\(\s*l\s*\)\s*:\s*([^\n]+)", text, re.I)
@@ -78,17 +81,30 @@ def extract_values(cells):
         amount["min"] = amount["min"] * 1000 if amount["min"] is not None else None
         amount["max"] = amount["max"] * 1000 if amount["max"] is not None else None
         guidelines["fluidMl"] = amount
-    meals = re.search(r"Số bữa ăn\s*:\s*([\d -]+)\s*bữa", text, re.I)
-    meal_counts = [int(value) for value in re.findall(r"\d+", meals.group(1))] if meals else []
+    meals = re.search(r"(?:Số bữa(?: ăn)?\s*:\s*([\d -]+)\s*bữa|Nên ăn nhiều bữa trong ngày[^\n]*?(\d+)\s*bữa)", text, re.I)
+    meal_counts = [int(value) for value in re.findall(r"\d+", next((group for group in meals.groups() if group), ""))] if meals else []
+    if not meal_counts and re.search(r"Chia nhỏ bữa ăn", text, re.I):
+        guidelines["mealDistributionNote"] = re.search(r"[^\n]*Chia nhỏ bữa ăn[^\n]*", text, re.I).group(0).strip()
     guidelines["mealsPerDay"] = ({"min": meal_counts[0], "max": meal_counts[-1]} if len(meal_counts) > 1
                                   else meal_counts[0] if meal_counts else None)
-    basis = "cân nặng lý tưởng" if "cân nặng lý tưởng" in text.lower() else None
+    basis_match = re.search(r"cân nặng (lý tưởng|khô|hiện tại)", text, re.I)
+    basis = f"cân nặng {basis_match.group(1).lower()}" if basis_match else None
     guidelines["weightBasisNote"] = basis
-    for pattern, key in [(r"Glucid\s*:\s*(\d+(?:[,.]\d+)?\s*(?:-|đến)\s*\d+(?:[,.]\d+)?\s*%)", "carbohydrate"),
-                         (r"Lipid\s*:\s*(\d+(?:[,.]\d+)?\s*(?:-|đến)\s*\d+(?:[,.]\d+)?\s*%)", "fat")]:
-        found = re.search(pattern, text, re.I)
-        if found:
-            guidelines["macros"][key] = value_range(found.group(1).replace("%", ""), "% energy")
+    principles = []
+    for match in re.finditer(r"(?:^|\n)\s*[-+]\s*((?:Protid|Protein|Lipid|Chất béo|Glucid)\s*:[\s\S]*?)(?=\n\s*[-+]\s|$)", text, re.I):
+        principles.append(re.sub(r"\s+", " ", match.group(1)).strip())
+    guidelines["macroPrinciples"] = list(dict.fromkeys(principles))
+    flattened = re.sub(r"\s+", " ", text)
+    for pattern in (r"Nên sử dụng\s+([^.;]+)", r"Sử dụng\s+([^.;]+)", r"Thực phẩm\s*:\s*([^.;]+)"):
+        guidelines["allowedFoods"].extend(match.group(1).strip(" ,") for match in re.finditer(pattern, flattened, re.I))
+    for pattern in (r"Hạn chế\s+((?:các\s+)?thực phẩm\s+[^.;]+)",
+                    r"Hạn chế ăn\s+([^.;]+)",
+                    r"Không dùng\s+([^.;]+)", r"Không nên ăn\s+([^.;]+)", r"Tránh\s+([^.;]+)"):
+        guidelines["restrictedOrAvoidedFoods"].extend(match.group(1).strip(" ,") for match in re.finditer(pattern, flattened, re.I))
+    for pattern in (r"Chống chỉ định\s*:?\s*([^.;]+)", r"Ngoại trừ\s+([^.;]+)", r"Trừ trường hợp\s+([^.;]+)"):
+        guidelines["contraindicationsOrExceptions"].extend(match.group(1).strip(" ,") for match in re.finditer(pattern, flattened, re.I))
+    for key in ("allowedFoods", "restrictedOrAvoidedFoods"):
+        guidelines[key] = list(dict.fromkeys(value for value in guidelines[key] if value))
     return guidelines
 
 
@@ -96,14 +112,26 @@ def merge_continuation(record, cells, page_no):
     """Merge values from an uncoded table fragment at the next page top."""
     target = record["guidelines"]
     continuation = extract_values(cells)
+    fragment_text = "\n".join(str(cell or "") for cell in cells).lower()
+    if "đường uống" in fragment_text and ("qua sonde" in fragment_text or "đường tĩnh mạch" in fragment_text):
+        record["feedingRoute"] = "mixed"
+    elif "sonde" in fragment_text or "qua ống thông" in fragment_text:
+        record["feedingRoute"] = "enteral-tube"
+    elif "đường tĩnh mạch" in fragment_text or "nuôi dưỡng ngoài đường tiêu hóa" in fragment_text:
+        record["feedingRoute"] = "parenteral"
+    if "lỏng" in fragment_text:
+        record["dietConsistency"] = "liquid"
+    elif "mềm" in fragment_text:
+        record["dietConsistency"] = "soft"
+    elif "ăn bình thường" in fragment_text or "chế độ ăn thường" in fragment_text:
+        record["dietConsistency"] = "normal"
     for key, value in continuation.items():
         if key == "macros":
             for macro, macro_range in value.items():
                 if macro_range.get("min") is not None or macro_range.get("max") is not None:
                     target["macros"][macro] = macro_range
-        elif key in {"allowedFoods", "restrictedOrAvoidedFoods", "contraindicationsOrExceptions"}:
-            if value and not target.get(key):
-                target[key] = value
+        elif key in {"allowedFoods", "restrictedOrAvoidedFoods", "contraindicationsOrExceptions", "macroPrinciples"}:
+            target[key] = list(dict.fromkeys([*target.get(key, []), *value]))
         elif isinstance(value, dict) and (value.get("min") is not None or value.get("max") is not None):
             target[key] = value
         elif isinstance(value, (int, str)) and value:
@@ -202,6 +230,13 @@ def main():
                     name = f"Chế độ ăn {label} · {raw_code}"
                 canonical = re.sub(r"[^a-z0-9]+", "-", code.lower()).strip("-")
                 guideline = extract_values(raw_cells)
+                principle_text = "\n".join(str(cell or "") for cell in raw_cells).lower()
+                feeding_route = ("mixed" if "đường uống" in principle_text and ("qua sonde" in principle_text or "đường tĩnh mạch" in principle_text)
+                                 else "enteral-tube" if "sonde" in principle_text or "qua ống thông" in principle_text
+                                 else "parenteral" if "đường tĩnh mạch" in principle_text or "nuôi dưỡng ngoài đường tiêu hóa" in principle_text
+                                 else "oral")
+                diet_consistency = ("liquid" if "lỏng" in principle_text else "soft" if "mềm" in principle_text
+                                    else "normal" if "ăn bình thường" in principle_text or "chế độ ăn thường" in principle_text else "unspecified")
                 provenance_section = "pediatric" if child else "adult"
                 source_anomaly = None
                 if raw_code == "VT06-X":
@@ -212,7 +247,7 @@ def main():
                     "id": canonical, "code": code, "codeStatus": "verified-code", "name": name,
                     "diseaseGroup": category, "diseaseGroupLabel": label,
                     "conditionTypes": [],
-                    "ageGroup": ("pediatric" if child else "adult"), "feedingRoute": "oral", "dietConsistency": "unspecified",
+                    "ageGroup": ("pediatric" if child else "adult"), "feedingRoute": feeding_route, "dietConsistency": diet_consistency,
                     "provenance": {"documentNumber": "2879/QĐ-BYT", "page": page_no, "section": provenance_section,
                                    "tableRef": f"{provenance_section}-diet-table", "extractedBy": "server/scripts/extract-hospital-diets.py",
                                    "note": "Transcribed from the local 2879/QĐ-BYT PDF; pending qualified clinical review."},
@@ -238,8 +273,10 @@ def main():
                     if protein:
                         protein = dict(protein, unit="g")
                     limits = {key: value for key, value in [("energyKcal", guideline.get("energyKcal")),
-                             ("proteinG", protein), ("fiberG", guideline.get("fiberG")),
-                             ("sodiumMg", guideline.get("sodiumMg"))]
+                             ("proteinG", protein),
+                             ("carbohydrateG", dict(guideline["macros"]["carbohydrate"], unit="g")),
+                             ("fatG", dict(guideline["macros"]["fat"], unit="g")),
+                             ("fiberG", guideline.get("fiberG")), ("sodiumMg", guideline.get("sodiumMg"))]
                               if isinstance(value, dict) and (value.get("min") is not None or value.get("max") is not None)}
                     record["demoPrefillExample"] = {"disclaimer": "Minh họa từ cơ cấu khẩu phần tham chiếu 50–55 kg của tài liệu; cần bác sĩ xác nhận và không phải giới hạn y khoa.", "limits": limits}
                 existing = records.get(code)
@@ -264,8 +301,10 @@ def main():
             protein = guidelines.get("macros", {}).get("protein")
             protein = dict(protein, unit="g") if protein else None
             limits = {key: value for key, value in [("energyKcal", guidelines.get("energyKcal")),
-                     ("proteinG", protein), ("fiberG", guidelines.get("fiberG")),
-                     ("sodiumMg", guidelines.get("sodiumMg"))]
+                     ("proteinG", protein),
+                     ("carbohydrateG", dict(guidelines["macros"]["carbohydrate"], unit="g")),
+                     ("fatG", dict(guidelines["macros"]["fat"], unit="g")),
+                     ("fiberG", guidelines.get("fiberG")), ("sodiumMg", guidelines.get("sodiumMg"))]
                       if isinstance(value, dict) and (value.get("min") is not None or value.get("max") is not None)}
             record["demoPrefillExample"]["limits"] = limits
         # The first adult pages and pediatric pages share some printed code errors; keep one canonical code.

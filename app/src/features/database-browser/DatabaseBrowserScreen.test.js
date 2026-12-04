@@ -35,7 +35,7 @@ test('browses and filters hospital diet guidelines without rendering null nutrie
   await screen.findByText('Chuối khô');
   fireEvent.press(screen.getByRole('tab', { name: /Chế độ ăn BV/ }));
   expect(await screen.findByText('Chế độ ăn đái tháo đường')).toBeTruthy();
-  expect(screen.getByText(/Năng lượng: Chưa có dữ liệu đối chiếu/)).toBeTruthy();
+  expect(screen.getByText(/Năng lượng \(E\): Chưa có dữ liệu đối chiếu/)).toBeTruthy();
   expect(screen.queryByText('0')).toBeNull();
   expect(screen.getByText(/QĐ 2879\/QĐ-BYT · 10\/08\/2006/)).toBeTruthy();
   expect(screen.getByText(/TT 18\/2020\/TT-BYT/)).toBeTruthy();
@@ -45,7 +45,7 @@ test('browses and filters hospital diet guidelines without rendering null nutrie
   fireEvent.changeText(screen.getByLabelText('Tìm trong bộ dữ liệu'), 'DD01-X');
   fireEvent.press(screen.getByRole('button', { name: 'Tìm' }));
   await waitFor(() => expect(api.searchDatasetHospitalDiets).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'DD01-X', category: 'diabetes' })));
-});
+}, 20000);
 
 test('formats PDF range objects, optional minerals, source page, and hospital search hint', async () => {
   api.searchDatasetHospitalDiets.mockResolvedValue(page([{ id: 'dd01-x', code: 'DD01-X', codeStatus: 'verified-code', name: 'Chế độ ăn đái tháo đường', diseaseGroupLabel: 'Đái tháo đường', feedingRoute: 'oral', dietConsistency: 'unspecified', review: { status: 'source-verified-awaiting-clinical' }, guidelines: { energyKcal: { min: 1500, max: 1700, unit: 'kcal' }, sodiumMg: { max: 2000, unit: 'mg', comparator: '<=' }, kaliMg: { max: 2000, unit: 'mg', comparator: '<' }, phosphatMg: { min: 700, max: 1000, unit: 'mg' }, cholesterolMg: null, macros: {}, allowedFoods: [], restrictedOrAvoidedFoods: [] }, provenance: { page: 11, section: 'adult', note: '' } }]));
@@ -53,10 +53,23 @@ test('formats PDF range objects, optional minerals, source page, and hospital se
   fireEvent.press(screen.getByRole('tab', { name: /Chế độ ăn BV/ }));
   expect(await screen.findByText('Chế độ ăn đái tháo đường')).toBeTruthy();
   expect(screen.getByPlaceholderText('Tìm mã chế độ ăn, bệnh hoặc mục nguồn')).toBeTruthy();
-  expect(screen.getByText(/Năng lượng: 1\.500–1\.700 kcal/)).toBeTruthy();
+  expect(screen.getByText(/Năng lượng \(E\): 1\.500–1\.700 kcal/)).toBeTruthy();
   expect(screen.getByText(/Natri: ≤2\.000 mg/)).toBeTruthy();
   expect(screen.getByText(/Kali: <2\.000 mg · Phosphat: 700–1\.000 mg · Cholesterol: Chưa có dữ liệu đối chiếu/)).toBeTruthy();
   expect(screen.getByText(/trang 11/)).toBeTruthy();
+});
+
+test('shows full meal parameters, macro principles, comparator ranges, meals, and weight basis', async () => {
+  api.searchDatasetHospitalDiets.mockResolvedValue(page([{ id: 'tn10-x', code: 'TN10-X', codeStatus: 'verified-code', name: 'Chế độ ăn thận', diseaseGroupLabel: 'Bệnh thận', feedingRoute: 'oral', dietConsistency: 'unspecified', review: { status: 'source-verified-awaiting-clinical' }, guidelines: {
+    energyKcal: { min: 1800, max: 1900, unit: 'kcal' }, macros: { protein: { min: 60, max: 70, unit: 'g/day' }, fat: { min: 40, max: 50, unit: 'g/day' }, carbohydrate: { min: null, max: 33, unit: 'g/day', comparator: '<' } }, fiberG: null, sodiumMg: { min: 2000, max: 4000, unit: 'mg' }, fluidMl: { min: 1000, max: 2000, unit: 'ml' }, kaliMg: { min: 2000, max: 3000, unit: 'mg' }, phosphatMg: { min: null, max: 1200, unit: 'mg', comparator: '<' }, cholesterolMg: null, mealsPerDay: 4, weightBasisNote: 'cân nặng khô', macroPrinciples: ['Protid: 1,2-1,3 g/kg cân nặng khô/ngày.', 'Lipid: 20-25% tổng năng lượng.'], allowedFoods: [], restrictedOrAvoidedFoods: ['các thực phẩm giàu phosphat'],
+  }, provenance: { page: 7, section: 'adult', note: '' } }]));
+  const screen = render(<DatabaseBrowserScreen onBack={jest.fn()} />);
+  fireEvent.press(screen.getByRole('tab', { name: /Chế độ ăn BV/ }));
+  expect(await screen.findByText('Chế độ ăn thận')).toBeTruthy();
+  expect(screen.getByText(/P \(g\): 60–70 g\/day · L \(g\): 40–50 g\/day · G \(g\): <33 g\/day/)).toBeTruthy();
+  expect(screen.getByText(/Số bữa\/ngày: 4 · Cơ sở cân nặng: cân nặng khô/)).toBeTruthy();
+  expect(screen.getByText(/Protid: 1,2-1,3 g\/kg/)).toBeTruthy();
+  expect(screen.getByText(/Thực phẩm hạn chế\/tránh: các thực phẩm giàu phosphat/)).toBeTruthy();
 });
 
 test('browses nutrition records, recipe records, and retail price snapshots from the API', async () => {

@@ -84,6 +84,8 @@ function validateHospitalDietDataset(dataset) {
     for (const field of ['ageGroup', 'feedingRoute', 'dietConsistency']) {
       if (typeof record[field] !== 'string' || !record[field].trim()) fail(`${label}.${field} is required.`);
     }
+    if (!['oral', 'enteral-tube', 'parenteral', 'mixed'].includes(record.feedingRoute)) fail(`${label}.feedingRoute is invalid.`);
+    if (!['liquid', 'soft', 'normal', 'unspecified'].includes(record.dietConsistency)) fail(`${label}.dietConsistency is invalid.`);
     if (!Array.isArray(record.conditionTypes)
       || record.conditionTypes.some(condition => !CONDITION_TYPES.has(condition))) fail(`${label}.conditionTypes contains an invalid or unspecified condition.`);
     if (!record.provenance || record.provenance.documentNumber !== '2879/QĐ-BYT'
@@ -96,9 +98,7 @@ function validateHospitalDietDataset(dataset) {
     if (!record.review || !['pending-source-verification', 'source-verified-awaiting-clinical', 'clinically-reviewed'].includes(record.review.status)
       || !('reviewedBy' in record.review) || !('reviewedOn' in record.review)
       || typeof record.review.plannerEligible !== 'boolean') fail(`${label}.review is invalid.`);
-    if (record.review.plannerEligible && (record.review.status !== 'clinically-reviewed' || dataset.sourceDocument.rightsStatus !== 'permitted')) {
-      fail(`${label}.review.plannerEligible requires clinical review and permitted source rights.`);
-    }
+    if (record.review.plannerEligible !== false) fail(`${label}.review.plannerEligible must remain false.`);
 
     const guidelines = record.guidelines;
     if (!guidelines || typeof guidelines !== 'object' || Array.isArray(guidelines)) fail(`${label}.guidelines is required.`);
@@ -121,14 +121,13 @@ function validateHospitalDietDataset(dataset) {
       validateRange(range, range.unit, `${label}.guidelines.macros.${macro}`);
     }
     for (const field of ['allowedFoods', 'restrictedOrAvoidedFoods', 'contraindicationsOrExceptions']) {
-      if (!Array.isArray(guidelines[field])) fail(`${label}.guidelines.${field} must be an array.`);
+      if (!Array.isArray(guidelines[field]) || guidelines[field].some(item => typeof item !== 'string' || !item.trim())) fail(`${label}.guidelines.${field} must be an array of non-empty strings.`);
     }
+    if (guidelines.macroPrinciples !== undefined && (!Array.isArray(guidelines.macroPrinciples)
+      || guidelines.macroPrinciples.some(item => typeof item !== 'string' || !item.trim()))) fail(`${label}.guidelines.macroPrinciples must be an array of non-empty strings.`);
     if (guidelines.mealDistributionNote !== null && typeof guidelines.mealDistributionNote !== 'string') fail(`${label}.guidelines.mealDistributionNote must be a string or null.`);
     validateSuggestionMap(record.appHardLimitSuggestions, `${label}.appHardLimitSuggestions`);
-    if ((record.review.status !== 'clinically-reviewed' || dataset.sourceDocument.rightsStatus !== 'permitted')
-      && Object.keys(record.appHardLimitSuggestions).length !== 0) {
-      fail(`${label}.appHardLimitSuggestions must be empty until source rights and clinical review are complete.`);
-    }
+    if (Object.keys(record.appHardLimitSuggestions).length !== 0) fail(`${label}.appHardLimitSuggestions must be empty.`);
     if (record.demoPrefillExample !== undefined) {
       if (!record.demoPrefillExample || typeof record.demoPrefillExample.disclaimer !== 'string'
         || !record.demoPrefillExample.disclaimer.trim() || !/demo|illustrat|synthetic|minh họa/i.test(record.demoPrefillExample.disclaimer)) {
