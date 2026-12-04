@@ -65,7 +65,7 @@ function normalizeProfile(profile = {}) {
   const input = profile && typeof profile === 'object' ? profile : {};
   const mode = input.mode === 'patient' ? 'patient' : 'healthy';
   const code = typeof input.hospitalDietCode === 'string' && /^[A-Z0-9-]{2,20}$/.test(input.hospitalDietCode) ? input.hospitalDietCode : null;
-  return { ...empty, ...input, mode, hospitalDietCode: mode === 'patient' ? code : null, gender: ['female', 'male', 'unspecified'].includes(input.gender) ? input.gender : 'unspecified', conditionType: CONDITION_TYPES.includes(input.conditionType) ? input.conditionType : 'unspecified', redFlags: Array.isArray(input.redFlags) ? input.redFlags.filter(value => RED_FLAG_SYMPTOMS.some(item => item.key === value)) : [], allergies: Array.isArray(input.allergies) ? input.allergies.filter(value => typeof value === 'string').map(value => value.trim()).filter(Boolean) : [], hardLimits: input.hardLimits && typeof input.hardLimits === 'object' && !Array.isArray(input.hardLimits) ? input.hardLimits : {} };
+  return { ...empty, ...input, mode, hospitalDietCode: code, gender: ['female', 'male', 'unspecified'].includes(input.gender) ? input.gender : 'unspecified', conditionType: CONDITION_TYPES.includes(input.conditionType) ? input.conditionType : 'unspecified', redFlags: Array.isArray(input.redFlags) ? input.redFlags.filter(value => RED_FLAG_SYMPTOMS.some(item => item.key === value)) : [], allergies: Array.isArray(input.allergies) ? input.allergies.filter(value => typeof value === 'string').map(value => value.trim()).filter(Boolean) : [], hardLimits: input.hardLimits && typeof input.hardLimits === 'object' && !Array.isArray(input.hardLimits) ? input.hardLimits : {} };
 }
 function validateProfile(profile, limitInputs = {}) {
   const errors = {};

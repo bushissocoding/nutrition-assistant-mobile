@@ -56,7 +56,7 @@ test('normalizes and preserves an optional hospital diet reference code', () => 
   assert.equal(normalizeProfile({ mode: 'patient', hospitalDietCode: 'HF-12' }).hospitalDietCode, 'HF-12');
   assert.equal(normalizeProfile({ hospitalDietCode: 'invalid code' }).hospitalDietCode, null);
   assert.equal(buildProfileDraft({ ...createEmptyProfile(), mode: 'patient', hospitalDietCode: 'HF-12' }, '', {}).hospitalDietCode, 'HF-12');
-  assert.equal(buildProfileDraft({ ...createEmptyProfile(), mode: 'healthy', hospitalDietCode: 'HF-12' }, '', {}).hospitalDietCode, null);
+  assert.equal(buildProfileDraft({ ...createEmptyProfile(), mode: 'healthy', hospitalDietCode: 'HF-12' }, '', {}).hospitalDietCode, 'HF-12');
 });
 
 test('validates activity values and bounds profile notes and allergy entries', () => {

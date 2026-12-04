@@ -106,7 +106,8 @@ test('profile parser validates every field, converts storage names and rejects o
   const patient = { ...profileInput, mode: 'patient', hardLimits: { sodiumMg: { max: 2000 } }, medicalLimitsConfirmed: true };
   assert.equal(parseProfileInput({ ...patient, hospitalDietCode: 'HF-12' }).hospital_diet_code, 'HF-12');
   assert.throws(() => parseProfileInput({ ...patient, hospitalDietCode: 'hf-12' }), { code: 'INVALID_PROFILE' });
-  assert.throws(() => parseProfileInput({ ...profileInput, hospitalDietCode: 'HF-12' }), { code: 'INVALID_PROFILE' });
+  assert.equal(parseProfileInput({ ...profileInput, hospitalDietCode: 'HF-12' }).hospital_diet_code, 'HF-12');
+  assert.throws(() => parseProfileInput({ ...profileInput, hospitalDietCode: 'hf-12' }), { code: 'INVALID_PROFILE' });
   assert.equal(toProfileDto({ ...parseProfileInput({ ...patient, hospitalDietCode: 'HF-12' }), hospital_diet_code: 'HF-12' }).hospitalDietCode, 'HF-12');
 });
 

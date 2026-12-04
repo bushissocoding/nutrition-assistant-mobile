@@ -52,7 +52,6 @@ function parseProfileInput(input) {
   if (Object.prototype.hasOwnProperty.call(value, 'dateOfBirth')) value.dateOfBirth = parseDateOfBirth(value.dateOfBirth);
   if (!['healthy', 'patient'].includes(value.mode)) throw invalidProfile();
   if (value.hospitalDietCode !== undefined && value.hospitalDietCode !== null && (typeof value.hospitalDietCode !== 'string' || !/^[A-Z0-9-]{2,20}$/.test(value.hospitalDietCode))) throw invalidProfile();
-  if (value.mode === 'healthy' && value.hospitalDietCode != null) throw invalidProfile();
   if (!['female', 'male', 'unspecified'].includes(value.gender)) throw invalidProfile();
   if (!Number.isInteger(value.age) || value.age < 1 || value.age > 120) throw invalidProfile();
   if (!Number.isFinite(value.heightCm) || value.heightCm < 50 || value.heightCm > 260) throw invalidProfile();

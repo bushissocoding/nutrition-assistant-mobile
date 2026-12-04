@@ -1,24 +1,31 @@
 import React from 'react';
-import { fireEvent, render } from '@testing-library/react-native';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import ProfileSetupScreen from './ProfileSetupScreen';
 import { api } from '../../services/api';
 
 jest.mock('../../services/api', () => ({ api: { searchDatasetHospitalDiets: jest.fn() } }));
 
+const SAMPLE_DIETS = [
+  { id: 'tn05-x', code: 'TN05-X', name: 'Suy thận cấp, giai đoạn trước lọc thận', diseaseGroupLabel: 'Bệnh thận', ageGroup: 'adult', conditionTypes: ['acute-kidney-disease'] },
+  { id: 'dd01-x', code: 'DD01-X', name: 'Đái tháo đường không có biến chứng', diseaseGroupLabel: 'Đái tháo đường', ageGroup: 'adult', conditionTypes: ['diabetes'] },
+  { id: 'tm05-x', code: 'TM05-X', name: 'Suy tim giai đoạn 4 (suy tim mất bù)', diseaseGroupLabel: 'Tim mạch', ageGroup: 'adult', conditionTypes: ['heart-failure-stage-4'] },
+  { id: 'tm3-x', code: 'TM3-X', name: 'Suy tim giai đoạn 4 (suy tim mất bù)', diseaseGroupLabel: 'Tim mạch', ageGroup: 'pediatric', conditionTypes: [] },
+];
+
 beforeEach(() => {
   jest.clearAllMocks();
-  api.searchDatasetHospitalDiets.mockResolvedValue({ items: [] });
+  api.searchDatasetHospitalDiets.mockResolvedValue({
+    items: SAMPLE_DIETS,
+    pagination: { limit: 100, offset: 0, total: SAMPLE_DIETS.length, hasMore: false },
+  });
 });
 
-function openPatientDietStep(screen) {
+function openDiseaseStep(screen) {
   fireEvent.press(screen.getByText('Bỏ qua'));
   fireEvent.press(screen.getByText(/Tiếp tục/));
   fireEvent.press(screen.getByText(/Tiếp tục/));
   fireEvent.press(screen.getByText(/Tiếp tục/));
-  fireEvent.press(screen.getByRole('radio', { name: 'Tiểu đường' }));
-  fireEvent.press(screen.getByText(/Tiếp tục/));
-  fireEvent.press(screen.getByRole('radio', { name: 'Theo chỉ tiêu đã được bác sĩ xác nhận' }));
 }
 
 function expectNativeStringsInsideText(node, insideText = false) {
@@ -41,81 +48,58 @@ test('uses the shared page inset without a duplicate wizard offset', () => {
   expect(StyleSheet.flatten(screen.getByTestId('profile-setup-top-bar').props.style).paddingTop).toBe(12);
 });
 
-test('shows a diabetes hospital reference and demo prefill without confirming medical limits', async () => {
-  api.searchDatasetHospitalDiets.mockResolvedValue({ items: [{ id: 'dd01-x', code: 'DD01-X', name: 'Chế độ ăn đái tháo đường', diseaseGroupLabel: 'Đái tháo đường', review: { status: 'pending-source-verification' }, appHardLimitSuggestions: {}, demoPrefillExample: { disclaimer: 'Minh họa tổng hợp.', limits: { energyKcal: { min: 1800, max: 2200 }, proteinG: { min: 50 }, fatG: { max: 60 }, carbohydrateG: { max: 250 }, fiberG: { min: 20 }, sodiumMg: { max: 2000 }, unknownNutrient: { max: 9 } } } }] });
-  const onComplete = jest.fn();
-  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1', age: '30', heightCm: '170', weightKg: '65' }} onComplete={onComplete} />);
-  openPatientDietStep(screen);
-  expect(await screen.findByText(/DD01-X/)).toBeTruthy();
-  expect(screen.getByText(/Số liệu minh họa, chưa xác minh/)).toBeTruthy();
-  expect(api.searchDatasetHospitalDiets).toHaveBeenCalledWith({ conditionType: 'diabetes', limit: 20 }, { signal: expect.anything() });
-  fireEvent.press(screen.getByRole('button', { name: 'Điền gợi ý tham khảo' }));
-  expect(screen.getByLabelText('Năng lượng min (kcal)').props.value).toBe('1800');
-  expect(screen.getByLabelText('Năng lượng max (kcal)').props.value).toBe('2200');
-  expect(screen.getByLabelText('Tinh bột (Glucid) max (g)').props.value).toBe('250');
-  expect(screen.getByLabelText('Xác nhận đã đối chiếu các giới hạn với bác sĩ').props.accessibilityState.checked).toBe(false);
-  expect(screen.getByTestId('hospital-diet-preview-dd01-x').props.children).toMatch(/E: 1800–2200 kcal · P: ≥50 g · L: ≤60 g · G: ≤250 g · Fiber: ≥20 g · Natri: ≤2000 mg/);
-  expect(screen.getByText(/Mã tham khảo đã chọn: DD01-X/)).toBeTruthy();
-  fireEvent.press(screen.getByRole('button', { name: /Bỏ chọn mã tham khảo/ }));
-  expect(screen.queryByText(/Mã tham khảo đã chọn: DD01-X/)).toBeNull();
-});
+test('loads paginated hospital diets, hides disease codes in list rows, and filters by name or code', async () => {
+  api.searchDatasetHospitalDiets
+    .mockResolvedValueOnce({
+      items: SAMPLE_DIETS.slice(0, 2),
+      pagination: { limit: 100, offset: 0, total: 4, hasMore: true },
+    })
+    .mockResolvedValueOnce({
+      items: SAMPLE_DIETS.slice(2),
+      pagination: { limit: 100, offset: 2, total: 4, hasMore: false },
+    });
 
-test('clears stale nutrient inputs when switching prefill diet and clears code when changing condition', async () => {
-  api.searchDatasetHospitalDiets.mockResolvedValue({
-    items: [
-      { id: 'dd01-x', code: 'DD01-X', name: 'Đái tháo đường 1', diseaseGroupLabel: 'Đái tháo đường', review: { status: 'source-verified-awaiting-clinical' }, appHardLimitSuggestions: {}, demoPrefillExample: { limits: { energyKcal: { min: 1500, max: 1700 }, fiberG: { min: 20, max: 25 } } } },
-      { id: 'dd03-x', code: 'DD03-X', name: 'Đái tháo đường 3', diseaseGroupLabel: 'Đái tháo đường', review: { status: 'source-verified-awaiting-clinical' }, appHardLimitSuggestions: {}, demoPrefillExample: { limits: { energyKcal: { min: 1800, max: 1900 }, sodiumMg: { max: 2000, comparator: '<=' } } } },
-    ],
+  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1', age: '30', heightCm: '170', weightKg: '65' }} onComplete={jest.fn()} />);
+  openDiseaseStep(screen);
+
+  expect(await screen.findByText('Suy thận cấp, giai đoạn trước lọc thận')).toBeTruthy();
+  expect(screen.getByText('Đái tháo đường không có biến chứng')).toBeTruthy();
+  expect(screen.getByText('Suy tim giai đoạn 4 (suy tim mất bù)')).toBeTruthy();
+  expect(screen.getByText('Suy tim giai đoạn 4 (suy tim mất bù) (Trẻ em)')).toBeTruthy();
+
+  // Codes must not be rendered visibly in the list rows
+  expect(screen.queryByText(/TN05-X/)).toBeNull();
+  expect(screen.queryByText(/DD01-X/)).toBeNull();
+  expect(screen.queryByText(/TM05-X/)).toBeNull();
+
+  await waitFor(() => {
+    expect(api.searchDatasetHospitalDiets).toHaveBeenNthCalledWith(1, { limit: 100, offset: 0 }, { signal: expect.anything() });
+    expect(api.searchDatasetHospitalDiets).toHaveBeenNthCalledWith(2, { limit: 100, offset: 2 }, { signal: expect.anything() });
   });
-  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1', age: '30', heightCm: '170', weightKg: '65' }} onComplete={jest.fn()} />);
-  openPatientDietStep(screen);
-  expect(await screen.findByText(/DD03-X/)).toBeTruthy();
 
-  const buttons = screen.getAllByRole('button', { name: 'Điền gợi ý tham khảo' });
-  fireEvent.press(buttons[0]);
-  expect(screen.getByLabelText('Chất xơ min (g)').props.value).toBe('20');
-  expect(screen.getByText(/Mã tham khảo đã chọn: DD01-X/)).toBeTruthy();
+  const searchInput = screen.getByLabelText('Tìm kiếm bệnh hoặc mã bệnh');
 
-  fireEvent.press(buttons[1]);
-  expect(screen.getByLabelText('Chất xơ min (g)').props.value).toBe('');
-  expect(screen.getByLabelText('Chất xơ max (g)').props.value).toBe('');
-  expect(screen.getByLabelText('Natri max (mg)').props.value).toBe('2000');
-  expect(screen.getByText(/Mã tham khảo đã chọn: DD03-X/)).toBeTruthy();
+  // Search by Vietnamese name without diacritics (including Đ/đ -> d)
+  fireEvent.changeText(searchInput, 'dai thao duong');
+  expect(screen.getByText('Đái tháo đường không có biến chứng')).toBeTruthy();
+  expect(screen.queryByText('Suy thận cấp, giai đoạn trước lọc thận')).toBeNull();
 
-  fireEvent.press(screen.getByRole('button', { name: 'Quay lại bước trước' }));
-  fireEvent.press(screen.getByRole('radio', { name: 'Tăng huyết áp' }));
-  fireEvent.press(screen.getByText(/Tiếp tục/));
-  expect(screen.queryByText(/Mã tham khảo đã chọn: DD03-X/)).toBeNull();
+  // Search by disease code while row still shows only the disease name
+  fireEvent.changeText(searchInput, 'tn05-x');
+  expect(screen.getByText('Suy thận cấp, giai đoạn trước lọc thận')).toBeTruthy();
+  expect(screen.queryByText('Đái tháo đường không có biến chứng')).toBeNull();
+  expect(screen.queryByText(/TN05-X/)).toBeNull();
+
+  // Empty search state
+  fireEvent.changeText(searchInput, 'khong-ton-tai-xyz');
+  expect(screen.getByText('Không tìm thấy bệnh phù hợp với từ khóa đã nhập.')).toBeTruthy();
+
+  // Clear button restores list
+  fireEvent.press(screen.getByRole('button', { name: 'Xóa từ khóa tìm kiếm' }));
+  expect(screen.getByText('Đái tháo đường không có biến chứng')).toBeTruthy();
 });
 
-test('shows source-verified status as awaiting clinical review', async () => {
-  api.searchDatasetHospitalDiets.mockResolvedValue({ items: [{ id: 'dd01-x', code: 'DD01-X', name: 'Chế độ ăn đái tháo đường', diseaseGroupLabel: 'Đái tháo đường', review: { status: 'source-verified-awaiting-clinical' }, appHardLimitSuggestions: {}, demoPrefillExample: { disclaimer: 'Minh họa tổng hợp.', limits: { energyKcal: { min: 1500, max: 1700, unit: 'kcal' } } } }] });
-  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1', age: '30', heightCm: '170', weightKg: '65' }} onComplete={jest.fn()} />);
-  openPatientDietStep(screen);
-  expect(await screen.findByText(/Nguồn PDF đã đối chiếu; chờ chuyên môn xác nhận/)).toBeTruthy();
-  expect(screen.getByText(/Số liệu minh họa, chưa xác minh/)).toBeTruthy();
-});
-
-test('uses clinically reviewed hard-limit suggestions instead of the demo prefill', async () => {
-  api.searchDatasetHospitalDiets.mockResolvedValue({ items: [{ id: 'dd01-x', code: 'DD01-X', name: 'Chế độ ăn đái tháo đường', diseaseGroupLabel: 'Đái tháo đường', review: { status: 'clinically-reviewed' }, appHardLimitSuggestions: { energyKcal: { min: 1600, max: 1800, unit: 'kcal' } }, demoPrefillExample: { disclaimer: 'Minh họa tổng hợp.', limits: { energyKcal: { min: 1500, max: 1700, unit: 'kcal' } } } }] });
-  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1', age: '30', heightCm: '170', weightKg: '65' }} onComplete={jest.fn()} />);
-  openPatientDietStep(screen);
-  expect(await screen.findByText(/DD01-X/)).toBeTruthy();
-  fireEvent.press(screen.getByRole('button', { name: 'Điền gợi ý tham khảo' }));
-  expect(screen.getByLabelText('Năng lượng min (kcal)').props.value).toBe('1600');
-  expect(screen.getByLabelText('Năng lượng max (kcal)').props.value).toBe('1800');
-});
-
-test('keeps patient setup available when hospital diet references fail to load', async () => {
-  api.searchDatasetHospitalDiets.mockRejectedValue(new Error('unavailable'));
-  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1', age: '30', heightCm: '170', weightKg: '65' }} onComplete={jest.fn()} />);
-  openPatientDietStep(screen);
-  expect(await screen.findByText(/Không tải được gợi ý tham khảo/)).toBeTruthy();
-  expect(screen.getByLabelText('Năng lượng min (kcal)')).toBeTruthy();
-  expect(screen.getByRole('button', { name: /Tiếp tục/ })).toBeTruthy();
-});
-
-test('moves through the assessment wizard and saves only the completed demo profile', () => {
+test('moves through the 6-step assessment wizard without health status step and saves hospitalDietCode on healthy profile', async () => {
   const onComplete = jest.fn();
   const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1' }} onComplete={onComplete} />);
 
@@ -127,14 +111,60 @@ test('moves through the assessment wizard and saves only the completed demo prof
   fireEvent.press(screen.getByText(/Tiếp tục/));
   fireEvent.changeText(screen.getByLabelText('Tuổi'), '30');
   fireEvent.press(screen.getByText(/Tiếp tục/));
-  fireEvent.press(screen.getByRole('radio', { name: 'Suy thận cấp' }));
+
+  const kidneyOption = await screen.findByRole('radio', { name: 'Suy thận cấp, giai đoạn trước lọc thận' });
+  fireEvent.press(kidneyOption);
   fireEvent.press(screen.getByText(/Tiếp tục/));
-  fireEvent.press(screen.getByText(/Tiếp tục/));
+
+  // Step 5 is now allergies directly; "Tình trạng sức khỏe" is removed
+  expect(screen.queryByText('Tình trạng sức khỏe')).toBeNull();
+  expect(screen.getByText('Bạn có dị ứng gì không?')).toBeTruthy();
+
   fireEvent.changeText(screen.getByLabelText('Dị ứng hoặc thực phẩm cần tránh'), 'tôm');
   fireEvent.press(screen.getByRole('button', { name: /Lưu hồ sơ/ }));
 
   expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({
-    gender: 'male', age: '30', heightCm: '170', weightKg: '65', conditionType: 'acute-kidney-disease', allergies: ['tôm'],
+    mode: 'healthy',
+    gender: 'male',
+    age: '30',
+    heightCm: '170',
+    weightKg: '65',
+    conditionType: 'acute-kidney-disease',
+    hospitalDietCode: 'TN05-X',
+    allergies: ['tôm'],
+  }));
+});
+
+test('maps hospital diets without explicit conditionTypes to other while preserving hospitalDietCode', async () => {
+  const onComplete = jest.fn();
+  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1', age: '10', heightCm: '140', weightKg: '35' }} onComplete={onComplete} />);
+
+  openDiseaseStep(screen);
+  fireEvent.press(await screen.findByRole('radio', { name: 'Suy tim giai đoạn 4 (suy tim mất bù) (Trẻ em)' }));
+  fireEvent.press(screen.getByText(/Tiếp tục/));
+  fireEvent.press(screen.getByRole('button', { name: /Lưu hồ sơ/ }));
+
+  expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({
+    mode: 'healthy',
+    conditionType: 'other',
+    hospitalDietCode: 'TM3-X',
+  }));
+});
+
+test('keeps onboarding usable when hospital diet list fails to load', async () => {
+  api.searchDatasetHospitalDiets.mockRejectedValue(new Error('unavailable'));
+  const onComplete = jest.fn();
+  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1', age: '30', heightCm: '170', weightKg: '65' }} onComplete={onComplete} />);
+
+  openDiseaseStep(screen);
+  expect(await screen.findByText(/Không tải được danh sách bệnh lúc này/)).toBeTruthy();
+  fireEvent.press(screen.getByRole('radio', { name: 'Không khai báo bệnh lý' }));
+  fireEvent.press(screen.getByText(/Tiếp tục/));
+  fireEvent.press(screen.getByRole('button', { name: /Lưu hồ sơ/ }));
+
+  expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({
+    conditionType: 'unspecified',
+    hospitalDietCode: null,
   }));
 });
 
@@ -155,40 +185,41 @@ test('keeps the wizard on the measurement step when a required value is invalid'
   expect(screen.getByLabelText('Cân nặng tính bằng kilogram')).toBeTruthy();
 });
 
-test('saves a complete profile with a Vietnamese display name containing spaces', () => {
+test('saves a complete profile with a Vietnamese display name containing spaces', async () => {
   const onComplete = jest.fn();
   const screen = render(<ProfileSetupScreen initialProfile={{ username: 'Nguyễn Văn An', age: '30', heightCm: '170', weightKg: '65', activityLevel: 'moderate' }} onComplete={onComplete} />);
 
-  fireEvent.press(screen.getByText('Bỏ qua'));
-  fireEvent.press(screen.getByText(/Tiếp tục/));
-  fireEvent.press(screen.getByText(/Tiếp tục/));
-  fireEvent.press(screen.getByText(/Tiếp tục/));
-  fireEvent.press(screen.getByText('Bỏ qua'));
+  openDiseaseStep(screen);
+  await screen.findByText('Suy thận cấp, giai đoạn trước lọc thận');
   fireEvent.press(screen.getByText('Bỏ qua'));
   fireEvent.press(screen.getByText('Tôi không khai báo dị ứng'));
   fireEvent.press(screen.getByRole('button', { name: 'Lưu hồ sơ' }));
 
-  expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ username: 'Nguyễn Văn An', age: '30', heightCm: '170', weightKg: '65' }));
+  expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({
+    username: 'Nguyễn Văn An',
+    age: '30',
+    heightCm: '170',
+    weightKg: '65',
+    conditionType: 'unspecified',
+    hospitalDietCode: null,
+  }));
   expect(screen.queryByText(/Tên người dùng gồm/)).toBeNull();
 });
 
-test('skipping optional steps preserves existing allergy exclusions and safety flags', () => {
+test('skipping optional steps preserves existing allergy exclusions and safety flags', async () => {
   const onComplete = jest.fn();
   const initialProfile = { username: 'patient_1', mode: 'healthy', age: '30', heightCm: '170', weightKg: '65', activityLevel: 'moderate', allergies: ['tôm'], redFlags: ['chestPain'] };
   const screen = render(<ProfileSetupScreen initialProfile={initialProfile} onComplete={onComplete} />);
 
-  fireEvent.press(screen.getByText('Bỏ qua'));
-  fireEvent.press(screen.getByText(/Tiếp tục/));
-  fireEvent.press(screen.getByText(/Tiếp tục/));
-  fireEvent.press(screen.getByText(/Tiếp tục/));
-  fireEvent.press(screen.getByText('Bỏ qua'));
+  openDiseaseStep(screen);
+  await screen.findByText('Suy thận cấp, giai đoạn trước lọc thận');
   fireEvent.press(screen.getByText('Bỏ qua'));
   fireEvent.press(screen.getByText('Bỏ qua'));
 
   expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ allergies: ['tôm'], redFlags: ['chestPain'] }));
 });
 
-test('updates weight and height in decimal increments when swiping the rulers', () => {
+test('updates weight and height in decimal increments when swiping the rulers', async () => {
   const onComplete = jest.fn();
   const screen = render(
     <ProfileSetupScreen
@@ -230,7 +261,7 @@ test('updates weight and height in decimal increments when swiping the rulers', 
 
   fireEvent.press(screen.getByText(/Tiếp tục/));
   fireEvent.press(screen.getByText(/Tiếp tục/));
-  fireEvent.press(screen.getByText('Bỏ qua'));
+  await screen.findByText('Suy thận cấp, giai đoạn trước lọc thận');
   fireEvent.press(screen.getByText('Bỏ qua'));
   fireEvent.press(screen.getByText('Bỏ qua'));
 
@@ -240,7 +271,7 @@ test('updates weight and height in decimal increments when swiping the rulers', 
   }));
 });
 
-test('updates age smoothly when scrolling or tapping the vertical age wheel', () => {
+test('updates age smoothly when scrolling or tapping the vertical age wheel', async () => {
   const onComplete = jest.fn();
   const screen = render(
     <ProfileSetupScreen
@@ -271,7 +302,7 @@ test('updates age smoothly when scrolling or tapping the vertical age wheel', ()
   expect(screen.getByLabelText('Tuổi').props.value).toBe('24');
 
   fireEvent.press(screen.getByText(/Tiếp tục/));
-  fireEvent.press(screen.getByText('Bỏ qua'));
+  await screen.findByText('Suy thận cấp, giai đoạn trước lọc thận');
   fireEvent.press(screen.getByText('Bỏ qua'));
   fireEvent.press(screen.getByText('Bỏ qua'));
 
