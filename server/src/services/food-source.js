@@ -21,7 +21,7 @@ function createPendingInstituteFoodSource() {
     throw new FoodSourceError('FOOD_SOURCE_UNAVAILABLE');
   };
 
-  return Object.freeze({ search: unavailable, getFood: unavailable });
+  return Object.freeze({ search: unavailable, listCatalog: unavailable, getFood: unavailable });
 }
 
 module.exports = { FOOD_ID_PATTERN, INSTITUTE_SOURCE_ID, FoodSourceError, PENDING_DATASET_MESSAGE, createPendingInstituteFoodSource, parseFoodId };

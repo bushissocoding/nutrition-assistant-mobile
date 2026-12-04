@@ -329,6 +329,14 @@ test('account pantry and shopping-list methods use authenticated /me routes with
   assert.deepEqual(JSON.parse(calls[1].options.body), { savedPlanId: '82b4fefe-81fd-44f1-8be0-905e33f10b16' });
   await api.createMyShoppingList(null, 'grocery-manual-1');
   assert.deepEqual(JSON.parse(calls[4].options.body), { mode: 'manual' });
+  await api.batchAddMyShoppingListItems({ items: [{ foodId: 'synthetic-test-source:12345', amount: 200, unit: 'g' }], mergeExisting: true });
+  await api.markAllMyShoppingListItems(true);
+  await api.syncPurchasedMyGroceryToPantry({ overwriteIncompatible: false });
+  assert.deepEqual(calls.slice(5).map(call => new URL(call.url).pathname), [
+    '/api/v1/me/grocery/shopping-list/items/batch',
+    '/api/v1/me/grocery/shopping-list/mark-all',
+    '/api/v1/me/grocery/shopping-list/sync-purchased',
+  ]);
 });
 
 test('care booking and provider workspace methods use authenticated account routes and stable booking idempotency', async () => {

@@ -24,5 +24,6 @@ test('the food source reports a consistent unavailable state without making requ
     assert.match(error.message, /quyền tái phân phối/);
     return true;
   });
+  await assert.rejects(source.listCatalog({ query: '' }), error => error.code === 'FOOD_SOURCE_UNAVAILABLE');
   await assert.rejects(source.getFood('record-123'), error => error.code === 'FOOD_SOURCE_UNAVAILABLE');
 });

@@ -8,6 +8,8 @@ const UNIT_LABELS = Object.freeze({
   pack: 'gói',
 });
 
+const MAX_GROCERY_AMOUNT = 1_000_000;
+
 const STEP_BY_UNIT = Object.freeze({
   g: 100,
   kg: 0.5,
@@ -17,6 +19,21 @@ const STEP_BY_UNIT = Object.freeze({
   bunch: 1,
   pack: 1,
 });
+
+const MEASUREMENT_GROUP_ORDER = Object.freeze([
+  'leafy_vegetable',
+  'vegetable_produce',
+  'fruit',
+  'meat_seafood',
+  'egg',
+  'dairy_packaged',
+  'liquid_drink',
+  'grain_dry',
+  'canned_food',
+  'snack_packaged',
+  'prepared',
+  'general',
+]);
 
 const MEASUREMENT_GROUPS = Object.freeze({
   leafy_vegetable: {
@@ -240,11 +257,85 @@ function isUnitAllowedForFood(food, unit) {
   return measurement.allowedUnits.includes(unit);
 }
 
+function areMetricPair(firstUnit, secondUnit, baseUnit, largeUnit) {
+  return (firstUnit === baseUnit && secondUnit === largeUnit)
+    || (firstUnit === largeUnit && secondUnit === baseUnit);
+}
+
+function convertMetricAmount(amount, fromUnit, toUnit) {
+  const value = Number(amount);
+  if (!Number.isFinite(value) || value <= 0) return null;
+  if (fromUnit === toUnit) return Number(value.toFixed(3));
+  if (areMetricPair(fromUnit, toUnit, 'g', 'kg') || areMetricPair(fromUnit, toUnit, 'ml', 'l')) {
+    const baseAmount = fromUnit === 'kg' || fromUnit === 'l' ? value * 1000 : value;
+    const converted = toUnit === 'kg' || toUnit === 'l' ? baseAmount / 1000 : baseAmount;
+    return Number(converted.toFixed(3));
+  }
+  return null;
+}
+
+function mergeQuantities(existingAmount, existingUnit, incomingAmount, incomingUnit) {
+  const first = Number(existingAmount);
+  const second = Number(incomingAmount);
+  if (!Number.isFinite(first) || first <= 0 || !Number.isFinite(second) || second <= 0) {
+    return null;
+  }
+  if (existingUnit === incomingUnit) {
+    return {
+      compatible: true,
+      amount: Math.min(MAX_GROCERY_AMOUNT, Math.max(0.001, Number((first + second).toFixed(3)))),
+      unit: existingUnit,
+    };
+  }
+  const isMass = areMetricPair(existingUnit, incomingUnit, 'g', 'kg');
+  const isVolume = areMetricPair(existingUnit, incomingUnit, 'ml', 'l');
+  if (isMass || isVolume) {
+    const targetUnit = isMass
+      ? (existingUnit === 'kg' || incomingUnit === 'kg' ? 'kg' : 'g')
+      : (existingUnit === 'l' || incomingUnit === 'l' ? 'l' : 'ml');
+    const convertedFirst = convertMetricAmount(first, existingUnit, targetUnit);
+    const convertedSecond = convertMetricAmount(second, incomingUnit, targetUnit);
+    return {
+      compatible: true,
+      amount: Math.min(MAX_GROCERY_AMOUNT, Math.max(0.001, Number((convertedFirst + convertedSecond).toFixed(3)))),
+      unit: targetUnit,
+    };
+  }
+  return {
+    compatible: false,
+    amount: Math.min(MAX_GROCERY_AMOUNT, Number(second.toFixed(3))),
+    unit: incomingUnit,
+  };
+}
+
+function subtractQuantities(neededAmount, neededUnit, availableAmount, availableUnit) {
+  const needed = Number(neededAmount);
+  const available = Number(availableAmount);
+  if (!Number.isFinite(needed) || needed <= 0 || !Number.isFinite(available) || available <= 0) {
+    return { compatible: false };
+  }
+  const availableInNeeded = convertMetricAmount(available, availableUnit, neededUnit);
+  if (availableInNeeded === null) return { compatible: false };
+  const remainingAmount = Math.max(0, Number((needed - availableInNeeded).toFixed(3)));
+  return {
+    compatible: true,
+    availableInNeededUnit: availableInNeeded,
+    remainingAmount,
+    unit: neededUnit,
+    covered: remainingAmount <= 0,
+  };
+}
+
 module.exports = {
+  MAX_GROCERY_AMOUNT,
   MEASUREMENT_GROUPS,
+  MEASUREMENT_GROUP_ORDER,
   STEP_BY_UNIT,
   UNIT_LABELS,
   classifyFoodMeasurement,
+  convertMetricAmount,
   formatAllowedUnitsLabel,
   isUnitAllowedForFood,
+  mergeQuantities,
+  subtractQuantities,
 };

@@ -9,16 +9,30 @@ export const GROCERY_UNITS = [
 ];
 
 const {
+  MEASUREMENT_GROUPS,
+  MEASUREMENT_GROUP_ORDER,
   STEP_BY_UNIT,
   UNIT_LABELS,
   classifyFoodMeasurement,
+  convertMetricAmount,
+  mergeQuantities,
+  subtractQuantities,
 } = require('../../../../shared/domain/food-measurement.cjs');
 
 const UNIT_BY_KEY = Object.fromEntries(GROCERY_UNITS.map(unit => [unit.key, unit]));
 export const SUPPORTED_UNITS = new Set(GROCERY_UNITS.map(unit => unit.key));
+const GROUP_ORDER_INDEX = Object.fromEntries(MEASUREMENT_GROUP_ORDER.map((group, index) => [group, index]));
+
+export { mergeQuantities, subtractQuantities };
 
 export function formatGroceryUnit(unit) {
   return UNIT_LABELS[unit] || UNIT_BY_KEY[unit]?.label || unit;
+}
+
+export function formatGroceryAmount(amount) {
+  const value = Number(amount);
+  if (!Number.isFinite(value)) return '0';
+  return String(Number(value.toFixed(3)));
 }
 
 export function getFoodMeasurement(item) {
@@ -56,16 +70,8 @@ export function getStepDeltaForUnit(unit) {
 }
 
 export function convertAmountBetweenUnits(amount, fromUnit, toUnit) {
-  const value = Number(amount);
-  if (!Number.isFinite(value) || value <= 0) return null;
-  if (fromUnit === toUnit) return String(value);
-  const metricPair = new Set([fromUnit, toUnit]);
-  if (metricPair.has('g') && metricPair.has('kg') || metricPair.has('ml') && metricPair.has('l')) {
-    const baseAmount = fromUnit === 'kg' || fromUnit === 'l' ? value * 1000 : value;
-    const converted = toUnit === 'kg' || toUnit === 'l' ? baseAmount / 1000 : baseAmount;
-    return String(Number(converted.toFixed(3)));
-  }
-  return null;
+  const converted = convertMetricAmount(amount, fromUnit, toUnit);
+  return converted === null ? null : String(converted);
 }
 
 export function isCustomGroceryFood(item) {
@@ -78,6 +84,46 @@ export function filterShoppingItems(items, filter) {
   if (filter === 'pending') return list.filter(item => !item.purchased);
   if (filter === 'purchased') return list.filter(item => item.purchased);
   return list;
+}
+
+export function isLowStockPantryItem(item) {
+  return Boolean(item) && Number.isFinite(item.amount) && item.amount <= getStepDeltaForUnit(item.unit);
+}
+
+export function getLowStockPantryItems(pantryItems) {
+  return (Array.isArray(pantryItems) ? pantryItems : []).filter(
+    item => isLowStockPantryItem(item) && typeof item.foodId === 'string' && !isCustomGroceryFood(item),
+  );
+}
+
+export function groupShoppingItemsByCategory(items) {
+  const buckets = new Map();
+  for (const item of Array.isArray(items) ? items : []) {
+    const measurement = getFoodMeasurement(item);
+    const groupKey = MEASUREMENT_GROUPS[measurement.group] ? measurement.group : 'general';
+    const title = measurement.categoryLabel || MEASUREMENT_GROUPS[groupKey]?.categoryLabel || 'Thực phẩm khác';
+    if (!buckets.has(groupKey)) buckets.set(groupKey, { key: groupKey, title, data: [] });
+    buckets.get(groupKey).data.push(item);
+  }
+  return [...buckets.values()].sort((left, right) => {
+    const leftRank = GROUP_ORDER_INDEX[left.key] ?? 999;
+    const rightRank = GROUP_ORDER_INDEX[right.key] ?? 999;
+    return leftRank - rightRank;
+  });
+}
+
+export function getPantryCoverageForItem(shoppingItem, pantryItems) {
+  if (!shoppingItem?.foodId || !Array.isArray(pantryItems)) return null;
+  const pantryItem = pantryItems.find(row => row.foodId === shoppingItem.foodId);
+  if (!pantryItem) return null;
+  const diff = subtractQuantities(shoppingItem.amount, shoppingItem.unit, pantryItem.amount, pantryItem.unit);
+  return {
+    pantryItem,
+    compatible: diff.compatible,
+    remainingNeededAmount: diff.compatible ? diff.remainingAmount : null,
+    remainingNeededUnit: diff.compatible ? diff.unit : null,
+    hasEnoughInPantry: diff.compatible ? diff.covered : false,
+  };
 }
 
 export function buildCreateItemPayload(item) {

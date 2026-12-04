@@ -602,7 +602,7 @@ export default function MealPlanScreen({
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Đi chợ"
-                onPress={() => onOpenGrocery?.(activePlan?.savedPlan?.id)}
+                onPress={() => onOpenGrocery?.(activePlan?.savedPlan?.id, { openedFromPlanner: true, isSamplePlan: isSample })}
                 style={styles.groceryButton}
               >
                 <Text style={styles.groceryButtonText}>Đi chợ</Text>

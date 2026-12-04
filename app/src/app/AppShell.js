@@ -89,6 +89,7 @@ function AppShellContent() {
     setScreenState(nextScreen);
   }, []);
   const [groceryPlanId, setGroceryPlanId] = useState(null);
+  const [groceryPlanContext, setGroceryPlanContext] = useState(null);
   const [groceryReturn, setGroceryReturn] = useState('home');
   const [diaryReturn, setDiaryReturn] = useState('home');
   const [plan, setPlan] = useState(null);
@@ -119,7 +120,7 @@ function AppShellContent() {
     authAccountId.current = null;
     setAccount(null); setConsentRecord(null); setConsented(false); setProfile(null); setPlan(null); setWeeklyMenus({});
     setDiary([]); setDiaryTotals(emptyTotals); setDiaryHasEntries(false); setDiaryHydrationError(''); setDiaryLoading(false);
-    setGroceryPlanId(null); setChatContact(null); setChatReturnScreen('home'); pendingNotificationOpen.current = false;
+    setGroceryPlanId(null); setGroceryPlanContext(null); setChatContact(null); setChatReturnScreen('home'); pendingNotificationOpen.current = false;
     setScreen('welcome');
   }, []);
 
@@ -129,7 +130,7 @@ function AppShellContent() {
     authAccountId.current = user.id;
     setAccount(user);
     setStorageError('');
-    setProfile(null); setPlan(null); setWeeklyMenus({}); setDiary([]); setDiaryTotals(emptyTotals); setDiaryHasEntries(false); setGroceryPlanId(null);
+    setProfile(null); setPlan(null); setWeeklyMenus({}); setDiary([]); setDiaryTotals(emptyTotals); setDiaryHasEntries(false); setGroceryPlanId(null); setGroceryPlanContext(null);
     try {
       const currentUser = await api.getCurrentUser();
       if (currentUser?.user?.id !== user.id || epoch !== authEpoch.current) return;
@@ -417,7 +418,12 @@ function AppShellContent() {
   if (!consented || screen === 'consent-review') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}><ConsentScreen onContinue={acceptConsent} busy={consentSaving} initialChoices={consentRecord?.choices} onBack={screen === 'consent-review' ? () => setScreen(consentReturnScreen, 'back') : undefined} onWithdraw={profile || consentRecord ? withdrawConsentAndDelete : undefined} /></ScreenTransitionView></View>{!!storageError && <Text style={styles.storageError}>{storageError}</Text>}</SafeAreaView>;
   if (!profile || screen === 'profile-setup') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}><ProfileSetupScreen key={`${profile?.mode || 'new'}-${profile?.version || 1}`} initialProfile={profile || { username: account?.username || '' }} saving={profileSaving} onComplete={completeProfile} onBack={profile ? backFromProfileSetup : undefined} onWithdrawConsent={withdrawConsentAndDelete} /></ScreenTransitionView></View>{!!storageError && <Text style={styles.storageError}>{storageError}</Text>}</SafeAreaView>;
 
-  function openGrocery(savedPlanId) { setGroceryReturn(screen); setGroceryPlanId(typeof savedPlanId === 'string' ? savedPlanId : null); setScreen('grocery'); }
+  function openGrocery(savedPlanId, context = null) {
+    setGroceryReturn(screen);
+    setGroceryPlanId(typeof savedPlanId === 'string' ? savedPlanId : null);
+    setGroceryPlanContext(context && typeof context === 'object' ? context : null);
+    setScreen('grocery');
+  }
   function updateTodayDiary(date, entries, totals, hasEntries) {
     if (date !== getCurrentLocalDay().date) return;
     setDiary(entries);
@@ -439,7 +445,11 @@ function AppShellContent() {
     if (target === routes.profilePaymentMethods) setProfilePaymentReturn(screen);
     if (target === 'profile-setup') setProfileSetupReturn(screen);
     if (target === 'appointments' || target === 'appointments-list' || target === 'payment-methods' || target === 'provider-workspace') setAppointmentReturn(screen);
-    if (target === 'grocery') setGroceryReturn(screen);
+    if (target === 'grocery') {
+      setGroceryReturn(screen);
+      setGroceryPlanId(null);
+      setGroceryPlanContext(null);
+    }
     if (target === 'diary') setDiaryReturn(screen);
     if (target === 'planner' && hasUrgentRedFlags(profile)) {
       setScreen('profile');
@@ -470,7 +480,7 @@ function AppShellContent() {
   if (screen === 'home') content = <HomeScreen onNavigate={navigate} diary={diary} diaryTotals={diaryTotals} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} profile={profile} account={account} />;
   else if (screen === routes.database) content = <DatabaseBrowserScreen onBack={() => setScreen('home', 'back')} />;
   else if (screen === 'planner') content = <MealPlanScreen profile={profile} initialPlan={plan} weeklyMenus={weeklyMenus} onWeeklyMenusChange={setWeeklyMenus} onBack={() => setScreen('home', 'back')} onOpenGrocery={openGrocery} />;
-  else if (screen === 'grocery') content = <GroceryScreen savedPlanId={groceryPlanId} onBack={() => setScreen(groceryReturn, 'back')} />;
+  else if (screen === 'grocery') content = <GroceryScreen savedPlanId={groceryPlanId} openedFromPlanner={Boolean(groceryPlanContext?.openedFromPlanner)} isSamplePlanContext={Boolean(groceryPlanContext?.isSamplePlan)} onBack={() => setScreen(groceryReturn, 'back')} />;
   else if (screen === 'diary') content = <DiaryScreen onTodayDataLoaded={updateTodayDiary} onDiaryMutation={() => setDiaryHydrationVersion(value => value + 1)} onBack={() => setScreen(diaryReturn, 'back')} />;
   else if (screen === 'dashboard') content = <DashboardScreen profile={profile} diary={diary} diaryTotals={diaryTotals} diaryHasEntries={diaryHasEntries} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} />;
   else if (screen === 'profile') content = <ProfileScreen profile={profile} account={account} onSaveProfile={persistProfile} onNavigate={navigate} onExitDemo={handleLogout} />;

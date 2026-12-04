@@ -7,9 +7,12 @@ const {
 } = require('../repositories/account-grocery-repository');
 const {
   AccountGroceryValidationError,
+  normalizeMarkAllPatch,
   normalizePantryItemPatch,
   normalizePantryMutation,
+  normalizeShoppingBatchInput,
   normalizeShoppingItemPatch,
+  normalizeSyncPurchasedInput,
   validateFoodMeasurementUnit,
 } = require('../services/account-grocery');
 const { validIdempotencyKey } = require('../repositories/meal-plan-repository');
@@ -119,6 +122,40 @@ function createAccountGroceryRouter({ foodSource, repository = createAccountGroc
       item: { ...itemRecord, purchased: false },
     });
     return res.status(201).json({ item });
+  }));
+
+  router.post('/shopping-list/items/batch', asyncRoute(async (req, res) => {
+    const batch = normalizeShoppingBatchInput(req.body);
+    const itemRecords = await Promise.all(batch.items.map(item => buildGroceryItemRecord(foodSource, item)));
+    const result = await repository.upsertShoppingItems({
+      db: req.userDatabase,
+      userId: req.auth.user.id,
+      items: itemRecords,
+      mergeExisting: batch.mergeExisting,
+      replaceIncompatible: batch.replaceIncompatible,
+    });
+    return res.json(result);
+  }));
+
+  router.post('/shopping-list/mark-all', asyncRoute(async (req, res) => {
+    const patch = normalizeMarkAllPatch(req.body);
+    const result = await repository.markAllShoppingItems({
+      db: req.userDatabase,
+      userId: req.auth.user.id,
+      purchased: patch.purchased,
+    });
+    if (!result) return res.status(409).json({ error: 'Chưa có danh sách đi chợ hiện tại.', code: 'SHOPPING_LIST_REQUIRED' });
+    return res.json(result);
+  }));
+
+  router.post('/shopping-list/sync-purchased', asyncRoute(async (req, res) => {
+    const input = normalizeSyncPurchasedInput(req.body);
+    const result = await repository.syncPurchasedToPantry({
+      db: req.userDatabase,
+      userId: req.auth.user.id,
+      overwriteIncompatible: input.overwriteIncompatible,
+    });
+    return res.json(result);
   }));
 
   router.patch('/shopping-list/items/:id', asyncRoute(async (req, res) => {

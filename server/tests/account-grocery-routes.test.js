@@ -177,3 +177,47 @@ test('manual shopping lists require catalog foods and enforce food measurement u
   assert.equal(calls.find(call => call[0] === 'addShoppingItem')[1].item.foodId, spinach.id);
   assert.equal(lookupCalls, 2, 'only item creation should consult the source');
 });
+
+test('batch item upsert, mark-all, and atomic sync-purchased routes validate payloads and forward owner-scoped calls', async () => {
+  const calls = [];
+  const spinach = {
+    id: 'vietnam-nin:VEG-1',
+    name: 'Rau muống',
+    measurement: { group: 'leafy_vegetable', categoryLabel: 'Rau lá', defaultUnit: 'bunch', allowedUnits: ['bunch', 'g', 'kg', 'pack'] },
+    source: { id: 'vietnam-nin', recordId: 'VEG-1', edition: 'online lookup snapshot' },
+    catalogVersion: 'local-1',
+  };
+  const updatedList = { id: 'list-1', sourcePlanId: null, isCurrent: true, items: [{ id: 'item-1', foodId: spinach.id, name: 'Rau muống', amount: 3, unit: 'bunch', purchased: true }] };
+  const repository = {
+    async upsertShoppingItems(input) { calls.push(['upsert', input]); return { items: updatedList.items, conflicts: [], list: updatedList }; },
+    async markAllShoppingItems(input) { calls.push(['markAll', input]); return { list: updatedList }; },
+    async syncPurchasedToPantry(input) { calls.push(['sync', input]); return { syncedCount: 1, skippedConflicts: [], list: { ...updatedList, items: [] }, pantry: { items: [], total: 0, limit: 100, offset: 0 } }; },
+  };
+  await withServer(createAccountGroceryRouter({ repository, foodSource: { async getFood() { return spinach; } }, requireCurrentConsent: consent }), async base => {
+    const badBatch = await fetch(`${base}/shopping-list/items/batch`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: [] }) });
+    assert.equal(badBatch.status, 400);
+
+    const batchRes = await fetch(`${base}/shopping-list/items/batch`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ items: [{ foodId: spinach.id, amount: 2, unit: 'bunch' }] }),
+    });
+    assert.equal(batchRes.status, 200);
+    assert.equal((await batchRes.json()).list.items.length, 1);
+
+    const badMark = await fetch(`${base}/shopping-list/mark-all`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ purchased: 'true' }) });
+    assert.equal(badMark.status, 400);
+
+    const markRes = await fetch(`${base}/shopping-list/mark-all`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ purchased: true }) });
+    assert.equal(markRes.status, 200);
+
+    const syncRes = await fetch(`${base}/shopping-list/sync-purchased`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ overwriteIncompatible: true }) });
+    assert.equal(syncRes.status, 200);
+    assert.equal((await syncRes.json()).syncedCount, 1);
+  });
+
+  assert.equal(calls[0][0], 'upsert');
+  assert.equal(calls[0][1].userId, user.id);
+  assert.deepEqual(calls[1], ['markAll', { db: { scoped: true }, userId: user.id, purchased: true }]);
+  assert.deepEqual(calls[2], ['sync', { db: { scoped: true }, userId: user.id, overwriteIncompatible: true }]);
+});
