@@ -122,7 +122,7 @@ test('loads the selected local calendar date and shows its API diary response', 
 
   expect(screen.getByText('Cơm gạo lứt')).toBeTruthy();
   expect(screen.getByText('195 kcal')).toBeTruthy();
-  expect(screen.getAllByText('Chưa ghi món ăn')).toHaveLength(2);
+  expect(screen.getAllByText('Chưa ghi món ăn')).toHaveLength(3);
 
   const now = calendarToday;
   const target = getLocalWeek(now).find(day => day.date !== formatLocalDateKey(now));
@@ -134,6 +134,33 @@ test('loads the selected local calendar date and shows its API diary response', 
   await waitFor(() => expect(screen.getByText('Canh bí đỏ')).toBeTruthy());
   expect(screen.getByText('85 kcal')).toBeTruthy();
   expect(api.getMyMealEntries).toHaveBeenCalledWith({ date: target.date, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' });
+});
+
+test('shows every meal slot for a historical day with no diary entries', async () => {
+  const todayKey = formatLocalDateKey(calendarToday);
+  const target = getLocalWeek(calendarToday).find(day => day.date < todayKey);
+  const screen = render(<HomeScreen onNavigate={jest.fn()} today={calendarToday} />);
+
+  fireEvent.press(screen.getByRole('tab', { name: `${formatWeekdayLabel(target.dateObject)} ${target.dateObject.getDate()}` }));
+
+  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({
+    date: target.date,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+  }));
+  expect(screen.getByText('Bữa sáng')).toBeTruthy();
+  expect(screen.getByText('Bữa trưa')).toBeTruthy();
+  expect(screen.getByText('Bữa phụ')).toBeTruthy();
+  expect(screen.getByText('Bữa tối')).toBeTruthy();
+  expect(screen.getAllByText('Chưa ghi món ăn')).toHaveLength(4);
+});
+
+test('shows a recorded snack in its slot without an extra empty snack row', () => {
+  const screen = render(<HomeScreen onNavigate={jest.fn()} today={calendarToday} diary={[
+    { id: 'snack-1', mealType: 'SNACK', foodName: 'Sữa chua', nutrients: { energyKcal: 95 } },
+  ]} />);
+
+  expect(screen.getByText('Sữa chua')).toBeTruthy();
+  expect(screen.queryByText('Bữa phụ')).toBeNull();
 });
 
 test('shows an error instead of empty state and retries the selected historical date', async () => {

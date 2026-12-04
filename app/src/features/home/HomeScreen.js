@@ -95,7 +95,10 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
       const entries = meals.filter(item => item.mealType === type);
       return entries.length ? entries.map(entry => ({ type, entry, time: mealTimes[type] })) : [{ type, entry: null, time: mealTimes[type] }];
     });
-    const snackEvents = meals.filter(item => item.mealType === 'SNACK').map(entry => ({ type: 'SNACK', entry, time: mealTimes.SNACK }));
+    const snackEntries = meals.filter(item => item.mealType === 'SNACK');
+    const snackEvents = snackEntries.length
+      ? snackEntries.map(entry => ({ type: 'SNACK', entry, time: mealTimes.SNACK }))
+      : [{ type: 'SNACK', entry: null, time: mealTimes.SNACK }];
     const order = { BREAKFAST: 0, LUNCH: 1, SNACK: 2, DINNER: 3 };
     return [...mealEvents, ...snackEvents].sort((left, right) => order[left.type] - order[right.type]);
   }, [meals]);
