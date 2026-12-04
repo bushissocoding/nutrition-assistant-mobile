@@ -217,9 +217,9 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   const nextWeekDate = shiftDate(weekDates[0].date, 7);
   const canAdvanceWeek = nextWeekDate <= todayKey;
   const weekPages = [
-    { key: 'next', dates: canAdvanceWeek ? getMondayWeek(dateFromKey(nextWeekDate)) : weekDates },
-    { key: 'current', dates: weekDates },
     { key: 'previous', dates: getMondayWeek(dateFromKey(shiftDate(selectedDate, -7))) },
+    { key: 'current', dates: weekDates },
+    { key: 'next', dates: canAdvanceWeek ? getMondayWeek(dateFromKey(nextWeekDate)) : weekDates },
   ];
   const calendarDates = getCalendarDates(pickerMonth);
   const calendarMonthLabel = new Intl.DateTimeFormat('vi-VN', { month: 'long', year: 'numeric' }).format(dateFromKey(pickerMonth));
@@ -233,14 +233,14 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   function handleWeekPagerMomentumEnd(event) {
     if (!weekPagerWidth || weekPagerResettingRef.current) return;
     const pageIndex = Math.round(event.nativeEvent.contentOffset.x / weekPagerWidth);
-    if (pageIndex === 0 && canAdvanceWeek) {
-      weekPagerResettingRef.current = true;
-      setSelectedDate(shiftDate(selectedDate, 7));
-      return;
-    }
-    if (pageIndex === 2) {
+    if (pageIndex === 0) {
       weekPagerResettingRef.current = true;
       setSelectedDate(shiftDate(selectedDate, -7));
+      return;
+    }
+    if (pageIndex === 2 && canAdvanceWeek) {
+      weekPagerResettingRef.current = true;
+      setSelectedDate(shiftDate(selectedDate, 7));
       return;
     }
     weekPagerResettingRef.current = true;
@@ -603,7 +603,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       onScrollBeginDrag={handleWeekPagerDragStart}
       accessibilityRole="tablist"
       accessibilityLabel="Các ngày trong tuần"
-      accessibilityHint="Vuốt sang trái để xem tuần trước, vuốt sang phải để xem tuần sau"
+      accessibilityHint="Vuốt sang trái để xem tuần sau, vuốt sang phải để xem tuần trước"
       onMomentumScrollEnd={handleWeekPagerMomentumEnd}
       style={styles.weekPager}
     >

@@ -143,7 +143,7 @@ test('does not let the week strip select a future date', async () => {
   await waitFor(() => expect(api.getMyMealEntries).toHaveBeenCalledTimes(1));
 });
 
-test('always shows Monday through Sunday and swiping left opens the previous week', async () => {
+test('always shows Monday through Sunday, swipes right to the previous week, and left to the next', async () => {
   const today = new Date();
   const todayKey = formatLocalDateKey(today);
   const week = getMondayWeek(today);
@@ -156,13 +156,13 @@ test('always shows Monday through Sunday and swiping left opens the previous wee
   const pager = screen.getByTestId('diary-week-strip');
   fireEvent(pager, 'layout', { nativeEvent: { layout: { width: 328, height: 72 } } });
   await act(async () => {
-    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 656, y: 0 } } });
+    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
     for (let index = 0; index < 3; index += 1) await Promise.resolve();
   });
 
   const previousDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 7, 12);
   await act(async () => {
-    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 656, y: 0 } } });
+    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
     for (let index = 0; index < 3; index += 1) await Promise.resolve();
   });
   await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({ date: formatLocalDateKey(previousDate), timeZone: testTimeZone }));
@@ -171,7 +171,7 @@ test('always shows Monday through Sunday and swiping left opens the previous wee
 
   await act(async () => {
     fireEvent(pager, 'scrollBeginDrag');
-    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
+    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 656, y: 0 } } });
     for (let index = 0; index < 3; index += 1) await Promise.resolve();
   });
   await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({ date: todayKey, timeZone: testTimeZone }));
@@ -183,7 +183,7 @@ test('does not advance the diary week when the next week is entirely in the futu
   fireEvent(pager, 'layout', { nativeEvent: { layout: { width: 328, height: 72 } } });
 
   await act(async () => {
-    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
+    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 656, y: 0 } } });
     for (let index = 0; index < 3; index += 1) await Promise.resolve();
   });
 
