@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
@@ -8,7 +8,7 @@ import ModalTransitionView from '../../shared/components/ModalTransitionView';
 import { api } from '../../services/api';
 import CroppedReferenceImage from '../../shared/components/CroppedReferenceImage';
 import { suggestMealType } from './diary-meal-type.cjs';
-import { formatLocalDateKey, isFutureLocalDate } from './diary-history.cjs';
+import { formatLocalDateKey, getMondayWeek, isFutureLocalDate } from './diary-history.cjs';
 import { NUTRIENTS } from '../profile/profile-model.cjs';
 import { colors, radius } from '../../theme/tokens';
 
@@ -207,14 +207,54 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   const [successMessage, setSuccessMessage] = useState('');
   const [datePickerVisible, setDatePickerVisible] = useState(false);
   const [pickerMonth, setPickerMonth] = useState(() => `${initialDateTime.date.slice(0, 7)}-01`);
+  const [weekPagerWidth, setWeekPagerWidth] = useState(0);
   const loadSequence = useRef(0);
   const createIntent = useRef(null);
-  const weekDates = Array.from({ length: 7 }, (_, index) => shiftDate(selectedDate, index - 3));
+  const weekPagerRef = useRef(null);
+  const weekPagerResettingRef = useRef(false);
+  const weekDates = getMondayWeek(dateFromKey(selectedDate));
+  const todayKey = formatLocalDateKey(new Date());
+  const nextWeekDate = shiftDate(weekDates[0].date, 7);
+  const canAdvanceWeek = nextWeekDate <= todayKey;
+  const weekPages = [
+    { key: 'next', dates: canAdvanceWeek ? getMondayWeek(dateFromKey(nextWeekDate)) : weekDates },
+    { key: 'current', dates: weekDates },
+    { key: 'previous', dates: getMondayWeek(dateFromKey(shiftDate(selectedDate, -7))) },
+  ];
   const calendarDates = getCalendarDates(pickerMonth);
   const calendarMonthLabel = new Intl.DateTimeFormat('vi-VN', { month: 'long', year: 'numeric' }).format(dateFromKey(pickerMonth));
-  const todayKey = formatLocalDateKey(new Date());
   const canAddEntry = !isFutureLocalDate(selectedDate);
   const canAdvancePickerMonth = pickerMonth.slice(0, 7) < todayKey.slice(0, 7);
+
+  useLayoutEffect(() => {
+    if (weekPagerWidth > 0) weekPagerRef.current?.scrollTo({ x: weekPagerWidth, y: 0, animated: false });
+  }, [weekPagerWidth, weekDates[0].date]);
+
+  function handleWeekPagerMomentumEnd(event) {
+    if (!weekPagerWidth || weekPagerResettingRef.current) return;
+    const pageIndex = Math.round(event.nativeEvent.contentOffset.x / weekPagerWidth);
+    if (pageIndex === 0 && canAdvanceWeek) {
+      weekPagerResettingRef.current = true;
+      setSelectedDate(shiftDate(selectedDate, 7));
+      return;
+    }
+    if (pageIndex === 2) {
+      weekPagerResettingRef.current = true;
+      setSelectedDate(shiftDate(selectedDate, -7));
+      return;
+    }
+    weekPagerResettingRef.current = true;
+    weekPagerRef.current?.scrollTo({ x: weekPagerWidth, y: 0, animated: false });
+  }
+
+  function handleWeekPagerDragStart() {
+    weekPagerResettingRef.current = false;
+  }
+
+  function handleWeekPagerLayout(event) {
+    const width = event.nativeEvent.layout.width;
+    if (width > 0) setWeekPagerWidth(current => (current === width ? current : width));
+  }
 
   useEffect(() => {
     const sequence = ++loadSequence.current;
@@ -549,16 +589,43 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         <Text style={styles.dayHeading}>{formatDiaryDate(selectedDate)}</Text>
       </TouchableOpacity>
     </View>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.weekStrip}>
-      {weekDates.map(date => {
-        const selected = date === selectedDate;
-        const futureDate = isFutureLocalDate(date);
-        const parsedDate = new Date(`${date}T12:00:00`);
-        return <TouchableOpacity key={date} accessibilityRole="button" accessibilityLabel={`Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(parsedDate)}`} accessibilityState={{ selected, disabled: futureDate }} style={[styles.dateChip, selected && styles.dateChipSelected, futureDate && styles.disabledDate]} onPress={() => selectDate(date)} disabled={futureDate}>
-          <Text style={[styles.dateDay, selected && styles.dateTextSelected]}>{new Intl.DateTimeFormat('vi-VN', { weekday: 'short' }).format(parsedDate)}</Text>
-          <Text style={[styles.dateNumber, selected && styles.dateTextSelected]}>{parsedDate.getDate()}</Text>
-        </TouchableOpacity>;
-      })}
+    <ScrollView
+      ref={weekPagerRef}
+      testID="diary-week-strip"
+      horizontal
+      pagingEnabled
+      bounces={false}
+      nestedScrollEnabled
+      directionalLockEnabled
+      decelerationRate="fast"
+      showsHorizontalScrollIndicator={false}
+      onLayout={handleWeekPagerLayout}
+      onScrollBeginDrag={handleWeekPagerDragStart}
+      accessibilityRole="tablist"
+      accessibilityLabel="Các ngày trong tuần"
+      accessibilityHint="Vuốt sang trái để xem tuần trước, vuốt sang phải để xem tuần sau"
+      onMomentumScrollEnd={handleWeekPagerMomentumEnd}
+      style={styles.weekPager}
+    >
+      {weekPages.map(({ key, dates }) => <View
+        key={key}
+        testID={`diary-week-page-${key}`}
+        accessibilityElementsHidden={key !== 'current'}
+        importantForAccessibility={key === 'current' ? 'auto' : 'no-hide-descendants'}
+        style={[styles.weekPagerPage, { width: weekPagerWidth }]}
+      >
+        <View style={styles.weekStrip}>
+          {dates.map(({ date }) => {
+            const selected = date === selectedDate;
+            const futureDate = isFutureLocalDate(date);
+            const parsedDate = new Date(`${date}T12:00:00`);
+            return <TouchableOpacity key={date} accessibilityRole="button" accessibilityLabel={`Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(parsedDate)}`} accessibilityState={{ selected, disabled: futureDate }} style={[styles.dateChip, selected && styles.dateChipSelected, futureDate && styles.disabledDate]} onPress={() => selectDate(date)} disabled={futureDate}>
+              <Text style={[styles.dateDay, selected && styles.dateTextSelected]}>{new Intl.DateTimeFormat('vi-VN', { weekday: 'short' }).format(parsedDate)}</Text>
+              <Text style={[styles.dateNumber, selected && styles.dateTextSelected]}>{parsedDate.getDate()}</Text>
+            </TouchableOpacity>;
+          })}
+        </View>
+      </View>)}
     </ScrollView>
 
     <View style={styles.summaryCard}>
@@ -651,6 +718,8 @@ const styles = StyleSheet.create({
   dayRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, marginBottom: 5 },
   dayPickerButton: { minHeight: 44, flex: 1, alignItems: 'center', justifyContent: 'center' },
   dayHeading: { color: colors.text, fontWeight: '800', fontSize: 14, textTransform: 'capitalize', textAlign: 'center' },
+  weekPager: { width: '100%', flexGrow: 0, flexShrink: 0 },
+  weekPagerPage: { flexShrink: 0 },
   datePickerBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(13, 32, 64, 0.35)' },
   datePickerSheet: { backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 28 },
   datePickerTitleRow: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -667,8 +736,8 @@ const styles = StyleSheet.create({
   calendarDayText: { color: colors.text, fontSize: 14, fontWeight: '600' },
   calendarDayOutside: { color: colors.muted, opacity: 0.55 },
   calendarDayTextSelected: { color: colors.surface, fontWeight: '800' },
-  weekStrip: { width: '100%', justifyContent: 'space-between', gap: 5, paddingVertical: 5, paddingHorizontal: 4, paddingBottom: 11, backgroundColor: colors.surface, borderRadius: 17, borderWidth: 1, borderColor: '#E7EDF6' },
-  dateChip: { width: 39, minHeight: 55, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  weekStrip: { alignSelf: 'stretch', flexDirection: 'row', justifyContent: 'space-between', gap: 5, paddingVertical: 5, paddingHorizontal: 4, paddingBottom: 11, backgroundColor: colors.surface, borderRadius: 17, borderWidth: 1, borderColor: '#E7EDF6' },
+  dateChip: { width: '12%', flexGrow: 0, flexShrink: 0, minWidth: 0, minHeight: 55, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
   dateChipSelected: { backgroundColor: colors.primary, shadowColor: colors.primary, shadowOpacity: 0.24, shadowRadius: 5, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
   dateDay: { color: colors.muted, fontSize: 10, textTransform: 'capitalize' },
   dateNumber: { color: colors.text, fontSize: 13, fontWeight: '700', marginTop: 2 },

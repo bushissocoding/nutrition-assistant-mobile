@@ -63,6 +63,25 @@ function getLocalWeek(referenceDate = new Date()) {
   });
 }
 
+function getMondayWeek(referenceDate = new Date()) {
+  if (!(referenceDate instanceof Date) || !Number.isFinite(referenceDate.getTime())) {
+    throw new TypeError('A valid reference date is required.');
+  }
+  const firstDay = new Date(referenceDate.getFullYear(), referenceDate.getMonth(), referenceDate.getDate(), 12);
+  firstDay.setDate(firstDay.getDate() - ((firstDay.getDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(firstDay);
+    date.setDate(firstDay.getDate() + index);
+    const key = formatLocalDateKey(date);
+    return {
+      key,
+      date: key,
+      dateObject: date,
+      label: new Intl.DateTimeFormat('vi-VN', { weekday: 'short' }).format(date).replace('.', ''),
+    };
+  });
+}
+
 function validateDiaryResponse(result, date) {
   if (!result || result.date !== date || typeof result.hasEntries !== 'boolean') {
     throw new Error('Dữ liệu báo cáo dinh dưỡng trả về không đúng định dạng.');
@@ -101,4 +120,4 @@ async function loadDiaryHistory(api, dates, timeZone) {
   }
 }
 
-module.exports = { formatLocalDateKey, getRecentLocalDays, getLocalWeek, isFutureLocalDate, loadDiaryHistory };
+module.exports = { formatLocalDateKey, getRecentLocalDays, getLocalWeek, getMondayWeek, isFutureLocalDate, loadDiaryHistory };

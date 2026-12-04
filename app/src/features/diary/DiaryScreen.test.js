@@ -1,8 +1,9 @@
 import React from 'react';
 import { Alert } from 'react-native';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import DiaryScreen from './DiaryScreen';
 import { suggestMealType } from './diary-meal-type.cjs';
+import { getMondayWeek, formatLocalDateKey } from './diary-history.cjs';
 import { api } from '../../services/api';
 
 jest.mock('../../services/api', () => ({
@@ -140,6 +141,54 @@ test('does not let the week strip select a future date', async () => {
   expect(futureDate.props.accessibilityState.disabled).toBe(true);
   fireEvent.press(futureDate);
   await waitFor(() => expect(api.getMyMealEntries).toHaveBeenCalledTimes(1));
+});
+
+test('always shows Monday through Sunday and swiping left opens the previous week', async () => {
+  const today = new Date();
+  const todayKey = formatLocalDateKey(today);
+  const week = getMondayWeek(today);
+  const screen = renderDiary();
+  const visibleWeek = within(screen.getByTestId('diary-week-page-current'));
+
+  expect(visibleWeek.getAllByRole('button')).toHaveLength(7);
+  expect(week.map(day => visibleWeek.getByLabelText(`Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(day.dateObject)}`))).toHaveLength(7);
+
+  const pager = screen.getByTestId('diary-week-strip');
+  fireEvent(pager, 'layout', { nativeEvent: { layout: { width: 328, height: 72 } } });
+  await act(async () => {
+    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 656, y: 0 } } });
+    for (let index = 0; index < 3; index += 1) await Promise.resolve();
+  });
+
+  const previousDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 7, 12);
+  await act(async () => {
+    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 656, y: 0 } } });
+    for (let index = 0; index < 3; index += 1) await Promise.resolve();
+  });
+  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({ date: formatLocalDateKey(previousDate), timeZone: testTimeZone }));
+  expect(api.getMyMealEntries).toHaveBeenCalledTimes(2);
+  expect(within(screen.getByTestId('diary-week-page-current')).getAllByRole('button')).toHaveLength(7);
+
+  await act(async () => {
+    fireEvent(pager, 'scrollBeginDrag');
+    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
+    for (let index = 0; index < 3; index += 1) await Promise.resolve();
+  });
+  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({ date: todayKey, timeZone: testTimeZone }));
+});
+
+test('does not advance the diary week when the next week is entirely in the future', async () => {
+  const screen = renderDiary();
+  const pager = screen.getByTestId('diary-week-strip');
+  fireEvent(pager, 'layout', { nativeEvent: { layout: { width: 328, height: 72 } } });
+
+  await act(async () => {
+    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
+    for (let index = 0; index < 3; index += 1) await Promise.resolve();
+  });
+
+  expect(api.getMyMealEntries).toHaveBeenCalledTimes(1);
+  expect(within(screen.getByTestId('diary-week-page-current')).getAllByRole('button')).toHaveLength(7);
 });
 
 test('ignores a late response for a day the user has already left', async () => {
