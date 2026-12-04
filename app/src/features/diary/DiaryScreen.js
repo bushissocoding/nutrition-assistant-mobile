@@ -8,6 +8,7 @@ import ModalTransitionView from '../../shared/components/ModalTransitionView';
 import { api } from '../../services/api';
 import CroppedReferenceImage from '../../shared/components/CroppedReferenceImage';
 import { suggestMealType } from './diary-meal-type.cjs';
+import { MAX_FOOD_PRICE_VND, suggestObservedPriceVnd } from './diary-cost.cjs';
 import { formatLocalDateKey, getMondayWeek, isFutureLocalDate } from './diary-history.cjs';
 import { NUTRIENTS } from '../profile/profile-model.cjs';
 import { colors, radius } from '../../theme/tokens';
@@ -118,6 +119,10 @@ function displayValue(value) {
   return Number.isFinite(value) ? value : '—';
 }
 
+function formatMoney(value) {
+  return `${Number(value).toLocaleString('vi-VN')} ₫`;
+}
+
 function sourceEdition(food) {
   const edition = food.source?.edition;
   if (!edition || /not-recorded|unknown/i.test(edition)) return 'edition không ghi nhận';
@@ -199,6 +204,10 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   const [addStep, setAddStep] = useState('search');
   const [foodCategory, setFoodCategory] = useState('all');
   const [grams, setGrams] = useState('100');
+  const [foodPriceVnd, setFoodPriceVnd] = useState('');
+  const [mealSource, setMealSource] = useState('home_cooked');
+  const [priceLookupState, setPriceLookupState] = useState('idle');
+  const [priceSuggested, setPriceSuggested] = useState(false);
   const [mealType, setMealType] = useState(() => suggestMealType(Number(initialDateTime.time.slice(0, 2))));
   const [notes, setNotes] = useState('');
   const [editingId, setEditingId] = useState(null);
@@ -209,6 +218,8 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   const [pickerMonth, setPickerMonth] = useState(() => `${initialDateTime.date.slice(0, 7)}-01`);
   const [weekPagerWidth, setWeekPagerWidth] = useState(0);
   const loadSequence = useRef(0);
+  const priceLookupSequence = useRef(0);
+  const priceManuallyEdited = useRef(false);
   const createIntent = useRef(null);
   const weekPagerRef = useRef(null);
   const weekPagerResettingRef = useRef(false);
@@ -280,6 +291,33 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     return () => { loadSequence.current += 1; };
   }, [selectedDate, timeZone, reloadCount]);
 
+  useEffect(() => {
+    if (!selectedFood || addStep !== 'portion' || editingId) {
+      setPriceLookupState('idle');
+      return undefined;
+    }
+    const sequence = ++priceLookupSequence.current;
+    setPriceLookupState('loading');
+    api.searchDatasetPrices({ q: selectedFood.name, limit: 25, offset: 0 }).then(result => {
+      if (sequence !== priceLookupSequence.current) return;
+      const suggested = suggestObservedPriceVnd(result?.items, selectedFood.name, Number(grams));
+      if (suggested !== null && !priceManuallyEdited.current) {
+        setFoodPriceVnd(String(suggested));
+        setPriceSuggested(true);
+        setPriceLookupState('available');
+      } else {
+        setPriceSuggested(false);
+        setPriceLookupState('missing');
+      }
+    }).catch(() => {
+      if (sequence === priceLookupSequence.current) {
+        setPriceSuggested(false);
+        setPriceLookupState('error');
+      }
+    });
+    return () => { priceLookupSequence.current += 1; };
+  }, [selectedFood?.id, selectedFood?.name, grams, addStep, editingId]);
+
   async function searchFoods() {
     setSearchLoading(true);
     setSearchError('');
@@ -313,6 +351,11 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     setSelectedFoods([]);
     setPortionIndex(0);
     setGrams('100');
+    setFoodPriceVnd('');
+    setMealSource('home_cooked');
+    setPriceSuggested(false);
+    setPriceLookupState('idle');
+    priceManuallyEdited.current = false;
     setMealType(suggestMealType(Number(time.slice(0, 2))));
     setNotes('');
     setMutationError('');
@@ -324,6 +367,11 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     setSelectedFoods([]);
     setPortionIndex(0);
     setGrams('100');
+    setFoodPriceVnd('');
+    setMealSource('home_cooked');
+    setPriceSuggested(false);
+    setPriceLookupState('idle');
+    priceManuallyEdited.current = false;
     setMealType(suggestMealType(Number(time.slice(0, 2))));
     setNotes('');
     setDateDraft(selectedDate);
@@ -351,6 +399,11 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     setSelectedFoods([]);
     setPortionIndex(0);
     setGrams(String(entry.portion.amount));
+    setFoodPriceVnd(entry.foodPriceVnd == null ? '' : String(entry.foodPriceVnd));
+    setMealSource(entry.mealSource || 'home_cooked');
+    setPriceSuggested(false);
+    setPriceLookupState('idle');
+    priceManuallyEdited.current = true;
     setMealType(entry.mealType);
     setNotes(entry.notes || '');
     setEditingId(entry.id);
@@ -375,11 +428,19 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       setSuccessMessage('');
       return;
     }
+    const normalizedPrice = foodPriceVnd.trim() === '' ? null : Number(foodPriceVnd);
+    if (normalizedPrice !== null && (!/^\d{1,9}$/.test(foodPriceVnd) || !Number.isSafeInteger(normalizedPrice) || normalizedPrice < 0 || normalizedPrice > MAX_FOOD_PRICE_VND)) {
+      setMutationError(`Giá món ăn cần là số đồng từ 0 đến ${MAX_FOOD_PRICE_VND.toLocaleString('vi-VN')}.`);
+      setSuccessMessage('');
+      return;
+    }
 
     const payload = {
       foodId: selectedFood.id,
       portion: { amount, unit: 'g' },
       mealType,
+      foodPriceVnd: normalizedPrice,
+      mealSource,
       consumedAt,
       timeZone,
       notes: notes.trim() || null,
@@ -405,6 +466,10 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         setSelectedFoods(nextFoods);
         setSelectedFood(nextFood);
         setGrams(String(nextFood.grams || (nextFood.basis?.unit === 'g' ? nextFood.basis.amount : 100)));
+        setFoodPriceVnd('');
+        setPriceSuggested(false);
+        setPriceLookupState('idle');
+        priceManuallyEdited.current = false;
         setNotes('');
         setPortionIndex(value => value + 1);
         setSuccessMessage('Đã lưu món. Tiếp tục định lượng món còn lại.');
@@ -538,6 +603,10 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
             const firstFood = selectedFoods[0];
             setSelectedFood(firstFood);
             setGrams(String(firstFood.grams || (firstFood.basis?.unit === 'g' ? firstFood.basis.amount : 100)));
+            setFoodPriceVnd('');
+            setPriceSuggested(false);
+            setPriceLookupState('idle');
+            priceManuallyEdited.current = false;
             setPortionIndex(0);
             setAddStep('portion');
           }} accessibilityLabel={`Xem khẩu phần (${selectedFoods.length})`}><View style={styles.primaryButtonContent}><Text style={styles.primaryButtonText}>Xem khẩu phần ({selectedFoods.length})</Text><AppIcon name="arrow-right" size={16} color="white" /></View></TouchableOpacity>
@@ -567,6 +636,11 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         </View>
         <Text style={styles.formSectionTitle}>Phân bổ bữa ăn</Text>
         <View style={styles.mealRow}>{MEAL_TYPES.map(meal => <TouchableOpacity key={meal.value} accessibilityRole="button" accessibilityState={{ selected: mealType === meal.value }} onPress={() => setMealType(meal.value)} style={[styles.chip, mealType === meal.value && styles.chipActive]}><Text style={[styles.chipText, mealType === meal.value && styles.chipTextActive]}>{meal.label}</Text></TouchableOpacity>)}</View>
+        <Text style={styles.formSectionTitle}>Chi tiêu cho món ăn</Text>
+        <View style={styles.mealRow}>{[{ value: 'eat_out', label: 'Ăn ngoài' }, { value: 'home_cooked', label: 'Tự nấu' }].map(option => <TouchableOpacity key={option.value} accessibilityRole="button" accessibilityLabel={option.label} accessibilityState={{ selected: mealSource === option.value }} onPress={() => setMealSource(option.value)} style={[styles.chip, mealSource === option.value && styles.chipActive]}><Text style={[styles.chipText, mealSource === option.value && styles.chipTextActive]}>{option.label}</Text></TouchableOpacity>)}</View>
+        <Text style={styles.formLabel}>Giá món ăn (đồng, tùy chọn)</Text>
+        <TextInput accessibilityLabel="Giá món ăn (đồng)" value={foodPriceVnd} onChangeText={value => { priceManuallyEdited.current = true; setFoodPriceVnd(value.replace(/\D/g, '').slice(0, 9)); setPriceSuggested(false); }} keyboardType="number-pad" maxLength={9} style={styles.input} placeholder="Nhập số tiền đã chi" />
+        <Text style={styles.small}>{priceLookupState === 'loading' ? 'Đang tìm giá tham khảo…' : priceLookupState === 'error' ? 'Không tải được giá tham khảo; bạn có thể nhập giá thực tế.' : priceSuggested ? 'Giá gợi ý khớp tên từ snapshot; ngày cập nhật chưa rõ. Bạn có thể sửa lại.' : 'Nếu để trống, món này không được tính vào thống kê chi tiêu.'}</Text>
         <View style={styles.formMetaRow}><View style={styles.formMetaField}><Text style={styles.formLabel}>Ngày dùng</Text><TextInput accessibilityLabel="Ngày dùng" value={dateDraft} onChangeText={setDateDraft} style={styles.input} placeholder="YYYY-MM-DD" /></View><View style={styles.formMetaField}><Text style={styles.formLabel}>Giờ dùng</Text><TextInput accessibilityLabel="Giờ dùng" value={time} onChangeText={setTime} style={styles.input} placeholder="HH:MM" /></View></View>
         <TextInput accessibilityLabel="Ghi chú" value={notes} onChangeText={setNotes} placeholder="Ghi chú (tùy chọn)" maxLength={500} style={styles.input} />
         <Text style={styles.disclaimer}>Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.</Text>
@@ -649,7 +723,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       return <View key={meal.value} style={[styles.timelineCard, { borderLeftColor: meal.value === 'BREAKFAST' ? '#21B7E8' : meal.value === 'LUNCH' ? colors.primary : '#9373F7' }]}>
         <View style={styles.timelineCardHeader}><View style={styles.timelineIcon}><AppIcon name={meal.value === 'BREAKFAST' ? 'sunrise' : meal.value === 'LUNCH' ? 'sun' : meal.value === 'DINNER' ? 'moon' : 'sparkles'} size={16} /></View><View style={styles.timelineMealCopy}><Text style={styles.timelineMealName}>Bữa {meal.label}</Text><Text style={styles.timelineTime}>{items[0] ? formatEntryTime(items[0]) : ''}</Text></View><View style={styles.timelineEnergy}><Text style={styles.timelineCalories}>{displayValue(calories)} kcal</Text><Text style={styles.small}>Tổng: {items.length} món</Text></View></View>
         {items.map(entry => <View key={entry.id} style={styles.timelineEntry}>
-          <View style={styles.entryCopy}><Text style={styles.entryFoodName}>{entry.foodName}</Text><Text style={styles.entryMeta}>{entry.portion.amount} {entry.portion.unit || 'g'} · {displayValue(entry.nutrients.energyKcal)} kcal</Text><Text style={styles.entryMacros}>Đạm {displayValue(entry.nutrients.proteinG)} g · Carb {displayValue(entry.nutrients.carbohydrateG)} g · Béo {displayValue(entry.nutrients.fatG)} g</Text>{!!entry.notes && <Text style={styles.entryMacros}>{entry.notes}</Text>}</View>
+          <View style={styles.entryCopy}><Text style={styles.entryFoodName}>{entry.foodName}</Text><Text style={styles.entryMeta}>{entry.portion.amount} {entry.portion.unit || 'g'} · {displayValue(entry.nutrients.energyKcal)} kcal</Text><Text style={styles.entryMacros}>Đạm {displayValue(entry.nutrients.proteinG)} g · Carb {displayValue(entry.nutrients.carbohydrateG)} g · Béo {displayValue(entry.nutrients.fatG)} g</Text>{Number.isSafeInteger(entry.foodPriceVnd) && <Text style={styles.entryMacros}>{formatMoney(entry.foodPriceVnd)} · {entry.mealSource === 'eat_out' ? 'Ăn ngoài' : 'Tự nấu'}</Text>}{!!entry.notes && <Text style={styles.entryMacros}>{entry.notes}</Text>}</View>
           <View style={styles.entryActions}><TouchableOpacity accessibilityRole="button" style={styles.textButton} onPress={() => startEditing(entry)} disabled={mutationLoading}><Text style={styles.link}>Sửa</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" style={styles.textButton} onPress={() => deleteEntry(entry)} disabled={mutationLoading}><Text style={styles.deleteText}>Xóa</Text></TouchableOpacity></View>
         </View>)}
       </View>;

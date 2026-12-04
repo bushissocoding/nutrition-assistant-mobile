@@ -4,7 +4,9 @@ const { parseFoodId } = require('./food-source');
 
 const NUTRIENT_KEYS = ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'];
 const MEAL_TYPES = new Set(['BREAKFAST', 'LUNCH', 'DINNER', 'SNACK']);
-const ENTRY_FIELDS = new Set(['foodId', 'portion', 'mealType', 'consumedAt', 'timeZone', 'notes']);
+const MEAL_SOURCES = new Set(['eat_out', 'home_cooked']);
+const MAX_FOOD_PRICE_VND = 100000000;
+const ENTRY_FIELDS = new Set(['foodId', 'portion', 'mealType', 'consumedAt', 'timeZone', 'notes', 'foodPriceVnd', 'mealSource']);
 
 class AccountMealEntryValidationError extends Error {
   constructor(message) {
@@ -52,6 +54,16 @@ function normalizeAccountMealEntryInput(input, now = new Date()) {
   }
   const notes = typeof input.notes === 'string' ? input.notes.trim() : '';
   if (notes.length > 500) throw new AccountMealEntryValidationError('notes không được dài quá 500 ký tự.');
+  const rawPrice = input.foodPriceVnd;
+  const foodPriceVnd = rawPrice === undefined || rawPrice === null ? null
+    : typeof rawPrice === 'string' && /^\d{1,9}$/.test(rawPrice) ? Number(rawPrice) : rawPrice;
+  if (foodPriceVnd !== null && (!Number.isSafeInteger(foodPriceVnd) || foodPriceVnd < 0 || foodPriceVnd > MAX_FOOD_PRICE_VND)) {
+    throw new AccountMealEntryValidationError(`foodPriceVnd phải là số đồng từ 0 đến ${MAX_FOOD_PRICE_VND}, hoặc null.`);
+  }
+  const mealSource = input.mealSource === undefined || input.mealSource === null ? null : input.mealSource;
+  if (mealSource !== null && !MEAL_SOURCES.has(mealSource)) {
+    throw new AccountMealEntryValidationError('mealSource phải là eat_out, home_cooked hoặc null.');
+  }
   const portionGrams = Number(input.portion.amount.toFixed(3));
   if (portionGrams <= 0) throw new AccountMealEntryValidationError('portion cần amount ít nhất 0,001 g.');
   return {
@@ -61,6 +73,8 @@ function normalizeAccountMealEntryInput(input, now = new Date()) {
     consumedAt,
     timeZone: input.timeZone,
     notes: notes || null,
+    foodPriceVnd,
+    mealSource,
   };
 }
 
@@ -76,6 +90,8 @@ function entryFromFood(input, food, id, createdAt, previous = {}) {
     foodName: food.name,
     portion: { ...input.portion },
     mealType: input.mealType,
+    foodPriceVnd: input.foodPriceVnd,
+    mealSource: input.mealSource,
     consumedAt: input.consumedAt,
     timeZone: input.timeZone,
     notes: input.notes,
@@ -110,6 +126,18 @@ function aggregateMealEntries(entries) {
   return { hasEntries: true, totals };
 }
 
+function aggregateSpending(entries) {
+  const spending = { totalVnd: 0, eatOutVnd: 0, homeCookedVnd: 0, pricedEntries: 0 };
+  for (const entry of entries) {
+    if (!Number.isSafeInteger(entry.foodPriceVnd) || entry.foodPriceVnd < 0) continue;
+    if (entry.mealSource !== 'eat_out' && entry.mealSource !== 'home_cooked') continue;
+    spending.totalVnd += entry.foodPriceVnd;
+    spending[entry.mealSource === 'eat_out' ? 'eatOutVnd' : 'homeCookedVnd'] += entry.foodPriceVnd;
+    spending.pricedEntries += 1;
+  }
+  return spending;
+}
+
 function buildNutritionReport({ entries, dates, timeZone }) {
   const formatter = createDateFormatter(timeZone);
   const grouped = new Map(dates.map(date => [date, []]));
@@ -117,7 +145,7 @@ function buildNutritionReport({ entries, dates, timeZone }) {
     const date = localDateKey(formatter, entry.consumedAt);
     grouped.get(date)?.push(entry);
   }
-  const days = dates.map(date => ({ date, ...aggregateMealEntries(grouped.get(date)) }));
+  const days = dates.map(date => ({ date, ...aggregateMealEntries(grouped.get(date)), spending: aggregateSpending(grouped.get(date)) }));
   const sourceMap = new Map();
   for (const entry of entries) {
     const source = entry.source;
@@ -136,6 +164,7 @@ module.exports = {
   AccountMealEntryValidationError,
   NUTRIENT_KEYS,
   aggregateMealEntries,
+  aggregateSpending,
   buildNutritionReport,
   createAccountMealEntry,
   normalizeAccountMealEntryInput,

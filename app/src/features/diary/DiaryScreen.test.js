@@ -10,6 +10,7 @@ jest.mock('../../services/api', () => ({
   api: {
     getMyMealEntries: jest.fn(),
     searchSourcedFoods: jest.fn(),
+    searchDatasetPrices: jest.fn(),
     createMyMealEntry: jest.fn(),
     updateMyMealEntry: jest.fn(),
     deleteMyMealEntry: jest.fn(),
@@ -40,6 +41,7 @@ const savedDiary = { items: [savedEntry], hasEntries: true, totals: savedEntry.n
 beforeEach(() => {
   jest.clearAllMocks();
   api.getMyMealEntries.mockResolvedValue(emptyDiary);
+  api.searchDatasetPrices.mockResolvedValue({ items: [] });
 });
 
 function renderDiary() {
@@ -338,6 +340,41 @@ test('preserves the form on create failure and retries the same intent with the 
   await waitFor(() => expect(screen.getByText('Đã lưu nhật ký.')).toBeTruthy());
   expect(screen.getByText('Đã lưu nhật ký.').props.accessibilityLiveRegion).toBe('polite');
   expect(screen.getAllByText('156 kcal').length).toBeGreaterThan(0);
+});
+
+test('suggests an exact observed dataset price and saves the edited cost with its meal source', async () => {
+  api.searchSourcedFoods.mockResolvedValue({ items: [{ id: 'synthetic-test-source:12345', name: 'Cơm trắng', basis: { amount: 100, unit: 'g' } }] });
+  api.searchDatasetPrices.mockResolvedValue({ items: [{ name: 'Cơm trắng', priceKind: 'observed-exact-name-match', pricePer100BaseUnitsVnd: 6500, packageBaseUnit: 'g' }] });
+  api.createMyMealEntry.mockResolvedValue({ item: savedEntry });
+  const screen = renderDiary();
+
+  await openAddFood(screen);
+  await pressLabel(screen, 'Tìm thực phẩm');
+  await press(screen, 'Cơm trắng');
+  await pressLabel(screen, 'Xem khẩu phần (1)');
+  expect(await screen.findByText(/Giá gợi ý khớp tên từ snapshot/)).toBeTruthy();
+  expect(screen.getByLabelText('Giá món ăn (đồng)').props.value).toBe('6500');
+  await changeText(screen, 'Khối lượng (g)', '200');
+  await waitFor(() => expect(screen.getByLabelText('Giá món ăn (đồng)').props.value).toBe('13000'));
+  fireEvent.press(screen.getByRole('button', { name: 'Ăn ngoài' }));
+  fireEvent.changeText(screen.getByLabelText('Giá món ăn (đồng)'), '72000');
+  await pressLabel(screen, 'Lưu bữa ăn');
+
+  await waitFor(() => expect(api.createMyMealEntry).toHaveBeenCalledWith(expect.objectContaining({ foodPriceVnd: 72000, mealSource: 'eat_out' }), expect.any(String)));
+});
+
+test('does not use generated category price estimates as diary cost suggestions', async () => {
+  api.searchSourcedFoods.mockResolvedValue({ items: [{ id: 'synthetic-test-source:12345', name: 'Cơm trắng', basis: { amount: 100, unit: 'g' } }] });
+  api.searchDatasetPrices.mockResolvedValue({ items: [{ name: 'Cơm trắng', priceKind: 'generated-category-estimate', pricePer100BaseUnitsVnd: 6500, packageBaseUnit: 'g' }] });
+  const screen = renderDiary();
+
+  await openAddFood(screen);
+  await pressLabel(screen, 'Tìm thực phẩm');
+  await press(screen, 'Cơm trắng');
+  await pressLabel(screen, 'Xem khẩu phần (1)');
+
+  expect((await screen.findByLabelText('Giá món ăn (đồng)')).props.value).toBe('');
+  expect(screen.queryByText(/Giá gợi ý khớp tên từ snapshot/)).toBeNull();
 });
 
 test('confirms multiple selected foods sequentially with separate idempotency keys', async () => {
