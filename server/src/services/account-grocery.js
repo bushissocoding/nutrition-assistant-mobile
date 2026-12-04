@@ -1,5 +1,10 @@
 const { FOOD_ID_PATTERN, parseFoodId } = require('./food-source');
-const { classifyFoodMeasurement, formatAllowedUnitsLabel, isUnitAllowedForFood } = require('./food-measurement');
+const {
+  classifyFoodMeasurement,
+  formatAllowedUnitsLabel,
+  isUnitAllowedForFood,
+  mergeQuantities,
+} = require('./food-measurement');
 
 const UNITS = new Set(['g', 'kg', 'ml', 'l', 'piece', 'bunch', 'pack']);
 const MAX_AMOUNT = 1_000_000;
@@ -80,6 +85,61 @@ function normalizePantryItemPatch(input) {
   return normalizeGroceryAmount(input);
 }
 
+function normalizeShoppingBatchInput(input) {
+  const allowed = new Set(['items', 'mergeExisting', 'replaceIncompatible']);
+  if (!isRecord(input) || !Array.isArray(input.items) || input.items.length < 1 || input.items.length > 50
+    || Object.keys(input).some(key => !allowed.has(key))) {
+    throw new AccountGroceryValidationError('Danh sách thêm hàng loạt phải có 1–50 nguyên liệu hợp lệ.');
+  }
+  if (input.mergeExisting !== undefined && typeof input.mergeExisting !== 'boolean') {
+    throw new AccountGroceryValidationError('mergeExisting phải là boolean.');
+  }
+  if (input.replaceIncompatible !== undefined && typeof input.replaceIncompatible !== 'boolean') {
+    throw new AccountGroceryValidationError('replaceIncompatible phải là boolean.');
+  }
+  const deduped = new Map();
+  for (const raw of input.items) {
+    const normalized = normalizePantryMutation(raw);
+    const existing = deduped.get(normalized.foodId);
+    if (!existing) {
+      deduped.set(normalized.foodId, normalized);
+      continue;
+    }
+    const merged = mergeQuantities(existing.amount, existing.unit, normalized.amount, normalized.unit);
+    if (!merged || !merged.compatible) {
+      throw new AccountGroceryValidationError(
+        'Không thể gộp cùng một thực phẩm với hai đơn vị không tương thích trong cùng một yêu cầu.',
+        'INCOMPATIBLE_MEASUREMENT_UNIT',
+        400,
+      );
+    }
+    deduped.set(normalized.foodId, { foodId: normalized.foodId, amount: merged.amount, unit: merged.unit });
+  }
+  return {
+    items: [...deduped.values()],
+    mergeExisting: input.mergeExisting !== false,
+    replaceIncompatible: input.replaceIncompatible === true,
+  };
+}
+
+function normalizeMarkAllPatch(input) {
+  if (!isRecord(input) || Object.keys(input).length !== 1 || typeof input.purchased !== 'boolean') {
+    throw new AccountGroceryValidationError('Cần cung cấp purchased là boolean.');
+  }
+  return { purchased: input.purchased };
+}
+
+function normalizeSyncPurchasedInput(input) {
+  if (input === undefined) return { overwriteIncompatible: false };
+  if (!isRecord(input) || Object.keys(input).some(key => key !== 'overwriteIncompatible')) {
+    throw new AccountGroceryValidationError('Tham số đồng bộ vào kho không hợp lệ.');
+  }
+  if (input.overwriteIncompatible !== undefined && typeof input.overwriteIncompatible !== 'boolean') {
+    throw new AccountGroceryValidationError('overwriteIncompatible phải là boolean.');
+  }
+  return { overwriteIncompatible: input.overwriteIncompatible === true };
+}
+
 function combineSavedPlanPortions(savedResult) {
   if (!savedResult || savedResult.status !== 'feasible' || !Array.isArray(savedResult.plan) || savedResult.plan.length === 0) {
     throw new AccountGroceryValidationError('Chỉ có thể tạo danh sách từ thực đơn đã lưu và khả thi.', 'PLAN_NOT_FEASIBLE', 409);
@@ -125,9 +185,13 @@ module.exports = {
   MAX_AMOUNT,
   UNITS,
   combineSavedPlanPortions,
+  mergeQuantities,
   normalizeGroceryAmount,
+  normalizeMarkAllPatch,
   normalizePantryItemPatch,
   normalizePantryMutation,
+  normalizeShoppingBatchInput,
   normalizeShoppingItemPatch,
+  normalizeSyncPurchasedInput,
   validateFoodMeasurementUnit,
 };

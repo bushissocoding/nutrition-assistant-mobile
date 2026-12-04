@@ -1,20 +1,41 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Pressable,
+  SectionList,
+  StyleSheet,
+  View,
+} from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
+import MotionPressable from '../../shared/components/MotionPressable';
+import ProgressBar from '../../shared/components/ProgressBar';
 import TextInput from '../../shared/components/ScalableTextInput';
 import { api } from '../../services/api';
-import { colors, radius } from '../../theme/tokens';
+import { colors, radius, spacing } from '../../theme/tokens';
+import { motionOffsets } from '../../theme/motion';
+import CatalogPickerSheet, { UnitChips } from './CatalogPickerSheet';
 import {
   buildCreateItemPayload,
   convertAmountBetweenUnits,
   filterShoppingItems,
+  formatGroceryAmount,
   formatGroceryUnit,
   getAllowedUnitOptions,
   getDefaultAmountForUnit,
   getFoodMeasurement,
+  getLowStockPantryItems,
+  getPantryCoverageForItem,
   getStepDeltaForUnit,
+  groupShoppingItemsByCategory,
+  isLowStockPantryItem,
+  mergeQuantities,
 } from './grocery-model';
+
+const SEARCH_DEBOUNCE_MS = 300;
+const EMPTY_SECTIONS = Object.freeze([]);
 
 function createIntentKey() {
   return `grocery-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
@@ -42,36 +63,10 @@ function readItemResponse(result, expectedId) {
   return item;
 }
 
-const UnitChips = memo(function UnitChips({ options, selectedUnit, onSelect, disabled, testPrefix }) {
-  return (
-    <View style={styles.unitChipRow}>
-      {options.map(unit => {
-        const active = selectedUnit === unit.key;
-        return (
-          <Pressable
-            key={unit.key}
-            testID={testPrefix ? `${testPrefix}-${unit.key}` : undefined}
-            accessibilityRole="button"
-            accessibilityLabel={`Chọn đơn vị ${unit.label}`}
-            accessibilityState={{ selected: active, disabled: Boolean(disabled) }}
-            disabled={disabled}
-            onPress={() => onSelect(unit.key)}
-            style={[styles.unitChip, active && styles.unitChipActive]}
-          >
-            <Text numberOfLines={1} style={[styles.unitChipText, active && styles.unitChipTextActive]}>
-              {unit.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-});
-
 const PantryRow = memo(function PantryRow({ item, disabled, onChangeAmount, onAddToShopping, onConfirmDelete }) {
   const measurement = getFoodMeasurement(item);
   const delta = getStepDeltaForUnit(item.unit);
-  const isLow = item.amount <= delta;
+  const isLow = isLowStockPantryItem(item);
 
   return (
     <View style={styles.pantryRow}>
@@ -89,47 +84,51 @@ const PantryRow = memo(function PantryRow({ item, disabled, onChangeAmount, onAd
       </View>
       <View style={styles.pantryActionsCol}>
         <View style={styles.amountControls}>
-          <Pressable
+          <MotionPressable
             accessibilityRole="button"
             accessibilityLabel={`Giảm ${item.name}`}
+            haptic="selection"
             disabled={disabled}
             style={styles.amountButton}
             onPress={() => onChangeAmount(item, -delta)}
           >
             <AppIcon name="minus" size={15} color={colors.primaryDark} />
-          </Pressable>
-          <Text accessibilityLabel={`${item.name}, ${item.amount} ${item.unit}`} style={styles.amountValue} numberOfLines={1}>
-            {item.amount} {formatGroceryUnit(item.unit)}
+          </MotionPressable>
+          <Text accessibilityLabel={`${item.name}, ${item.amount} ${item.unit}`} style={styles.amountValue}>
+            {formatGroceryAmount(item.amount)} {formatGroceryUnit(item.unit)}
           </Text>
-          <Pressable
+          <MotionPressable
             accessibilityRole="button"
             accessibilityLabel={`Tăng ${item.name}`}
+            haptic="selection"
             disabled={disabled}
             style={styles.amountButton}
             onPress={() => onChangeAmount(item, delta)}
           >
             <AppIcon name="plus" size={15} color={colors.primaryDark} />
-          </Pressable>
+          </MotionPressable>
         </View>
         <View style={styles.pantrySubActions}>
-          <Pressable
+          <MotionPressable
             accessibilityRole="button"
             accessibilityLabel={`Thêm ${item.name} vào giỏ`}
+            haptic="selection"
             disabled={disabled}
             style={styles.inlinePillButton}
             onPress={() => onAddToShopping(item)}
           >
-            <Text numberOfLines={1} style={styles.inlinePillText}>Vào giỏ</Text>
-          </Pressable>
-          <Pressable
+            <Text style={styles.inlinePillText}>Vào giỏ</Text>
+          </MotionPressable>
+          <MotionPressable
             accessibilityRole="button"
             accessibilityLabel={`Xóa ${item.name} khỏi kho`}
+            haptic="light"
             disabled={disabled}
             style={styles.inlineDeleteButton}
             onPress={() => onConfirmDelete(item)}
           >
             <AppIcon name="x" size={16} color={colors.danger} />
-          </Pressable>
+          </MotionPressable>
         </View>
       </View>
     </View>
@@ -138,11 +137,14 @@ const PantryRow = memo(function PantryRow({ item, disabled, onChangeAmount, onAd
 
 const ShoppingRow = memo(function ShoppingRow({
   item,
+  pantryCoverage,
   draft,
   isExpanded,
   isPending,
   creating,
   onTogglePurchased,
+  onQuickStep,
+  onUseMissingAmount,
   onToggleExpand,
   onUpdateDraft,
   onSaveDraft,
@@ -151,51 +153,109 @@ const ShoppingRow = memo(function ShoppingRow({
   const locked = isPending || creating;
   const measurement = getFoodMeasurement(item);
   const unitOptions = getAllowedUnitOptions(item);
+  const stepDelta = getStepDeltaForUnit(item.unit);
 
   return (
     <View style={[styles.shoppingRow, item.purchased && styles.shoppingRowPurchased]}>
       <View style={styles.shoppingTopRow}>
-        <Pressable
+        <MotionPressable
           accessibilityRole="checkbox"
           accessibilityLabel={`${item.purchased ? 'Đánh dấu chưa mua' : 'Đánh dấu đã mua'} ${item.name}`}
           accessibilityState={{ checked: item.purchased, disabled: locked }}
+          haptic="selection"
           style={[styles.check, item.purchased && styles.checked]}
           disabled={locked}
           onPress={() => onTogglePurchased(item)}
         >
-          {item.purchased && <AppIcon name="check" size={15} color="white" />}
-        </Pressable>
+          {item.purchased ? <AppIcon name="check" size={15} color={colors.surface} /> : null}
+        </MotionPressable>
+
         <Pressable style={styles.shoppingMainCopy} onPress={() => onToggleExpand(item.id)}>
           <Text style={[styles.name, item.purchased && styles.strike]}>{item.name}</Text>
           <Text accessibilityLabel={`${item.name}, ${item.amount} ${item.unit}`} style={styles.savedAmount}>
-            {item.amount} {formatGroceryUnit(item.unit)} · {measurement.categoryLabel}
+            {formatGroceryAmount(item.amount)} {formatGroceryUnit(item.unit)} · {measurement.categoryLabel}
           </Text>
+          {pantryCoverage ? (
+            <View style={styles.coverageRow}>
+              <Text style={pantryCoverage.hasEnoughInPantry ? styles.coverageEnough : styles.coverageHint}>
+                {pantryCoverage.hasEnoughInPantry
+                  ? `Trong kho đã có đủ (${formatGroceryAmount(pantryCoverage.pantryItem.amount)} ${formatGroceryUnit(pantryCoverage.pantryItem.unit)})`
+                  : `Trong kho: ${formatGroceryAmount(pantryCoverage.pantryItem.amount)} ${formatGroceryUnit(pantryCoverage.pantryItem.unit)}`}
+              </Text>
+              {!item.purchased && pantryCoverage.compatible && pantryCoverage.remainingNeededAmount > 0
+                && pantryCoverage.remainingNeededAmount < item.amount ? (
+                  <MotionPressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Chỉ mua phần thiếu ${item.name}`}
+                    haptic="selection"
+                    disabled={locked}
+                    style={styles.coverageAdjustPill}
+                    onPress={() => onUseMissingAmount(item, pantryCoverage.remainingNeededAmount, pantryCoverage.remainingNeededUnit)}
+                  >
+                    <Text style={styles.coverageAdjustText}>
+                      Mua phần thiếu ({formatGroceryAmount(pantryCoverage.remainingNeededAmount)} {formatGroceryUnit(pantryCoverage.remainingNeededUnit)})
+                    </Text>
+                  </MotionPressable>
+                ) : null}
+            </View>
+          ) : null}
         </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Chỉnh sửa ${item.name}`}
-          disabled={locked}
-          style={styles.rowIconButton}
-          onPress={() => onToggleExpand(item.id)}
-        >
-          <Text numberOfLines={1} style={styles.rowEditText}>{isExpanded ? 'Đóng' : 'Sửa'}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Xóa ${item.name}`}
-          disabled={locked}
-          style={styles.rowDeleteIconButton}
-          onPress={() => onConfirmDelete(item)}
-        >
-          <AppIcon name="x" size={16} color={colors.danger} />
-        </Pressable>
+
+        <View style={styles.shoppingRightControls}>
+          <View style={styles.miniStepper}>
+            <MotionPressable
+              accessibilityRole="button"
+              accessibilityLabel={`Giảm số lượng ${item.name}`}
+              haptic="selection"
+              disabled={locked || item.amount <= stepDelta}
+              style={[styles.miniStepButton, (locked || item.amount <= stepDelta) && styles.disabledControl]}
+              onPress={() => onQuickStep(item, -stepDelta)}
+            >
+              <AppIcon name="minus" size={13} color={colors.primaryDark} />
+            </MotionPressable>
+            <MotionPressable
+              accessibilityRole="button"
+              accessibilityLabel={`Tăng số lượng ${item.name}`}
+              haptic="selection"
+              disabled={locked}
+              style={styles.miniStepButton}
+              onPress={() => onQuickStep(item, stepDelta)}
+            >
+              <AppIcon name="plus" size={13} color={colors.primaryDark} />
+            </MotionPressable>
+          </View>
+          <View style={styles.shoppingIconPair}>
+            <MotionPressable
+              accessibilityRole="button"
+              accessibilityLabel={`Chỉnh sửa ${item.name}`}
+              haptic="selection"
+              disabled={locked}
+              style={styles.rowIconButton}
+              onPress={() => onToggleExpand(item.id)}
+            >
+              <Text style={styles.rowEditText}>{isExpanded ? 'Đóng' : 'Sửa'}</Text>
+            </MotionPressable>
+            <MotionPressable
+              accessibilityRole="button"
+              accessibilityLabel={`Xóa ${item.name}`}
+              haptic="light"
+              disabled={locked}
+              style={styles.rowDeleteIconButton}
+              onPress={() => onConfirmDelete(item)}
+            >
+              <AppIcon name="x" size={15} color={colors.danger} />
+            </MotionPressable>
+          </View>
+        </View>
       </View>
+
       {isExpanded ? (
         <View style={styles.editDrawer}>
           <View style={styles.editRow}>
             <TextInput
               accessibilityLabel={`Số lượng ${item.name}`}
               placeholder={`Số lượng ${item.name}`}
+              placeholderTextColor={colors.muted}
               value={draft.amount}
               onChangeText={value => onUpdateDraft(item, 'amount', value)}
               keyboardType="decimal-pad"
@@ -203,7 +263,7 @@ const ShoppingRow = memo(function ShoppingRow({
               editable={!locked}
             />
             <View style={styles.unitTagBox}>
-              <Text numberOfLines={1} style={styles.unitTagText}>{formatGroceryUnit(draft.unit)}</Text>
+              <Text style={styles.unitTagText}>{formatGroceryUnit(draft.unit)}</Text>
             </View>
           </View>
           <UnitChips
@@ -215,16 +275,17 @@ const ShoppingRow = memo(function ShoppingRow({
           />
           <Text style={styles.measurementHint}>{measurement.unitHint}</Text>
           <View style={styles.drawerActions}>
-            <Pressable
+            <MotionPressable
               accessibilityRole="button"
+              haptic="light"
               style={styles.drawerSaveButton}
               disabled={locked}
               onPress={() => onSaveDraft(item)}
             >
               {isPending
-                ? <ActivityIndicator color="white" />
-                : <Text numberOfLines={1} accessibilityLabel={`Lưu thay đổi ${item.name}`} style={styles.drawerSaveText}>Lưu thay đổi</Text>}
-            </Pressable>
+                ? <ActivityIndicator color={colors.surface} />
+                : <Text accessibilityLabel={`Lưu thay đổi ${item.name}`} style={styles.drawerSaveText}>Lưu thay đổi</Text>}
+            </MotionPressable>
           </View>
         </View>
       ) : null}
@@ -232,15 +293,27 @@ const ShoppingRow = memo(function ShoppingRow({
   );
 });
 
-export default function GroceryScreen({ savedPlanId = null, onBack }) {
-  const [viewMode, setViewMode] = useState('overview');
+export default function GroceryScreen({
+  savedPlanId = null,
+  openedFromPlanner = false,
+  isSamplePlanContext = false,
+  initialTab = 'shop',
+  onBack,
+}) {
+  const [activeTab, setActiveTab] = useState(savedPlanId ? 'shop' : initialTab);
   const [shopFilter, setShopFilter] = useState('all');
+  const [groupByCategory, setGroupByCategory] = useState(true);
+
   const [pantryItems, setPantryItems] = useState([]);
   const [pantryTotal, setPantryTotal] = useState(0);
   const [pantryOffset, setPantryOffset] = useState(0);
   const [pantryPageLoading, setPantryPageLoading] = useState(false);
+  const [pantryError, setPantryError] = useState('');
+  const [pantryLoading, setPantryLoading] = useState(true);
+  const [pantryRetry, setPantryRetry] = useState(null);
 
-  const [addingPantryItem, setAddingPantryItem] = useState(false);
+  const [catalogSheetVisible, setCatalogSheetVisible] = useState(false);
+  const [catalogTarget, setCatalogTarget] = useState('shopping');
   const [catalogQuery, setCatalogQuery] = useState('');
   const [catalogCategory, setCatalogCategory] = useState('');
   const [catalogCategories, setCatalogCategories] = useState([]);
@@ -252,53 +325,72 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
   const [catalogLoadingMore, setCatalogLoadingMore] = useState(false);
   const [catalogError, setCatalogError] = useState('');
   const [selectedFood, setSelectedFood] = useState(null);
-
-  const [pantryError, setPantryError] = useState('');
-  const [pantryLoading, setPantryLoading] = useState(true);
   const [pantryAmount, setPantryAmount] = useState('100');
   const [pantryUnit, setPantryUnit] = useState('g');
-  const [pantryRetry, setPantryRetry] = useState(null);
+  const [submittingTarget, setSubmittingTarget] = useState('');
+  const [sheetError, setSheetError] = useState('');
+
   const [list, setList] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [loadVersion, setLoadVersion] = useState(0);
   const [creating, setCreating] = useState(false);
-  const [pendingItemId, setPendingItemId] = useState('');
+  const [pendingIds, setPendingIds] = useState(() => ({}));
   const [expandedItemId, setExpandedItemId] = useState('');
   const [drafts, setDrafts] = useState({});
   const [mutationError, setMutationError] = useState('');
   const [retryAction, setRetryAction] = useState(null);
   const [successMessage, setSuccessMessage] = useState('');
   const [syncingToPantry, setSyncingToPantry] = useState(false);
+  const [syncConflicts, setSyncConflicts] = useState([]);
+  const [addConflict, setAddConflict] = useState(null);
+
   const createIntent = useRef(null);
   const catalogRequestId = useRef(0);
+  const searchDebounceRef = useRef(null);
+  const lastCatalogParamsRef = useRef(null);
 
+  const setItemPending = useCallback((id, pending) => {
+    setPendingIds(current => {
+      if (pending) return { ...current, [id]: true };
+      if (!current[id]) return current;
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+  }, []);
+
+  const hasAnyPending = Object.keys(pendingIds).length > 0;
   const itemCount = list?.items?.length || 0;
   const purchasedCount = useMemo(() => (list?.items || []).filter(item => item.purchased).length, [list]);
   const remainingCount = itemCount - purchasedCount;
   const purchaseProgress = itemCount ? purchasedCount / itemCount * 100 : 0;
   const lowStockCount = useMemo(
-    () => pantryItems.filter(item => item.amount <= getStepDeltaForUnit(item.unit)).length,
+    () => pantryItems.filter(isLowStockPantryItem).length,
     [pantryItems],
   );
+  const lowStockEligibleItems = useMemo(
+    () => getLowStockPantryItems(pantryItems),
+    [pantryItems],
+  );
+  const pantryHealthyPercent = pantryItems.length
+    ? (pantryItems.length - lowStockCount) / pantryItems.length * 100
+    : 0;
   const visibleShoppingItems = useMemo(
-    () => filterShoppingItems(list?.items, viewMode === 'shop' ? shopFilter : 'all'),
-    [list, shopFilter, viewMode],
+    () => filterShoppingItems(list?.items, shopFilter),
+    [list, shopFilter],
   );
-
-  const selectedMeasurement = useMemo(
-    () => (selectedFood ? getFoodMeasurement(selectedFood) : null),
-    [selectedFood],
-  );
-  const selectedUnitOptions = useMemo(
-    () => (selectedFood ? getAllowedUnitOptions(selectedFood) : []),
-    [selectedFood],
-  );
+  const shoppingSections = useMemo(() => {
+    if (!visibleShoppingItems.length) return EMPTY_SECTIONS;
+    if (!groupByCategory) return [{ key: 'all', title: 'Danh sách hiện tại', data: visibleShoppingItems }];
+    return groupShoppingItemsByCategory(visibleShoppingItems);
+  }, [groupByCategory, visibleShoppingItems]);
 
   const clearMutationFeedback = useCallback(() => {
     setMutationError('');
     setSuccessMessage('');
     setRetryAction(null);
+    setAddConflict(null);
   }, []);
 
   const ensureCurrentShoppingList = useCallback(async () => {
@@ -314,17 +406,24 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setPantryLoading(true);
     setLoadError('');
+    setPantryError('');
     Promise.allSettled([api.getMyShoppingList(), api.getMyPantry({ limit: 100, offset: 0 })]).then(([listResult, pantryResult]) => {
       if (!active) return;
       if (listResult.status === 'fulfilled') setList(readListResponse(listResult.value));
       else setLoadError(listResult.reason?.message || 'Không tải được danh sách đi chợ.');
+
       if (pantryResult.status === 'fulfilled' && Array.isArray(pantryResult.value?.items)) {
         setPantryItems(pantryResult.value.items);
         setPantryOffset(pantryResult.value.items.length);
-        setPantryTotal(Number.isSafeInteger(pantryResult.value.pagination?.total) ? pantryResult.value.pagination.total : pantryResult.value.items.length);
+        setPantryTotal(Number.isSafeInteger(pantryResult.value.pagination?.total)
+          ? pantryResult.value.pagination.total
+          : pantryResult.value.items.length);
       } else {
-        setPantryError(pantryResult.status === 'rejected' ? pantryResult.reason?.message || 'Không tải được kho nhà.' : 'Máy chủ trả về kho nhà không đúng định dạng.');
+        setPantryError(pantryResult.status === 'rejected'
+          ? pantryResult.reason?.message || 'Không tải được kho nhà.'
+          : 'Máy chủ trả về kho nhà không đúng định dạng.');
       }
     }).finally(() => {
       if (active) { setLoading(false); setPantryLoading(false); }
@@ -367,37 +466,99 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
   }, []);
 
   useEffect(() => {
-    if (!addingPantryItem) return;
-    loadCatalog({ query: catalogQuery, category: catalogCategory, page: 1, append: false });
-  }, [addingPantryItem, catalogCategory]);
+    if (!catalogSheetVisible) {
+      lastCatalogParamsRef.current = null;
+      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+      return undefined;
+    }
+
+    const previous = lastCatalogParamsRef.current;
+    lastCatalogParamsRef.current = { query: catalogQuery, category: catalogCategory };
+
+    if (!previous || previous.category !== catalogCategory) {
+      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+      loadCatalog({ query: catalogQuery, category: catalogCategory, page: 1, append: false });
+      return undefined;
+    }
+
+    if (previous.query !== catalogQuery) {
+      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+      searchDebounceRef.current = setTimeout(() => {
+        loadCatalog({ query: catalogQuery, category: catalogCategory, page: 1, append: false });
+      }, SEARCH_DEBOUNCE_MS);
+    }
+
+    return () => {
+      if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    };
+  }, [catalogCategory, catalogQuery, catalogSheetVisible, loadCatalog]);
 
   useEffect(() => {
     if (!selectedFood) return;
     const measurement = getFoodMeasurement(selectedFood);
     setPantryUnit(measurement.defaultUnit);
     setPantryAmount(getDefaultAmountForUnit(measurement.defaultUnit));
+    setSheetError('');
   }, [selectedFood?.id]);
+
+  const openCatalogSheet = useCallback(target => {
+    setCatalogTarget(target);
+    setSheetError('');
+    setCatalogError('');
+    setCatalogSheetVisible(true);
+  }, []);
+
+  const closeCatalogSheet = useCallback(() => {
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    setCatalogSheetVisible(false);
+    setSheetError('');
+  }, []);
+
+  const submitCatalogSearchNow = useCallback(() => {
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    loadCatalog({ query: catalogQuery, category: catalogCategory, page: 1, append: false });
+  }, [catalogCategory, catalogQuery, loadCatalog]);
 
   const handleSelectFood = useCallback(food => {
     setSelectedFood(food);
-    setPantryError('');
-    setMutationError('');
+    setSheetError('');
   }, []);
 
   const handleSelectAddUnit = useCallback(unit => {
     setPantryUnit(unit);
+    setSheetError('');
     setPantryAmount(current => {
+      const converted = convertAmountBetweenUnits(current, pantryUnit, unit);
+      if (converted !== null) return converted;
       const numeric = Number(current);
       if (!Number.isFinite(numeric) || numeric <= 0 || current === '100' || current === '1') {
         return getDefaultAmountForUnit(unit);
       }
       return current;
     });
-  }, []);
+  }, [pantryUnit]);
+
+  const validateSheetSelection = useCallback(() => {
+    if (!selectedFood) {
+      setSheetError('Hãy chọn một món trong danh sách để tiếp tục.');
+      return null;
+    }
+    const measurement = getFoodMeasurement(selectedFood);
+    if (!measurement.allowedUnits.includes(pantryUnit)) {
+      setSheetError(`Món "${selectedFood.name}" không phù hợp với đơn vị đã chọn. ${measurement.unitHint}.`);
+      return null;
+    }
+    const amount = Number(pantryAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) {
+      setSheetError('Nhập số lượng hợp lệ từ 0,001 đến 1.000.000.');
+      return null;
+    }
+    return { food: selectedFood, amount: Number(amount.toFixed(3)), unit: pantryUnit };
+  }, [pantryAmount, pantryUnit, selectedFood]);
 
   const changePantryAmount = useCallback(async (item, delta) => {
     const amount = Math.max(0.001, Number((item.amount + delta).toFixed(3)));
-    setPendingItemId(item.id);
+    setItemPending(item.id, true);
     setPantryError('');
     try {
       const result = await api.updateMyPantryItem(item.id, { amount, unit: item.unit });
@@ -408,73 +569,116 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
       setPantryError(error?.message || 'Không cập nhật được kho nhà.');
       setPantryRetry(() => () => changePantryAmount(item, delta));
     } finally {
-      setPendingItemId('');
+      setItemPending(item.id, false);
     }
-  }, []);
+  }, [setItemPending]);
 
-  async function addSelectedToPantry() {
-    if (!selectedFood) {
-      setPantryError('Hãy chọn một món trong danh sách để thêm vào kho.');
-      return;
-    }
-    const measurement = getFoodMeasurement(selectedFood);
-    if (!measurement.allowedUnits.includes(pantryUnit)) {
-      setPantryError(`Món "${selectedFood.name}" không phù hợp với đơn vị đã chọn. ${measurement.unitHint}.`);
-      return;
-    }
-    const amount = Number(pantryAmount);
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
-      setPantryError('Nhập số lượng hợp lệ từ 0,001 đến 1.000.000.');
-      return;
-    }
-    setPendingItemId(selectedFood.id);
-    setPantryError('');
-    setSuccessMessage('');
-    try {
-      const result = await api.createMyPantryItem({ foodId: selectedFood.id, amount, unit: pantryUnit });
-      if (!result?.item?.id) throw new Error('Máy chủ chưa xác nhận nguyên liệu trong kho.');
-      setPantryItems(current => [...current.filter(item => item.id !== result.item.id), result.item]);
-      if (!result.replayed) setPantryTotal(current => current + 1);
-      setPantryRetry(null);
-      setSuccessMessage(`Đã thêm ${selectedFood.name} vào kho nhà.`);
-    } catch (error) {
-      setPantryError(error?.message || 'Không lưu được nguyên liệu vào kho.');
-      setPantryRetry(() => () => addSelectedToPantry());
-    } finally {
-      setPendingItemId('');
-    }
-  }
-
-  async function addSelectedToShoppingList() {
-    if (!selectedFood) {
-      setPantryError('Hãy chọn một món trong danh sách để thêm vào giỏ.');
-      return;
-    }
-    const measurement = getFoodMeasurement(selectedFood);
-    if (!measurement.allowedUnits.includes(pantryUnit)) {
-      setPantryError(`Món "${selectedFood.name}" không phù hợp với đơn vị đã chọn. ${measurement.unitHint}.`);
-      return;
-    }
-    const amount = Number(pantryAmount);
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
-      setPantryError('Nhập số lượng hợp lệ từ 0,001 đến 1.000.000.');
-      return;
-    }
-    setPendingItemId(`shop-${selectedFood.id}`);
-    setPantryError('');
+  const addSelectedToPantry = useCallback(async () => {
+    const valid = validateSheetSelection();
+    if (!valid) return;
+    setSubmittingTarget('pantry');
+    setSheetError('');
     clearMutationFeedback();
     try {
-      await ensureCurrentShoppingList();
-      const result = await api.createMyShoppingListItem({ foodId: selectedFood.id, amount, unit: pantryUnit });
-      if (!result?.item?.id) throw new Error('Máy chủ chưa xác nhận món đã thêm vào giỏ.');
-      setList(current => current && ({ ...current, items: [...current.items, result.item] }));
-      setSuccessMessage(`Đã thêm ${result.item.name} vào danh sách đi chợ.`);
+      let existing = pantryItems.find(row => row.foodId === valid.food.id);
+      if (!existing && typeof api.getMyPantryItemByFoodId === 'function') {
+        try {
+          const lookup = await api.getMyPantryItemByFoodId(valid.food.id);
+          if (lookup?.item) existing = lookup.item;
+        } catch { /* Not in pantry yet. */ }
+      }
+      if (existing) {
+        const merged = mergeQuantities(existing.amount, existing.unit, valid.amount, valid.unit);
+        if (!merged?.compatible) {
+          setSheetError(`Món "${valid.food.name}" đã có trong kho (${formatGroceryAmount(existing.amount)} ${formatGroceryUnit(existing.unit)}). Hãy chỉnh trực tiếp trong tab Kho nhà.`);
+          return;
+        }
+        const updated = await api.updateMyPantryItem(existing.id, { amount: merged.amount, unit: merged.unit });
+        if (!updated?.item?.id) throw new Error('Máy chủ chưa xác nhận nguyên liệu trong kho.');
+        setPantryItems(current => {
+          const existsInList = current.some(row => row.id === updated.item.id);
+          return existsInList
+            ? current.map(row => row.id === updated.item.id ? updated.item : row)
+            : [...current, updated.item];
+        });
+        setSuccessMessage(`Đã cộng thêm ${valid.food.name} trong kho nhà.`);
+        return;
+      }
+
+      const result = await api.createMyPantryItem({ foodId: valid.food.id, amount: valid.amount, unit: valid.unit });
+      if (!result?.item?.id) throw new Error('Máy chủ chưa xác nhận nguyên liệu trong kho.');
+      setPantryItems(current => [...current.filter(row => row.id !== result.item.id), result.item]);
+      if (!result.replayed) {
+        setPantryTotal(prevTotal => {
+          setPantryOffset(prevOffset => (prevOffset >= prevTotal ? prevOffset + 1 : prevOffset));
+          return prevTotal + 1;
+        });
+      }
+      setSuccessMessage(`Đã thêm ${valid.food.name} vào kho nhà.`);
     } catch (error) {
-      setMutationError(error?.message || 'Không thêm được món vào danh sách đi chợ.');
+      setSheetError(error?.message || 'Không lưu được nguyên liệu vào kho.');
     } finally {
-      setPendingItemId('');
+      setSubmittingTarget('');
     }
-  }
+  }, [clearMutationFeedback, pantryItems, validateSheetSelection]);
+
+  const upsertShoppingBatch = useCallback(async (items, { replaceIncompatible = false, sourceLabel = '' } = {}) => {
+    await ensureCurrentShoppingList();
+    if (typeof api.batchAddMyShoppingListItems === 'function') {
+      const result = await api.batchAddMyShoppingListItems({
+        items,
+        mergeExisting: true,
+        replaceIncompatible,
+      });
+      if (result?.list) setList(readListResponse({ list: result.list }));
+      const conflicts = Array.isArray(result?.conflicts) ? result.conflicts : [];
+      if (conflicts.length > 0) {
+        setAddConflict({ items, conflicts });
+      } else {
+        setAddConflict(null);
+      }
+      const addedCount = Array.isArray(result?.items) ? result.items.length : 0;
+      if (addedCount > 0) {
+        setSuccessMessage(
+          sourceLabel || (addedCount === 1
+            ? `Đã thêm ${result.items[0].name} vào danh sách đi chợ.`
+            : `Đã đưa ${addedCount} món vào danh sách đi chợ.`),
+        );
+      }
+      return result;
+    }
+
+    const first = items[0];
+    const created = await api.createMyShoppingListItem(first);
+    if (!created?.item?.id) throw new Error('Máy chủ chưa xác nhận món đã thêm vào giỏ.');
+    setList(current => current && ({ ...current, items: [...current.items.filter(row => row.id !== created.item.id), created.item] }));
+    setSuccessMessage(sourceLabel || `Đã thêm ${created.item.name} vào danh sách đi chợ.`);
+    return { items: [created.item], conflicts: [] };
+  }, [ensureCurrentShoppingList]);
+
+  const addSelectedToShoppingList = useCallback(async () => {
+    const valid = validateSheetSelection();
+    if (!valid) return;
+    setSubmittingTarget('shopping');
+    setSheetError('');
+    clearMutationFeedback();
+    try {
+      const result = await upsertShoppingBatch(
+        [{ foodId: valid.food.id, amount: valid.amount, unit: valid.unit }],
+        { sourceLabel: `Đã thêm ${valid.food.name} vào danh sách đi chợ.` },
+      );
+      if (result?.conflicts?.length) {
+        const conflict = result.conflicts[0];
+        setSheetError(
+          `Món "${conflict.name}" đã có trong giỏ (${formatGroceryAmount(conflict.existingAmount)} ${formatGroceryUnit(conflict.existingUnit)}). Hãy đổi sang đơn vị tương thích hoặc thay thế trực tiếp trong giỏ.`,
+        );
+      }
+    } catch (error) {
+      setSheetError(error?.message || 'Không thêm được món vào danh sách đi chợ.');
+    } finally {
+      setSubmittingTarget('');
+    }
+  }, [clearMutationFeedback, upsertShoppingBatch, validateSheetSelection]);
 
   const addPantryItemToShopping = useCallback(async pantryItem => {
     const payload = buildCreateItemPayload(pantryItem);
@@ -482,26 +686,52 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
       setMutationError('Món này không thuộc danh sách dữ liệu hỗ trợ nên không thể thêm lại.');
       return;
     }
-    setPendingItemId(pantryItem.id);
+    setItemPending(pantryItem.id, true);
     clearMutationFeedback();
     try {
-      await ensureCurrentShoppingList();
-      const result = await api.createMyShoppingListItem(payload);
-      if (!result?.item?.id) throw new Error('Máy chủ chưa xác nhận món đã thêm vào giỏ.');
-      setList(current => current && ({
-        ...current,
-        items: [...current.items.filter(row => row.id !== result.item.id), result.item],
-      }));
-      setSuccessMessage(`Đã thêm ${pantryItem.name} vào danh sách đi chợ.`);
+      await upsertShoppingBatch([payload], {
+        sourceLabel: `Đã thêm ${pantryItem.name} vào danh sách đi chợ.`,
+      });
     } catch (error) {
       setMutationError(error?.message || 'Không chuyển được món sang danh sách đi chợ.');
+      setRetryAction(() => () => addPantryItemToShopping(pantryItem));
     } finally {
-      setPendingItemId('');
+      setItemPending(pantryItem.id, false);
     }
-  }, [clearMutationFeedback, ensureCurrentShoppingList]);
+  }, [clearMutationFeedback, setItemPending, upsertShoppingBatch]);
 
-  async function removePantryItem(item) {
-    setPendingItemId(item.id);
+  const addLowStockToShopping = useCallback(async () => {
+    if (!lowStockEligibleItems.length || creating) return;
+    const payloads = lowStockEligibleItems.slice(0, 50).map(buildCreateItemPayload).filter(Boolean);
+    if (!payloads.length) return;
+    setCreating(true);
+    clearMutationFeedback();
+    try {
+      await upsertShoppingBatch(payloads);
+      setActiveTab('shop');
+    } catch (error) {
+      setMutationError(error?.message || 'Không đưa được nguyên liệu sắp hết vào danh sách.');
+      setRetryAction(() => () => addLowStockToShopping());
+    } finally {
+      setCreating(false);
+    }
+  }, [clearMutationFeedback, creating, lowStockEligibleItems, upsertShoppingBatch]);
+
+  const resolveAddConflictReplace = useCallback(async () => {
+    if (!addConflict?.items?.length || creating) return;
+    setCreating(true);
+    clearMutationFeedback();
+    try {
+      await upsertShoppingBatch(addConflict.items, { replaceIncompatible: true });
+    } catch (error) {
+      setMutationError(error?.message || 'Không cập nhật được món trùng đơn vị.');
+    } finally {
+      setCreating(false);
+    }
+  }, [addConflict, clearMutationFeedback, creating, upsertShoppingBatch]);
+
+  const removePantryItem = useCallback(async item => {
+    setItemPending(item.id, true);
     setPantryError('');
     try {
       await api.deleteMyPantryItem(item.id);
@@ -513,16 +743,16 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
       setPantryError(error?.message || 'Không xóa được nguyên liệu trong kho.');
       setPantryRetry(() => () => removePantryItem(item));
     } finally {
-      setPendingItemId('');
+      setItemPending(item.id, false);
     }
-  }
+  }, [setItemPending]);
 
   const confirmDeletePantryItem = useCallback(pantryItem => {
     Alert.alert('Xóa nguyên liệu?', `Xóa ${pantryItem.name} khỏi kho nhà?`, [
       { text: 'Hủy', style: 'cancel' },
       { text: 'Xóa', style: 'destructive', onPress: () => removePantryItem(pantryItem) },
     ]);
-  }, []);
+  }, [removePantryItem]);
 
   async function loadMorePantry() {
     if (pantryPageLoading || pantryOffset >= pantryTotal) return;
@@ -582,7 +812,7 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
   }
 
   const mutateShoppingItem = useCallback(async (targetItem, patch, nextSuccess) => {
-    setPendingItemId(targetItem.id);
+    setItemPending(targetItem.id, true);
     clearMutationFeedback();
     try {
       const updated = readItemResponse(await api.updateMyShoppingListItem(targetItem.id, patch), targetItem.id);
@@ -593,12 +823,29 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
       setMutationError(error?.message || 'Không cập nhật được nguyên liệu.');
       setRetryAction(() => () => mutateShoppingItem(targetItem, patch, nextSuccess));
     } finally {
-      setPendingItemId('');
+      setItemPending(targetItem.id, false);
     }
-  }, [clearMutationFeedback]);
+  }, [clearMutationFeedback, setItemPending]);
 
   const togglePurchased = useCallback(targetItem => {
     mutateShoppingItem(targetItem, { purchased: !targetItem.purchased }, 'Đã cập nhật trạng thái mua.');
+  }, [mutateShoppingItem]);
+
+  const quickStepShoppingItem = useCallback((targetItem, delta) => {
+    const nextAmount = Math.max(0.001, Math.min(1_000_000, Number((targetItem.amount + delta).toFixed(3))));
+    mutateShoppingItem(
+      targetItem,
+      { amount: nextAmount, unit: targetItem.unit },
+      `Đã cập nhật ${targetItem.name} thành ${formatGroceryAmount(nextAmount)} ${formatGroceryUnit(targetItem.unit)}.`,
+    );
+  }, [mutateShoppingItem]);
+
+  const useMissingAmount = useCallback((targetItem, missingAmount, missingUnit) => {
+    mutateShoppingItem(
+      targetItem,
+      { amount: missingAmount, unit: missingUnit },
+      `Đã điều chỉnh ${targetItem.name} còn ${formatGroceryAmount(missingAmount)} ${formatGroceryUnit(missingUnit)} theo lượng thiếu.`,
+    );
   }, [mutateShoppingItem]);
 
   const toggleExpandItem = useCallback(itemId => {
@@ -621,7 +868,7 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
     const amount = Number(draft.amount);
     const allowedUnits = getAllowedUnitOptions(targetItem).map(option => option.key);
     const unit = String(draft.unit || '').trim();
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000) {
+    if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) {
       setMutationError('Số lượng cần nằm trong khoảng từ 0,001 đến 1.000.000.');
       setRetryAction(null);
       return;
@@ -632,11 +879,11 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
       setRetryAction(null);
       return;
     }
-    mutateShoppingItem(targetItem, { amount, unit }, `Đã lưu thay đổi cho ${targetItem.name}.`);
+    mutateShoppingItem(targetItem, { amount: Number(amount.toFixed(3)), unit }, `Đã lưu thay đổi cho ${targetItem.name}.`);
   }, [drafts, mutateShoppingItem]);
 
   const deleteShoppingItem = useCallback(async (targetItem, isRetry = false) => {
-    setPendingItemId(targetItem.id);
+    setItemPending(targetItem.id, true);
     clearMutationFeedback();
     try {
       if (isRetry) {
@@ -647,7 +894,7 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
             setSuccessMessage(`${targetItem.name} đã được xóa khỏi danh sách.`);
             return;
           }
-        } catch {}
+        } catch { /* Proceed to delete below. */ }
       }
       await api.deleteMyShoppingListItem(targetItem.id);
       setList(current => current && ({ ...current, items: current.items.filter(row => row.id !== targetItem.id) }));
@@ -656,9 +903,9 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
       setMutationError(error?.message || 'Không xóa được nguyên liệu.');
       setRetryAction(() => () => deleteShoppingItem(targetItem, true));
     } finally {
-      setPendingItemId('');
+      setItemPending(targetItem.id, false);
     }
-  }, [clearMutationFeedback]);
+  }, [clearMutationFeedback, setItemPending]);
 
   const confirmDeleteShoppingItem = useCallback(targetItem => {
     Alert.alert('Xóa nguyên liệu?', `Xóa ${targetItem.name} khỏi danh sách đi chợ?`, [
@@ -671,6 +918,7 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
     if (!list) return;
     setCreating(true);
     clearMutationFeedback();
+    setSyncConflicts([]);
     try {
       await api.clearMyShoppingList();
       setList(null);
@@ -693,69 +941,92 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
     ]);
   }
 
-  async function syncPurchasedToPantry() {
+  const syncPurchasedToPantry = useCallback(async (overwriteIncompatible = false) => {
     const purchasedItems = (list?.items || []).filter(item => item.purchased);
     if (!purchasedItems.length || syncingToPantry) return;
     setSyncingToPantry(true);
     clearMutationFeedback();
-    let syncedCount = 0;
-    const removedIds = new Set();
-    let updatedPantry = [...pantryItems];
-    let failedMessage = '';
-
-    for (const item of purchasedItems) {
-      const payload = buildCreateItemPayload(item);
-      if (!payload) {
-        if (!failedMessage) failedMessage = `Món "${item.name}" không thuộc danh sách dữ liệu hỗ trợ.`;
-        continue;
-      }
-      try {
-        let existing = updatedPantry.find(row => row.foodId === item.foodId);
-        if (!existing && typeof api.getMyPantryItemByFoodId === 'function') {
-          try {
-            const lookup = await api.getMyPantryItemByFoodId(item.foodId);
-            if (lookup?.item) existing = lookup.item;
-          } catch { /* Not in pantry yet. */ }
+    try {
+      if (typeof api.syncPurchasedMyGroceryToPantry === 'function') {
+        const result = await api.syncPurchasedMyGroceryToPantry({ overwriteIncompatible });
+        if (Object.prototype.hasOwnProperty.call(result || {}, 'list')) {
+          setList(readListResponse({ list: result.list }));
         }
+        if (Array.isArray(result?.pantry?.items)) {
+          setPantryItems(result.pantry.items);
+          setPantryOffset(result.pantry.items.length);
+          setPantryTotal(Number.isSafeInteger(result.pantry.total) ? result.pantry.total : result.pantry.items.length);
+        }
+        const conflicts = Array.isArray(result?.skippedConflicts) ? result.skippedConflicts : [];
+        setSyncConflicts(conflicts);
+        if (result?.syncedCount > 0) {
+          setSuccessMessage(`Đã chuyển ${result.syncedCount} món đã mua vào kho nhà.`);
+        }
+        if (conflicts.length > 0) {
+          setMutationError(`Có ${conflicts.length} món khác đơn vị với kho nhà nên chưa tự động ghi đè.`);
+        }
+        return;
+      }
+
+      let syncedCount = 0;
+      const removedIds = new Set();
+      let updatedPantry = [...pantryItems];
+      const conflicts = [];
+      for (const item of purchasedItems) {
+        const payload = buildCreateItemPayload(item);
+        if (!payload) continue;
+        const existing = updatedPantry.find(row => row.foodId === item.foodId);
         if (existing) {
-          const nextAmount = existing.unit === item.unit
-            ? Math.min(1_000_000, Number((existing.amount + item.amount).toFixed(3)))
-            : item.amount;
-          const nextUnit = existing.unit === item.unit ? existing.unit : item.unit;
-          const patched = await api.updateMyPantryItem(existing.id, { amount: nextAmount, unit: nextUnit });
-          if (patched?.item) {
-            updatedPantry = updatedPantry.map(row => row.id === existing.id ? patched.item : row);
+          const merged = mergeQuantities(existing.amount, existing.unit, item.amount, item.unit);
+          if (!merged?.compatible && !overwriteIncompatible) {
+            conflicts.push({
+              itemId: item.id,
+              foodId: item.foodId,
+              name: item.name,
+              shoppingAmount: item.amount,
+              shoppingUnit: item.unit,
+              pantryAmount: existing.amount,
+              pantryUnit: existing.unit,
+            });
+            continue;
           }
+          const patched = await api.updateMyPantryItem(existing.id, { amount: merged.amount, unit: merged.unit });
+          if (patched?.item) updatedPantry = updatedPantry.map(row => row.id === existing.id ? patched.item : row);
         } else {
           const created = await api.createMyPantryItem(payload);
-          if (created?.item) {
-            updatedPantry = [...updatedPantry.filter(row => row.foodId !== created.item.foodId), created.item];
-            if (!created.replayed) setPantryTotal(current => current + 1);
-          }
+          if (created?.item) updatedPantry = [...updatedPantry.filter(row => row.foodId !== created.item.foodId), created.item];
         }
         await api.deleteMyShoppingListItem(item.id);
         removedIds.add(item.id);
         syncedCount += 1;
-      } catch (error) {
-        if (!failedMessage) failedMessage = error?.message || `Không chuyển được ${item.name} vào kho.`;
       }
+      setPantryItems(updatedPantry);
+      if (removedIds.size > 0) {
+        setList(current => current && ({ ...current, items: current.items.filter(row => !removedIds.has(row.id)) }));
+      }
+      setSyncConflicts(conflicts);
+      if (syncedCount > 0) setSuccessMessage(`Đã chuyển ${syncedCount} món đã mua vào kho nhà.`);
+      if (conflicts.length > 0) setMutationError(`Có ${conflicts.length} món khác đơn vị với kho nhà nên chưa tự động ghi đè.`);
+    } catch (error) {
+      setMutationError(error?.message || 'Không chuyển được món đã mua vào kho.');
+      setRetryAction(() => () => syncPurchasedToPantry(overwriteIncompatible));
+    } finally {
+      setSyncingToPantry(false);
     }
+  }, [clearMutationFeedback, list?.items, pantryItems, syncingToPantry]);
 
-    setPantryItems(updatedPantry);
-    if (removedIds.size > 0) {
-      setList(current => current && ({ ...current, items: current.items.filter(row => !removedIds.has(row.id)) }));
-    }
-    if (syncedCount > 0) setSuccessMessage(`Đã chuyển ${syncedCount} món đã mua vào kho nhà.`);
-    if (failedMessage) setMutationError(failedMessage);
-    setSyncingToPantry(false);
-  }
-
-  async function markAllRemainingPurchased() {
+  const markAllRemainingPurchased = useCallback(async () => {
     const pending = (list?.items || []).filter(item => !item.purchased);
-    if (!pending.length) return;
+    if (!pending.length || creating) return;
     setCreating(true);
     clearMutationFeedback();
     try {
+      if (typeof api.markAllMyShoppingListItems === 'function') {
+        const result = await api.markAllMyShoppingListItems(true);
+        if (result?.list) setList(readListResponse({ list: result.list }));
+        setSuccessMessage(`Đã đánh dấu đã mua ${pending.length} món.`);
+        return;
+      }
       const updatedMap = new Map();
       for (const item of pending) {
         const result = await api.updateMyShoppingListItem(item.id, { purchased: true });
@@ -768,623 +1039,1008 @@ export default function GroceryScreen({ savedPlanId = null, onBack }) {
       setSuccessMessage(`Đã đánh dấu đã mua ${pending.length} món.`);
     } catch (error) {
       setMutationError(error?.message || 'Không cập nhật được tất cả món còn lại.');
+      setRetryAction(() => () => markAllRemainingPurchased());
     } finally {
       setCreating(false);
     }
-  }
+  }, [clearMutationFeedback, creating, list?.items]);
 
-  const renderCatalogPanel = () => (
-    <View style={styles.addPanel}>
-      <View style={styles.catalogHeaderRow}>
-        <Text style={styles.catalogTitle}>Danh sách món ăn dữ liệu</Text>
-        {catalogTotalCount > 0 ? (
-          <Text style={styles.catalogBadge}>{catalogCount}/{catalogTotalCount} món</Text>
-        ) : null}
-      </View>
-      <Text style={styles.pantryHint}>
-        Chỉ thêm được món có trong danh sách dữ liệu. Chọn món để hệ thống áp dụng đơn vị đong đếm phù hợp.
-      </Text>
+  const renderShoppingItem = useCallback(({ item }) => (
+    <ShoppingRow
+      item={item}
+      pantryCoverage={getPantryCoverageForItem(item, pantryItems)}
+      draft={drafts[item.id] || { amount: String(item.amount), unit: item.unit }}
+      isExpanded={expandedItemId === item.id}
+      isPending={Boolean(pendingIds[item.id])}
+      creating={creating}
+      onTogglePurchased={togglePurchased}
+      onQuickStep={quickStepShoppingItem}
+      onUseMissingAmount={useMissingAmount}
+      onToggleExpand={toggleExpandItem}
+      onUpdateDraft={updateDraft}
+      onSaveDraft={saveDraft}
+      onConfirmDelete={confirmDeleteShoppingItem}
+    />
+  ), [
+    confirmDeleteShoppingItem,
+    creating,
+    drafts,
+    expandedItemId,
+    pantryItems,
+    pendingIds,
+    quickStepShoppingItem,
+    saveDraft,
+    toggleExpandItem,
+    togglePurchased,
+    updateDraft,
+    useMissingAmount,
+  ]);
 
-      <View style={styles.addPantryRow}>
-        <TextInput
-          accessibilityLabel="Tìm món trong danh sách dữ liệu"
-          value={catalogQuery}
-          onChangeText={setCatalogQuery}
-          placeholder="Tìm món ăn (vd: Cà chua, Phở, Sữa...)"
-          style={styles.pantryInput}
-          returnKeyType="search"
-          maxLength={100}
-          onSubmitEditing={() => loadCatalog({ query: catalogQuery, category: catalogCategory, page: 1, append: false })}
-        />
-        <Pressable
+  const renderPantryItem = useCallback(({ item }) => (
+    <PantryRow
+      item={item}
+      disabled={Boolean(pendingIds[item.id]) || creating}
+      onChangeAmount={changePantryAmount}
+      onAddToShopping={addPantryItemToShopping}
+      onConfirmDelete={confirmDeletePantryItem}
+    />
+  ), [addPantryItemToShopping, changePantryAmount, confirmDeletePantryItem, creating, pendingIds]);
+
+  const keyExtractor = useCallback(item => item.id, []);
+
+  const isShopTab = activeTab === 'shop';
+
+  const shopListHeader = (
+    <View style={styles.listHeaderGap}>
+      {openedFromPlanner && isSamplePlanContext && !savedPlanId ? (
+        <View style={styles.noticeBanner}>
+          <AppIcon name="info" size={16} color={colors.warning} />
+          <Text style={styles.noticeBannerText}>
+            Thực đơn đang xem là mẫu minh họa chưa lưu trên tài khoản. Bạn có thể tự chọn món bên dưới hoặc tạo thực đơn đã lưu trước.
+          </Text>
+        </View>
+      ) : null}
+
+      {savedPlanId ? (
+        <MotionPressable
           accessibilityRole="button"
-          style={styles.addPantryButton}
-          disabled={catalogLoading}
-          onPress={() => loadCatalog({ query: catalogQuery, category: catalogCategory, page: 1, append: false })}
+          haptic="light"
+          style={styles.primaryButton}
+          disabled={creating || hasAnyPending}
+          onPress={createFromPlan}
         >
-          {catalogLoading
-            ? <ActivityIndicator color="white" />
-            : <Text numberOfLines={1} style={styles.addPantryButtonText}>Tìm kiếm</Text>}
-        </Pressable>
-      </View>
-
-      {catalogCategories.length > 0 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryChipScroll}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ selected: catalogCategory === '' }}
-            style={[styles.categoryChip, catalogCategory === '' && styles.categoryChipActive]}
-            onPress={() => setCatalogCategory('')}
-          >
-            <Text numberOfLines={1} style={[styles.categoryChipText, catalogCategory === '' && styles.categoryChipTextActive]}>
-              Tất cả
-            </Text>
-          </Pressable>
-          {catalogCategories.map(category => {
-            const active = catalogCategory === category.key;
-            return (
-              <Pressable
-                key={category.key}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                style={[styles.categoryChip, active && styles.categoryChipActive]}
-                onPress={() => setCatalogCategory(category.key)}
-              >
-                <Text numberOfLines={1} style={[styles.categoryChipText, active && styles.categoryChipTextActive]}>
-                  {category.label} ({category.count})
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+          {creating
+            ? <ActivityIndicator color={colors.surface} />
+            : <Text style={styles.primaryText}>Tạo danh sách từ thực đơn đã lưu</Text>}
+        </MotionPressable>
       ) : null}
 
-      {selectedFood && selectedMeasurement ? (
-        <View style={styles.selectedCard}>
-          <View style={styles.selectedHeaderRow}>
-            <View style={styles.selectedCopy}>
-              <Text style={styles.selectedLabel}>Đang chọn</Text>
-              <Text style={styles.selectedName}>{selectedFood.name}</Text>
-            </View>
-            <View style={styles.selectedCategoryPill}>
-              <Text numberOfLines={1} style={styles.selectedCategoryText}>{selectedMeasurement.categoryLabel}</Text>
-            </View>
-          </View>
-          <View style={styles.addPantryRow}>
-            <TextInput
-              accessibilityLabel="Số lượng trong kho"
-              value={pantryAmount}
-              onChangeText={setPantryAmount}
-              keyboardType="decimal-pad"
-              placeholder="Số lượng"
-              style={styles.pantryInput}
-            />
-            <View style={styles.unitTagBox}>
-              <Text numberOfLines={1} style={styles.unitTagText}>{formatGroceryUnit(pantryUnit)}</Text>
-            </View>
-          </View>
-          <UnitChips
-            testPrefix="add-unit"
-            options={selectedUnitOptions}
-            selectedUnit={pantryUnit}
-            disabled={Boolean(pendingItemId)}
-            onSelect={handleSelectAddUnit}
-          />
-          <Text style={styles.measurementHint}>{selectedMeasurement.unitHint}</Text>
-          <View style={styles.addActionRow}>
-            <Pressable
-              accessibilityRole="button"
-              style={styles.equalSecondaryButton}
-              disabled={Boolean(pendingItemId)}
-              onPress={addSelectedToPantry}
-            >
-              <Text numberOfLines={1} style={styles.actionText}>Thêm vào kho</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              style={styles.equalPrimaryButton}
-              disabled={Boolean(pendingItemId)}
-              onPress={addSelectedToShoppingList}
-            >
-              <Text numberOfLines={1} style={styles.primaryInlineText}>Thêm vào giỏ</Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : null}
-
-      {catalogError ? <Text accessibilityRole="alert" style={styles.error}>{catalogError}</Text> : null}
-
-      {catalogLoading ? (
-        <View style={styles.loadingRow}>
+      {loading ? (
+        <View style={styles.stateBox}>
           <ActivityIndicator color={colors.primary} />
-          <Text style={styles.stateText}>Đang tải danh sách món ăn…</Text>
+          <Text style={styles.stateText}>Đang tải danh sách đi chợ…</Text>
         </View>
-      ) : catalogItems.length === 0 && !catalogError ? (
-        <Text style={styles.pantryHint}>
-          Không có món nào phù hợp trong danh sách dữ liệu. Chỉ hỗ trợ thêm món có trong danh sách đã cung cấp.
-        </Text>
+      ) : loadError ? (
+        <View style={styles.stateBox}>
+          <Text accessibilityRole="alert" style={styles.error}>{loadError}</Text>
+          <MotionPressable
+            accessibilityRole="button"
+            haptic="selection"
+            style={styles.primaryButton}
+            onPress={() => setLoadVersion(value => value + 1)}
+          >
+            <Text style={styles.primaryText}>Thử tải lại</Text>
+          </MotionPressable>
+        </View>
       ) : (
-        <View style={styles.catalogList}>
-          {catalogItems.map(food => {
-            const measurement = getFoodMeasurement(food);
-            const active = selectedFood?.id === food.id;
-            return (
-              <Pressable
-                key={food.id}
+        <>
+          <View style={styles.summary}>
+            <View style={styles.summaryHeader}>
+              <View style={styles.summaryTitleBox}>
+                <Text style={styles.heading}>Tiến độ đi chợ</Text>
+                <Text style={styles.small}>{purchasedCount} / {itemCount} món đã mua</Text>
+              </View>
+              <View style={styles.countBadge}>
+                <Text style={styles.countText}>{remainingCount} còn lại</Text>
+              </View>
+            </View>
+            <ProgressBar value={purchaseProgress} label="Tiến độ đi chợ" />
+
+            <View style={styles.filterRow}>
+              {[
+                ['all', `Tất cả (${itemCount})`],
+                ['pending', `Cần mua (${remainingCount})`],
+                ['purchased', `Đã mua (${purchasedCount})`],
+              ].map(([key, label]) => {
+                const active = shopFilter === key;
+                return (
+                  <MotionPressable
+                    key={key}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    haptic="selection"
+                    style={[styles.filterPill, active && styles.filterPillActive]}
+                    onPress={() => setShopFilter(key)}
+                  >
+                    <Text style={[styles.filterPillText, active && styles.filterPillTextActive]}>{label}</Text>
+                  </MotionPressable>
+                );
+              })}
+            </View>
+
+            <View style={styles.groupRow}>
+              <Text style={styles.small}>Hiển thị danh sách</Text>
+              <MotionPressable
                 accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                style={[styles.searchResult, active && styles.searchResultActive]}
-                onPress={() => handleSelectFood(food)}
+                accessibilityState={{ selected: groupByCategory }}
+                haptic="selection"
+                style={[styles.groupTogglePill, groupByCategory && styles.groupTogglePillActive]}
+                onPress={() => setGroupByCategory(value => !value)}
               >
-                <View style={styles.catalogItemCopy}>
-                  <Text style={styles.pantryName}>{food.name}</Text>
-                  <Text style={styles.pantryHint}>
-                    {measurement.categoryLabel} · {measurement.unitHint}
-                  </Text>
-                </View>
-                <View style={[styles.selectPill, active && styles.selectPillActive]}>
-                  <Text numberOfLines={1} style={[styles.selectPillText, active && styles.selectPillTextActive]}>
-                    {active ? 'Đã chọn' : 'Chọn'}
-                  </Text>
-                </View>
-              </Pressable>
-            );
-          })}
-          {catalogItems.length < catalogCount ? (
-            <Pressable
-              accessibilityRole="button"
-              style={styles.loadMoreCatalogButton}
-              disabled={catalogLoadingMore}
-              onPress={() => loadCatalog({ query: catalogQuery, category: catalogCategory, page: catalogPage + 1, append: true })}
-            >
-              {catalogLoadingMore
-                ? <ActivityIndicator color={colors.primaryDark} />
-                : <Text numberOfLines={1} style={styles.actionText}>Tải thêm món ({catalogItems.length}/{catalogCount})</Text>}
-            </Pressable>
+                <Text style={[styles.groupToggleText, groupByCategory && styles.groupToggleTextActive]}>
+                  {groupByCategory ? 'Theo nhóm quầy' : 'Danh sách phẳng'}
+                </Text>
+              </MotionPressable>
+            </View>
+          </View>
+
+          {lowStockEligibleItems.length > 0 ? (
+            <View style={styles.lowStockNudge}>
+              <View style={styles.lowStockCopy}>
+                <Text style={styles.lowStockTitle}>Kho nhà có {lowStockEligibleItems.length} món sắp hết</Text>
+                <Text style={styles.lowStockSubtitle}>Đưa nhanh vào danh sách đi chợ mà không cần tìm lại.</Text>
+              </View>
+              <MotionPressable
+                accessibilityRole="button"
+                haptic="selection"
+                disabled={creating}
+                style={styles.lowStockAction}
+                onPress={addLowStockToShopping}
+              >
+                <Text style={styles.lowStockActionText}>Đưa vào giỏ</Text>
+              </MotionPressable>
+            </View>
           ) : null}
-        </View>
+
+          {!list ? (
+            <View style={styles.empty}>
+              <Text style={styles.heading}>Chưa có danh sách đi chợ đã lưu.</Text>
+              <Text style={styles.small}>
+                {savedPlanId
+                  ? 'Tạo danh sách từ thực đơn đã lưu trong tài khoản hoặc lập danh sách thủ công.'
+                  : 'Tạo danh sách mới để chọn món ăn cần mua từ danh sách dữ liệu.'}
+              </Text>
+              <MotionPressable
+                accessibilityRole="button"
+                haptic="light"
+                style={styles.primaryButton}
+                disabled={creating || hasAnyPending}
+                onPress={createManualList}
+              >
+                {creating
+                  ? <ActivityIndicator color={colors.surface} />
+                  : <Text style={styles.primaryText}>Tạo danh sách đi chợ</Text>}
+              </MotionPressable>
+            </View>
+          ) : visibleShoppingItems.length === 0 ? (
+            <View style={styles.empty}>
+              <Text style={styles.heading}>
+                {list.items.length === 0
+                  ? 'Danh sách hiện tại chưa có nguyên liệu.'
+                  : 'Không có món nào trong mục lọc này.'}
+              </Text>
+            </View>
+          ) : null}
+        </>
       )}
     </View>
   );
 
-  const isShopMode = viewMode === 'shop';
+  const pantryListHeader = (
+    <View style={styles.listHeaderGap}>
+      <Text style={styles.disclaimer}>
+        Kho nhà và danh sách đi chợ chỉ chọn món từ dữ liệu thực phẩm đã tích hợp kèm đơn vị đong đếm phù hợp theo từng loại món.
+      </Text>
+
+      <View style={styles.pantrySummary}>
+        <View style={styles.summaryHeader}>
+          <View style={styles.summaryTitleBox}>
+            <Text style={styles.pantrySummaryTitle}>Tóm tắt kho</Text>
+            <Text style={styles.pantrySummaryCopy}>
+              {pantryItems.length}/{pantryTotal} món đã tải · {lowStockCount} món sắp hết trong phần đã tải
+            </Text>
+          </View>
+          <View style={styles.countBadge}>
+            <Text style={styles.countText}>{lowStockCount} cần mua</Text>
+          </View>
+        </View>
+        <ProgressBar value={pantryHealthyPercent} label="Tình trạng kho nhà" />
+        {lowStockEligibleItems.length > 0 ? (
+          <MotionPressable
+            accessibilityRole="button"
+            haptic="light"
+            disabled={creating}
+            style={styles.secondaryFullButton}
+            onPress={addLowStockToShopping}
+          >
+            <Text style={styles.secondaryButtonText}>Đưa {lowStockEligibleItems.length} món sắp hết vào giỏ</Text>
+          </MotionPressable>
+        ) : null}
+      </View>
+
+      <View style={styles.sectionHeader}>
+        <Text accessibilityRole="header" style={styles.section}>Nguyên liệu trong nhà</Text>
+        <Text style={styles.sectionCount}>{pantryItems.length}/{pantryTotal}</Text>
+      </View>
+
+      {pantryLoading ? (
+        <View style={styles.stateBox}>
+          <ActivityIndicator color={colors.primary} />
+          <Text style={styles.stateText}>Đang tải kho nhà…</Text>
+        </View>
+      ) : !pantryItems.length ? (
+        <View style={styles.empty}>
+          <Text style={styles.small}>Kho nhà chưa có nguyên liệu đã lưu.</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+
+  const pantryListFooter = (
+    <View style={styles.listFooterGap}>
+      {pantryOffset < pantryTotal ? (
+        <MotionPressable
+          accessibilityRole="button"
+          haptic="selection"
+          style={styles.primaryButton}
+          disabled={pantryPageLoading}
+          onPress={loadMorePantry}
+        >
+          {pantryPageLoading
+            ? <ActivityIndicator color={colors.surface} />
+            : <Text style={styles.primaryText}>Tải thêm nguyên liệu ({pantryOffset}/{pantryTotal})</Text>}
+        </MotionPressable>
+      ) : null}
+      {pantryError ? <Text accessibilityRole="alert" style={styles.error}>{pantryError}</Text> : null}
+      {pantryRetry ? (
+        <MotionPressable accessibilityRole="button" haptic="selection" style={styles.primaryButton} onPress={pantryRetry}>
+          <Text style={styles.primaryText}>Thử lưu kho lại</Text>
+        </MotionPressable>
+      ) : null}
+      <Text style={styles.disclaimer}>Giá trị dinh dưỡng trong thực đơn chỉ là ước tính, không phải tư vấn y tế.</Text>
+    </View>
+  );
 
   return (
     <View style={styles.root}>
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Quay lại"
-            style={styles.backButton}
-            onPress={() => (isShopMode ? setViewMode('overview') : onBack?.())}
-          >
-            <AppIcon name="chevron-left" size={22} />
-          </Pressable>
-          <View style={styles.headerCopy}>
-            <Text accessibilityRole="header" style={[styles.title, isShopMode && styles.shopTitle]}>
-              {isShopMode ? 'Đi Chợ' : 'Nguyên liệu'}
-            </Text>
-          </View>
-          {isShopMode ? (
-            list ? (
-              <Pressable accessibilityRole="button" style={styles.headerPill} disabled={creating} onPress={confirmClearList}>
-                <Text numberOfLines={1} style={styles.headerPillDanger}>Xóa hết</Text>
-              </Pressable>
-            ) : <View style={styles.headerSpacer} />
-          ) : (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Chế độ đi chợ"
-              style={styles.headerPill}
-              onPress={() => setViewMode('shop')}
-            >
-              <Text numberOfLines={1} style={styles.headerPillText}>Đi Chợ ({remainingCount})</Text>
-            </Pressable>
-          )}
+      <View style={styles.header}>
+        <MotionPressable
+          accessibilityRole="button"
+          accessibilityLabel="Quay lại"
+          haptic="selection"
+          style={styles.backButton}
+          onPress={onBack}
+        >
+          <AppIcon name="chevron-left" size={22} color={colors.text} />
+        </MotionPressable>
+        <View style={styles.headerCopy}>
+          <Text accessibilityRole="header" style={styles.title}>
+            {isShopTab ? 'Đi Chợ' : 'Kho Nguyên Liệu'}
+          </Text>
         </View>
-
-        {!isShopMode ? (
-          <>
-            <Text style={styles.disclaimer}>
-              Kho nhà và danh sách đi chợ chỉ chọn món từ dữ liệu thực phẩm đã tích hợp kèm đơn vị đong đếm phù hợp theo từng loại món.
-            </Text>
-
-            <View style={styles.pantrySummary}>
-              <View style={styles.pantrySummaryTop}>
-                <View style={styles.summaryTitleBox}>
-                  <Text style={styles.pantrySummaryTitle}>Tóm tắt kho</Text>
-                  <Text style={styles.pantrySummaryCopy}>
-                    {pantryItems.length}/{pantryTotal} món đã tải · {lowStockCount} món sắp hết trong phần đã tải
-                  </Text>
-                </View>
-                <View style={styles.needBadge}>
-                  <Text numberOfLines={1} style={styles.needBadgeText}>{lowStockCount} cần mua</Text>
-                </View>
-              </View>
-              <View style={styles.pantryProgress}>
-                <View style={[styles.pantryProgressFill, { width: `${pantryItems.length ? Math.max(12, (pantryItems.length - lowStockCount) / pantryItems.length * 100) : 0}%` }]} />
-              </View>
-            </View>
-
-            <View style={styles.sectionHeader}>
-              <Text accessibilityRole="header" style={styles.section}>Nguyên liệu trong nhà</Text>
-              <Text style={styles.sectionCount}>{pantryItems.length}/{pantryTotal}</Text>
-            </View>
-
-            {pantryLoading ? (
-              <View style={styles.loadingRow}>
-                <ActivityIndicator color={colors.primary} />
-                <Text style={styles.stateText}>Đang tải kho nhà…</Text>
-              </View>
-            ) : !pantryItems.length ? (
-              <View style={styles.empty}>
-                <Text style={styles.small}>Kho nhà chưa có nguyên liệu đã lưu.</Text>
-              </View>
-            ) : (
-              <View style={styles.pantryList}>
-                {pantryItems.map(pantryItem => (
-                  <PantryRow
-                    key={pantryItem.id}
-                    item={pantryItem}
-                    disabled={pendingItemId === pantryItem.id}
-                    onChangeAmount={changePantryAmount}
-                    onAddToShopping={addPantryItemToShopping}
-                    onConfirmDelete={confirmDeletePantryItem}
-                  />
-                ))}
-              </View>
-            )}
-
-            {pantryOffset < pantryTotal ? (
-              <Pressable accessibilityRole="button" style={styles.fullWidthButton} disabled={pantryPageLoading} onPress={loadMorePantry}>
-                {pantryPageLoading
-                  ? <ActivityIndicator color="white" />
-                  : <Text numberOfLines={1} style={styles.secondaryText}>Tải thêm nguyên liệu ({pantryOffset}/{pantryTotal})</Text>}
-              </Pressable>
-            ) : null}
-
-            {addingPantryItem ? renderCatalogPanel() : null}
-
-            {pantryError ? <Text accessibilityRole="alert" style={styles.error}>{pantryError}</Text> : null}
-            {pantryRetry ? (
-              <Pressable accessibilityRole="button" style={styles.fullWidthButton} onPress={pantryRetry}>
-                <Text numberOfLines={1} style={styles.secondaryText}>Thử lưu kho lại</Text>
-              </Pressable>
-            ) : null}
-
-            <View style={styles.actions}>
-              <Pressable
-                accessibilityRole="button"
-                style={styles.equalSecondaryButton}
-                onPress={() => { setAddingPantryItem(value => !value); setPantryError(''); }}
-              >
-                <Text numberOfLines={1} style={styles.actionText}>{addingPantryItem ? 'Đóng danh sách' : 'Thêm nguyên liệu'}</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                style={styles.equalSecondaryButton}
-                onPress={() => setLoadVersion(value => value + 1)}
-              >
-                <Text numberOfLines={1} style={styles.actionText}>Đồng bộ</Text>
-              </Pressable>
-            </View>
-
-            <Text style={styles.disclaimer}>Giá trị dinh dưỡng trong thực đơn chỉ là ước tính, không phải tư vấn y tế.</Text>
-          </>
-        ) : null}
-
-        {loading ? (
-          <View style={styles.state}>
-            <ActivityIndicator color={colors.primary} />
-            <Text style={styles.stateText}>Đang tải danh sách đi chợ…</Text>
-          </View>
-        ) : loadError ? (
-          <View style={styles.state}>
-            <Text style={styles.error}>{loadError}</Text>
-            <Pressable style={styles.fullWidthButton} onPress={() => setLoadVersion(value => value + 1)}>
-              <Text numberOfLines={1} style={styles.secondaryText}>Thử tải lại</Text>
-            </Pressable>
-          </View>
+        {isShopTab ? (
+          list ? (
+            <MotionPressable
+              accessibilityRole="button"
+              haptic="light"
+              style={styles.headerPill}
+              disabled={creating}
+              onPress={confirmClearList}
+            >
+              <Text style={styles.headerPillDanger}>Xóa hết</Text>
+            </MotionPressable>
+          ) : <View style={styles.headerSpacer} />
         ) : (
-          <>
-            <View style={styles.summary}>
-              <View style={styles.summaryHeader}>
-                <View style={styles.summaryTitleBox}>
-                  <Text style={styles.heading}>Tiến độ đi chợ</Text>
-                  <Text style={styles.small}>{purchasedCount} / {itemCount} món đã mua</Text>
-                </View>
-                <View style={styles.countBadge}>
-                  <Text numberOfLines={1} style={styles.countText}>{remainingCount} còn lại</Text>
-                </View>
-              </View>
-              <View
-                accessibilityRole="progressbar"
-                accessibilityLabel="Tiến độ đi chợ"
-                accessibilityValue={{ min: 0, max: 100, now: Math.round(purchaseProgress) }}
-                style={styles.progressTrack}
-              >
-                <View style={[styles.progressFill, { width: `${purchaseProgress}%` }]} />
-              </View>
-              {isShopMode ? (
-                <View style={styles.filterRow}>
-                  {[
-                    ['all', `Tất cả (${itemCount})`],
-                    ['pending', `Cần mua (${remainingCount})`],
-                    ['purchased', `Đã mua (${purchasedCount})`],
-                  ].map(([key, label]) => {
-                    const active = shopFilter === key;
-                    return (
-                      <Pressable
-                        key={key}
-                        accessibilityRole="button"
-                        accessibilityState={{ selected: active }}
-                        style={[styles.filterPill, active && styles.filterPillActive]}
-                        onPress={() => setShopFilter(key)}
-                      >
-                        <Text numberOfLines={1} style={[styles.filterPillText, active && styles.filterPillTextActive]}>{label}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ) : null}
-            </View>
+          <MotionPressable
+            accessibilityRole="button"
+            haptic="selection"
+            style={styles.headerPill}
+            onPress={() => setLoadVersion(value => value + 1)}
+          >
+            <Text style={styles.headerPillText}>Đồng bộ</Text>
+          </MotionPressable>
+        )}
+      </View>
 
-            {isShopMode && addingPantryItem ? renderCatalogPanel() : null}
+      <View accessibilityRole="tablist" style={styles.tabBar}>
+        <MotionPressable
+          accessibilityRole="tab"
+          accessibilityLabel="Chế độ đi chợ"
+          accessibilityState={{ selected: isShopTab }}
+          haptic="selection"
+          style={[styles.tabPill, isShopTab && styles.tabPillActive]}
+          onPress={() => setActiveTab('shop')}
+        >
+          <Text style={[styles.tabText, isShopTab && styles.tabTextActive]}>
+            Đi chợ ({remainingCount})
+          </Text>
+        </MotionPressable>
+        <MotionPressable
+          accessibilityRole="tab"
+          accessibilityLabel="Kho nguyên liệu"
+          accessibilityState={{ selected: !isShopTab }}
+          haptic="selection"
+          style={[styles.tabPill, !isShopTab && styles.tabPillActive]}
+          onPress={() => setActiveTab('pantry')}
+        >
+          <Text style={[styles.tabText, !isShopTab && styles.tabTextActive]}>
+            Kho nhà ({pantryTotal})
+          </Text>
+        </MotionPressable>
+      </View>
 
-            {savedPlanId ? (
-              <Pressable style={styles.primary} disabled={creating || Boolean(pendingItemId)} onPress={createFromPlan}>
-                {creating
-                  ? <ActivityIndicator color="white" />
-                  : <Text numberOfLines={1} style={styles.primaryText}>Tạo danh sách từ thực đơn đã lưu</Text>}
-              </Pressable>
-            ) : null}
-
-            <View style={styles.sectionHeader}>
-              <Text accessibilityRole="header" style={styles.section}>Danh sách hiện tại</Text>
-              {list?.items?.length ? <Text style={styles.sectionCount}>{itemCount} món</Text> : null}
-            </View>
-
-            {!list ? (
-              <View style={styles.empty}>
-                <Text style={styles.heading}>Chưa có danh sách đi chợ đã lưu.</Text>
-                <Text style={styles.small}>
-                  {savedPlanId
-                    ? 'Tạo danh sách từ thực đơn đã lưu trong tài khoản hoặc lập danh sách thủ công.'
-                    : 'Tạo danh sách mới để chọn món ăn cần mua từ danh sách dữ liệu.'}
-                </Text>
-                <Pressable style={styles.primary} disabled={creating || Boolean(pendingItemId)} onPress={createManualList}>
-                  {creating
-                    ? <ActivityIndicator color="white" />
-                    : <Text numberOfLines={1} style={styles.primaryText}>Tạo danh sách đi chợ</Text>}
-                </Pressable>
-              </View>
-            ) : visibleShoppingItems.length === 0 ? (
-              <View style={styles.empty}>
-                <Text style={styles.heading}>
-                  {list.items.length === 0
-                    ? 'Danh sách hiện tại chưa có nguyên liệu.'
-                    : 'Không có món nào trong mục lọc này.'}
-                </Text>
-              </View>
-            ) : (
-              <View style={styles.card}>
-                {visibleShoppingItems.map(item => (
-                  <ShoppingRow
-                    key={item.id}
-                    item={item}
-                    draft={drafts[item.id] || { amount: String(item.amount), unit: item.unit }}
-                    isExpanded={expandedItemId === item.id}
-                    isPending={pendingItemId === item.id}
-                    creating={creating}
-                    onTogglePurchased={togglePurchased}
-                    onToggleExpand={toggleExpandItem}
-                    onUpdateDraft={updateDraft}
-                    onSaveDraft={saveDraft}
-                    onConfirmDelete={confirmDeleteShoppingItem}
-                  />
-                ))}
-              </View>
-            )}
-
-            {list && !isShopMode ? (
-              <View style={styles.bottomBar}>
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.bottomSecondary}
-                  onPress={() => { setAddingPantryItem(true); setPantryError(''); }}
-                >
-                  <Text numberOfLines={1} style={styles.bottomSecondaryText}>Chọn thêm món</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.bottomPrimary}
-                  onPress={() => setViewMode('shop')}
-                >
-                  <Text numberOfLines={1} style={styles.bottomPrimaryText}>Mở chế độ Đi Chợ</Text>
-                </Pressable>
-              </View>
-            ) : null}
-
-            {isShopMode ? (
-              <View style={styles.bottomBar}>
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.bottomSecondary}
-                  onPress={() => { setAddingPantryItem(value => !value); setPantryError(''); }}
-                >
-                  <Text numberOfLines={1} style={styles.bottomSecondaryText}>{addingPantryItem ? 'Đóng chọn món' : 'Thêm món'}</Text>
-                </Pressable>
-                {purchasedCount > 0 ? (
-                  <Pressable
+      {(mutationError || successMessage || syncConflicts.length > 0 || addConflict) ? (
+        <View style={styles.feedbackStack}>
+          {mutationError ? (
+            <View style={styles.errorBanner}>
+              <Text accessibilityRole="alert" style={styles.errorBannerText}>{mutationError}</Text>
+              <View style={styles.bannerActions}>
+                {retryAction ? (
+                  <MotionPressable
                     accessibilityRole="button"
-                    style={styles.bottomPrimary}
-                    disabled={syncingToPantry || creating}
-                    onPress={syncPurchasedToPantry}
+                    haptic="selection"
+                    disabled={creating || hasAnyPending}
+                    style={styles.bannerActionButton}
+                    onPress={() => retryAction()}
                   >
-                    {syncingToPantry
-                      ? <ActivityIndicator color="white" />
-                      : <Text numberOfLines={1} style={styles.bottomPrimaryText}>Đưa {purchasedCount} món vào kho</Text>}
-                  </Pressable>
-                ) : remainingCount > 0 ? (
-                  <Pressable
+                    <Text style={styles.bannerActionText}>Thử thao tác lại</Text>
+                  </MotionPressable>
+                ) : null}
+                {addConflict ? (
+                  <MotionPressable
                     accessibilityRole="button"
-                    style={styles.bottomPrimary}
+                    haptic="light"
                     disabled={creating}
-                    onPress={markAllRemainingPurchased}
+                    style={styles.bannerActionButton}
+                    onPress={resolveAddConflictReplace}
                   >
-                    {creating
-                      ? <ActivityIndicator color="white" />
-                      : <Text numberOfLines={1} style={styles.bottomPrimaryText}>Mua xong {remainingCount} món</Text>}
-                  </Pressable>
+                    <Text style={styles.bannerActionText}>Thay đơn vị mới</Text>
+                  </MotionPressable>
                 ) : null}
               </View>
+            </View>
+          ) : null}
+
+          {syncConflicts.length > 0 ? (
+            <View style={styles.noticeBanner}>
+              <View style={styles.conflictCopy}>
+                <Text style={styles.noticeBannerTitle}>Chưa gộp được {syncConflicts.length} món khác đơn vị</Text>
+                <Text style={styles.noticeBannerText}>
+                  {syncConflicts.map(entry => `${entry.name} (kho: ${entry.pantryAmount} ${formatGroceryUnit(entry.pantryUnit)}, giỏ: ${entry.shoppingAmount} ${formatGroceryUnit(entry.shoppingUnit)})`).join('; ')}
+                </Text>
+                <View style={styles.bannerActions}>
+                  <MotionPressable
+                    accessibilityRole="button"
+                    haptic="light"
+                    disabled={syncingToPantry}
+                    style={styles.bannerActionButton}
+                    onPress={() => syncPurchasedToPantry(true)}
+                  >
+                    <Text style={styles.bannerActionText}>Ghi đè theo đơn vị mới</Text>
+                  </MotionPressable>
+                  <MotionPressable
+                    accessibilityRole="button"
+                    haptic="selection"
+                    style={styles.bannerDismissButton}
+                    onPress={() => setSyncConflicts([])}
+                  >
+                    <Text style={styles.bannerDismissText}>Giữ nguyên</Text>
+                  </MotionPressable>
+                </View>
+              </View>
+            </View>
+          ) : null}
+
+          {successMessage ? (
+            <View style={styles.successBanner}>
+              <Text accessibilityLiveRegion="polite" style={styles.successText}>{successMessage}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="Ẩn thông báo" onPress={() => setSuccessMessage('')}>
+                <AppIcon name="x" size={14} color={colors.success} />
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {isShopTab ? (
+        <SectionList
+          sections={!loading && !loadError && list ? shoppingSections : EMPTY_SECTIONS}
+          keyExtractor={keyExtractor}
+          renderItem={renderShoppingItem}
+          renderSectionHeader={({ section }) => (
+            <View style={styles.sectionHeader}>
+              <Text accessibilityRole="header" style={styles.section}>{section.title}</Text>
+              <Text style={styles.sectionCount}>{section.data.length} món</Text>
+            </View>
+          )}
+          stickySectionHeadersEnabled={false}
+          ListHeaderComponent={shopListHeader}
+          ListFooterComponent={(
+            <Text style={styles.disclaimer}>Giá trị dinh dưỡng trong thực đơn chỉ là ước tính, không phải tư vấn y tế.</Text>
+          )}
+          style={styles.listScroll}
+          contentContainerStyle={styles.listContent}
+          keyboardShouldPersistTaps="handled"
+          initialNumToRender={12}
+          maxToRenderPerBatch={12}
+          windowSize={7}
+        />
+      ) : (
+        <FlatList
+          data={!pantryLoading ? pantryItems : []}
+          keyExtractor={keyExtractor}
+          renderItem={renderPantryItem}
+          ListHeaderComponent={pantryListHeader}
+          ListFooterComponent={pantryListFooter}
+          style={styles.listScroll}
+          contentContainerStyle={styles.listContent}
+          keyboardShouldPersistTaps="handled"
+          initialNumToRender={14}
+          maxToRenderPerBatch={14}
+          windowSize={7}
+        />
+      )}
+
+      <View style={styles.bottomBar}>
+        {isShopTab ? (
+          <>
+            <MotionPressable
+              accessibilityRole="button"
+              haptic="selection"
+              style={styles.bottomSecondary}
+              onPress={() => openCatalogSheet('shopping')}
+            >
+              <Text style={styles.bottomSecondaryText}>Thêm món</Text>
+            </MotionPressable>
+            {purchasedCount > 0 ? (
+              <MotionPressable
+                accessibilityRole="button"
+                haptic="light"
+                style={styles.bottomPrimary}
+                disabled={syncingToPantry || creating}
+                onPress={() => syncPurchasedToPantry(false)}
+              >
+                {syncingToPantry
+                  ? <ActivityIndicator color={colors.surface} />
+                  : <Text style={styles.bottomPrimaryText}>Đưa {purchasedCount} món vào kho</Text>}
+              </MotionPressable>
+            ) : remainingCount > 0 ? (
+              <MotionPressable
+                accessibilityRole="button"
+                haptic="light"
+                style={styles.bottomPrimary}
+                disabled={creating}
+                onPress={markAllRemainingPurchased}
+              >
+                {creating
+                  ? <ActivityIndicator color={colors.surface} />
+                  : <Text style={styles.bottomPrimaryText}>Mua xong {remainingCount} món</Text>}
+              </MotionPressable>
             ) : null}
           </>
+        ) : (
+          <>
+            <MotionPressable
+              accessibilityRole="button"
+              haptic="selection"
+              style={styles.bottomSecondary}
+              onPress={() => setLoadVersion(value => value + 1)}
+            >
+              <Text style={styles.bottomSecondaryText}>Đồng bộ</Text>
+            </MotionPressable>
+            <MotionPressable
+              accessibilityRole="button"
+              haptic="light"
+              style={styles.bottomPrimary}
+              onPress={() => openCatalogSheet('pantry')}
+            >
+              <Text style={styles.bottomPrimaryText}>Thêm nguyên liệu</Text>
+            </MotionPressable>
+          </>
         )}
+      </View>
 
-        {mutationError ? <Text accessibilityRole="alert" style={styles.error}>{mutationError}</Text> : null}
-        {mutationError && retryAction ? (
-          <Pressable style={styles.fullWidthButton} disabled={creating || Boolean(pendingItemId)} onPress={() => retryAction()}>
-            <Text numberOfLines={1} style={styles.secondaryText}>Thử thao tác lại</Text>
-          </Pressable>
-        ) : null}
-        {successMessage ? <Text accessibilityLiveRegion="polite" style={styles.success}>{successMessage}</Text> : null}
-      </ScrollView>
+      <CatalogPickerSheet
+        visible={catalogSheetVisible}
+        targetMode={catalogTarget}
+        catalogQuery={catalogQuery}
+        onChangeQuery={setCatalogQuery}
+        catalogCategory={catalogCategory}
+        onSelectCategory={setCatalogCategory}
+        catalogCategories={catalogCategories}
+        catalogItems={catalogItems}
+        catalogCount={catalogCount}
+        catalogTotalCount={catalogTotalCount}
+        catalogLoading={catalogLoading}
+        catalogLoadingMore={catalogLoadingMore}
+        catalogError={catalogError}
+        selectedFood={selectedFood}
+        onSelectFood={handleSelectFood}
+        amount={pantryAmount}
+        onChangeAmount={value => { setPantryAmount(value); setSheetError(''); }}
+        unit={pantryUnit}
+        onSelectUnit={handleSelectAddUnit}
+        submittingTarget={submittingTarget}
+        sheetError={sheetError}
+        onSubmitSearch={submitCatalogSearchNow}
+        onRetryCatalog={submitCatalogSearchNow}
+        onLoadMore={() => loadCatalog({ query: catalogQuery, category: catalogCategory, page: catalogPage + 1, append: true })}
+        onAddToPantry={addSelectedToPantry}
+        onAddToShopping={addSelectedToShoppingList}
+        onClose={closeCatalogSheet}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
-  screen: { flex: 1, backgroundColor: colors.canvas },
-  content: { padding: 15, paddingTop: 8, paddingBottom: 124 },
-  header: { height: 50, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  backButton: { width: 38, height: 44, justifyContent: 'center', alignItems: 'flex-start' },
-  headerCopy: { flex: 1 },
-  title: { color: colors.text, fontWeight: '800', fontSize: 22 },
-  shopTitle: { color: colors.primary, textAlign: 'center' },
-  headerPill: { height: 36, minWidth: 88, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.softBlue, justifyContent: 'center', alignItems: 'center' },
+  header: {
+    minHeight: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+  },
+  backButton: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'flex-start' },
+  headerCopy: { flex: 1, minWidth: 0 },
+  title: { color: colors.text, fontWeight: '800', fontSize: 20, textAlign: 'center' },
+  headerPill: {
+    minHeight: 36,
+    minWidth: 76,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
+    backgroundColor: colors.softBlue,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   headerPillText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
   headerPillDanger: { color: colors.danger, fontSize: 13, fontWeight: '800' },
-  headerSpacer: { width: 88, height: 36 },
-  disclaimer: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 7 },
-  pantrySummary: { backgroundColor: colors.surface, padding: 14, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, marginTop: 10 },
-  pantrySummaryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  summaryTitleBox: { flex: 1 },
-  pantrySummaryTitle: { color: colors.text, fontSize: 15, fontWeight: '900' },
-  pantrySummaryCopy: { color: colors.muted, fontSize: 12, marginTop: 4 },
-  needBadge: { height: 30, backgroundColor: colors.softBlue, paddingHorizontal: 12, borderRadius: radius.pill, justifyContent: 'center', alignItems: 'center' },
-  needBadgeText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' },
-  pantryProgress: { height: 7, borderRadius: 5, overflow: 'hidden', backgroundColor: '#E5EBF6', marginTop: 12 },
-  pantryProgressFill: { height: '100%', borderRadius: 5, backgroundColor: colors.primary },
-  pantryList: { gap: 8 },
-  pantryRow: { minHeight: 80, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  pantryState: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E7EEFF' },
-  pantryStateLow: { backgroundColor: '#FFF3E0' },
+  headerSpacer: { minWidth: 76, minHeight: 36 },
+  tabBar: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginHorizontal: spacing.lg,
+    marginTop: spacing.sm,
+    padding: spacing.xs,
+    borderRadius: radius.pill,
+    backgroundColor: colors.softBlue,
+  },
+  tabPill: {
+    flex: 1,
+    minHeight: 38,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabPillActive: { backgroundColor: colors.primary },
+  tabText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  tabTextActive: { color: colors.surface },
+  feedbackStack: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.xs },
+  errorBanner: {
+    padding: spacing.md,
+    borderRadius: radius.sm,
+    backgroundColor: colors.dangerSoft,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: spacing.xs,
+  },
+  errorBannerText: { color: colors.danger, fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  noticeBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.sm,
+    backgroundColor: colors.warningSoft,
+  },
+  noticeBannerTitle: { color: colors.warning, fontSize: 13, fontWeight: '800' },
+  noticeBannerText: { flex: 1, color: colors.warning, fontSize: 12, lineHeight: 17 },
+  conflictCopy: { flex: 1, gap: spacing.xs },
+  bannerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
+  bannerActionButton: {
+    minHeight: 34,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  bannerActionText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' },
+  bannerDismissButton: {
+    minHeight: 34,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  bannerDismissText: { color: colors.warning, fontSize: 12, fontWeight: '700' },
+  successBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: radius.sm,
+    backgroundColor: colors.successSoft,
+  },
+  successText: { flex: 1, color: colors.success, fontSize: 13, fontWeight: '700' },
+  listScroll: { flex: 1 },
+  listContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl, gap: spacing.sm },
+  listHeaderGap: { gap: spacing.md },
+  listFooterGap: { gap: spacing.sm, marginTop: spacing.sm },
+  disclaimer: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+  summary: {
+    backgroundColor: colors.surface,
+    padding: spacing.lg,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  pantrySummary: {
+    backgroundColor: colors.surface,
+    padding: spacing.lg,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  summaryHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  summaryTitleBox: { flex: 1, minWidth: 0 },
+  pantrySummaryTitle: { color: colors.text, fontSize: 15, fontWeight: '800' },
+  pantrySummaryCopy: { color: colors.muted, fontSize: 12, marginTop: spacing.xs, fontVariant: ['tabular-nums'] },
+  heading: { color: colors.text, fontSize: 16, fontWeight: '800' },
+  small: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: spacing.xs, fontVariant: ['tabular-nums'] },
+  countBadge: {
+    minHeight: 30,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
+    backgroundColor: colors.softBlue,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  countText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  filterRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.md },
+  filterPill: {
+    flex: 1,
+    minHeight: 36,
+    borderRadius: radius.pill,
+    backgroundColor: colors.softBlue,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  filterPillActive: { backgroundColor: colors.primary },
+  filterPillText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  filterPillTextActive: { color: colors.surface },
+  groupRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.md,
+  },
+  groupTogglePill: {
+    minHeight: 32,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+    justifyContent: 'center',
+  },
+  groupTogglePillActive: {
+    backgroundColor: colors.selectionTint,
+    borderColor: colors.selectionBorder,
+  },
+  groupToggleText: { color: colors.muted, fontSize: 12, fontWeight: '700' },
+  groupToggleTextActive: { color: colors.primaryDark },
+  lowStockNudge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    backgroundColor: colors.warningSoft,
+  },
+  lowStockCopy: { flex: 1, minWidth: 0 },
+  lowStockTitle: { color: colors.warning, fontSize: 13, fontWeight: '800' },
+  lowStockSubtitle: { color: colors.warning, fontSize: 12, lineHeight: 16, marginTop: 2 },
+  lowStockAction: {
+    minHeight: 38,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  lowStockActionText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.xs,
+  },
+  section: { fontWeight: '800', color: colors.text, fontSize: 15 },
+  sectionCount: { color: colors.muted, fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  pantryRow: {
+    minHeight: 82,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  pantryState: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.successSoft,
+  },
+  pantryStateLow: { backgroundColor: colors.warningSoft },
   pantryCopy: { flex: 1, minWidth: 0 },
   pantryName: { color: colors.text, fontSize: 14, fontWeight: '800' },
-  pantryHint: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 3 },
+  pantryHint: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 2 },
   pantryMeta: { color: colors.muted, fontSize: 11, marginTop: 2 },
-  pantryActionsCol: { width: 132, gap: 6 },
-  amountControls: { width: '100%', height: 36, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 3, borderWidth: 1, borderColor: colors.softBlue, borderRadius: 10, backgroundColor: '#F8FAFF' },
-  amountButton: { width: 32, height: 30, borderRadius: 8, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
-  amountValue: { flex: 1, color: colors.text, fontSize: 12, fontWeight: '800', textAlign: 'center', paddingHorizontal: 2 },
-  pantrySubActions: { width: '100%', flexDirection: 'row', alignItems: 'center', gap: 6 },
-  inlinePillButton: { flex: 1, height: 32, borderRadius: 10, backgroundColor: colors.softBlue, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 8 },
+  pantryActionsCol: { minWidth: 126, gap: spacing.xs, alignItems: 'flex-end' },
+  amountControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.xs,
+    padding: 3,
+    borderWidth: 1,
+    borderColor: colors.softBlue,
+    borderRadius: radius.sm,
+    backgroundColor: colors.surfaceMuted,
+  },
+  amountButton: {
+    minWidth: 32,
+    minHeight: 32,
+    borderRadius: 8,
+    backgroundColor: colors.softBlue,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  amountValue: {
+    minWidth: 52,
+    color: colors.text,
+    fontSize: 12,
+    fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+    textAlign: 'center',
+    paddingHorizontal: spacing.xs,
+  },
+  pantrySubActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  inlinePillButton: {
+    minHeight: 32,
+    borderRadius: radius.sm,
+    backgroundColor: colors.softBlue,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
   inlinePillText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' },
-  inlineDeleteButton: { width: 32, height: 32, borderRadius: 10, backgroundColor: '#FDF1F0', justifyContent: 'center', alignItems: 'center' },
-  addPanel: { backgroundColor: colors.surface, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, padding: 12, marginTop: 10 },
-  catalogHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  catalogTitle: { color: colors.text, fontSize: 15, fontWeight: '900' },
-  catalogBadge: { color: colors.primaryDark, fontSize: 12, fontWeight: '800', backgroundColor: colors.softBlue, paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill },
-  addPantryRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
-  pantryInput: { flex: 1, height: 46, borderRadius: 12, paddingHorizontal: 12, backgroundColor: '#F4F7FF', borderWidth: 1, borderColor: colors.border, color: colors.text, fontSize: 14 },
-  unitTagBox: { width: 72, height: 46, borderRadius: 12, backgroundColor: colors.softBlue, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
-  unitTagText: { color: colors.primaryDark, fontSize: 14, fontWeight: '800' },
-  addPantryButton: { height: 46, width: 92, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: colors.primary },
-  addPantryButtonText: { color: 'white', fontSize: 13, fontWeight: '800' },
-  categoryChipScroll: { gap: 8, paddingTop: 10, paddingBottom: 2 },
-  categoryChip: { height: 36, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.softBlue, justifyContent: 'center', alignItems: 'center' },
-  categoryChipActive: { backgroundColor: colors.primary },
-  categoryChipText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' },
-  categoryChipTextActive: { color: 'white' },
-  selectedCard: { marginTop: 10, padding: 12, borderRadius: 12, backgroundColor: '#F6F9FF', borderWidth: 1, borderColor: '#CFE0FF' },
-  selectedHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  selectedCopy: { flex: 1, minWidth: 0 },
-  selectedLabel: { color: colors.primaryDark, fontSize: 11, fontWeight: '800', textTransform: 'uppercase' },
-  selectedName: { color: colors.text, fontSize: 15, fontWeight: '900', marginTop: 2 },
-  selectedCategoryPill: { height: 28, paddingHorizontal: 10, borderRadius: radius.pill, backgroundColor: colors.softBlue, justifyContent: 'center', alignItems: 'center' },
-  selectedCategoryText: { color: colors.primaryDark, fontSize: 11, fontWeight: '800' },
-  unitChipRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
-  unitChip: { flex: 1, height: 38, borderRadius: 10, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  unitChipActive: { backgroundColor: colors.primary },
-  unitChipText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
-  unitChipTextActive: { color: 'white' },
-  measurementHint: { color: colors.primaryDark, fontSize: 12, fontWeight: '700', marginTop: 6 },
-  addActionRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
-  equalSecondaryButton: { flex: 1, height: 46, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, backgroundColor: colors.softBlue, borderRadius: 12 },
-  equalPrimaryButton: { flex: 1, height: 46, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, backgroundColor: colors.primary, borderRadius: 12 },
-  primaryInlineText: { color: 'white', fontWeight: '800', fontSize: 13, textAlign: 'center' },
-  catalogList: { marginTop: 10, gap: 8 },
-  searchResult: { minHeight: 62, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 11, borderRadius: 12, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border },
-  searchResultActive: { borderColor: colors.primary, backgroundColor: '#EFF4FF' },
-  catalogItemCopy: { flex: 1, minWidth: 0 },
-  selectPill: { height: 32, minWidth: 68, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.softBlue, justifyContent: 'center', alignItems: 'center' },
-  selectPillActive: { backgroundColor: colors.primary },
-  selectPillText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' },
-  selectPillTextActive: { color: 'white' },
-  loadMoreCatalogButton: { height: 44, borderRadius: 12, backgroundColor: colors.softBlue, justifyContent: 'center', alignItems: 'center', marginTop: 2 },
-  loadingRow: { padding: 16, alignItems: 'center' },
-  summary: { backgroundColor: colors.surface, padding: 15, borderRadius: radius.md, marginTop: 14, borderWidth: 1, borderColor: colors.border },
-  summaryHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  heading: { color: colors.text, fontSize: 16, fontWeight: '800' },
-  small: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 4 },
-  countBadge: { height: 30, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.softBlue, justifyContent: 'center', alignItems: 'center' },
-  countText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' },
-  progressTrack: { height: 7, borderRadius: 8, backgroundColor: '#E5EBF6', overflow: 'hidden', marginTop: 12 },
-  progressFill: { height: '100%', borderRadius: 8, backgroundColor: colors.primary },
-  filterRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
-  filterPill: { flex: 1, height: 38, borderRadius: radius.pill, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  filterPillActive: { backgroundColor: colors.primary },
-  filterPillText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' },
-  filterPillTextActive: { color: 'white' },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 18, marginBottom: 8 },
-  section: { fontWeight: '800', color: colors.text, fontSize: 16 },
-  sectionCount: { color: colors.muted, fontSize: 13, fontWeight: '700' },
-  card: { backgroundColor: colors.surface, borderRadius: radius.md, padding: 8, borderWidth: 1, borderColor: colors.border, gap: 6 },
-  shoppingRow: { borderRadius: 12, padding: 10, backgroundColor: colors.surface },
-  shoppingRowPurchased: { backgroundColor: '#F3F6FD' },
-  shoppingTopRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  check: { width: 30, height: 30, borderRadius: 8, borderWidth: 1.5, borderColor: '#B9C3D3', backgroundColor: colors.surface, justifyContent: 'center', alignItems: 'center' },
+  inlineDeleteButton: {
+    minWidth: 32,
+    minHeight: 32,
+    borderRadius: radius.sm,
+    backgroundColor: colors.dangerSoft,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  shoppingRow: {
+    borderRadius: radius.md,
+    padding: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  shoppingRowPurchased: { backgroundColor: colors.surfaceMuted },
+  shoppingTopRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  check: {
+    width: 30,
+    height: 30,
+    marginTop: 2,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderColor: colors.checkboxBorder,
+    backgroundColor: colors.surface,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   checked: { backgroundColor: colors.primary, borderColor: colors.primary },
   shoppingMainCopy: { flex: 1, minWidth: 0 },
   name: { color: colors.text, fontWeight: '800', fontSize: 14 },
   strike: { textDecorationLine: 'line-through', color: colors.muted },
-  savedAmount: { color: colors.muted, fontSize: 12, fontWeight: '700', marginTop: 2 },
-  rowIconButton: { width: 56, height: 34, borderRadius: 10, backgroundColor: colors.softBlue, justifyContent: 'center', alignItems: 'center' },
+  savedAmount: {
+    color: colors.muted,
+    fontSize: 12,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    marginTop: 2,
+  },
+  coverageRow: { marginTop: spacing.xs, gap: spacing.xs, alignItems: 'flex-start' },
+  coverageHint: { color: colors.muted, fontSize: 11, fontVariant: ['tabular-nums'] },
+  coverageEnough: { color: colors.success, fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  coverageAdjustPill: {
+    minHeight: 28,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+    backgroundColor: colors.softBlue,
+    justifyContent: 'center',
+  },
+  coverageAdjustText: { color: colors.primaryDark, fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  shoppingRightControls: { alignItems: 'flex-end', gap: spacing.xs },
+  miniStepper: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  miniStepButton: {
+    minWidth: 30,
+    minHeight: 30,
+    borderRadius: 8,
+    backgroundColor: colors.softBlue,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  disabledControl: { opacity: 0.4 },
+  shoppingIconPair: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  rowIconButton: {
+    minWidth: 48,
+    minHeight: 32,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.sm,
+    backgroundColor: colors.softBlue,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   rowEditText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' },
-  rowDeleteIconButton: { width: 34, height: 34, borderRadius: 10, backgroundColor: '#FDF1F0', justifyContent: 'center', alignItems: 'center' },
-  editDrawer: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border },
-  editRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  inputAmount: { flex: 1, height: 46, backgroundColor: '#F4F7FF', borderWidth: 1, borderColor: colors.border, borderRadius: 12, paddingHorizontal: 12, color: colors.text, fontSize: 14 },
-  drawerActions: { marginTop: 10 },
-  drawerSaveButton: { height: 44, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-  drawerSaveText: { color: 'white', fontWeight: '800', fontSize: 13 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
-  actionText: { color: colors.primaryDark, fontWeight: '800', fontSize: 13, textAlign: 'center' },
-  state: { padding: 22, alignItems: 'center', backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, marginTop: 14 },
-  stateText: { color: colors.muted, marginTop: 8, fontSize: 13 },
-  empty: { alignItems: 'center', padding: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md },
-  primary: { height: 48, borderRadius: radius.pill, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center', marginTop: 12, paddingHorizontal: 18, alignSelf: 'stretch' },
-  primaryText: { color: 'white', fontWeight: '800', fontSize: 14 },
-  fullWidthButton: { height: 46, backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', marginTop: 10, alignSelf: 'stretch' },
-  secondaryText: { color: 'white', fontWeight: '800', fontSize: 13 },
-  bottomBar: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16 },
-  bottomSecondary: { flex: 1, height: 48, borderRadius: radius.pill, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
-  bottomSecondaryText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
-  bottomPrimary: { flex: 1.4, height: 48, borderRadius: radius.pill, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
-  bottomPrimaryText: { color: 'white', fontSize: 13, fontWeight: '800' },
-  error: { color: colors.danger, marginTop: 8, fontSize: 13, lineHeight: 18 },
-  success: { color: colors.success, marginTop: 10, fontSize: 13, fontWeight: '700' },
+  rowDeleteIconButton: {
+    minWidth: 32,
+    minHeight: 32,
+    borderRadius: radius.sm,
+    backgroundColor: colors.dangerSoft,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  editDrawer: {
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  editRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  inputAmount: {
+    flex: 1,
+    minHeight: 46,
+    backgroundColor: colors.inputBg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.md,
+    color: colors.text,
+    fontSize: 14,
+    fontVariant: ['tabular-nums'],
+  },
+  unitTagBox: {
+    minWidth: 68,
+    minHeight: 46,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.sm,
+    backgroundColor: colors.softBlue,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unitTagText: { color: colors.primaryDark, fontSize: 14, fontWeight: '800' },
+  measurementHint: { color: colors.primaryDark, fontSize: 12, fontWeight: '700', marginTop: spacing.xs },
+  drawerActions: { marginTop: spacing.md },
+  drawerSaveButton: {
+    minHeight: 44,
+    borderRadius: radius.sm,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+  },
+  drawerSaveText: { color: colors.surface, fontWeight: '800', fontSize: 13 },
+  stateBox: {
+    padding: spacing.xl,
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    gap: spacing.sm,
+  },
+  stateText: { color: colors.muted, fontSize: 13 },
+  empty: {
+    alignItems: 'center',
+    padding: spacing.xl,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    gap: spacing.sm,
+  },
+  primaryButton: {
+    minHeight: 46,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    alignSelf: 'stretch',
+  },
+  primaryText: { color: colors.surface, fontWeight: '800', fontSize: 14, textAlign: 'center' },
+  secondaryFullButton: {
+    minHeight: 42,
+    borderRadius: radius.pill,
+    backgroundColor: colors.softBlue,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+  },
+  secondaryButtonText: { color: colors.primaryDark, fontWeight: '800', fontSize: 13, textAlign: 'center' },
+  bottomBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  bottomSecondary: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: radius.pill,
+    backgroundColor: colors.softBlue,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  bottomSecondaryText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800', textAlign: 'center' },
+  bottomPrimary: {
+    flex: 1.4,
+    minHeight: 46,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  bottomPrimaryText: { color: colors.surface, fontSize: 13, fontWeight: '800', textAlign: 'center' },
+  error: { color: colors.danger, fontSize: 13, lineHeight: 18 },
 });

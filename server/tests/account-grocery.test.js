@@ -2,13 +2,17 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
   combineSavedPlanPortions,
+  mergeQuantities,
   normalizeGroceryAmount,
+  normalizeMarkAllPatch,
   normalizePantryMutation,
   normalizePantryItemPatch,
+  normalizeShoppingBatchInput,
   normalizeShoppingItemPatch,
+  normalizeSyncPurchasedInput,
   validateFoodMeasurementUnit,
 } = require('../src/services/account-grocery');
-const { classifyFoodMeasurement } = require('../src/services/food-measurement');
+const { classifyFoodMeasurement, subtractQuantities } = require('../../shared/domain/food-measurement.cjs');
 
 test('grocery quantity accepts only bounded supported units', () => {
   assert.deepEqual(normalizeGroceryAmount({ amount: 1.25, unit: 'kg' }), { amount: 1.25, unit: 'kg' });
@@ -57,4 +61,52 @@ test('food measurement metadata enforces appropriate units per food type', () =>
   assert.deepEqual(drink.measurement.allowedUnits, ['ml', 'l', 'pack']);
   assert.doesNotThrow(() => validateFoodMeasurementUnit(drink, 'ml'));
   assert.throws(() => validateFoodMeasurementUnit(drink, 'bunch'), error => error.code === 'INVALID_MEASUREMENT_UNIT');
+});
+
+test('mergeQuantities and subtractQuantities handle metric pairs safely and flag incompatible units', () => {
+  assert.deepEqual(mergeQuantities(500, 'g', 1, 'kg'), { compatible: true, amount: 1.5, unit: 'kg' });
+  assert.deepEqual(mergeQuantities(1, 'l', 250, 'ml'), { compatible: true, amount: 1.25, unit: 'l' });
+  assert.deepEqual(mergeQuantities(2, 'bunch', 500, 'g'), { compatible: false, amount: 500, unit: 'g' });
+
+  assert.deepEqual(subtractQuantities(500, 'g', 0.2, 'kg'), {
+    compatible: true,
+    availableInNeededUnit: 200,
+    remainingAmount: 300,
+    unit: 'g',
+    covered: false,
+  });
+  assert.deepEqual(subtractQuantities(2, 'bunch', 3, 'bunch'), {
+    compatible: true,
+    availableInNeededUnit: 3,
+    remainingAmount: 0,
+    unit: 'bunch',
+    covered: true,
+  });
+  assert.deepEqual(subtractQuantities(1, 'bunch', 200, 'g'), { compatible: false });
+});
+
+test('batch shopping, mark-all, and sync-purchased normalizers validate strict shapes and deduplicate compatible items', () => {
+  const batch = normalizeShoppingBatchInput({
+    items: [
+      { foodId: 'vietnam-nin:RICE-1', amount: 500, unit: 'g' },
+      { foodId: 'vietnam-nin:RICE-1', amount: 1, unit: 'kg' },
+    ],
+  });
+  assert.equal(batch.mergeExisting, true);
+  assert.equal(batch.replaceIncompatible, false);
+  assert.deepEqual(batch.items, [{ foodId: 'vietnam-nin:RICE-1', amount: 1.5, unit: 'kg' }]);
+
+  assert.throws(() => normalizeShoppingBatchInput({
+    items: [
+      { foodId: 'vietnam-nin:VEG-1', amount: 1, unit: 'bunch' },
+      { foodId: 'vietnam-nin:VEG-1', amount: 200, unit: 'g' },
+    ],
+  }), error => error.code === 'INCOMPATIBLE_MEASUREMENT_UNIT');
+
+  assert.throws(() => normalizeShoppingBatchInput({ items: [] }), error => error.code === 'VALIDATION_ERROR');
+  assert.deepEqual(normalizeMarkAllPatch({ purchased: true }), { purchased: true });
+  assert.throws(() => normalizeMarkAllPatch({ purchased: 'yes' }), error => error.code === 'VALIDATION_ERROR');
+  assert.deepEqual(normalizeSyncPurchasedInput(undefined), { overwriteIncompatible: false });
+  assert.deepEqual(normalizeSyncPurchasedInput({ overwriteIncompatible: true }), { overwriteIncompatible: true });
+  assert.throws(() => normalizeSyncPurchasedInput({ extra: 1 }), error => error.code === 'VALIDATION_ERROR');
 });

@@ -43,14 +43,26 @@ jest.mock('../features/diary/DiaryScreen', () => {
   const RN = require('react-native');
   return function MockDiary({ onBack }) { return <><RN.Text>Diary screen mock</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Diary back</RN.Text></RN.Pressable></>; };
 });
-jest.mock('../features/grocery/GroceryScreen', () => () => null);
+jest.mock('../features/grocery/GroceryScreen', () => {
+  const RN = require('react-native');
+  return function MockGrocery({ savedPlanId, openedFromPlanner, isSamplePlanContext, onBack }) {
+    return (
+      <>
+        <RN.Text>{`Grocery plan: ${savedPlanId || 'none'}`}</RN.Text>
+        <RN.Text>{`Grocery planner: ${openedFromPlanner ? 'yes' : 'no'}`}</RN.Text>
+        <RN.Text>{`Grocery sample: ${isSamplePlanContext ? 'yes' : 'no'}`}</RN.Text>
+        <RN.Pressable onPress={onBack}><RN.Text>Grocery back</RN.Text></RN.Pressable>
+      </>
+    );
+  };
+});
 jest.mock('../features/meal-planning/MealPlanScreen', () => {
   const RN = require('react-native');
-  return function MockMealPlan({ onBack, initialPlan }) { return <><RN.Text>{initialPlan?.plan?.length ? 'Restored meal plan' : 'Meal plan screen mock'}</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Meal plan back</RN.Text></RN.Pressable></>; };
+  return function MockMealPlan({ onBack, onOpenGrocery, initialPlan }) { return <><RN.Text>{initialPlan?.plan?.length ? 'Restored meal plan' : 'Meal plan screen mock'}</RN.Text><RN.Pressable onPress={() => onOpenGrocery?.('plan-uuid-1', { openedFromPlanner: true, isSamplePlan: false })}><RN.Text>Open grocery from plan</RN.Text></RN.Pressable><RN.Pressable onPress={onBack}><RN.Text>Meal plan back</RN.Text></RN.Pressable></>; };
 });
 jest.mock('../features/home/HomeScreen', () => {
   const RN = require('react-native');
-  return function MockHome({ onNavigate }) { return <><RN.Text>Account Home</RN.Text><RN.Pressable onPress={() => onNavigate('planner')}><RN.Text>Open meal plan</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('profile')}><RN.Text>Open profile</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('appointments')}><RN.Text>Open appointments</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('appointments-list')}><RN.Text>Open appointment list</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings-help')}><RN.Text>Open help center</RN.Text></RN.Pressable></>; };
+  return function MockHome({ onNavigate }) { return <><RN.Text>Account Home</RN.Text><RN.Pressable onPress={() => onNavigate('planner')}><RN.Text>Open meal plan</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('grocery')}><RN.Text>Open grocery from home</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('profile')}><RN.Text>Open profile</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('appointments')}><RN.Text>Open appointments</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('appointments-list')}><RN.Text>Open appointment list</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings-help')}><RN.Text>Open help center</RN.Text></RN.Pressable></>; };
 });
 jest.mock('../features/profile/ProfileScreen', () => {
   const RN = require('react-native');
@@ -347,4 +359,20 @@ test('SMS recovery does not hydrate the temporary OTP session as a normal sign-i
 
   expect(screen.getByLabelText('Địa chỉ email')).toBeTruthy();
   expect(api.getCurrentUser).not.toHaveBeenCalled();
+});
+
+test('navigating to grocery from Home clears stale savedPlanId from an earlier MealPlan visit', async () => {
+  const screen = render(<AppShell />);
+  await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
+
+  await press(screen, 'Open meal plan');
+  await press(screen, 'Open grocery from plan');
+  expect(screen.getByText('Grocery plan: plan-uuid-1')).toBeTruthy();
+  expect(screen.getByText('Grocery planner: yes')).toBeTruthy();
+
+  await press(screen, 'Grocery back');
+  await press(screen, 'Meal plan back');
+  await press(screen, 'Open grocery from home');
+  expect(screen.getByText('Grocery plan: none')).toBeTruthy();
+  expect(screen.getByText('Grocery planner: no')).toBeTruthy();
 });
