@@ -191,6 +191,81 @@ test('reopens saved label details and updates the edited label through the accou
   expect(payload).not.toHaveProperty('foodId');
 });
 
+test('launches label scanning directly from the diary overview and returns to overview on back', async () => {
+  const screen = renderDiary();
+  await screen.findByLabelText('Quét nhãn dinh dưỡng');
+
+  await pressLabel(screen, 'Quét nhãn dinh dưỡng');
+  expect(screen.getByLabelText('Chụp ảnh nhãn từ máy ảnh')).toBeTruthy();
+  await pressLabel(screen, 'Chụp ảnh nhãn từ máy ảnh');
+
+  expect(await screen.findByLabelText('Tên món từ nhãn')).toBeTruthy();
+  expect(screen.getByLabelText('Ảnh nhãn dinh dưỡng đã chọn')).toBeTruthy();
+  expect(screen.getByText('Ước tính cho 120 g đã ăn')).toBeTruthy();
+  expect(screen.getByText(/400\s*kcal/)).toBeTruthy();
+
+  await pressLabel(screen, 'Quay lại nhật ký');
+  expect(screen.getByText('Nhật ký bữa ăn')).toBeTruthy();
+});
+
+test('opens scan options from the search-bar scan icon, updates live preview, retakes photo, and saves cost and notes', async () => {
+  api.createMyMealEntry.mockResolvedValue({ item: savedEntry });
+  const screen = renderDiary();
+  await openAddFood(screen);
+
+  await pressLabel(screen, 'Mở quét nhãn dinh dưỡng');
+  await pressLabel(screen, 'Chọn ảnh nhãn từ thư viện');
+
+  expect(await screen.findByLabelText('Tên món từ nhãn')).toBeTruthy();
+  expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledTimes(1);
+  expect(recognizeNutritionLabelImage).toHaveBeenCalledWith('file:///label-gallery.jpg');
+  expect(screen.getByLabelText('Ảnh nhãn dinh dưỡng đã chọn')).toBeTruthy();
+
+  await pressLabel(screen, 'Phóng to ảnh nhãn dinh dưỡng');
+  expect(screen.getByLabelText('Ảnh nhãn dinh dưỡng phóng to')).toBeTruthy();
+  await pressLabel(screen, 'Đóng ảnh nhãn phóng to');
+
+  fireEvent.changeText(screen.getByLabelText('Khối lượng đã ăn (g)'), '60');
+  expect(screen.getByText('Ước tính cho 60 g đã ăn')).toBeTruthy();
+  expect(screen.getByText(/200\s*kcal/)).toBeTruthy();
+
+  fireEvent.press(screen.getByRole('button', { name: 'Ăn ngoài' }));
+  fireEvent.changeText(screen.getByLabelText('Giá món ăn (đồng)'), '32000');
+  fireEvent.changeText(screen.getByLabelText('Ghi chú'), 'Bánh ăn nhẹ buổi chiều');
+
+  await pressLabel(screen, 'Chụp lại nhãn dinh dưỡng');
+  expect(ImagePicker.launchCameraAsync).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText('Giá món ăn (đồng)').props.value).toBe('32000');
+  expect(screen.getByLabelText('Ghi chú').props.value).toBe('Bánh ăn nhẹ buổi chiều');
+
+  fireEvent.press(screen.getByRole('button', { name: 'Xác nhận và lưu vào nhật ký' }));
+
+  await waitFor(() => expect(api.createMyMealEntry).toHaveBeenCalledTimes(1));
+  const [payload] = api.createMyMealEntry.mock.calls[0];
+  expect(payload.portion).toEqual({ amount: 60, unit: 'g' });
+  expect(payload.foodPriceVnd).toBe(32000);
+  expect(payload.mealSource).toBe('eat_out');
+  expect(payload.notes).toBe('Bánh ăn nhẹ buổi chiều');
+  expect(payload).not.toHaveProperty('nutrients');
+  expect(payload).not.toHaveProperty('foodId');
+});
+
+test('validates label nutrient per-100g upper bounds before calling the API', async () => {
+  const screen = renderDiary();
+  await openAddFood(screen);
+  await pressLabel(screen, 'Nhập nhãn bằng tay');
+
+  fireEvent.changeText(screen.getByLabelText('Tên món từ nhãn'), 'Thanh năng lượng');
+  fireEvent.changeText(screen.getByLabelText('Khối lượng tịnh (g)'), '50');
+  fireEvent.changeText(screen.getByLabelText('Giá trị dinh dưỡng theo (g)'), '20');
+  fireEvent.changeText(screen.getByLabelText('Năng lượng trên nhãn (kcal)'), '100');
+  fireEvent.changeText(screen.getByLabelText('Đạm trên nhãn (g)'), '25');
+  await pressLabel(screen, 'Xác nhận và lưu vào nhật ký');
+
+  expect(screen.getByText(/vượt giới hạn hợp lệ trên 100 g/)).toBeTruthy();
+  expect(api.createMyMealEntry).not.toHaveBeenCalled();
+});
+
 async function changeText(screen, placeholder, value) {
   await act(async () => { fireEvent.changeText(screen.getByPlaceholderText(placeholder), value); });
 }
@@ -241,15 +316,21 @@ test('shows the empty state and lets the user retry a failed day load', async ()
 });
 
 test('does not let the week strip select a future date', async () => {
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(tomorrow)}`;
-  const screen = renderDiary();
+  jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  jest.setSystemTime(new Date(2026, 11, 2, 12, 0, 0));
+  try {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(tomorrow)}`;
+    const screen = renderDiary();
 
-  const futureDate = screen.getByLabelText(tomorrowLabel);
-  expect(futureDate.props.accessibilityState.disabled).toBe(true);
-  fireEvent.press(futureDate);
-  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenCalledTimes(1));
+    const futureDate = screen.getByLabelText(tomorrowLabel);
+    expect(futureDate.props.accessibilityState.disabled).toBe(true);
+    fireEvent.press(futureDate);
+    await waitFor(() => expect(api.getMyMealEntries).toHaveBeenCalledTimes(1));
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('always shows Monday through Sunday, swipes right to the previous week, and left to the next', async () => {
