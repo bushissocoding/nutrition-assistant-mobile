@@ -34,6 +34,18 @@ test('patient profile validates entered clinical ranges and confirmation', () =>
   assert.ok(validateProfile(draft, { sodiumMgMin: '3000', sodiumMgMax: '1000' }).sodiumMgMax);
 });
 
+test('switching from patient to healthy clears patient-only limits and confirmation', () => {
+  const patientProfile = {
+    ...createEmptyProfile(), mode: 'patient', age: '45', heightCm: '165', weightKg: '62',
+    hardLimits: { sodiumMg: { max: 2000 } }, medicalLimitsConfirmed: true,
+  };
+  const draft = buildProfileDraft({ ...patientProfile, mode: 'healthy' }, '', {});
+
+  assert.deepEqual(draft.hardLimits, {});
+  assert.equal(draft.medicalLimitsConfirmed, false);
+  assert.deepEqual(validateProfile(draft), {});
+});
+
 test('profile normalizer removes unsupported red-flag and malformed allergy values', () => {
   const result = normalizeProfile({ mode: 'healthy', redFlags: ['chestPain', 'unknown'], allergies: ['  cá ', null, ''] });
   assert.deepEqual(result.redFlags, ['chestPain']);
@@ -49,6 +61,14 @@ test('keeps one supported health-condition selection as profile metadata', () =>
   assert.equal(createEmptyProfile().conditionType, 'unspecified');
   assert.equal(normalizeProfile({ conditionType: 'acute-kidney-disease' }).conditionType, 'acute-kidney-disease');
   assert.equal(normalizeProfile({ conditionType: 'unknown-disease' }).conditionType, 'unspecified');
+});
+
+test('normalizes and preserves an optional hospital diet reference code', () => {
+  assert.equal(createEmptyProfile().hospitalDietCode, null);
+  assert.equal(normalizeProfile({ mode: 'patient', hospitalDietCode: 'HF-12' }).hospitalDietCode, 'HF-12');
+  assert.equal(normalizeProfile({ hospitalDietCode: 'invalid code' }).hospitalDietCode, null);
+  assert.equal(buildProfileDraft({ ...createEmptyProfile(), mode: 'patient', hospitalDietCode: 'HF-12' }, '', {}).hospitalDietCode, 'HF-12');
+  assert.equal(buildProfileDraft({ ...createEmptyProfile(), mode: 'healthy', hospitalDietCode: 'HF-12' }, '', {}).hospitalDietCode, 'HF-12');
 });
 
 test('validates activity values and bounds profile notes and allergy entries', () => {

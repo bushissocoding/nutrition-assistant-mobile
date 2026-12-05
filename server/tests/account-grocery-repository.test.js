@@ -140,3 +140,83 @@ test('addShoppingItem auto-initializes a manual shopping list via RPC when the a
   assert.ok(db.calls.some(call => call.type === 'rpc' && call.name === 'ensure_current_shopping_list'));
   assert.equal(db.rows.shopping_list_items[0].list_id, 'list-manual');
 });
+
+test('manual shopping list creation RPC and custom item migration enforce owner scoping and provenance', async () => {
+  const db = fixtureDb();
+  db.rows.shopping_lists.push({ id: 'list-manual', user_id: 'user-a', source_plan_id: null, request_key: 'grocery-manual-1', is_current: true, created_at: '2026-12-02T00:00:00.000Z', updated_at: '2026-12-02T00:00:00.000Z' });
+  db.setRpcValue('list-manual');
+  const repo = createAccountGroceryRepository();
+  const created = await repo.createManual({ db, userId: 'user-a', requestKey: 'grocery-manual-new' });
+  assert.equal(created.list.id, 'list-manual');
+  assert.ok(db.calls.some(call => call.type === 'rpc' && call.name === 'create_manual_shopping_list' && call.args.p_request_key === 'grocery-manual-new'));
+  const replayed = await repo.createManual({ db, userId: 'user-a', requestKey: 'grocery-manual-1' });
+  assert.equal(replayed.replayed, true);
+  await assert.rejects(repo.createManual({ db, userId: 'user-a', requestKey: 'grocery-intent-a1' }), error => error.status === 409 && error.code === 'IDEMPOTENCY_CONFLICT');
+
+  const migration = fs.readFileSync(path.join(__dirname, '../../supabase/migrations/202612020001_manual_grocery_and_pantry_sync.sql'), 'utf8');
+  assert.match(migration, /shopping_list_items_food_id_check[\s\S]*?custom:\[a-f0-9\]\{64\}/i);
+  assert.match(migration, /shopping_list_items_source_check[\s\S]*?USER-ENTERED/i);
+  assert.match(migration, /create or replace function public\.create_manual_shopping_list/i);
+  assert.match(migration, /security definer\s+set search_path = ''/i);
+});
+
+test('upsertShoppingItems merges compatible quantities, surfaces unit conflicts, and syncPurchasedToPantry invokes atomic RPC', async () => {
+  const db = fixtureDb();
+  const repo = createAccountGroceryRepository();
+
+  const merged = await repo.upsertShoppingItems({
+    db,
+    userId: 'user-a',
+    items: [
+      {
+        foodId: 'synthetic-test-source:12345',
+        name: 'Rice',
+        amount: 1,
+        unit: 'kg',
+        source: { id: 'synthetic-test-source', recordId: '12345', edition: '2025-04-01' },
+        catalogVersion: 'synthetic-test-v1',
+      },
+      {
+        foodId: 'vietnam-nin:VEG-1',
+        name: 'Rau muống',
+        amount: 2,
+        unit: 'bunch',
+        source: { id: 'vietnam-nin', recordId: 'VEG-1', edition: '2025-04-01' },
+        catalogVersion: 'local-1',
+      },
+    ],
+  });
+  assert.equal(merged.conflicts.length, 0);
+  assert.equal(merged.list.items.find(item => item.foodId === 'synthetic-test-source:12345').amount, 1.3);
+  assert.equal(merged.list.items.find(item => item.foodId === 'synthetic-test-source:12345').unit, 'kg');
+  assert.equal(merged.list.items.find(item => item.foodId === 'vietnam-nin:VEG-1').unit, 'bunch');
+
+  const conflict = await repo.upsertShoppingItems({
+    db,
+    userId: 'user-a',
+    items: [
+      {
+        foodId: 'vietnam-nin:VEG-1',
+        name: 'Rau muống',
+        amount: 500,
+        unit: 'g',
+        source: { id: 'vietnam-nin', recordId: 'VEG-1', edition: '2025-04-01' },
+        catalogVersion: 'local-1',
+      },
+    ],
+  });
+  assert.equal(conflict.conflicts.length, 1);
+  assert.equal(conflict.conflicts[0].existingUnit, 'bunch');
+  assert.equal(conflict.conflicts[0].incomingUnit, 'g');
+
+  db.setRpcValue({ syncedCount: 1, skippedConflicts: [] });
+  const synced = await repo.syncPurchasedToPantry({ db, userId: 'user-a', overwriteIncompatible: false });
+  assert.equal(synced.syncedCount, 1);
+  assert.deepEqual(synced.skippedConflicts, []);
+  assert.ok(db.calls.some(call => call.type === 'rpc' && call.name === 'sync_purchased_shopping_items_to_pantry' && call.args.p_overwrite_incompatible === false));
+
+  const syncMigration = fs.readFileSync(path.join(__dirname, '../../supabase/migrations/202612040004_grocery_batch_sync_and_upsert.sql'), 'utf8');
+  assert.match(syncMigration, /create or replace function public\.sync_purchased_shopping_items_to_pantry/i);
+  assert.match(syncMigration, /security definer\s+set search_path = ''/i);
+  assert.match(syncMigration, /grant execute on function public\.sync_purchased_shopping_items_to_pantry\(boolean\) to authenticated/i);
+});

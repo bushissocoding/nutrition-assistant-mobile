@@ -171,6 +171,15 @@ function createApiMethods(apiClient) {
     getFoods: query => request(`/api/v1/foods${query ? `?q=${encodeURIComponent(query)}` : ''}`),
     browseSourcedFoods: ({ page = 1, signal } = {}) => request(`/api/v1/foods/browse?page=${page}`, { signal }),
     searchSourcedFoods: (query, { page = 1, signal } = {}) => request(`/api/v1/foods/search?q=${encodeURIComponent(query)}&page=${page}`, { signal }),
+    browseFoodCatalog: ({ query = '', category = '', page = 1, pageSize = 30, signal } = {}) => {
+      const params = new URLSearchParams({
+        ...(query ? { q: query } : {}),
+        ...(category ? { category } : {}),
+        page: String(page),
+        pageSize: String(pageSize),
+      });
+      return request(`/api/v1/foods/catalog?${params.toString()}`, { signal });
+    },
     getSourcedFood: (foodId, signal) => {
       const [sourceId, ...recordParts] = String(foodId).split(':');
       const recordId = recordParts.join(':');
@@ -180,6 +189,16 @@ function createApiMethods(apiClient) {
     searchDatasetNutrition: options => request(`/api/v1/datasets/nutrition?${datasetQuery(options)}`),
     searchDatasetRecipes: options => request(`/api/v1/datasets/recipes?${datasetQuery(options)}`),
     searchDatasetPrices: options => request(`/api/v1/datasets/prices?${datasetQuery(options)}`),
+    searchDatasetHospitalDiets: ({ q = '', limit = 30, offset = 0, category = '', conditionType = '' } = {}, { signal } = {}) => {
+      const params = new URLSearchParams({
+        ...(q ? { q } : {}),
+        limit: String(limit),
+        offset: String(offset),
+        ...(category ? { category } : {}),
+        ...(conditionType ? { conditionType } : {}),
+      });
+      return request(`/api/v1/datasets/hospital-diets?${params.toString()}`, { signal });
+    },
     calculateSourcedNutrition: (items, signal) => request('/api/v1/nutrition/calculate-sourced', { method: 'POST', signal, body: JSON.stringify({ items }) }),
     createMealEntry: (payload, idempotencyKey) => request('/api/v1/meal-entries', {
       demo: true,
@@ -239,16 +258,22 @@ function createApiMethods(apiClient) {
     getMyMealEntry: id => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { authenticated: true }),
     updateMyMealEntry: (id, payload) => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { method: 'PATCH', authenticated: true, body: JSON.stringify(payload) }),
     deleteMyMealEntry: id => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { method: 'DELETE', authenticated: true }),
-    getMyNutritionReport: ({ date, timeZone, days = 7 }) => request(`/api/v1/me/nutrition-report?${new URLSearchParams({ date, timeZone, days: String(days) })}`, { authenticated: true }),
+    getMyNutritionReport: ({ date, month, timeZone, days = 7 }) => {
+      const query = month ? { month, timeZone } : { date, timeZone, days: String(days) };
+      return request(`/api/v1/me/nutrition-report?${new URLSearchParams(query)}`, { authenticated: true });
+    },
     getMyShoppingList: () => request('/api/v1/me/grocery/shopping-list', { authenticated: true }),
     createMyShoppingList: (savedPlanId, idempotencyKey) => request('/api/v1/me/grocery/shopping-list', {
       method: 'POST',
       authenticated: true,
       headers: { 'Idempotency-Key': idempotencyKey },
-      body: JSON.stringify({ savedPlanId }),
+      body: JSON.stringify(savedPlanId ? { savedPlanId } : { mode: 'manual' }),
     }),
     clearMyShoppingList: () => request('/api/v1/me/grocery/shopping-list', { method: 'DELETE', authenticated: true }),
     createMyShoppingListItem: payload => request('/api/v1/me/grocery/shopping-list/items', { method: 'POST', authenticated: true, body: JSON.stringify(payload) }),
+    batchAddMyShoppingListItems: payload => request('/api/v1/me/grocery/shopping-list/items/batch', { method: 'POST', authenticated: true, body: JSON.stringify(payload) }),
+    markAllMyShoppingListItems: purchased => request('/api/v1/me/grocery/shopping-list/mark-all', { method: 'POST', authenticated: true, body: JSON.stringify({ purchased }) }),
+    syncPurchasedMyGroceryToPantry: (options = {}) => request('/api/v1/me/grocery/shopping-list/sync-purchased', { method: 'POST', authenticated: true, body: JSON.stringify(options) }),
     updateMyShoppingListItem: (id, payload) => request(`/api/v1/me/grocery/shopping-list/items/${encodeURIComponent(id)}`, { method: 'PATCH', authenticated: true, body: JSON.stringify(payload) }),
     deleteMyShoppingListItem: id => request(`/api/v1/me/grocery/shopping-list/items/${encodeURIComponent(id)}`, { method: 'DELETE', authenticated: true }),
     getMyPantry: ({ limit = 100, offset = 0 } = {}) => request(`/api/v1/me/grocery/pantry?${new URLSearchParams({ limit: String(limit), offset: String(offset) })}`, { authenticated: true }),

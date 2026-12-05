@@ -64,6 +64,9 @@ function startApi(port, settings) {
     PAYOS_RETURN_URL: '',
     PAYOS_CANCEL_URL: '',
     PAYOS_WEBHOOK_URL: '',
+    ASSISTANT_PROVIDER: '',
+    GEMINI_API_KEY: '',
+    GEMINI_MODEL: '',
     OPENAI_API_KEY: '',
     OPENAI_MODEL: '',
     EXPO_PUSH_ACCESS_TOKEN: '',
@@ -204,6 +207,9 @@ async function runJourney() {
       trackConfirmedTargets: false,
     };
     ensure((await api.saveMyPersonalization(personalization)).preferences?.dietaryVariety === 'balanced', 'first account personalization save');
+    const budgetPersonalization = { ...personalization, monthlyBudgetVnd: 3_200_000 };
+    ensure((await api.saveMyPersonalization(budgetPersonalization)).preferences?.monthlyBudgetVnd === 3_200_000, 'monthly budget personalization save');
+    ensure((await api.getMyPersonalization()).preferences?.monthlyBudgetVnd === 3_200_000, 'monthly budget personalization read');
     const notificationPreferences = {
       inAppAppointments: true,
       inAppPayments: true,
@@ -228,11 +234,15 @@ async function runJourney() {
     ensure((await api.getMyNotifications()).items.length === 0, 'empty account notification inbox');
     ensure((await api.markAllMyNotificationsRead()).updated === 0, 'empty account read-all notification action');
 
-    stage = 'create synthetic pantry item';
-    const pantryResult = await api.createMyPantryItem({ customName: 'Synthetic pantry fixture', amount: 1, unit: 'pack' });
+    stage = 'find a permitted test food for pantry';
+    const pantryFoodSearch = await api.searchSourcedFoods('Nước mía');
+    const pantryFood = (pantryFoodSearch.items || []).find(item => item.name === 'Nước mía');
+    ensure(typeof pantryFood?.id === 'string' && typeof pantryFood.measurement?.defaultUnit === 'string', 'test source returns a pantry food with measurement metadata');
+    stage = 'create sourced pantry item';
+    const pantryResult = await api.createMyPantryItem({ foodId: pantryFood.id, amount: 1, unit: pantryFood.measurement.defaultUnit });
     const pantryId = pantryResult.item?.id;
     ensure(typeof pantryId === 'string', 'first account pantry create');
-    stage = 'update synthetic pantry item';
+    stage = 'update sourced pantry item';
     ensure((await api.updateMyPantryItem(pantryId, { amount: 2, unit: 'pack' })).item?.amount === 2, 'first account pantry update');
     stage = 'read synthetic pantry item';
     ensure((await api.getMyPantryItem(pantryId)).item?.amount === 2, 'first account pantry read');
@@ -269,7 +279,6 @@ async function runJourney() {
       503,
       'unconfigured assistant returns unavailable',
     );
-
     stage = 'verify development/test database snapshot search, diary, meal plan, and shopping list';
     const datasetIndex = await api.getDatasetIndex();
     ensure(datasetIndex.counts?.nutrition === 1024 && datasetIndex.counts?.recipes === 1024 && datasetIndex.counts?.prices === 1024, 'dataset index counts match aligned local database');
@@ -316,6 +325,7 @@ async function runJourney() {
     const shoppingListId = shoppingListResult.list?.id;
     ensure(typeof shoppingListId === 'string' && Array.isArray(shoppingListResult.list?.items) && shoppingListResult.list.items.length > 0, 'shopping list derived from saved snapshot meal plan');
     ensure(shoppingListResult.list.items.every(item => item.foodId.startsWith('vietnam-nin:') && Boolean(item.priceReference)), 'shopping list items include linked reference prices');
+    ensure((await api.searchSourcedFoods('Nước mía')).items.some(item => item.id === pantryFood.id), 'test source retains its source record');
 
     stage = 'verify account export';
     const firstExport = await api.getMyAccountExport();
@@ -325,6 +335,7 @@ async function runJourney() {
     ensure(firstExport.mealEntries?.some(item => item.id === mealEntryId), 'first account export meal entry');
     ensure(firstExport.shoppingLists?.some(item => item.id === shoppingListId), 'first account export shopping list');
     ensure(firstExport.pantryItems?.some(item => item.id === pantryId), 'first account export pantry');
+    ensure(firstExport.pantryItems?.some(item => item.id === pantryId && item.source?.id === 'vietnam-nin'), 'first account export pantry provenance');
     ensure(firstExport.healthRecords?.some(record => record.id === healthRecordId), 'first account export health record');
     ensure(firstExport.notificationPreferences?.inAppMessages === false, 'first account export notification preferences');
 

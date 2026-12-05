@@ -1,19 +1,32 @@
 import React from 'react';
 import { Alert } from 'react-native';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import DiaryScreen from './DiaryScreen';
 import { suggestMealType } from './diary-meal-type.cjs';
+import { getMondayWeek, formatLocalDateKey } from './diary-history.cjs';
 import { api } from '../../services/api';
+import * as ImagePicker from 'expo-image-picker';
+import { recognizeNutritionLabelImage } from '../../services/nutrition-label-ocr';
 
 jest.mock('../../services/api', () => ({
   api: {
     getMyMealEntries: jest.fn(),
     searchSourcedFoods: jest.fn(),
+    searchDatasetPrices: jest.fn(),
     createMyMealEntry: jest.fn(),
     updateMyMealEntry: jest.fn(),
     deleteMyMealEntry: jest.fn(),
   },
 }));
+
+jest.mock('expo-image-picker', () => ({
+  requestCameraPermissionsAsync: jest.fn(),
+  launchCameraAsync: jest.fn(),
+  launchImageLibraryAsync: jest.fn(),
+  UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' },
+}));
+
+jest.mock('../../services/nutrition-label-ocr', () => ({ recognizeNutritionLabelImage: jest.fn() }));
 
 const emptyDiary = {
   items: [],
@@ -39,6 +52,14 @@ const savedDiary = { items: [savedEntry], hasEntries: true, totals: savedEntry.n
 beforeEach(() => {
   jest.clearAllMocks();
   api.getMyMealEntries.mockResolvedValue(emptyDiary);
+  api.searchDatasetPrices.mockResolvedValue({ items: [] });
+  ImagePicker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true });
+  ImagePicker.launchCameraAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///label-camera.jpg', fileSize: 1024 }] });
+  ImagePicker.launchImageLibraryAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///label-gallery.jpg', fileSize: 1024 }] });
+  recognizeNutritionLabelImage.mockResolvedValue({
+    name: 'Bánh gạo', ingredients: 'Gạo, muối', netWeightG: 120, basisAmountG: 30,
+    nutrients: { energyKcal: 100, proteinG: 2, carbohydrateG: 20, fatG: 1, fiberG: 1, sodiumMg: 150 },
+  });
 });
 
 function renderDiary() {
@@ -81,6 +102,95 @@ async function openAddFood(screen) {
   await press(screen, 'Thêm món ăn');
 }
 
+test('reviews and edits scanned label values before saving a user-attributed diary entry', async () => {
+  api.createMyMealEntry.mockResolvedValue({ item: savedEntry });
+  const screen = renderDiary();
+  await openAddFood(screen);
+  await pressLabel(screen, 'Chụp nhãn dinh dưỡng');
+
+  expect(await screen.findByLabelText('Tên món từ nhãn')).toBeTruthy();
+  expect(ImagePicker.requestCameraPermissionsAsync).toHaveBeenCalledTimes(1);
+  expect(ImagePicker.launchCameraAsync).toHaveBeenCalledTimes(1);
+  expect(recognizeNutritionLabelImage).toHaveBeenCalledWith('file:///label-camera.jpg');
+  expect(screen.getByLabelText('Thành phần nguyên liệu')).toBeTruthy();
+  expect(screen.getByLabelText('Khối lượng tịnh (g)')).toBeTruthy();
+  expect(api.createMyMealEntry).not.toHaveBeenCalled();
+
+  fireEvent.changeText(screen.getByLabelText('Tên món từ nhãn'), 'Bánh gạo mè');
+  fireEvent.changeText(screen.getByLabelText('Thành phần nguyên liệu'), 'Gạo, mè, muối');
+  fireEvent.changeText(screen.getByLabelText('Khối lượng tịnh (g)'), '150');
+  fireEvent.changeText(screen.getByLabelText('Giá trị dinh dưỡng theo (g)'), '25');
+  fireEvent.changeText(screen.getByLabelText('Năng lượng trên nhãn (kcal)'), '110');
+  fireEvent.press(screen.getByRole('button', { name: 'Xác nhận và lưu vào nhật ký' }));
+
+  await waitFor(() => expect(api.createMyMealEntry).toHaveBeenCalledTimes(1));
+  const [payload] = api.createMyMealEntry.mock.calls[0];
+  expect(payload.nutritionLabel).toEqual({
+    name: 'Bánh gạo mè', ingredients: 'Gạo, mè, muối', netWeightG: 150, basisAmountG: 25,
+    nutrients: { energyKcal: 110, proteinG: 2, carbohydrateG: 20, fatG: 1, fiberG: 1, sodiumMg: 150 },
+  });
+  expect(payload.portion).toEqual({ amount: 120, unit: 'g' });
+  expect(payload).not.toHaveProperty('foodId');
+  expect(payload).not.toHaveProperty('nutrients');
+});
+
+test('keeps a manual label form available when on-device OCR is unavailable', async () => {
+  recognizeNutritionLabelImage.mockRejectedValueOnce(new Error('Thiết bị hiện không hỗ trợ nhận diện văn bản ngoại tuyến.'));
+  api.createMyMealEntry.mockResolvedValue({ item: savedEntry });
+  const screen = renderDiary();
+  await openAddFood(screen);
+  await pressLabel(screen, 'Chọn ảnh nhãn dinh dưỡng');
+
+  expect(await screen.findByLabelText('Tên món từ nhãn')).toBeTruthy();
+  expect(await screen.findByText('Thiết bị hiện không hỗ trợ nhận diện văn bản ngoại tuyến.')).toBeTruthy();
+  expect(api.createMyMealEntry).not.toHaveBeenCalled();
+  fireEvent.changeText(screen.getByLabelText('Tên món từ nhãn'), 'Sữa đậu nành');
+  fireEvent.changeText(screen.getByLabelText('Khối lượng tịnh (g)'), '200');
+  fireEvent.changeText(screen.getByLabelText('Năng lượng trên nhãn (kcal)'), '80');
+  fireEvent.press(screen.getByRole('button', { name: 'Xác nhận và lưu vào nhật ký' }));
+
+  await waitFor(() => expect(api.createMyMealEntry).toHaveBeenCalledTimes(1));
+  expect(api.createMyMealEntry.mock.calls[0][0].nutritionLabel).toEqual(expect.objectContaining({
+    name: 'Sữa đậu nành', netWeightG: 200, nutrients: expect.objectContaining({ energyKcal: 80, proteinG: null }),
+  }));
+});
+
+test('reopens saved label details and updates the edited label through the account diary API', async () => {
+  const labelEntry = {
+    ...savedEntry,
+    foodName: 'Bánh gạo',
+    source: { id: 'user-entered-label' },
+    foodSnapshot: {
+      ingredients: 'Gạo, muối',
+      netWeightG: 120,
+      labelNutrition: {
+        basis: { amount: 30, unit: 'g' },
+        values: {
+          energyKcal: { value: 100 }, proteinG: { value: 2 }, carbohydrateG: { value: 20 },
+          fatG: { value: 1 }, fiberG: { value: 1 }, sodiumMg: { value: 150 },
+        },
+      },
+    },
+  };
+  api.getMyMealEntries.mockResolvedValueOnce({ items: [labelEntry], hasEntries: true, totals: labelEntry.nutrients });
+  api.updateMyMealEntry.mockResolvedValue({ item: labelEntry });
+  const screen = renderDiary();
+
+  await screen.findByText('Bánh gạo');
+  expect(screen.getByText('Nhãn do người dùng nhập · chưa xác minh')).toBeTruthy();
+  await press(screen, 'Sửa');
+  expect(screen.getByLabelText('Tên món từ nhãn').props.value).toBe('Bánh gạo');
+  expect(screen.getByLabelText('Giá trị dinh dưỡng theo (g)').props.value).toBe('30');
+  fireEvent.changeText(screen.getByLabelText('Thành phần nguyên liệu'), 'Gạo, muối, mè');
+  await pressLabel(screen, 'Xác nhận và lưu vào nhật ký');
+
+  await waitFor(() => expect(api.updateMyMealEntry).toHaveBeenCalledTimes(1));
+  const [entryId, payload] = api.updateMyMealEntry.mock.calls[0];
+  expect(entryId).toBe(labelEntry.id);
+  expect(payload.nutritionLabel).toEqual(expect.objectContaining({ ingredients: 'Gạo, muối, mè', basisAmountG: 30 }));
+  expect(payload).not.toHaveProperty('foodId');
+});
+
 async function changeText(screen, placeholder, value) {
   await act(async () => { fireEvent.changeText(screen.getByPlaceholderText(placeholder), value); });
 }
@@ -108,6 +218,16 @@ test('shows fiber in the daily summary without sodium', async () => {
   expect(screen.queryByText(/Natri|1 mg/)).toBeNull();
 });
 
+test('lets the user add another meal after one has already been recorded', async () => {
+  api.getMyMealEntries.mockResolvedValue(savedDiary);
+  const screen = renderDiary();
+
+  await screen.findByText('Cơm trắng');
+  await act(async () => { fireEvent.press(screen.getAllByRole('button', { name: 'Thêm món ăn' })[0]); });
+
+  expect(screen.getByText('Ghi nhận bữa ăn')).toBeTruthy();
+});
+
 test('shows the empty state and lets the user retry a failed day load', async () => {
   api.getMyMealEntries.mockRejectedValueOnce(new Error('API đang ngoại tuyến.')).mockResolvedValueOnce(emptyDiary);
   const screen = renderDiary();
@@ -120,31 +240,92 @@ test('shows the empty state and lets the user retry a failed day load', async ()
   expect(screen.getByRole('button', { name: 'Thêm món ăn' })).toBeTruthy();
 });
 
-test('ignores a late response for a day the user has already left', async () => {
-  let finishPreviousDay;
-  const previousDay = new Promise(resolve => { finishPreviousDay = resolve; });
-  const nextEntry = { ...savedEntry, id: 'next-day-entry', foodName: 'Món ngày kế tiếp' };
-  api.getMyMealEntries.mockReturnValueOnce(previousDay).mockResolvedValueOnce({ items: [nextEntry], hasEntries: true, totals: nextEntry.nutrients });
-  const screen = renderDiary();
+test('does not let the week strip select a future date', async () => {
   const tomorrow = new Date();
   tomorrow.setDate(tomorrow.getDate() + 1);
   const tomorrowLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(tomorrow)}`;
+  const screen = renderDiary();
 
+  const futureDate = screen.getByLabelText(tomorrowLabel);
+  expect(futureDate.props.accessibilityState.disabled).toBe(true);
+  fireEvent.press(futureDate);
+  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenCalledTimes(1));
+});
+
+test('always shows Monday through Sunday, swipes right to the previous week, and left to the next', async () => {
+  const today = new Date();
+  const todayKey = formatLocalDateKey(today);
+  const week = getMondayWeek(today);
+  const screen = renderDiary();
+  const visibleWeek = within(screen.getByTestId('diary-week-page-current'));
+
+  expect(visibleWeek.getAllByRole('button')).toHaveLength(7);
+  expect(week.map(day => visibleWeek.getByLabelText(`Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(day.dateObject)}`))).toHaveLength(7);
+
+  const pager = screen.getByTestId('diary-week-strip');
+  fireEvent(pager, 'layout', { nativeEvent: { layout: { width: 328, height: 72 } } });
   await act(async () => {
-    fireEvent.press(screen.getByLabelText(tomorrowLabel));
+    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
     for (let index = 0; index < 3; index += 1) await Promise.resolve();
   });
-  await waitFor(() => expect(screen.getByText('Món ngày kế tiếp')).toBeTruthy());
+
+  const previousDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 7, 12);
+  await act(async () => {
+    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
+    for (let index = 0; index < 3; index += 1) await Promise.resolve();
+  });
+  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({ date: formatLocalDateKey(previousDate), timeZone: testTimeZone }));
+  expect(api.getMyMealEntries).toHaveBeenCalledTimes(2);
+  expect(within(screen.getByTestId('diary-week-page-current')).getAllByRole('button')).toHaveLength(7);
+
+  await act(async () => {
+    fireEvent(pager, 'scrollBeginDrag');
+    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 656, y: 0 } } });
+    for (let index = 0; index < 3; index += 1) await Promise.resolve();
+  });
+  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({ date: todayKey, timeZone: testTimeZone }));
+});
+
+test('does not advance the diary week when the next week is entirely in the future', async () => {
+  const screen = renderDiary();
+  const pager = screen.getByTestId('diary-week-strip');
+  fireEvent(pager, 'layout', { nativeEvent: { layout: { width: 328, height: 72 } } });
+
+  await act(async () => {
+    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 656, y: 0 } } });
+    for (let index = 0; index < 3; index += 1) await Promise.resolve();
+  });
+
+  expect(api.getMyMealEntries).toHaveBeenCalledTimes(1);
+  expect(within(screen.getByTestId('diary-week-page-current')).getAllByRole('button')).toHaveLength(7);
+  expect(screen.queryByTestId('diary-week-page-next')).toBeNull();
+});
+
+test('ignores a late response for a day the user has already left', async () => {
+  let finishPreviousDay;
+  const previousDay = new Promise(resolve => { finishPreviousDay = resolve; });
+  const nextEntry = { ...savedEntry, id: 'previous-day-entry', foodName: 'Món ngày vừa chọn' };
+  api.getMyMealEntries.mockReturnValueOnce(previousDay).mockResolvedValueOnce({ items: [nextEntry], hasEntries: true, totals: nextEntry.nutrients });
+  const screen = renderDiary();
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yesterdayLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(yesterday)}`;
+
+  await act(async () => {
+    fireEvent.press(screen.getByLabelText(yesterdayLabel));
+    for (let index = 0; index < 3; index += 1) await Promise.resolve();
+  });
+  await waitFor(() => expect(screen.getByText('Món ngày vừa chọn')).toBeTruthy());
   await act(async () => finishPreviousDay({ items: [savedEntry], hasEntries: true, totals: savedEntry.nutrients }));
   expect(screen.queryByText('Cơm trắng')).toBeNull();
 });
 
-test('loads the selected date from the visible week strip', async () => {
+test('loads a past selected date from the visible week strip', async () => {
   const today = new Date();
-  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 12);
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1, 12);
   const pad = value => String(value).padStart(2, '0');
-  const targetDate = `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`;
-  const label = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(tomorrow)}`;
+  const targetDate = `${yesterday.getFullYear()}-${pad(yesterday.getMonth() + 1)}-${pad(yesterday.getDate())}`;
+  const label = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(yesterday)}`;
   const screen = renderDiary();
   expect(screen.queryByLabelText('Ngày trước')).toBeNull();
   expect(screen.queryByLabelText('Ngày sau')).toBeNull();
@@ -157,25 +338,27 @@ test('loads the selected date from the visible week strip', async () => {
   await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({ date: targetDate, timeZone: testTimeZone }));
 });
 
-test('opens a calendar from the date label and loads a date outside the week strip', async () => {
+test('opens a calendar and disables future dates', async () => {
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const todayLabel = `${new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(new Date(`${today}T12:00:00`))}, ${today.slice(8, 10)}/${today.slice(5, 7)}/${today.slice(0, 4)}`;
-  const target = new Date(now.getFullYear(), now.getMonth() + 1, 15, 12);
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12);
   const pad = value => String(value).padStart(2, '0');
-  const targetDate = `${target.getFullYear()}-${pad(target.getMonth() + 1)}-${pad(target.getDate())}`;
-  const targetLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(target)}, ${pad(target.getDate())}/${pad(target.getMonth() + 1)}/${target.getFullYear()}`;
+  const tomorrowLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(tomorrow)}, ${pad(tomorrow.getDate())}/${pad(tomorrow.getMonth() + 1)}/${tomorrow.getFullYear()}`;
   const screen = renderDiary();
 
   expect(screen.getByText(todayLabel)).toBeTruthy();
   expect(screen.queryByText(`${today} · ${testTimeZone}`)).toBeNull();
   await press(screen, todayLabel);
   expect(screen.getByText('Chọn ngày')).toBeTruthy();
-  await pressLabel(screen, 'Tháng sau');
-  await pressLabel(screen, targetLabel);
+  expect(screen.getByLabelText('Tháng sau').props.accessibilityState.disabled).toBe(true);
+  const futureDay = screen.getByLabelText(tomorrowLabel);
+  expect(futureDay.props.accessibilityState.disabled).toBe(true);
+  fireEvent.press(futureDay);
 
-  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({ date: targetDate, timeZone: testTimeZone }));
-  expect(screen.queryByText('Chọn ngày')).toBeNull();
+  expect(screen.getByText('Chọn ngày')).toBeTruthy();
+  await pressLabel(screen, 'Đóng lịch chọn ngày');
+  expect(api.getMyMealEntries).toHaveBeenCalledTimes(1);
 });
 
 test('shows catalog version, food source, units and serving limits in search results', async () => {
@@ -201,7 +384,7 @@ test('shows catalog version, food source, units and serving limits in search res
   expect(screen.getByText(/Danh mục synthetic-test-v1 · live/)).toBeTruthy();
   expect(screen.getByText(/Nguồn thử nghiệm · #12345 · edition 2025-04-01/)).toBeTruthy();
   await press(screen, 'Synthetic food');
-  await press(screen, 'Xem khẩu phần (1) →');
+  await pressLabel(screen, 'Xem khẩu phần (1)');
   expect(screen.getByText(/Dữ liệu nguồn theo 100 g/)).toBeTruthy();
 });
 
@@ -214,6 +397,25 @@ test('hides the decorative question mark in the add-meal screen', async () => {
   expect(screen.queryByText('?')).toBeNull();
 });
 
+test('blocks saving a diary entry when its date is changed to a future day', async () => {
+  api.searchSourcedFoods.mockResolvedValue({ items: [{ id: 'synthetic-test-source:12345', name: 'Cơm trắng', nutrition: { values: { energyKcal: { value: 130 } } } }] });
+  const screen = renderDiary();
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  const futureDate = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+
+  await openAddFood(screen);
+  await pressLabel(screen, 'Tìm thực phẩm');
+  await waitFor(() => expect(screen.getByText('Cơm trắng')).toBeTruthy());
+  await press(screen, 'Cơm trắng');
+  await pressLabel(screen, 'Xem khẩu phần (1)');
+  await act(async () => { fireEvent.changeText(screen.getByLabelText('Ngày dùng'), futureDate); });
+  await pressLabel(screen, 'Lưu bữa ăn');
+
+  expect(screen.getByText('Không thể ghi nhật ký cho ngày chưa đến.')).toBeTruthy();
+  expect(api.createMyMealEntry).not.toHaveBeenCalled();
+});
+
 test('preserves the form on create failure and retries the same intent with the same key', async () => {
   api.searchSourcedFoods.mockResolvedValue({ items: [{ id: 'synthetic-test-source:12345', name: 'Cơm trắng', nutrition: { values: { energyKcal: { value: 130 } } } }] });
   api.createMyMealEntry.mockRejectedValueOnce(new Error('Không kết nối được API.')).mockResolvedValueOnce({ item: savedEntry });
@@ -224,10 +426,10 @@ test('preserves the form on create failure and retries the same intent with the 
   await pressLabel(screen, 'Tìm thực phẩm');
   await waitFor(() => expect(screen.getByText('Cơm trắng')).toBeTruthy());
   await press(screen, 'Cơm trắng');
-  await press(screen, 'Xem khẩu phần (1) →');
+  await pressLabel(screen, 'Xem khẩu phần (1)');
   await changeText(screen, 'Khối lượng (g)', '120');
   await changeText(screen, 'Ghi chú (tùy chọn)', 'bữa trưa');
-  await press(screen, '⊕ Xác nhận thêm vào bữa');
+  await pressLabel(screen, 'Lưu bữa ăn');
 
   await waitFor(() => expect(screen.getByText('Không kết nối được API.')).toBeTruthy());
   expect(screen.getByDisplayValue('120')).toBeTruthy();
@@ -247,6 +449,41 @@ test('preserves the form on create failure and retries the same intent with the 
   expect(screen.getAllByText('156 kcal').length).toBeGreaterThan(0);
 });
 
+test('suggests an exact observed dataset price and saves the edited cost with its meal source', async () => {
+  api.searchSourcedFoods.mockResolvedValue({ items: [{ id: 'synthetic-test-source:12345', name: 'Cơm trắng', basis: { amount: 100, unit: 'g' } }] });
+  api.searchDatasetPrices.mockResolvedValue({ items: [{ name: 'Cơm trắng', priceKind: 'observed-exact-name-match', pricePer100BaseUnitsVnd: 6500, packageBaseUnit: 'g' }] });
+  api.createMyMealEntry.mockResolvedValue({ item: savedEntry });
+  const screen = renderDiary();
+
+  await openAddFood(screen);
+  await pressLabel(screen, 'Tìm thực phẩm');
+  await press(screen, 'Cơm trắng');
+  await pressLabel(screen, 'Xem khẩu phần (1)');
+  expect(await screen.findByText(/Giá gợi ý khớp tên từ snapshot/)).toBeTruthy();
+  expect(screen.getByLabelText('Giá món ăn (đồng)').props.value).toBe('6500');
+  await changeText(screen, 'Khối lượng (g)', '200');
+  await waitFor(() => expect(screen.getByLabelText('Giá món ăn (đồng)').props.value).toBe('13000'));
+  fireEvent.press(screen.getByRole('button', { name: 'Ăn ngoài' }));
+  fireEvent.changeText(screen.getByLabelText('Giá món ăn (đồng)'), '72000');
+  await pressLabel(screen, 'Lưu bữa ăn');
+
+  await waitFor(() => expect(api.createMyMealEntry).toHaveBeenCalledWith(expect.objectContaining({ foodPriceVnd: 72000, mealSource: 'eat_out' }), expect.any(String)));
+});
+
+test('does not use generated category price estimates as diary cost suggestions', async () => {
+  api.searchSourcedFoods.mockResolvedValue({ items: [{ id: 'synthetic-test-source:12345', name: 'Cơm trắng', basis: { amount: 100, unit: 'g' } }] });
+  api.searchDatasetPrices.mockResolvedValue({ items: [{ name: 'Cơm trắng', priceKind: 'generated-category-estimate', pricePer100BaseUnitsVnd: 6500, packageBaseUnit: 'g' }] });
+  const screen = renderDiary();
+
+  await openAddFood(screen);
+  await pressLabel(screen, 'Tìm thực phẩm');
+  await press(screen, 'Cơm trắng');
+  await pressLabel(screen, 'Xem khẩu phần (1)');
+
+  expect((await screen.findByLabelText('Giá món ăn (đồng)')).props.value).toBe('');
+  expect(screen.queryByText(/Giá gợi ý khớp tên từ snapshot/)).toBeNull();
+});
+
 test('confirms multiple selected foods sequentially with separate idempotency keys', async () => {
   api.searchSourcedFoods.mockResolvedValue({
     items: [
@@ -262,11 +499,11 @@ test('confirms multiple selected foods sequentially with separate idempotency ke
   await press(screen, 'Cơm gạo lứt');
   await press(screen, 'Cá hồi');
   expect(screen.getByText('Đã chọn: 2 món')).toBeTruthy();
-  await press(screen, 'Xem khẩu phần (2) →');
-  await press(screen, '⊕ Xác nhận thêm vào bữa');
+  await pressLabel(screen, 'Xem khẩu phần (2)');
+  await pressLabel(screen, 'Lưu bữa ăn');
   await waitFor(() => expect(screen.getByText('Món 2 · các món trước đã được lưu thành công.')).toBeTruthy());
   expect(screen.getByText('Cá hồi')).toBeTruthy();
-  await press(screen, '⊕ Xác nhận thêm vào bữa');
+  await pressLabel(screen, 'Lưu bữa ăn');
   await waitFor(() => expect(screen.getByText('Không kết nối được API.')).toBeTruthy());
   await press(screen, 'Thử lưu lại');
 
@@ -309,6 +546,20 @@ test('updates and deletes only after the API confirms each mutation', async () =
   await waitFor(() => expect(screen.getByText('Chưa có món nào trong ngày này.')).toBeTruthy());
   expect(alertSpy).toHaveBeenCalled();
   alertSpy.mockRestore();
+});
+
+test('editing the date keeps invalid typing from crashing the diary screen', async () => {
+  api.getMyMealEntries.mockResolvedValue(savedDiary);
+  const screen = renderDiary();
+
+  await waitFor(() => expect(screen.getByText('Cơm trắng')).toBeTruthy());
+  await press(screen, 'Sửa');
+  await changeText(screen, 'YYYY-MM-DD', 'not-a-date');
+
+  expect(screen.getByDisplayValue('not-a-date')).toBeTruthy();
+  await press(screen, 'Lưu thay đổi');
+  expect(screen.getByText('Ngày hoặc giờ không hợp lệ trong múi giờ thiết bị.')).toBeTruthy();
+  expect(api.updateMyMealEntry).not.toHaveBeenCalled();
 });
 
 test('preserves the original instant when editing an entry saved in another time zone', async () => {
@@ -357,7 +608,7 @@ test('allows adding another meal when entries already exist and shows linked rec
     await waitFor(() => expect(api.browseSourcedFoods).toHaveBeenCalledWith({ page: 1 }));
     await screen.findByText('Cơm sườn');
     await press(screen, 'Cơm sườn');
-    await press(screen, 'Xem khẩu phần (1) →');
+    await pressLabel(screen, 'Xem khẩu phần (1)');
     expect(screen.getByText('Thông tin tham khảo từ kho dữ liệu')).toBeTruthy();
     expect(screen.getByText(/Ước tính nhóm Cơm, xôi và cháo/)).toBeTruthy();
     expect(screen.getByText(/Ướp sườn rồi nướng chín/)).toBeTruthy();

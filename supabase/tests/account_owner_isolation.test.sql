@@ -1,6 +1,6 @@
 begin;
 
-select plan(53);
+select plan(54);
 
 select ok((
   select count(*) = 25 and bool_and(relation.relrowsecurity)
@@ -77,6 +77,10 @@ insert into public.health_records (id, user_id, request_key, title, note) values
 set local role authenticated;
 select set_config('request.jwt.claim.sub', '11110000-0000-4000-8000-000000000001', true);
 select set_config('request.jwt.claims', '{"sub":"11110000-0000-4000-8000-000000000001","role":"authenticated"}', true);
+insert into public.pantry_items (user_id, food_id, name, amount, unit, source, catalog_version)
+values ('11110000-0000-4000-8000-000000000001', 'vietnam-nin:synthetic-fixture', 'Synthetic pantry food', 1, 'piece', '{"id":"vietnam-nin","recordId":"synthetic-fixture"}', 'synthetic-fixture-v1');
+select is((select count(*)::integer from public.pantry_items where user_id = '11110000-0000-4000-8000-000000000001'), 1,
+  'pantry accepts a namespaced food source after removing the legacy FDC-only check');
 select is(public.owns_health_record_source_path('11110000-0000-4000-8000-000000000001/22220000-0000-4000-8000-000000000001'), true, 'account one owns only paths to its own record rows');
 select is(public.owns_health_record_source_path('11110000-0000-4000-8000-000000000001/unlinked'), false, 'account one cannot upload to an unlinked arbitrary path');
 select is(public.owns_health_record_source_path('11110000-0000-4000-8000-000000000001/nested/22220000-0000-4000-8000-000000000001'), false, 'nested object paths are not valid record source paths');

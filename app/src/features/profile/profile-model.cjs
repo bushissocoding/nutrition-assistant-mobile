@@ -58,12 +58,14 @@ function formatDateOfBirth(value) {
 }
 
 function createEmptyProfile() {
-  return { version: 1, mode: 'healthy', gender: 'unspecified', conditionType: 'unspecified', age: '', heightCm: '', weightKg: '', activityLevel: 'moderate', symptomNotes: '', redFlags: [], allergies: [], diagnosisNotes: '', hardLimits: {}, medicalLimitsConfirmed: false };
+  return { version: 1, mode: 'healthy', gender: 'unspecified', conditionType: 'unspecified', hospitalDietCode: null, age: '', heightCm: '', weightKg: '', activityLevel: 'moderate', symptomNotes: '', redFlags: [], allergies: [], diagnosisNotes: '', hardLimits: {}, medicalLimitsConfirmed: false };
 }
 function normalizeProfile(profile = {}) {
   const empty = createEmptyProfile();
   const input = profile && typeof profile === 'object' ? profile : {};
-  return { ...empty, ...input, mode: input.mode === 'patient' ? 'patient' : 'healthy', gender: ['female', 'male', 'unspecified'].includes(input.gender) ? input.gender : 'unspecified', conditionType: CONDITION_TYPES.includes(input.conditionType) ? input.conditionType : 'unspecified', redFlags: Array.isArray(input.redFlags) ? input.redFlags.filter(value => RED_FLAG_SYMPTOMS.some(item => item.key === value)) : [], allergies: Array.isArray(input.allergies) ? input.allergies.filter(value => typeof value === 'string').map(value => value.trim()).filter(Boolean) : [], hardLimits: input.hardLimits && typeof input.hardLimits === 'object' && !Array.isArray(input.hardLimits) ? input.hardLimits : {} };
+  const mode = input.mode === 'patient' ? 'patient' : 'healthy';
+  const code = typeof input.hospitalDietCode === 'string' && /^[A-Z0-9-]{2,20}$/.test(input.hospitalDietCode) ? input.hospitalDietCode : null;
+  return { ...empty, ...input, mode, hospitalDietCode: code, gender: ['female', 'male', 'unspecified'].includes(input.gender) ? input.gender : 'unspecified', conditionType: CONDITION_TYPES.includes(input.conditionType) ? input.conditionType : 'unspecified', redFlags: Array.isArray(input.redFlags) ? input.redFlags.filter(value => RED_FLAG_SYMPTOMS.some(item => item.key === value)) : [], allergies: Array.isArray(input.allergies) ? input.allergies.filter(value => typeof value === 'string').map(value => value.trim()).filter(Boolean) : [], hardLimits: input.hardLimits && typeof input.hardLimits === 'object' && !Array.isArray(input.hardLimits) ? input.hardLimits : {} };
 }
 function validateProfile(profile, limitInputs = {}) {
   const errors = {};
@@ -102,7 +104,7 @@ function buildProfileDraft(profile, allergyText, limitInputs) {
     if (maxText && Number.isFinite(Number(maxText)) && Number(maxText) >= 0) range.max = Number(maxText);
     if (Object.keys(range).length) hardLimits[nutrient.key] = range;
   }
-  return normalizeProfile({ ...profile, username: normalizeProfileName(profile.username), allergies: allergyText.split(',').map(value => value.trim()).filter(Boolean), hardLimits: profile.mode === 'patient' ? hardLimits : {} });
+  return normalizeProfile({ ...profile, username: normalizeProfileName(profile.username), allergies: allergyText.split(',').map(value => value.trim()).filter(Boolean), hardLimits: profile.mode === 'patient' ? hardLimits : {}, medicalLimitsConfirmed: profile.mode === 'patient' ? profile.medicalLimitsConfirmed : false });
 }
 function hasUrgentRedFlags(profile) {
   return profile?.mode === 'healthy' && Array.isArray(profile.redFlags) && profile.redFlags.length > 0;

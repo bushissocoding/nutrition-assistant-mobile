@@ -1,22 +1,27 @@
-import { useEffect, useState } from 'react';
-import { StatusBar, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, StatusBar, StyleSheet, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
-import BrandMark from './BrandMark';
+import MotionPressable from '../../shared/components/MotionPressable';
+import { motionCurves, motionDurations, useReducedMotion } from '../../theme/motion';
+import BrandMark, { BRAND_BLUE } from './BrandMark';
 
-const BLUE = '#245CFF';
+const BLUE = BRAND_BLUE;
 
 export default function LaunchScreen({ onComplete, ready = false }) {
+  const reducedMotion = useReducedMotion();
   const [phase, setPhase] = useState(0);
-  const [progress, setProgress] = useState(12);
+  const [trackWidth, setTrackWidth] = useState(0);
+  const phaseOpacity = useRef(new Animated.Value(0)).current;
+  const phaseScale = useRef(new Animated.Value(0.96)).current;
+  const phaseTranslateY = useRef(new Animated.Value(8)).current;
+  const progressTranslate = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     const loading = setTimeout(() => setPhase(1), 650);
     const quote = setTimeout(() => setPhase(2), 1550);
-    const progressTimer = setInterval(() => setProgress(value => Math.min(100, value + 8)), 72);
     return () => {
       clearTimeout(loading);
       clearTimeout(quote);
-      clearInterval(progressTimer);
     };
   }, []);
 
@@ -26,33 +31,86 @@ export default function LaunchScreen({ onComplete, ready = false }) {
     return () => clearTimeout(finish);
   }, [onComplete, phase, ready]);
 
+  useEffect(() => {
+    const duration = reducedMotion ? motionDurations.reducedFade : motionDurations.transition;
+    phaseOpacity.setValue(0);
+    phaseScale.setValue(reducedMotion ? 1 : 0.96);
+    phaseTranslateY.setValue(reducedMotion ? 0 : 8);
+
+    const animation = Animated.parallel([
+      Animated.timing(phaseOpacity, { toValue: 1, duration, easing: motionCurves.easeOut, useNativeDriver: true }),
+      Animated.timing(phaseScale, { toValue: 1, duration, easing: motionCurves.easeOut, useNativeDriver: true }),
+      Animated.timing(phaseTranslateY, { toValue: 0, duration, easing: motionCurves.easeOut, useNativeDriver: true }),
+    ]);
+    animation.start();
+    return () => animation.stop();
+  }, [phase, phaseOpacity, phaseScale, phaseTranslateY, reducedMotion]);
+
+  useEffect(() => {
+    if (phase !== 1 || trackWidth <= 0) return undefined;
+    if (reducedMotion) {
+      progressTranslate.setValue(0);
+      return undefined;
+    }
+    progressTranslate.setValue(-trackWidth * 0.88);
+    const animation = Animated.timing(progressTranslate, {
+      toValue: 0,
+      duration: 850,
+      easing: motionCurves.easeOut,
+      useNativeDriver: true,
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [phase, progressTranslate, reducedMotion, trackWidth]);
+
+  const phaseStyle = {
+    opacity: phaseOpacity,
+    transform: [{ translateY: phaseTranslateY }, { scale: phaseScale }],
+  };
+
   return <View style={[styles.screen, phase === 2 && styles.quoteScreen]}>
     <StatusBar barStyle={phase === 2 ? 'dark-content' : 'light-content'} />
     {phase < 2 ? <>
-      {phase === 0 ? <View style={styles.splashContent}>
+      {phase === 0 ? <Animated.View style={[styles.splashContent, phaseStyle]}>
         <BrandMark size={208} color="#FFFFFF" cutout={BLUE} />
         <Text style={styles.credit}>THIẾT KẾ BỞI NHÓM 05</Text>
-      </View> : <>
+      </Animated.View> : <>
         <View style={styles.watermark}><BrandMark size={380} color="#FFFFFF22" cutout={BLUE} /></View>
-        <View style={styles.loadingContent}>
+        <Animated.View style={[styles.loadingContent, phaseStyle]}>
           <Text style={styles.loadingTitle}>Đang tải…</Text>
-          <View style={styles.progressTrack} accessibilityRole="progressbar" accessibilityLabel="Đang tải ứng dụng" accessibilityValue={{ min: 0, max: 100, now: progress }}>
-            <View style={[styles.progressFill, { width: `${progress}%` }]} />
+          <View
+            style={styles.progressTrack}
+            accessibilityRole="progressbar"
+            accessibilityLabel="Đang tải ứng dụng"
+            accessibilityValue={{ min: 0, max: 100, now: 100 }}
+            onLayout={event => {
+              const width = Math.max(0, (event.nativeEvent?.layout?.width || 0) - 6);
+              if (width > 0 && width !== trackWidth) setTrackWidth(width);
+            }}
+          >
+            <Animated.View
+              style={[
+                styles.progressFill,
+                trackWidth > 0
+                  ? { width: '100%', transform: [{ translateX: progressTranslate }] }
+                  : { width: '100%' },
+              ]}
+            />
           </View>
           <Text style={styles.shakeHint}>LẮC MÀN HÌNH ĐỂ TƯƠNG TÁC!</Text>
-        </View>
+        </Animated.View>
       </>}
     </> : <>
       <View style={styles.quoteDecorationTop} />
       <View style={styles.quoteDecorationBottom} />
-      <View style={styles.quoteContent}>
+      <Animated.View style={[styles.quoteContent, phaseStyle]}>
         <Text style={styles.quoteMark}>❞</Text>
         <Text style={styles.quote}>“Sức khỏe là sự hài hòa trọn vẹn giữa thể chất và tâm hồn.”</Text>
         <Text style={styles.attribution}>— ARISTOTLE</Text>
-      </View>
-      <TouchableOpacity accessibilityRole="button" style={styles.skipButton} onPress={onComplete}>
+      </Animated.View>
+      <MotionPressable accessibilityRole="button" haptic="selection" style={styles.skipButton} onPress={onComplete}>
         <Text style={styles.skipText}>Bỏ qua</Text>
-      </TouchableOpacity>
+      </MotionPressable>
     </>}
   </View>;
 }

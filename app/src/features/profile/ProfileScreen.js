@@ -1,7 +1,11 @@
 import { useState } from 'react';
 import { Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
+import AppIcon from '../../shared/components/AppIcon';
+import MotionPressable from '../../shared/components/MotionPressable';
+import ModalTransitionView from '../../shared/components/ModalTransitionView';
 import { colors, radius } from '../../theme/tokens';
+import { motionOffsets } from '../../theme/motion';
 import PersonalInfoScreen from './PersonalInfoScreen';
 
 export default function ProfileScreen({ profile, account, onSaveProfile, onNavigate, onExitDemo }) {
@@ -28,12 +32,12 @@ export default function ProfileScreen({ profile, account, onSaveProfile, onNavig
         </View>
       </View>
       <View style={styles.menuCard}>
-        <ProfileLink icon="♙" label="Thông tin cá nhân" onPress={() => setShowPersonalInfo(true)} />
-        <ProfileLink icon="▣" label="Phương thức thanh toán" onPress={() => onNavigate?.('profile-payment-methods')} />
-        <ProfileLink icon="▢" label="Chính sách và quyền riêng tư" onPress={() => onNavigate?.('settings-privacy')} />
-        <ProfileLink icon="⚙" label="Cài đặt" onPress={() => onNavigate?.('settings')} />
-        <ProfileLink icon="?" label="Hỗ trợ" onPress={() => onNavigate?.('settings-help')} />
-        <ProfileLink icon="↪" label="Đăng xuất" onPress={() => setShowExitConfirm(true)} />
+        <ProfileLink icon="user" label="Thông tin cá nhân" onPress={() => setShowPersonalInfo(true)} />
+        <ProfileLink icon="credit-card" label="Phương thức thanh toán" onPress={() => onNavigate?.('profile-payment-methods')} />
+        <ProfileLink icon="shield" label="Chính sách và quyền riêng tư" onPress={() => onNavigate?.('settings-privacy')} />
+        <ProfileLink icon="settings" label="Cài đặt" onPress={() => onNavigate?.('settings')} />
+        <ProfileLink icon="circle-help" label="Hỗ trợ" onPress={() => onNavigate?.('settings-help')} />
+        <ProfileLink icon="log-out" label="Đăng xuất" onPress={() => setShowExitConfirm(true)} />
       </View>
     </ScrollView>
     <Modal
@@ -46,24 +50,24 @@ export default function ProfileScreen({ profile, account, onSaveProfile, onNavig
     >
       <View testID="logout-confirmation-modal" accessibilityRole="alert" accessibilityViewIsModal style={styles.exitOverlay}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Đóng xác nhận đăng xuất" style={styles.exitBackdrop} onPress={() => setShowExitConfirm(false)} />
-        <View style={styles.exitSheet}>
+        <ModalTransitionView visible={showExitConfirm} variant="sheet" style={styles.exitSheet}>
           <Text accessibilityRole="header" style={styles.exitHeading}>Đăng xuất</Text>
           <Text style={styles.exitMessage}>Bạn có chắc chắn muốn đăng xuất không?</Text>
           <Text style={styles.exitHint}>Dữ liệu tài khoản trên máy chủ vẫn được giữ nguyên cho lần đăng nhập sau.</Text>
           <View style={styles.exitActions}>
-            <TouchableOpacity accessibilityRole="button" style={styles.stayButton} onPress={() => setShowExitConfirm(false)}><Text style={styles.stayText}>Ở lại</Text></TouchableOpacity>
-            <TouchableOpacity accessibilityRole="button" style={styles.confirmExitButton} onPress={() => { setShowExitConfirm(false); onExitDemo?.(); }}><Text style={styles.confirmExitText}>Đăng xuất</Text></TouchableOpacity>
+            <MotionPressable accessibilityRole="button" haptic="selection" style={styles.stayButton} onPress={() => setShowExitConfirm(false)}><Text style={styles.stayText}>Ở lại</Text></MotionPressable>
+            <MotionPressable accessibilityRole="button" haptic="light" style={styles.confirmExitButton} onPress={() => { setShowExitConfirm(false); onExitDemo?.(); }}><Text style={styles.confirmExitText}>Đăng xuất</Text></MotionPressable>
           </View>
-        </View>
+        </ModalTransitionView>
       </View>
     </Modal>
   </View>;
 }
 
 function ProfileLink({ icon, label, onPress }) {
-  return <TouchableOpacity accessibilityRole="button" style={styles.profileLink} onPress={onPress}>
-    <Text style={styles.profileLinkIcon}>{icon}</Text><Text style={styles.profileLinkLabel}>{label}</Text><Text style={styles.profileLinkArrow}>›</Text>
-  </TouchableOpacity>;
+  return <MotionPressable accessibilityRole="button" haptic="selection" pressScale={motionOffsets.pressScaleRow} pressOpacity={0.76} style={styles.profileLink} onPress={onPress}>
+    <AppIcon name={icon} size={18} style={styles.profileLinkIcon} /><Text style={styles.profileLinkLabel}>{label}</Text><AppIcon name="chevron-right" size={18} />
+  </MotionPressable>;
 }
 
 const styles = StyleSheet.create({
@@ -78,9 +82,8 @@ const styles = StyleSheet.create({
   small: { color: colors.muted, fontSize: 14, lineHeight: 18, marginTop: 5 },
   menuCard: { backgroundColor: colors.surface, paddingHorizontal: 12, borderRadius: radius.md, marginVertical: 7, borderWidth: 1, borderColor: colors.border },
   profileLink: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderColor: colors.border },
-  profileLinkIcon: { width: 22, textAlign: 'center', color: colors.primary, fontSize: 17 },
+  profileLinkIcon: { width: 22 },
   profileLinkLabel: { flex: 1, color: colors.text, fontSize: 14, fontWeight: '700' },
-  profileLinkArrow: { color: colors.primary, fontSize: 21 },
   exitOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(45, 103, 226, 0.48)' },
   exitBackdrop: { ...StyleSheet.absoluteFillObject },
   exitSheet: { minHeight: 210, padding: 22, paddingBottom: 30, borderTopLeftRadius: 26, borderTopRightRadius: 26, alignItems: 'center', backgroundColor: 'white' },

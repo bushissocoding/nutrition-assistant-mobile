@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import { StatusBar, StyleSheet } from 'react-native';
-import AppShell, { getTopPaddingSurface } from './AppShell';
+import AppShell, { getTopPaddingSurface, getTransitionDirection } from './AppShell';
 import { colors } from '../theme/tokens';
 import { api } from '../services/api';
 import { authService } from '../services/auth-client';
@@ -37,20 +37,32 @@ jest.mock('../features/onboarding/ProfileSetupScreen', () => {
 });
 jest.mock('../features/dashboard/DashboardScreen', () => {
   const RN = require('react-native');
-  return function MockDashboard() { return <RN.Text>Weekly report</RN.Text>; };
+  return function MockDashboard({ accountCreatedAt }) { return <RN.Text>Weekly report {accountCreatedAt || ''}</RN.Text>; };
 });
 jest.mock('../features/diary/DiaryScreen', () => {
   const RN = require('react-native');
   return function MockDiary({ onBack }) { return <><RN.Text>Diary screen mock</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Diary back</RN.Text></RN.Pressable></>; };
 });
-jest.mock('../features/grocery/GroceryScreen', () => () => null);
+jest.mock('../features/grocery/GroceryScreen', () => {
+  const RN = require('react-native');
+  return function MockGrocery({ savedPlanId, openedFromPlanner, isSamplePlanContext, onBack }) {
+    return (
+      <>
+        <RN.Text>{`Grocery plan: ${savedPlanId || 'none'}`}</RN.Text>
+        <RN.Text>{`Grocery planner: ${openedFromPlanner ? 'yes' : 'no'}`}</RN.Text>
+        <RN.Text>{`Grocery sample: ${isSamplePlanContext ? 'yes' : 'no'}`}</RN.Text>
+        <RN.Pressable onPress={onBack}><RN.Text>Grocery back</RN.Text></RN.Pressable>
+      </>
+    );
+  };
+});
 jest.mock('../features/meal-planning/MealPlanScreen', () => {
   const RN = require('react-native');
-  return function MockMealPlan({ onBack, initialPlan }) { return <><RN.Text>{initialPlan?.plan?.length ? 'Restored meal plan' : 'Meal plan screen mock'}</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Meal plan back</RN.Text></RN.Pressable></>; };
+  return function MockMealPlan({ onBack, onOpenGrocery, initialPlan }) { return <><RN.Text>{initialPlan?.plan?.length ? 'Restored meal plan' : 'Meal plan screen mock'}</RN.Text><RN.Pressable onPress={() => onOpenGrocery?.('plan-uuid-1', { openedFromPlanner: true, isSamplePlan: false })}><RN.Text>Open grocery from plan</RN.Text></RN.Pressable><RN.Pressable onPress={onBack}><RN.Text>Meal plan back</RN.Text></RN.Pressable></>; };
 });
 jest.mock('../features/home/HomeScreen', () => {
   const RN = require('react-native');
-  return function MockHome({ onNavigate }) { return <><RN.Text>Account Home</RN.Text><RN.Pressable onPress={() => onNavigate('planner')}><RN.Text>Open meal plan</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('profile')}><RN.Text>Open profile</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('appointments')}><RN.Text>Open appointments</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('appointments-list')}><RN.Text>Open appointment list</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings-help')}><RN.Text>Open help center</RN.Text></RN.Pressable></>; };
+  return function MockHome({ onNavigate }) { return <><RN.Text>Account Home</RN.Text><RN.Pressable onPress={() => onNavigate('planner')}><RN.Text>Open meal plan</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('grocery')}><RN.Text>Open grocery from home</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('profile')}><RN.Text>Open profile</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('appointments')}><RN.Text>Open appointments</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('appointments-list')}><RN.Text>Open appointment list</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings-help')}><RN.Text>Open help center</RN.Text></RN.Pressable></>; };
 });
 jest.mock('../features/profile/ProfileScreen', () => {
   const RN = require('react-native');
@@ -84,12 +96,23 @@ jest.mock('../features/appointments/AppointmentScreen', () => {
 jest.mock('../features/medical-record/MedicalRecordScreen', () => () => null);
 jest.mock('../features/personalization/PersonalizationScreen', () => () => null);
 
-const user = { id: 'synthetic-user-a', email: 'user@example.test', username: 'patient_a' };
+const user = { id: 'synthetic-user-a', email: 'user@example.test', username: 'patient_a', createdAt: '2025-04-12T08:00:00.000Z' };
 const choices = { profile_processing: true, nutrition_processing: true, data_lifecycle: true, ai_processing: false, health_record_storage: false };
 
 test('top padding uses the surface color of the active screen', () => {
   expect(getTopPaddingSurface('home')).toBe(colors.surface);
   expect(getTopPaddingSurface('settings-help')).toBe(colors.primary);
+});
+
+test('uses no slide for bottom-tab switches and directional transitions for push/back flows', () => {
+  expect(getTransitionDirection('home', 'dashboard')).toBe('none');
+  expect(getTransitionDirection('dashboard', 'profile')).toBe('none');
+  expect(getTransitionDirection('home', 'diary')).toBe('forward');
+  expect(getTransitionDirection('diary', 'home')).toBe('back');
+  expect(getTransitionDirection('settings', 'settings-password')).toBe('forward');
+  expect(getTransitionDirection('settings-password', 'settings')).toBe('back');
+  expect(getTransitionDirection('welcome', 'auth-login')).toBe('forward');
+  expect(getTransitionDirection('auth-login', 'welcome')).toBe('back');
 });
 const consent = { version: '2026-11-24-v1', choices, acceptedAt: '2026-11-24T00:00:00.000Z' };
 const profile = { username: 'patient_a', mode: 'healthy', gender: 'unspecified', age: 30, heightCm: 170, weightKg: 70, activityLevel: 'moderate', conditionType: 'unspecified', allergies: [], symptomNotes: '', redFlags: [], diagnosisNotes: '', hardLimits: {}, medicalLimitsConfirmed: false };
@@ -208,7 +231,7 @@ test('the last bottom tab opens the weekly report dashboard', async () => {
   const screen = render(<AppShell />);
   await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
   await act(async () => { fireEvent.press(screen.getAllByRole('tab')[3]); });
-  await waitFor(() => expect(screen.getByText('Weekly report')).toBeTruthy());
+  await waitFor(() => expect(screen.getByText(`Weekly report ${user.createdAt}`)).toBeTruthy());
   expect(screen.getAllByRole('tab')[3].props.accessibilityLabel).toBe('Báo cáo');
   expect(screen.getAllByRole('tab')[3].props.accessibilityState.selected).toBe(true);
 });
@@ -287,4 +310,69 @@ test('logout closes the identity session and returns to Welcome', async () => {
   await press(screen, 'Sign out');
   await waitFor(() => expect(screen.getByText('Đăng Nhập')).toBeTruthy());
   expect(authService.logout).toHaveBeenCalledTimes(1);
+});
+
+test('logout closes the local session when push removal fails offline', async () => {
+  const { unregisterPushDevice } = require('../services/push-notifications');
+  unregisterPushDevice.mockRejectedValueOnce(new Error('offline'));
+  const screen = render(<AppShell />);
+
+  await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
+  await press(screen, 'Open profile');
+  await press(screen, 'Sign out');
+
+  await waitFor(() => expect(screen.getByText('Đăng Nhập')).toBeTruthy());
+  expect(authService.logout).toHaveBeenCalledTimes(1);
+  expect(screen.getByText('Đã đăng xuất, nhưng chưa thể cập nhật đăng ký thông báo khi đang mất mạng.')).toBeTruthy();
+});
+
+test('SMS recovery does not hydrate the temporary OTP session as a normal sign-in', async () => {
+  let emitAuthEvent;
+  authService.restoreSession.mockResolvedValueOnce(null);
+  authService.subscribe.mockImplementationOnce(listener => {
+    emitAuthEvent = listener;
+    return jest.fn();
+  });
+  authService.requestSmsRecovery.mockResolvedValue({ status: 'accepted' });
+  authService.verifySmsRecovery.mockImplementationOnce(async () => {
+    emitAuthEvent({ event: 'SIGNED_IN', user: { id: 'sms-recovery-user', email: 'user@example.test' } });
+    return { status: 'updated' };
+  });
+  const screen = render(<AppShell />);
+
+  await waitFor(() => expect(screen.getByText('Đăng Nhập')).toBeTruthy());
+  await press(screen, 'Đăng Nhập');
+  await press(screen, 'Quên mật khẩu?');
+  await press(screen, 'Gửi qua SMS');
+  await act(async () => {
+    fireEvent.changeText(screen.getByLabelText('Số điện thoại'), '+84 900 123 456');
+  });
+  await press(screen, 'Đặt lại mật khẩu');
+  await waitFor(() => expect(screen.getByText('Xác nhận mã SMS')).toBeTruthy());
+  await act(async () => {
+    fireEvent.changeText(screen.getByLabelText('Mã xác nhận SMS'), '123456');
+    fireEvent.changeText(screen.getByLabelText('Mật khẩu mới'), 'private-password');
+    fireEvent.changeText(screen.getByLabelText('Xác nhận mật khẩu mới'), 'private-password');
+  });
+  await press(screen, 'Xác nhận và đổi mật khẩu');
+  await act(async () => new Promise(resolve => setTimeout(resolve, 10)));
+
+  expect(screen.getByLabelText('Địa chỉ email')).toBeTruthy();
+  expect(api.getCurrentUser).not.toHaveBeenCalled();
+});
+
+test('navigating to grocery from Home clears stale savedPlanId from an earlier MealPlan visit', async () => {
+  const screen = render(<AppShell />);
+  await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
+
+  await press(screen, 'Open meal plan');
+  await press(screen, 'Open grocery from plan');
+  expect(screen.getByText('Grocery plan: plan-uuid-1')).toBeTruthy();
+  expect(screen.getByText('Grocery planner: yes')).toBeTruthy();
+
+  await press(screen, 'Grocery back');
+  await press(screen, 'Meal plan back');
+  await press(screen, 'Open grocery from home');
+  expect(screen.getByText('Grocery plan: none')).toBeTruthy();
+  expect(screen.getByText('Grocery planner: no')).toBeTruthy();
 });

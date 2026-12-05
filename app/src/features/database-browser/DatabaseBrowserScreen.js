@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import AppIcon from '../../shared/components/AppIcon';
 import { api } from '../../services/api';
 import { colors, radius, spacing } from '../../theme/tokens';
 
@@ -7,6 +8,7 @@ const tabs = [
   { key: 'nutrition', label: 'Dinh dưỡng' },
   { key: 'recipes', label: 'Công thức nháp' },
   { key: 'prices', label: 'Giá tham khảo' },
+  { key: 'hospitalDiets', label: 'Chế độ ăn BV' },
 ];
 const LIMIT = 30;
 const formatAmount = value => Number.isFinite(value) ? value.toLocaleString('vi-VN', { maximumFractionDigits: 2 }) : '—';
@@ -105,6 +107,68 @@ function PriceCard({ item, onOpenNutrition }) {
   </View>;
 }
 
+function guidelineValue(value, unit) {
+  if (value === null || value === undefined) return 'Chưa có dữ liệu đối chiếu';
+  if (typeof value === 'number') return `${formatAmount(value)}${unit ? ` ${unit}` : ''}`;
+  if (typeof value !== 'object' || Array.isArray(value)) return 'Chưa có dữ liệu đối chiếu';
+  const min = value.min;
+  const max = value.max;
+  const comparator = { '<=': '≤', '>=': '≥' }[value.comparator] || value.comparator || '';
+  const amount = min == null && max == null ? ''
+    : min == null ? `${comparator}${formatAmount(max)}`
+      : max == null ? `${comparator}${formatAmount(min)}`
+        : `${formatAmount(min)}–${formatAmount(max)}`;
+  return amount ? `${amount}${unit ? ` ${unit}` : ''}` : 'Chưa có dữ liệu đối chiếu';
+}
+
+const PEDIATRIC_AGE_LABELS = {
+  1: 'Nhóm 1 (<6 tháng)',
+  2: 'Nhóm 2 (7–12 tháng)',
+  3: 'Nhóm 3 (1–3 tuổi)',
+  4: 'Nhóm 4 (4–6 tuổi)',
+  5: 'Nhóm 5 (7–9 tuổi)',
+  6: 'Nhóm 6 (10–15 tuổi)',
+};
+
+function HospitalDietCard({ item, snapshotHash }) {
+  const guidelines = item.guidelines || {};
+  const macros = guidelines.macros || {};
+  const macroText = ['protein', 'fat', 'carbohydrate'].map(key => {
+    const range = macros[key] || {};
+    return `${key === 'protein' ? 'P (g)' : key === 'carbohydrate' ? 'G (g)' : 'L (g)'}: ${guidelineValue(range, range.unit || 'g/day')}`;
+  }).join(' · ');
+  const mealText = guidelines.mealsPerDay == null ? 'Chưa có dữ liệu đối chiếu'
+    : typeof guidelines.mealsPerDay === 'object' ? `${guidelines.mealsPerDay.min}–${guidelines.mealsPerDay.max}` : guidelines.mealsPerDay;
+  const foods = value => Array.isArray(value) && value.length ? value.join(', ') : 'Chưa có dữ liệu đối chiếu';
+  const ageBands = item.ageSpecificGuidelines && typeof item.ageSpecificGuidelines === 'object'
+    ? Object.entries(item.ageSpecificGuidelines).sort(([a], [b]) => Number(a) - Number(b))
+    : [];
+  const provenance = item.provenance || {};
+  const status = item.review?.status || 'Chưa có trạng thái rà soát';
+  return <View style={styles.card}>
+    <View style={styles.dietBadgeRow}><Text style={styles.dietCode}>{item.code || 'Mã chưa xác minh'}</Text><Text style={styles.reviewBadge}>{item.codeStatus || 'Mã chưa xác minh'}</Text><Text style={styles.reviewBadge}>{status}</Text></View>
+    <Text accessibilityRole="header" style={styles.cardTitle}>{item.name}</Text>
+    <Text style={styles.meta}>{item.diseaseGroupLabel || item.diseaseGroup || 'Nhóm bệnh chưa xác định'} · Đường nuôi: {item.feedingRoute || 'Chưa có dữ liệu đối chiếu'} · Độ đặc: {item.dietConsistency || 'Chưa có dữ liệu đối chiếu'}</Text>
+    <Text style={styles.nutrition}>Năng lượng (E): {guidelineValue(guidelines.energyKcal, 'kcal')} · Chất xơ: {guidelineValue(guidelines.fiberG, 'g')} · Natri: {guidelineValue(guidelines.sodiumMg, 'mg')} · Dịch: {guidelineValue(guidelines.fluidMl, 'ml')}</Text>
+    {guidelines.kaliMg || guidelines.phosphatMg || guidelines.cholesterolMg ? <Text style={styles.nutrition}>Kali: {guidelineValue(guidelines.kaliMg, 'mg')} · Phosphat: {guidelineValue(guidelines.phosphatMg, 'mg')} · Cholesterol: {guidelineValue(guidelines.cholesterolMg, 'mg')}</Text> : null}
+    <Text style={styles.body}>{macroText}</Text>
+    {guidelines.macroPrinciples?.length ? <Text style={styles.body}>Nguyên tắc P/L/G: {guidelines.macroPrinciples.join(' · ')}</Text> : null}
+    <Text style={styles.body}>Số bữa/ngày: {mealText}{guidelines.weightBasisNote ? ` · Cơ sở cân nặng: ${guidelines.weightBasisNote}` : ''}</Text>
+    <Text style={styles.body}>Thực phẩm cho phép: {foods(guidelines.allowedFoods)}</Text>
+    <Text style={styles.body}>Thực phẩm hạn chế/tránh: {foods(guidelines.restrictedOrAvoidedFoods)}</Text>
+    {ageBands.length > 0 ? <View>
+      <Text style={styles.sectionTitle}>Theo nhóm tuổi trẻ em ({ageBands.length} nhóm):</Text>
+      {ageBands.map(([band, bandGuide]) => {
+        const bandMacros = bandGuide?.macros || {};
+        return <Text key={band} style={styles.meta}>
+          {PEDIATRIC_AGE_LABELS[band] || `Nhóm ${band}`}: E {guidelineValue(bandGuide?.energyKcal, 'kcal')} · P {guidelineValue(bandMacros.protein, 'g')} · L {guidelineValue(bandMacros.fat, 'g')} · G {guidelineValue(bandMacros.carbohydrate, 'g')}{bandGuide?.sodiumMg ? ` · Na ${guidelineValue(bandGuide.sodiumMg, 'mg')}` : ''}
+        </Text>;
+      })}
+    </View> : null}
+    <Text style={styles.source}>QĐ 2879/QĐ-BYT · 10/08/2006 · {provenance.page ? `trang ${provenance.page}` : provenance.section || provenance.note || 'Trang/mục đang chờ đối chiếu'} · TT 18/2020/TT-BYT · snapshot {(item.source?.snapshot || snapshotHash)?.slice(0, 12) || '—'} · {item.codeStatus || 'mã đang chờ xác minh'}</Text>
+  </View>;
+}
+
 export default function DatabaseBrowserScreen({ onBack, onOpenDiary }) {
   const [index, setIndex] = useState(null);
   const [activeTab, setActiveTab] = useState('nutrition');
@@ -137,10 +201,11 @@ export default function DatabaseBrowserScreen({ onBack, onOpenDiary }) {
     setError('');
     setItems([]);
     setPagination(null);
-    const options = { q: submittedQuery, limit: LIMIT, offset: 0, category: activeCategory };
+    const options = { q: submittedQuery, limit: LIMIT, offset: 0, ...(activeTab === 'prices' || activeTab === 'hospitalDiets' ? { category: activeCategory } : {}) };
     const load = activeTab === 'nutrition' ? api.searchDatasetNutrition(options)
       : activeTab === 'recipes' ? api.searchDatasetRecipes(options)
-        : api.searchDatasetPrices(options);
+        : activeTab === 'prices' ? api.searchDatasetPrices(options)
+          : api.searchDatasetHospitalDiets(options);
     load.then(result => {
       if (requestId.current !== currentRequest) return;
       if (!result || !Array.isArray(result.items) || !result.pagination) throw new Error('Máy chủ trả về dữ liệu không đúng định dạng.');
@@ -159,10 +224,11 @@ export default function DatabaseBrowserScreen({ onBack, onOpenDiary }) {
     setLoadingMore(true);
     setError('');
     try {
-      const options = { q: submittedQuery, limit: LIMIT, offset: pagination.offset + pagination.limit, category: activeCategory };
+      const options = { q: submittedQuery, limit: LIMIT, offset: pagination.offset + pagination.limit, ...(activeTab === 'prices' || activeTab === 'hospitalDiets' ? { category: activeCategory } : {}) };
       const result = activeTab === 'nutrition' ? await api.searchDatasetNutrition(options)
         : activeTab === 'recipes' ? await api.searchDatasetRecipes(options)
-          : await api.searchDatasetPrices(options);
+          : activeTab === 'prices' ? await api.searchDatasetPrices(options)
+            : await api.searchDatasetHospitalDiets(options);
       if (requestId.current !== request) return;
       if (!Array.isArray(result?.items) || !result.pagination) throw new Error('Máy chủ trả về dữ liệu không đúng định dạng.');
       setItems(current => [...current, ...result.items]);
@@ -194,9 +260,11 @@ export default function DatabaseBrowserScreen({ onBack, onOpenDiary }) {
   }
 
   const categories = Array.isArray(index?.priceCategories) ? index.priceCategories : [];
+  const dietGroups = Array.isArray(index?.hospitalDietGroups) ? index.hospitalDietGroups : [];
+  const hospitalDietSnapshot = index?.sources?.find(source => source.id === 'hospital-diet-guidelines')?.snapshot;
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back} onPress={onBack}><Text style={styles.backText}>‹</Text></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back} onPress={onBack}><AppIcon name="chevron-left" size={22} /></TouchableOpacity>
       <Text accessibilityRole="header" style={styles.title}>Kho dữ liệu</Text>
     </View>
     <View style={styles.notice}>
@@ -207,13 +275,13 @@ export default function DatabaseBrowserScreen({ onBack, onOpenDiary }) {
     <DatasetTabs active={activeTab} counts={index?.counts} onChange={chooseTab} />
 
     <View style={styles.searchRow}>
-      <TextInput accessibilityLabel="Tìm trong bộ dữ liệu" value={query} onChangeText={setQuery} onSubmitEditing={submitSearch} placeholder={activeTab === 'prices' ? 'Tìm tên hoặc mã dinh dưỡng' : 'Tìm theo tên hoặc mã dinh dưỡng'} style={styles.searchInput} maxLength={100} returnKeyType="search" />
+      <TextInput accessibilityLabel="Tìm trong bộ dữ liệu" value={query} onChangeText={setQuery} onSubmitEditing={submitSearch} placeholder={activeTab === 'hospitalDiets' ? 'Tìm mã chế độ ăn, bệnh hoặc mục nguồn' : activeTab === 'prices' ? 'Tìm tên hoặc mã dinh dưỡng' : 'Tìm theo tên hoặc mã dinh dưỡng'} style={styles.searchInput} maxLength={100} returnKeyType="search" />
       <TouchableOpacity accessibilityRole="button" style={styles.searchButton} onPress={submitSearch}><Text style={styles.searchButtonText}>Tìm</Text></TouchableOpacity>
     </View>
 
-    {activeTab === 'prices' && categories.length > 0 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
+    {(activeTab === 'prices' && categories.length > 0) || (activeTab === 'hospitalDiets' && dietGroups.length > 0) ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
       <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected: !activeCategory }} style={[styles.categoryChip, !activeCategory && styles.categoryChipActive]} onPress={() => setActiveCategory('')}><Text style={[styles.categoryText, !activeCategory && styles.categoryTextActive]}>Tất cả</Text></TouchableOpacity>
-      {categories.map(category => <TouchableOpacity key={category.slug || category.name} accessibilityRole="button" accessibilityState={{ selected: activeCategory === category.name }} style={[styles.categoryChip, activeCategory === category.name && styles.categoryChipActive]} onPress={() => setActiveCategory(category.name)}><Text style={[styles.categoryText, activeCategory === category.name && styles.categoryTextActive]}>{category.name}</Text></TouchableOpacity>)}
+      {activeTab === 'prices' ? categories.map(category => <TouchableOpacity key={category.slug || category.name} accessibilityRole="button" accessibilityState={{ selected: activeCategory === category.name }} style={[styles.categoryChip, activeCategory === category.name && styles.categoryChipActive]} onPress={() => setActiveCategory(category.name)}><Text style={[styles.categoryText, activeCategory === category.name && styles.categoryTextActive]}>{category.name}</Text></TouchableOpacity>) : dietGroups.map(group => <TouchableOpacity key={group.key} accessibilityRole="button" accessibilityState={{ selected: activeCategory === group.key }} style={[styles.categoryChip, activeCategory === group.key && styles.categoryChipActive]} onPress={() => setActiveCategory(group.key)}><Text style={[styles.categoryText, activeCategory === group.key && styles.categoryTextActive]}>{group.label}</Text></TouchableOpacity>)}
     </ScrollView> : null}
 
     {!!error && <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text><TouchableOpacity accessibilityRole="button" style={styles.retryButton} onPress={() => setRetryVersion(value => value + 1)}><Text style={styles.retryText}>Thử lại</Text></TouchableOpacity></View>}
@@ -223,7 +291,9 @@ export default function DatabaseBrowserScreen({ onBack, onOpenDiary }) {
       ? <NutritionCard key={item.id} item={item} onOpenRecipe={term => jumpToTab('recipes', term)} onOpenPrice={term => jumpToTab('prices', term)} onOpenDiary={onOpenDiary} />
       : activeTab === 'recipes'
         ? <RecipeCard key={item.id} item={item} onOpenNutrition={term => jumpToTab('nutrition', term)} />
-        : <PriceCard key={`${item.id}-${item.sourceRow}`} item={item} onOpenNutrition={term => jumpToTab('nutrition', term)} />)}
+        : activeTab === 'prices'
+          ? <PriceCard key={`${item.id}-${item.sourceRow}`} item={item} onOpenNutrition={term => jumpToTab('nutrition', term)} />
+          : <HospitalDietCard key={item.id} item={item} snapshotHash={hospitalDietSnapshot} />)}
     {!loading && visiblePagination?.hasMore ? <TouchableOpacity accessibilityRole="button" style={styles.moreButton} disabled={loadingMore} onPress={loadMore}>{loadingMore ? <ActivityIndicator color="white" /> : <Text style={styles.moreText}>Tải thêm ({items.length}/{visiblePagination.total.toLocaleString('vi-VN')})</Text>}</TouchableOpacity> : null}
     <Text style={styles.version}>Bản dữ liệu: {index?.version || 'đang tải'}</Text>
   </ScrollView>;
@@ -234,15 +304,14 @@ const styles = StyleSheet.create({
   content: { padding: spacing.md, paddingBottom: 48 },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
   back: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
-  backText: { color: colors.primaryDark, fontSize: 29, lineHeight: 34 },
   title: { color: colors.text, fontSize: 23, fontWeight: '800' },
   notice: { borderRadius: radius.md, backgroundColor: '#FFF7E6', padding: spacing.md, marginBottom: spacing.md, gap: 6 },
   noticeTitle: { color: '#855900', fontWeight: '800', fontSize: 14 },
   noticeText: { color: '#6E5730', fontSize: 12, lineHeight: 18 },
   tabs: { flexDirection: 'row', gap: 6, marginBottom: spacing.md },
-  tab: { flex: 1, minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6, borderRadius: radius.sm, backgroundColor: '#EFF2F8' },
+  tab: { flex: 1, minWidth: 0, minHeight: 42, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2, borderRadius: radius.sm, backgroundColor: '#EFF2F8' },
   tabActive: { backgroundColor: colors.primary },
-  tabText: { color: colors.text, fontSize: 11, textAlign: 'center', fontWeight: '700' },
+  tabText: { color: colors.text, fontSize: 10, lineHeight: 13, textAlign: 'center', fontWeight: '700' },
   tabTextActive: { color: 'white' },
   searchRow: { flexDirection: 'row', gap: 8, marginBottom: spacing.sm },
   searchInput: { flex: 1, minHeight: 48, borderRadius: radius.sm, paddingHorizontal: 12, backgroundColor: '#F1F5FF', color: colors.text, fontSize: 14 },
@@ -265,6 +334,9 @@ const styles = StyleSheet.create({
   source: { color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 10 },
   sectionTitle: { color: colors.text, fontSize: 13, fontWeight: '800', marginTop: 10 },
   nutrition: { color: colors.primaryDark, fontSize: 12, lineHeight: 18, fontWeight: '700', marginTop: 10 },
+  dietBadgeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 8 },
+  dietCode: { color: colors.primaryDark, backgroundColor: colors.softBlue, borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 5, fontSize: 12, fontWeight: '800' },
+  reviewBadge: { color: '#855900', backgroundColor: '#FFF1CC', borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 5, fontSize: 10, fontWeight: '800' },
   price: { color: colors.primaryDark, fontSize: 20, fontWeight: '900', marginTop: 5 },
   loader: { marginTop: 36 },
   empty: { textAlign: 'center', color: colors.muted, marginTop: 30 },

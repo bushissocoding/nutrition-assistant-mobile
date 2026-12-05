@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, AppState, Linking, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import TextInput from '../../shared/components/ScalableTextInput';
+import AppIcon from '../../shared/components/AppIcon';
 import { api } from '../../services/api';
 import { colors, radius } from '../../theme/tokens';
 
@@ -64,7 +65,7 @@ function getVisibleAppointments(items, tab) {
 
 function ScreenHeader({ title, onBack, rightLabel, onRight }) {
   return <View style={styles.header}>
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.backButton} onPress={onBack}><Text style={styles.backGlyph}>‹</Text></TouchableOpacity>
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.backButton} onPress={onBack}><AppIcon name="chevron-left" size={22} /></TouchableOpacity>
     <Text accessibilityRole="header" style={styles.title}>{title}</Text>
     {rightLabel ? <TouchableOpacity accessibilityRole="button" style={styles.headerAction} onPress={onRight}><Text style={styles.headerActionText}>{rightLabel}</Text></TouchableOpacity> : <View style={styles.headerSpacer} />}
   </View>;
@@ -107,6 +108,7 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
   const [bookingAppointment, setBookingAppointment] = useState(null);
   const [payment, setPayment] = useState(null);
   const [paymentAppointmentStatus, setPaymentAppointmentStatus] = useState('awaiting_payment');
+  const [paymentStatusLoading, setPaymentStatusLoading] = useState(false);
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [paymentError, setPaymentError] = useState('');
   const bookingIntent = useRef(null);
@@ -205,17 +207,19 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
   }, [page, dataVersion]);
 
   useEffect(() => {
-    if (page !== 'checkout' || !bookingAppointment?.id) return undefined;
+    if (!['checkout', 'booking-pending'].includes(page) || !bookingAppointment?.id) return undefined;
     let active = true;
     const refresh = async () => {
+      if (active) setPaymentStatusLoading(true);
       try {
         const result = await api.getMyAppointmentPayment(bookingAppointment.id);
         if (!active) return;
         setPayment(result?.payment || null);
-        setPaymentAppointmentStatus(result?.appointmentStatus || 'awaiting_payment');
+        setPaymentAppointmentStatus(result?.appointmentStatus || 'unknown');
         if (result?.appointmentStatus) setBookingAppointment(current => current?.id === bookingAppointment.id ? { ...current, status: result.appointmentStatus } : current);
         setPaymentError('');
-      } catch (error) { if (active) setPaymentError(error?.message || 'Không tải được trạng thái thanh toán.'); }
+      } catch (error) { if (active) { setPaymentAppointmentStatus('unknown'); setPaymentError(error?.message || 'Không tải được trạng thái thanh toán.'); } }
+      finally { if (active) setPaymentStatusLoading(false); }
     };
     void refresh();
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
@@ -250,7 +254,7 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
     try {
       const result = await api.createMyAppointment(payload, bookingIntent.current.key);
       if (!result?.appointment?.id) throw new Error('Máy chủ chưa xác nhận giữ chỗ. Hãy tải lịch hẹn để đối chiếu trước khi thử lại.');
-      setBookingAppointment(result.appointment); setPage('booking-pending');
+      setBookingAppointment(result.appointment); setPaymentAppointmentStatus('checking'); setPage('booking-pending');
     } catch (error) { setBookingError(error?.message || 'Không tạo được yêu cầu đặt lịch.'); }
     finally { setBookingBusy(false); }
   }
@@ -278,6 +282,8 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
       if (!updated?.id) throw new Error('Máy chủ chưa xác nhận thay đổi lịch hẹn.');
       if (actor === 'provider') setProviderAppointments(current => current.map(row => row.id === updated.id ? updated : row));
       else setAppointments(current => current.map(row => row.id === updated.id ? updated : row));
+      setBookingAppointment(current => current?.id === updated.id ? updated : current);
+      if (bookingAppointment?.id === updated.id) setPaymentAppointmentStatus(updated.status);
       if (result.paymentLinkCancellation === 'needs_reconciliation') setActionError('Lịch đã hủy, nhưng liên kết thanh toán cần nhà vận hành đối soát. Không thanh toán lại liên kết cũ.');
     } catch (error) { setActionError(error?.message || 'Không cập nhật được lịch hẹn.'); }
     finally { setActionBusyId(''); }
@@ -314,7 +320,7 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
       const key = `appointment-payment-${bookingAppointment.id}`;
       const result = await api.createMyAppointmentPayment(bookingAppointment.id, key);
       setPayment(result?.payment || null);
-      setPaymentAppointmentStatus(result?.appointmentStatus || 'awaiting_payment');
+      setPaymentAppointmentStatus(result?.appointmentStatus || 'unknown');
       if (result?.payment?.checkoutUrl) await Linking.openURL(result.payment.checkoutUrl);
       else if (result?.payment?.status === 'creating_link') setPaymentError('Cổng thanh toán đang tạo liên kết. Hãy tải lại trạng thái sau ít phút.');
       else if (result?.payment?.status === 'reconciliation_required') setPaymentError('Yêu cầu thanh toán cần được đối soát; chưa ghi nhận giao dịch thành công.');
@@ -328,9 +334,9 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
     try {
       const result = await api.getMyAppointmentPayment(bookingAppointment.id);
       setPayment(result?.payment || null);
-      setPaymentAppointmentStatus(result?.appointmentStatus || 'awaiting_payment');
+      setPaymentAppointmentStatus(result?.appointmentStatus || 'unknown');
       if (result?.appointmentStatus) setBookingAppointment(current => current?.id === bookingAppointment.id ? { ...current, status: result.appointmentStatus } : current);
-    } catch (error) { setPaymentError(error?.message || 'Không tải được trạng thái thanh toán.'); }
+    } catch (error) { setPaymentAppointmentStatus('unknown'); setPaymentError(error?.message || 'Không tải được trạng thái thanh toán.'); }
     finally { setPaymentBusy(false); }
   }
 
@@ -346,12 +352,13 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
   function renderProviderList() {
     return <>
       <ScreenHeader title="Đặt khám" onBack={onBack} rightLabel="Lịch hẹn" onRight={() => setPage('appointments')} />
+      <PrimaryButton title="Dành cho nhà cung cấp" onPress={() => setPage('provider')} secondary />
       <View style={styles.searchRow}><TextInput accessibilityLabel="Tìm bác sĩ hoặc chuyên khoa" value={query} onChangeText={setQuery} onSubmitEditing={() => setAppliedQuery(query.trim())} placeholder="Tìm theo tên hoặc chuyên khoa…" style={[styles.input, styles.searchRowInput]} returnKeyType="search" maxLength={100} /><PrimaryButton title="Tìm" onPress={() => setAppliedQuery(query.trim())} /></View>
       <View style={styles.filterRow}>{[['', 'Tất cả'], ['Dinh dưỡng', 'Dinh dưỡng'], ['Dinh dưỡng lâm sàng', 'Lâm sàng']].map(([value, label]) => <TouchableOpacity key={value} accessibilityRole="button" accessibilityState={{ selected: specialty === value }} style={[styles.chip, specialty === value && styles.chipOn]} onPress={() => setSpecialty(value)}><Text style={[styles.chipText, specialty === value && styles.chipTextOn]}>{label}</Text></TouchableOpacity>)}</View>
       <Text style={styles.notice}>Chỉ hiển thị nhà cung cấp đã được nhà vận hành xác minh. Thông tin này không thay thế đánh giá y tế.</Text>
       {providersLoading ? <Loading label="Đang tải danh bạ nhà cung cấp…" /> : providersError ? <ErrorState error={providersError} onRetry={() => setDataVersion(value => value + 1)} /> : providers.length ? providers.map(item => <View key={item.id} style={styles.card}>
         <Text style={styles.providerName}>{item.displayName}</Text><Text style={styles.body}>{item.specialty} · {item.experienceYears} năm kinh nghiệm</Text>
-        <Text style={styles.verified}>✓ Đã xác minh</Text>
+        <View style={styles.verified}><AppIcon name="badge-check" size={16} color={colors.success} /><Text style={styles.verifiedText}>Đã xác minh</Text></View>
         {!!item.bio && <Text style={styles.body}>{item.bio}</Text>}
         <Text style={styles.fee}>{Number(item.feeVnd).toLocaleString('vi-VN')} ₫ / lượt · do nhà cung cấp khai báo</Text>
         <View style={styles.buttonRow}><PrimaryButton title={`Xem chi tiết ${item.displayName}`} onPress={() => { setSelectedProvider(item); setPage('detail'); }} secondary /><PrimaryButton title={`Chọn lịch của ${item.displayName}`} onPress={() => { setSelectedProvider(item); setSelectedDate(localDateKey(new Date())); setPage('schedule'); }} /></View>
@@ -363,7 +370,7 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
     if (!selectedProvider) return <ErrorState error="Không tìm thấy nhà cung cấp đã chọn." onRetry={() => setPage('providers')} />;
     return <>
       <ScreenHeader title="Thông tin nhà cung cấp" onBack={() => setPage('providers')} rightLabel="Lịch hẹn" onRight={() => setPage('appointments')} />
-      <View style={styles.hero}><Text style={styles.providerName}>{selectedProvider.displayName}</Text><Text style={styles.body}>{selectedProvider.specialty}</Text><Text style={styles.verified}>✓ Đã xác minh</Text></View>
+      <View style={styles.hero}><Text style={styles.providerName}>{selectedProvider.displayName}</Text><Text style={styles.body}>{selectedProvider.specialty}</Text><View style={styles.verified}><AppIcon name="badge-check" size={16} color={colors.success} /><Text style={styles.verifiedText}>Đã xác minh</Text></View></View>
       <View style={styles.card}><Text style={styles.sectionTitle}>Kinh nghiệm</Text><Text style={styles.body}>{selectedProvider.experienceYears} năm kinh nghiệm</Text><Text style={styles.sectionTitle}>Giới thiệu</Text><Text style={styles.body}>{selectedProvider.bio || 'Nhà cung cấp chưa thêm phần giới thiệu.'}</Text><Text style={styles.sectionTitle}>Chi phí</Text><Text style={styles.fee}>{Number(selectedProvider.feeVnd).toLocaleString('vi-VN')} ₫ / lượt · do nhà cung cấp khai báo</Text></View>
       <PrimaryButton title="Chọn lịch trống" onPress={() => { setSelectedDate(localDateKey(new Date())); setPage('schedule'); }} />
       <Text style={styles.notice}>Lịch chỉ được giữ sau khi máy chủ xác nhận và cần thanh toán trong thời hạn hiển thị.</Text>
@@ -391,7 +398,7 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
       <Text style={styles.inputLabel}>Tên người khám</Text><TextInput accessibilityLabel="Tên người khám" value={patientName} onChangeText={setPatientName} maxLength={100} placeholder="Họ và tên" style={styles.input} />
       <Text style={styles.inputLabel}>Số điện thoại có mã quốc gia</Text><TextInput accessibilityLabel="Số điện thoại có mã quốc gia" value={patientPhone} onChangeText={setPatientPhone} maxLength={16} keyboardType="phone-pad" placeholder="+84901234567" style={styles.input} />
       <Text style={styles.inputLabel}>Triệu chứng sơ bộ (tùy chọn)</Text><TextInput accessibilityLabel="Triệu chứng sơ bộ (tùy chọn)" value={symptomNote} onChangeText={setSymptomNote} maxLength={1000} multiline placeholder="Chỉ ghi thông tin cần thiết cho lần đặt lịch này" style={[styles.input, styles.multiline]} />
-      <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel="Đồng ý chia sẻ thông tin đặt lịch với bác sĩ đã chọn" accessibilityState={{ checked: sharingAccepted }} style={styles.consentRow} onPress={() => setSharingAccepted(value => !value)}><Text style={styles.checkbox}>{sharingAccepted ? '☑' : '□'}</Text><Text style={styles.body}>Tôi đồng ý chia sẻ tên, số điện thoại và ghi chú đặt lịch này với nhà cung cấp đã chọn.</Text></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel="Đồng ý chia sẻ thông tin đặt lịch với bác sĩ đã chọn" accessibilityState={{ checked: sharingAccepted }} style={styles.consentRow} onPress={() => setSharingAccepted(value => !value)}><View style={[styles.checkbox, sharingAccepted && styles.checkboxChecked]}>{sharingAccepted && <AppIcon name="check" size={14} color="white" />}</View><Text style={styles.body}>Tôi đồng ý chia sẻ tên, số điện thoại và ghi chú đặt lịch này với nhà cung cấp đã chọn.</Text></TouchableOpacity>
       <Text style={styles.notice}>Chỉ các thông tin trên được gửi kèm lịch hẹn. Hồ sơ dinh dưỡng và hồ sơ y tế không được tự động chia sẻ.</Text>
       <InlineMessage error={bookingError} />
       <PrimaryButton title="Giữ chỗ và tiếp tục" onPress={createBooking} disabled={!patientName.trim() || !patientPhone.trim() || !sharingAccepted || !selectedSlot} loading={bookingBusy} />
@@ -402,14 +409,21 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
   function renderPendingBooking() {
     const appointment = bookingAppointment;
     if (!appointment) return <ErrorState error="Không có giữ chỗ để hiển thị." onRetry={() => setPage('appointments')} />;
+    const holdExpired = appointment.holdExpiresAt && new Date(appointment.holdExpiresAt).getTime() <= Date.now();
+    const status = holdExpired && paymentAppointmentStatus === 'awaiting_payment' ? 'expired' : paymentAppointmentStatus;
+    const canActOnHold = !paymentStatusLoading && status === 'awaiting_payment';
+    const statusTitle = paymentStatusLoading || status === 'checking' ? 'Đang kiểm tra trạng thái giữ chỗ' : status === 'cancelled' ? 'Giữ chỗ đã hủy' : status === 'expired' ? 'Giữ chỗ đã hết hạn' : status === 'confirmed' ? 'Lịch hẹn đã xác nhận' : status === 'unknown' ? 'Không xác minh được trạng thái giữ chỗ' : 'Giữ chỗ đang chờ thanh toán';
+    const statusDetail = status === 'awaiting_payment' ? 'Máy chủ đã giữ chỗ. Lịch chỉ được xác nhận sau khi nhà cung cấp thanh toán báo thành công.' : status === 'confirmed' ? 'Máy chủ đã xác nhận lịch hẹn.' : status === 'checking' || paymentStatusLoading ? 'Đang tải trạng thái mới nhất trước khi cho phép thanh toán.' : status === 'unknown' ? 'Không tải được trạng thái mới nhất. Hãy kiểm tra lại trước khi tiếp tục.' : 'Giữ chỗ này không còn thanh toán được. Hãy xem lịch hẹn để biết trạng thái mới nhất.';
     return <>
       <ScreenHeader title="Giữ chỗ lịch hẹn" onBack={() => setPage('appointments')} rightLabel="Lịch của tôi" onRight={() => setPage('appointments')} />
-      <View style={styles.statusHero}><Text style={styles.statusTitle}>Giữ chỗ đang chờ thanh toán</Text><Text style={styles.body}>Máy chủ đã giữ chỗ. Lịch chỉ được xác nhận sau khi nhà cung cấp thanh toán báo thành công.</Text></View>
-      <AppointmentCard appointment={appointment} />
+      <View style={styles.statusHero}><Text style={styles.statusTitle}>{statusTitle}</Text><Text style={styles.body}>{statusDetail}</Text></View>
+      <AppointmentCard appointment={{ ...appointment, status }} />
       {!!appointment.holdExpiresAt && <Text style={styles.notice}>Hạn giữ chỗ: {formatDate(appointment.holdExpiresAt)} · {formatTime(appointment.holdExpiresAt)}.</Text>}
-      <PrimaryButton title="Tiếp tục thanh toán an toàn" onPress={() => setPage('checkout')} />
-      <PrimaryButton title="Hủy giữ chỗ" onPress={() => confirmCancelAppointment(appointment)} secondary />
+      {canActOnHold && <PrimaryButton title="Tiếp tục thanh toán an toàn" onPress={() => setPage('checkout')} />}
+      {canActOnHold && <PrimaryButton title="Hủy giữ chỗ" onPress={() => confirmCancelAppointment(appointment)} secondary />}
+      {!canActOnHold && <PrimaryButton title="Kiểm tra trạng thái" onPress={refreshAppointmentPayment} loading={paymentStatusLoading} secondary />}
       <InlineMessage error={actionError} />
+      <InlineMessage error={paymentError} />
     </>;
   }
 
@@ -456,7 +470,7 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
     </>;
     return <>
       <ScreenHeader title="Không gian nhà cung cấp" onBack={() => setPage('providers')} rightLabel="Hồ sơ" onRight={() => setPage('provider-edit')} />
-      <View style={styles.hero}><Text style={styles.providerName}>{provider.displayName}</Text><Text style={styles.verified}>✓ Tài khoản đã xác minh</Text></View>
+      <View style={styles.hero}><Text style={styles.providerName}>{provider.displayName}</Text><View style={styles.verified}><AppIcon name="badge-check" size={16} color={colors.success} /><Text style={styles.verifiedText}>Tài khoản đã xác minh</Text></View></View>
       <Text accessibilityRole="header" style={styles.sectionTitle}>Mở một khung giờ 30 phút</Text>
       <TextInput accessibilityLabel="Ngày bắt đầu lịch YYYY-MM-DD" value={slotDateInput} onChangeText={setSlotDateInput} placeholder="YYYY-MM-DD" style={styles.input} autoCapitalize="none" />
       <TextInput accessibilityLabel="Giờ bắt đầu lịch HH:mm" value={slotTimeInput} onChangeText={setSlotTimeInput} placeholder="HH:mm" style={styles.input} autoCapitalize="none" />
@@ -493,7 +507,7 @@ export default function AppointmentScreen({ initialView = 'doctors', account, on
       {paid ? <View style={styles.statusHero}><Text style={styles.successTitle}>Thanh toán thành công</Text><Text style={styles.body}>Máy chủ đã xác nhận giao dịch từ PayOS. Lịch hẹn đã được xác nhận.</Text><Text style={styles.body}>Mã đơn: {payment.orderCode} · Mã giao dịch: {payment.providerReference || 'Đã ghi nhận'}</Text></View>
         : <View style={styles.statusHero}><Text style={styles.statusTitle}>{payment?.status === 'pending' ? 'Đang chờ thanh toán' : payment?.status === 'creating_link' ? 'Đang chuẩn bị liên kết' : payment?.status === 'reconciliation_required' ? 'Cần đối soát thanh toán' : payment?.status === 'cancelled' ? 'Thanh toán đã hủy' : payment?.status === 'expired' ? 'Giữ chỗ đã hết hạn' : payment?.status === 'failed' ? 'Thanh toán không thành công' : 'Thanh toán an toàn qua PayOS'}</Text><Text style={styles.body}>Số tiền lấy từ lịch hẹn đã giữ chỗ. Thẻ và thông tin ngân hàng chỉ được nhập trên trang của PayOS.</Text>{!!payment?.holdExpiresAt && <Text style={styles.body}>Giữ chỗ đến: {formatDate(payment.holdExpiresAt)} · {formatTime(payment.holdExpiresAt)}</Text>}</View>}
       {!!paymentError && <InlineMessage error={paymentError} />}
-      {!paid && payment?.status !== 'reconciliation_required' && paymentAppointmentStatus === 'awaiting_payment' && <PrimaryButton title={linkAvailable ? 'Mở lại thanh toán PayOS' : payment?.status === 'creating_link' ? 'Đang tạo liên kết…' : 'Tạo liên kết thanh toán'} onPress={linkAvailable ? () => Linking.openURL(payment.checkoutUrl).catch(() => setPaymentError('Không mở được trang PayOS trên thiết bị.')) : startAppointmentPayment} loading={paymentBusy} disabled={payment?.status === 'creating_link'} />}
+      {!paid && payment?.status !== 'reconciliation_required' && paymentAppointmentStatus === 'awaiting_payment' && !paymentStatusLoading && !(bookingAppointment?.holdExpiresAt && new Date(bookingAppointment.holdExpiresAt).getTime() <= Date.now()) && <PrimaryButton title={linkAvailable ? 'Mở lại thanh toán PayOS' : payment?.status === 'creating_link' ? 'Đang tạo liên kết…' : 'Tạo liên kết thanh toán'} onPress={linkAvailable ? () => Linking.openURL(payment.checkoutUrl).catch(() => setPaymentError('Không mở được trang PayOS trên thiết bị.')) : startAppointmentPayment} loading={paymentBusy} disabled={payment?.status === 'creating_link'} />}
       {!paid && <PrimaryButton title="Kiểm tra giao dịch đã xác nhận" onPress={refreshAppointmentPayment} loading={paymentBusy} secondary />}
       {paid ? <PrimaryButton title="Xem lịch hẹn" onPress={() => setPage('appointments')} /> : <PrimaryButton title="Quay lại giữ chỗ" onPress={() => setPage('booking-pending')} secondary />}
     </>;
@@ -530,13 +544,13 @@ function AppointmentCard({ appointment, showPatient = false }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F8FAFF' }, content: { paddingHorizontal: 15, paddingBottom: 110 }, applicationPanel: { marginTop: 8 },
-  header: { minHeight: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, backButton: { width: 42, minHeight: 48, justifyContent: 'center' }, backGlyph: { color: colors.primary, fontSize: 32 }, title: { flex: 1, color: colors.primary, fontSize: 18, fontWeight: '900', textAlign: 'center' }, headerSpacer: { width: 72 }, headerAction: { minWidth: 72, minHeight: 48, justifyContent: 'center', alignItems: 'flex-end' }, headerActionText: { color: colors.primary, fontSize: 13, fontWeight: '800' },
+  header: { minHeight: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, backButton: { width: 42, minHeight: 48, justifyContent: 'center' }, title: { flex: 1, color: colors.primary, fontSize: 18, fontWeight: '900', textAlign: 'center' }, headerSpacer: { width: 72 }, headerAction: { minWidth: 72, minHeight: 48, justifyContent: 'center', alignItems: 'flex-end' }, headerActionText: { color: colors.primary, fontSize: 13, fontWeight: '800' },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, input: { minHeight: 52, borderRadius: 12, paddingHorizontal: 12, backgroundColor: 'white', borderWidth: 1, borderColor: colors.border, color: colors.text, fontSize: 15, marginTop: 7 }, searchRowInput: { flex: 1 },
   filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }, chip: { minHeight: 42, justifyContent: 'center', paddingHorizontal: 13, borderRadius: radius.pill, backgroundColor: '#E8EDF8' }, chipOn: { backgroundColor: colors.primary }, chipText: { color: colors.primaryDark, fontSize: 13, fontWeight: '700' }, chipTextOn: { color: 'white' },
-  notice: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 12, marginBottom: 8 }, card: { backgroundColor: 'white', borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14, marginTop: 10 }, hero: { padding: 18, borderRadius: 16, backgroundColor: '#EAF0FF', marginTop: 8 }, providerName: { color: colors.text, fontSize: 16, fontWeight: '900', lineHeight: 21, marginTop: 4 }, body: { color: colors.muted, fontSize: 14, lineHeight: 19, marginTop: 5 }, verified: { color: colors.success, fontSize: 13, fontWeight: '800', marginTop: 7 }, fee: { color: colors.primaryDark, fontSize: 15, fontWeight: '900', marginTop: 9 }, sectionTitle: { color: colors.text, fontSize: 15, fontWeight: '900', marginTop: 15 }, buttonRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 8 },
+  notice: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 12, marginBottom: 8 }, card: { backgroundColor: 'white', borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14, marginTop: 10 }, hero: { padding: 18, borderRadius: 16, backgroundColor: '#EAF0FF', marginTop: 8 }, providerName: { color: colors.text, fontSize: 16, fontWeight: '900', lineHeight: 21, marginTop: 4 }, body: { color: colors.muted, fontSize: 14, lineHeight: 19, marginTop: 5 }, verified: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 7 }, verifiedText: { color: colors.success, fontSize: 13, fontWeight: '800' }, fee: { color: colors.primaryDark, fontSize: 15, fontWeight: '900', marginTop: 9 }, sectionTitle: { color: colors.text, fontSize: 15, fontWeight: '900', marginTop: 15 }, buttonRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 8 },
   button: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: radius.pill, backgroundColor: colors.primary, paddingHorizontal: 15, marginTop: 10, flexGrow: 1 }, secondaryButton: { backgroundColor: '#EAF0FF' }, buttonDisabled: { opacity: 0.45 }, buttonText: { color: 'white', fontWeight: '800', fontSize: 14 }, secondaryButtonText: { color: colors.primaryDark },
   state: { minHeight: 130, justifyContent: 'center', alignItems: 'center', padding: 22, borderRadius: 16, backgroundColor: 'white', marginTop: 14 }, emptyTitle: { color: colors.text, textAlign: 'center', fontSize: 16, fontWeight: '900' }, errorText: { color: colors.danger, fontSize: 14, lineHeight: 18, textAlign: 'center', marginTop: 8 }, successText: { color: colors.success, fontSize: 14, lineHeight: 18, marginTop: 9 },
   dateRow: { gap: 8, paddingVertical: 12 }, dateChip: { width: 60, minHeight: 72, alignItems: 'center', justifyContent: 'center', backgroundColor: 'white', borderRadius: 13, borderWidth: 1, borderColor: colors.border }, dateChipOn: { backgroundColor: colors.primary, borderColor: colors.primary }, dateLabel: { color: colors.muted, fontSize: 11 }, dateNumber: { color: colors.text, fontSize: 18, fontWeight: '900', marginVertical: 2 }, dateLabelOn: { color: 'white' }, slotGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 8 }, slotChip: { minWidth: 78, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: 'white', borderWidth: 1, borderColor: colors.border, paddingHorizontal: 10 }, slotChipOn: { borderColor: colors.primary, backgroundColor: colors.primary }, slotText: { color: colors.primaryDark, fontSize: 14, fontWeight: '800' }, slotTextOn: { color: 'white' },
-  inputLabel: { color: colors.text, fontSize: 13, fontWeight: '800', marginTop: 11 }, multiline: { minHeight: 100, textAlignVertical: 'top', paddingTop: 12 }, consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 14, padding: 12, borderRadius: 12, backgroundColor: 'white' }, checkbox: { color: colors.primary, fontSize: 22, lineHeight: 24 },
+  inputLabel: { color: colors.text, fontSize: 13, fontWeight: '800', marginTop: 11 }, multiline: { minHeight: 100, textAlignVertical: 'top', paddingTop: 12 }, consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 14, padding: 12, borderRadius: 12, backgroundColor: 'white' }, checkbox: { width: 22, height: 22, borderRadius: 5, borderWidth: 1.5, borderColor: colors.muted, backgroundColor: 'white', alignItems: 'center', justifyContent: 'center', marginTop: 4 }, checkboxChecked: { borderColor: colors.primary, backgroundColor: colors.primary },
   statusHero: { backgroundColor: '#FFF6E8', borderRadius: 15, padding: 15, marginTop: 10 }, statusTitle: { color: colors.warning, fontSize: 17, fontWeight: '900' }, status: { color: colors.primary, fontSize: 13, fontWeight: '900', marginTop: 8 }, patientDetails: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 10, paddingTop: 8 },
 });

@@ -4,6 +4,7 @@ import { StyleSheet } from 'react-native';
 import HomeScreen from './HomeScreen';
 import { api } from '../../services/api';
 import { formatLocalDateKey, getLocalWeek } from '../diary/diary-history.cjs';
+import { formatDateLabel, formatWeekdayLabel, monthLabel } from './home-calendar.cjs';
 
 jest.mock('../../services/api', () => ({ api: { getMyMealEntries: jest.fn() } }));
 
@@ -32,7 +33,8 @@ test('shows the designed shortcuts and routes them to their matching features', 
   expect(screen.queryByRole('button', { name: 'Báo cáo' })).toBeNull();
   expect(StyleSheet.flatten(screen.getByLabelText('Tìm món ăn và ghi nhật ký').props.style).flex).toBe(1);
   expect(screen.getByRole('button', { name: 'Mở báo cáo tổng quát' })).toBeTruthy();
-  expect(screen.getByText('▥')).toBeTruthy();
+  expect(screen.getByTestId('shortcut-icon-appointments')).toBeTruthy();
+  expect(screen.getByTestId('home-dashboard-icon')).toBeTruthy();
 
   fireEvent.press(screen.getByRole('button', { name: 'Kho dữ liệu' }));
   expect(onNavigate).toHaveBeenCalledWith('database');
@@ -52,10 +54,16 @@ test('opens the help center from the Home guide shortcut', () => {
 test('keeps the month day selector visible on Home with a bounded horizontal strip', () => {
   const screen = render(<HomeScreen onNavigate={jest.fn()} />);
   const today = new Date();
-  const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'short' }).format(today);
+  const weekday = formatWeekdayLabel(today);
   const dayStrip = screen.UNSAFE_getByProps({ accessibilityLabel: 'Các ngày trong tháng' });
 
   expect(StyleSheet.flatten(dayStrip.props.style)).toMatchObject({ height: 72, flexGrow: 0, flexShrink: 0 });
+  expect(dayStrip.props).toMatchObject({
+    horizontal: true,
+    nestedScrollEnabled: true,
+    directionalLockEnabled: true,
+    accessibilityHint: 'Vuốt ngang để xem các ngày khác trong tháng',
+  });
   expect(screen.getByRole('tab', { name: `${weekday} ${today.getDate()}` })).toBeTruthy();
 });
 
@@ -63,18 +71,31 @@ test('opens account-bounded month options and changes Home month without navigat
   const onNavigate = jest.fn();
   const screen = render(<HomeScreen onNavigate={onNavigate} account={{ createdAt: '2024-03-18T08:30:00.000Z' }} />);
   const currentDate = new Date();
-  const currentLabel = `${new Intl.DateTimeFormat('en-US', { month: 'short' }).format(currentDate)}-${currentDate.getFullYear()}`;
+  const currentMonth = `${currentDate.getFullYear()}-${String(currentDate.getMonth() + 1).padStart(2, '0')}`;
+  const currentLabel = monthLabel(currentMonth);
 
   expect(screen.getByText(currentLabel)).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Tháng đang chọn' }));
-  expect(screen.getByRole('button', { name: 'Mar-2024' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Feb-2024' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'tháng 3 năm 2024' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'tháng 2 năm 2024' })).toBeNull();
 
-  fireEvent.press(screen.getByRole('button', { name: 'Mar-2024' }));
-  expect(screen.getByText('Mar-2024')).toBeTruthy();
-  expect(screen.getByRole('tab', { name: 'Mon 18' })).toBeTruthy();
-  expect(screen.queryByRole('tab', { name: 'Sun 17' })).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'tháng 3 năm 2024' }));
+  expect(screen.getByText('tháng 3 năm 2024')).toBeTruthy();
+  expect(screen.getByRole('tab', { name: `${formatWeekdayLabel(new Date(2024, 2, 1, 12))} 1` })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: `${formatWeekdayLabel(new Date(2024, 2, 17, 12))} 17` })).toBeTruthy();
+  const lastDay = `${formatWeekdayLabel(new Date(2024, 2, 31, 12))} 31`;
+  expect(screen.getByRole('tab', { name: lastDay })).toBeTruthy();
+  expect(screen.getAllByRole('tab')).toHaveLength(31);
+  fireEvent.press(screen.getByRole('tab', { name: lastDay }));
+  expect(screen.getByRole('tab', { name: lastDay }).props.accessibilityState).toMatchObject({ selected: true });
   expect(onNavigate).not.toHaveBeenCalled();
+});
+
+test('does not offer future days in the current month on Home', () => {
+  const screen = render(<HomeScreen onNavigate={jest.fn()} today={calendarToday} />);
+
+  expect(screen.getByRole('tab', { name: `${formatWeekdayLabel(new Date(2026, 10, 25, 12))} 25` })).toBeTruthy();
+  expect(screen.queryByRole('tab', { name: `${formatWeekdayLabel(new Date(2026, 10, 26, 12))} 26` })).toBeNull();
 });
 
 test('closes the month list when tapping outside it', () => {
@@ -101,18 +122,65 @@ test('loads the selected local calendar date and shows its API diary response', 
 
   expect(screen.getByText('Cơm gạo lứt')).toBeTruthy();
   expect(screen.getByText('195 kcal')).toBeTruthy();
-  expect(screen.getAllByText('Chưa ghi món ăn')).toHaveLength(2);
+  expect(screen.getAllByText('Chưa ghi món ăn')).toHaveLength(3);
 
   const now = calendarToday;
   const target = getLocalWeek(now).find(day => day.date !== formatLocalDateKey(now));
   api.getMyMealEntries.mockResolvedValueOnce({ date: target.date, hasEntries: true, items: [
     { id: 'history-entry', mealType: 'LUNCH', foodName: 'Canh bí đỏ', nutrients: { energyKcal: 85 } },
   ], totals });
-  fireEvent.press(screen.getByRole('tab', { name: `${target.label} ${target.dateObject.getDate()}` }));
+  fireEvent.press(screen.getByRole('tab', { name: `${formatWeekdayLabel(target.dateObject)} ${target.dateObject.getDate()}` }));
 
   await waitFor(() => expect(screen.getByText('Canh bí đỏ')).toBeTruthy());
   expect(screen.getByText('85 kcal')).toBeTruthy();
   expect(api.getMyMealEntries).toHaveBeenCalledWith({ date: target.date, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' });
+});
+
+test('shows every meal slot for a historical day with no diary entries', async () => {
+  const todayKey = formatLocalDateKey(calendarToday);
+  const target = getLocalWeek(calendarToday).find(day => day.date < todayKey);
+  const screen = render(<HomeScreen onNavigate={jest.fn()} today={calendarToday} />);
+
+  fireEvent.press(screen.getByRole('tab', { name: `${formatWeekdayLabel(target.dateObject)} ${target.dateObject.getDate()}` }));
+
+  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({
+    date: target.date,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+  }));
+  expect(screen.getByText('Bữa sáng')).toBeTruthy();
+  expect(screen.getByText('Bữa trưa')).toBeTruthy();
+  expect(screen.getByText('Bữa phụ')).toBeTruthy();
+  expect(screen.getByText('Bữa tối')).toBeTruthy();
+  expect(screen.getAllByText('Chưa ghi món ăn')).toHaveLength(4);
+});
+
+test('uses distinct icons for lunch, snack, and dinner', () => {
+  const screen = render(<HomeScreen onNavigate={jest.fn()} today={calendarToday} />);
+
+  expect(screen.getByTestId('home-meal-icon-lunch-salad')).toBeTruthy();
+  expect(screen.getByTestId('home-meal-icon-snack-apple')).toBeTruthy();
+  expect(screen.getByTestId('home-meal-icon-dinner-moon')).toBeTruthy();
+});
+
+test('keeps timeline rails within their meal rows instead of expanding to full height', () => {
+  const screen = render(<HomeScreen onNavigate={jest.fn()} today={calendarToday} />);
+  const rails = screen.getAllByTestId(/^home-timeline-rail-/);
+
+  expect(rails).toHaveLength(4);
+  for (const rail of rails) {
+    const style = StyleSheet.flatten(rail.props.style);
+    expect(style.height).toBeUndefined();
+    expect(style.alignSelf).toBe('stretch');
+  }
+});
+
+test('shows a recorded snack in its slot without an extra empty snack row', () => {
+  const screen = render(<HomeScreen onNavigate={jest.fn()} today={calendarToday} diary={[
+    { id: 'snack-1', mealType: 'SNACK', foodName: 'Sữa chua', nutrients: { energyKcal: 95 } },
+  ]} />);
+
+  expect(screen.getByText('Sữa chua')).toBeTruthy();
+  expect(screen.queryByText('Bữa phụ')).toBeNull();
 });
 
 test('shows an error instead of empty state and retries the selected historical date', async () => {
@@ -120,9 +188,9 @@ test('shows an error instead of empty state and retries the selected historical 
   const now = calendarToday;
   const target = getLocalWeek(now).find(day => day.date !== formatLocalDateKey(now));
   api.getMyMealEntries.mockRejectedValueOnce(new Error('API đang ngoại tuyến.'));
-  fireEvent.press(screen.getByRole('tab', { name: `${target.label} ${target.dateObject.getDate()}` }));
+  fireEvent.press(screen.getByRole('tab', { name: `${formatWeekdayLabel(target.dateObject)} ${target.dateObject.getDate()}` }));
 
-  await waitFor(() => expect(screen.getByText(new RegExp(`Không tải được nhật ký ngày ${target.date}`))).toBeTruthy());
+  await waitFor(() => expect(screen.getByText(new RegExp(`Không tải được nhật ký ngày ${formatDateLabel(target.date)}`))).toBeTruthy());
   api.getMyMealEntries.mockResolvedValueOnce({ date: target.date, hasEntries: true, items: [
     { id: 'retry-entry', mealType: 'DINNER', foodName: 'Đậu hũ sốt cà', nutrients: { energyKcal: 120 } },
   ], totals });
@@ -142,8 +210,8 @@ test('ignores a late response after the user selects a different calendar day', 
       ], totals }));
     const screen = render(<HomeScreen onNavigate={jest.fn()} />);
 
-    fireEvent.press(screen.getByRole('tab', { name: `${targets[0].label} ${targets[0].dateObject.getDate()}` }));
-    fireEvent.press(screen.getByRole('tab', { name: `${targets[1].label} ${targets[1].dateObject.getDate()}` }));
+    fireEvent.press(screen.getByRole('tab', { name: `${formatWeekdayLabel(targets[0].dateObject)} ${targets[0].dateObject.getDate()}` }));
+    fireEvent.press(screen.getByRole('tab', { name: `${formatWeekdayLabel(targets[1].dateObject)} ${targets[1].dateObject.getDate()}` }));
     await waitFor(() => expect(screen.getByText('Ngày vừa chọn')).toBeTruthy());
 
     resolveFirst({ date: targets[0].date, hasEntries: true, items: [

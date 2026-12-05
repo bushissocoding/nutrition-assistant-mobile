@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Share, StatusBar, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Share, StatusBar, StyleSheet, View } from 'react-native';
 import Text from '../shared/components/ScalableText';
+import AppIcon from '../shared/components/AppIcon';
+import MotionPressable from '../shared/components/MotionPressable';
+import ScreenTransitionView from '../shared/components/ScreenTransitionView';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Linking from 'expo-linking';
 import ConsentScreen from '../features/onboarding/ConsentScreen';
+import BrandMark from '../features/onboarding/BrandMark';
 import ProfileSetupScreen from '../features/onboarding/ProfileSetupScreen';
 import DashboardScreen from '../features/dashboard/DashboardScreen';
 import DiaryScreen from '../features/diary/DiaryScreen';
@@ -33,9 +37,24 @@ import { unregisterPushDevice } from '../services/push-notifications';
 import * as Notifications from '../services/notifications';
 
 const emptyTotals = { energyKcal: 0, proteinG: 0, carbohydrateG: 0, fatG: 0, fiberG: 0, sodiumMg: 0 };
+const BOTTOM_TAB_KEYS = new Set(bottomTabs.map(tab => tab.key));
 
 export function getTopPaddingSurface(screen) {
   return screen === 'settings-help' ? colors.primary : colors.surface;
+}
+
+export function getTransitionDirection(fromScreen, toScreen) {
+  if (!fromScreen || !toScreen || fromScreen === toScreen) return 'none';
+  const fromIsTab = BOTTOM_TAB_KEYS.has(fromScreen);
+  const toIsTab = BOTTOM_TAB_KEYS.has(toScreen);
+  if (fromIsTab && toIsTab) return 'none';
+  if (fromIsTab && !toIsTab) return 'forward';
+  if (!fromIsTab && toIsTab) return 'back';
+  if (fromScreen === 'welcome' && toScreen.startsWith('auth-')) return 'forward';
+  if (fromScreen.startsWith('auth-') && toScreen === 'welcome') return 'back';
+  if (fromScreen === 'settings' && toScreen.startsWith('settings-')) return 'forward';
+  if (fromScreen.startsWith('settings-') && toScreen === 'settings') return 'back';
+  return 'forward';
 }
 
 function getCurrentLocalDay() {
@@ -54,17 +73,28 @@ function AppShellContent() {
   const [consented, setConsented] = useState(false);
   const [consentRecord, setConsentRecord] = useState(null);
   const [consentSaving, setConsentSaving] = useState(false);
+  const [profileSaving, setProfileSaving] = useState(false);
   const [consentReturnScreen, setConsentReturnScreen] = useState('profile-setup');
   const [profileSetupReturn, setProfileSetupReturn] = useState('home');
   const [authReturn, setAuthReturn] = useState('welcome');
   const [authBusy, setAuthBusy] = useState(false);
   const [account, setAccount] = useState(null);
   const [profile, setProfile] = useState(null);
-  const [screen, setScreen] = useState('welcome');
+  const [screen, setScreenState] = useState('welcome');
+  const [transitionDirection, setTransitionDirection] = useState('none');
+  const screenRef = useRef('welcome');
+  const setScreen = useCallback((nextScreen, explicitDirection) => {
+    const resolvedDirection = explicitDirection || getTransitionDirection(screenRef.current, nextScreen);
+    screenRef.current = nextScreen;
+    setTransitionDirection(resolvedDirection);
+    setScreenState(nextScreen);
+  }, []);
   const [groceryPlanId, setGroceryPlanId] = useState(null);
+  const [groceryPlanContext, setGroceryPlanContext] = useState(null);
   const [groceryReturn, setGroceryReturn] = useState('home');
   const [diaryReturn, setDiaryReturn] = useState('home');
   const [plan, setPlan] = useState(null);
+  const [weeklyMenus, setWeeklyMenus] = useState({});
   const [diary, setDiary] = useState([]);
   const [diaryTotals, setDiaryTotals] = useState(emptyTotals);
   const [diaryHasEntries, setDiaryHasEntries] = useState(false);
@@ -81,6 +111,7 @@ function AppShellContent() {
   const [chatContact, setChatContact] = useState(null);
   const [chatReturnScreen, setChatReturnScreen] = useState(routes.chat);
   const pendingNotificationOpen = useRef(false);
+  const smsRecoveryInProgress = useRef(false);
   const authEpoch = useRef(0);
   const authAccountId = useRef(null);
   const finishLaunch = useCallback(() => setLaunchComplete(true), []);
@@ -88,9 +119,9 @@ function AppShellContent() {
   const clearAccountState = useCallback(() => {
     authEpoch.current += 1;
     authAccountId.current = null;
-    setAccount(null); setConsentRecord(null); setConsented(false); setProfile(null); setPlan(null);
+    setAccount(null); setConsentRecord(null); setConsented(false); setProfile(null); setPlan(null); setWeeklyMenus({});
     setDiary([]); setDiaryTotals(emptyTotals); setDiaryHasEntries(false); setDiaryHydrationError(''); setDiaryLoading(false);
-    setGroceryPlanId(null); setChatContact(null); setChatReturnScreen('home'); pendingNotificationOpen.current = false;
+    setGroceryPlanId(null); setGroceryPlanContext(null); setChatContact(null); setChatReturnScreen('home'); pendingNotificationOpen.current = false;
     setScreen('welcome');
   }, []);
 
@@ -100,7 +131,7 @@ function AppShellContent() {
     authAccountId.current = user.id;
     setAccount(user);
     setStorageError('');
-    setProfile(null); setPlan(null); setDiary([]); setDiaryTotals(emptyTotals); setDiaryHasEntries(false); setGroceryPlanId(null);
+    setProfile(null); setPlan(null); setWeeklyMenus({}); setDiary([]); setDiaryTotals(emptyTotals); setDiaryHasEntries(false); setGroceryPlanId(null); setGroceryPlanContext(null);
     try {
       const currentUser = await api.getCurrentUser();
       if (currentUser?.user?.id !== user.id || epoch !== authEpoch.current) return;
@@ -155,6 +186,7 @@ function AppShellContent() {
   useEffect(() => {
     if (!isAuthConfigured) return undefined;
     const unsubscribe = authService.subscribe(({ event, session, user }) => {
+      if (smsRecoveryInProgress.current && (event === 'SIGNED_IN' || event === 'SIGNED_OUT')) return;
       if (event === 'PASSWORD_RECOVERY') { setScreen('auth-reset-password'); return; }
       if (event === 'SIGNED_OUT') { clearAccountState(); return; }
       if (event === 'SIGNED_IN' && user && authAccountId.current !== user.id) {
@@ -245,6 +277,7 @@ function AppShellContent() {
       weightKg: Number(nextProfile.weightKg),
       activityLevel: nextProfile.activityLevel,
       conditionType: nextProfile.conditionType,
+      hospitalDietCode: nextProfile.hospitalDietCode || null,
       allergies: nextProfile.allergies,
       symptomNotes: nextProfile.symptomNotes,
       redFlags: nextProfile.redFlags,
@@ -260,10 +293,13 @@ function AppShellContent() {
   }
 
   async function completeProfile(nextProfile) {
+    if (profileSaving) return;
+    setProfileSaving(true);
     try {
       await persistProfile(nextProfile);
       setScreen(profile ? profileSetupReturn : 'home');
     } catch (error) { setStorageError(error?.message || 'Không thể lưu hồ sơ tài khoản. Chưa tiếp tục với dữ liệu chưa được máy chủ xác nhận.'); }
+    finally { setProfileSaving(false); }
   }
 
   async function withdrawConsentAndDelete() {
@@ -281,6 +317,7 @@ function AppShellContent() {
 
   async function handleAuthSubmit(input) {
     setAuthBusy(true);
+    smsRecoveryInProgress.current = false;
     try {
       const result = input.mode === 'register'
         ? await authService.register(input)
@@ -301,7 +338,9 @@ function AppShellContent() {
 
   async function handleRecoveryVerify(input) {
     setAuthBusy(true);
+    smsRecoveryInProgress.current = true;
     try { return await authService.verifySmsRecovery(input); }
+    catch (error) { smsRecoveryInProgress.current = false; throw error; }
     finally { setAuthBusy(false); }
   }
 
@@ -358,23 +397,34 @@ function AppShellContent() {
 
   async function handleLogout() {
     setAuthBusy(true);
+    let pushRemovalFailed = false;
+    if (account?.id) {
+      try { await unregisterPushDevice({ api, userId: account.id }); }
+      catch { pushRemovalFailed = true; }
+    }
     try {
-      if (account?.id) await unregisterPushDevice({ api, userId: account.id });
-      await authService.logout(); clearAccountState();
+      await authService.logout();
+      clearAccountState();
+      if (pushRemovalFailed) setStorageError('Đã đăng xuất, nhưng chưa thể cập nhật đăng ký thông báo khi đang mất mạng.');
     }
     catch (error) { setStorageError(error?.message || 'Không thể đăng xuất an toàn. Hãy thử lại.'); }
     finally { setAuthBusy(false); }
   }
 
   if (!launchComplete) return <SafeAreaView style={styles.safe}><View testID="app-page-content" style={styles.pageContent}><LaunchScreen onComplete={finishLaunch} ready={ready} /></View></SafeAreaView>;
-  if (!ready) return <SafeAreaView style={[styles.safe, styles.splash]}><StatusBar barStyle="light-content" /><View style={styles.splashMark}><View style={styles.splashVertical} /><View style={styles.splashHorizontal} /></View><Text style={styles.splashTitle}>CLINICARE</Text><ActivityIndicator color="white" style={styles.splashLoader} /><Text style={styles.splashCopy}>Đang khôi phục phiên tài khoản…</Text></SafeAreaView>;
-  if (screen === 'welcome') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><WelcomeScreen serviceConfigured={isAuthConfigured} onLogin={() => { setAuthReturn('welcome'); setScreen('auth-login'); }} onRegister={() => { setAuthReturn('welcome'); setScreen('auth-register'); }} /></View>{!!storageError && <Text style={styles.storageError}>{storageError}</Text>}</SafeAreaView>;
-  if (screen.startsWith('auth-')) return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><AuthScreen mode={screen.slice(5)} busy={authBusy} onBack={() => setScreen(authReturn)} onModeChange={mode => setScreen(`auth-${mode}`)} onSubmit={handleAuthSubmit} onRecoveryRequest={handleRecoveryRequest} onRecoveryVerify={handleRecoveryVerify} onUpdatePassword={handlePasswordUpdate} /></View></SafeAreaView>;
-  if (screen === 'account-error') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={[styles.pageContent, styles.accountError]}><Text accessibilityRole="header" style={styles.splashTitle}>Chưa tải được tài khoản</Text><Text style={styles.accountErrorText}>{storageError}</Text><TouchableOpacity accessibilityRole="button" style={styles.retryButton} onPress={() => account && hydrateAccount(account)}><Text style={styles.retryText}>Thử lại</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" style={styles.retryButton} onPress={handleLogout}><Text style={styles.retryText}>Đăng xuất</Text></TouchableOpacity></View></SafeAreaView>;
-  if (!consented || screen === 'consent-review') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ConsentScreen onContinue={acceptConsent} busy={consentSaving} initialChoices={consentRecord?.choices} onBack={screen === 'consent-review' ? () => setScreen(consentReturnScreen) : undefined} onWithdraw={profile || consentRecord ? withdrawConsentAndDelete : undefined} /></View>{!!storageError && <Text style={styles.storageError}>{storageError}</Text>}</SafeAreaView>;
-  if (!profile || screen === 'profile-setup') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ProfileSetupScreen key={`${profile?.mode || 'new'}-${profile?.version || 1}`} initialProfile={profile || { username: account?.username || '' }} onComplete={completeProfile} onBack={backFromProfileSetup} onWithdrawConsent={withdrawConsentAndDelete} /></View>{!!storageError && <Text style={styles.storageError}>{storageError}</Text>}</SafeAreaView>;
+  if (!ready) return <SafeAreaView style={[styles.safe, styles.splash]}><StatusBar barStyle="light-content" /><BrandMark size={76} color="#FFFFFF" cutout={colors.primary} /><Text style={styles.splashTitle}>CLINICARE</Text><ActivityIndicator color="white" style={styles.splashLoader} /><Text style={styles.splashCopy}>Đang khôi phục phiên tài khoản…</Text></SafeAreaView>;
+  if (screen === 'welcome') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}><WelcomeScreen serviceConfigured={isAuthConfigured} onLogin={() => { setAuthReturn('welcome'); setScreen('auth-login', 'forward'); }} onRegister={() => { setAuthReturn('welcome'); setScreen('auth-register', 'forward'); }} /></ScreenTransitionView></View>{!!storageError && <Text style={styles.storageError}>{storageError}</Text>}</SafeAreaView>;
+  if (screen.startsWith('auth-')) return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}><AuthScreen mode={screen.slice(5)} busy={authBusy} onBack={() => setScreen(authReturn, 'back')} onModeChange={mode => setScreen(`auth-${mode}`, 'fade')} onSubmit={handleAuthSubmit} onRecoveryRequest={handleRecoveryRequest} onRecoveryVerify={handleRecoveryVerify} onUpdatePassword={handlePasswordUpdate} /></ScreenTransitionView></View></SafeAreaView>;
+  if (screen === 'account-error') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={[styles.pageContent, styles.accountError]}><Text accessibilityRole="header" style={styles.splashTitle}>Chưa tải được tài khoản</Text><Text style={styles.accountErrorText}>{storageError}</Text><MotionPressable accessibilityRole="button" haptic="light" style={styles.retryButton} onPress={() => account && hydrateAccount(account)}><Text style={styles.retryText}>Thử lại</Text></MotionPressable><MotionPressable accessibilityRole="button" haptic="light" style={styles.retryButton} onPress={handleLogout}><Text style={styles.retryText}>Đăng xuất</Text></MotionPressable></View></SafeAreaView>;
+  if (!consented || screen === 'consent-review') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}><ConsentScreen onContinue={acceptConsent} busy={consentSaving} initialChoices={consentRecord?.choices} onBack={screen === 'consent-review' ? () => setScreen(consentReturnScreen, 'back') : undefined} onWithdraw={profile || consentRecord ? withdrawConsentAndDelete : undefined} /></ScreenTransitionView></View>{!!storageError && <Text style={styles.storageError}>{storageError}</Text>}</SafeAreaView>;
+  if (!profile || screen === 'profile-setup') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}><ProfileSetupScreen key={`${profile?.mode || 'new'}-${profile?.version || 1}`} initialProfile={profile || { username: account?.username || '' }} saving={profileSaving} onComplete={completeProfile} onBack={profile ? backFromProfileSetup : undefined} onWithdrawConsent={withdrawConsentAndDelete} /></ScreenTransitionView></View>{!!storageError && <Text style={styles.storageError}>{storageError}</Text>}</SafeAreaView>;
 
-  function openGrocery(savedPlanId) { setGroceryReturn(screen); setGroceryPlanId(typeof savedPlanId === 'string' ? savedPlanId : null); setScreen('grocery'); }
+  function openGrocery(savedPlanId, context = null) {
+    setGroceryReturn(screen);
+    setGroceryPlanId(typeof savedPlanId === 'string' ? savedPlanId : null);
+    setGroceryPlanContext(context && typeof context === 'object' ? context : null);
+    setScreen('grocery');
+  }
   function updateTodayDiary(date, entries, totals, hasEntries) {
     if (date !== getCurrentLocalDay().date) return;
     setDiary(entries);
@@ -396,7 +446,11 @@ function AppShellContent() {
     if (target === routes.profilePaymentMethods) setProfilePaymentReturn(screen);
     if (target === 'profile-setup') setProfileSetupReturn(screen);
     if (target === 'appointments' || target === 'appointments-list' || target === 'payment-methods' || target === 'provider-workspace') setAppointmentReturn(screen);
-    if (target === 'grocery') setGroceryReturn(screen);
+    if (target === 'grocery') {
+      setGroceryReturn(screen);
+      setGroceryPlanId(null);
+      setGroceryPlanContext(null);
+    }
     if (target === 'diary') setDiaryReturn(screen);
     if (target === 'planner' && hasUrgentRedFlags(profile)) {
       setScreen('profile');
@@ -425,38 +479,40 @@ function AppShellContent() {
 
   let content;
   if (screen === 'home') content = <HomeScreen onNavigate={navigate} diary={diary} diaryTotals={diaryTotals} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} profile={profile} account={account} />;
-  else if (screen === routes.database) content = <DatabaseBrowserScreen onBack={() => setScreen('home')} onOpenDiary={() => navigate('diary')} />;
-  else if (screen === 'planner') content = <MealPlanScreen profile={profile} initialPlan={plan} onBack={() => setScreen('home')} onOpenProfile={() => openProfileSetup('planner')} onOpenGrocery={openGrocery} onPlanGenerated={setPlan} />;
-  else if (screen === 'grocery') content = <GroceryScreen savedPlanId={groceryPlanId || plan?.savedPlan?.id || null} onBack={() => setScreen(groceryReturn)} />;
-  else if (screen === 'diary') content = <DiaryScreen onTodayDataLoaded={updateTodayDiary} onDiaryMutation={() => setDiaryHydrationVersion(value => value + 1)} onBack={() => setScreen(diaryReturn)} />;
-  else if (screen === 'dashboard') content = <DashboardScreen profile={profile} diary={diary} diaryTotals={diaryTotals} diaryHasEntries={diaryHasEntries} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} />;
+  else if (screen === routes.database) content = <DatabaseBrowserScreen onBack={() => setScreen('home', 'back')} onOpenDiary={() => navigate('diary')} />;
+  else if (screen === 'planner') content = <MealPlanScreen profile={profile} initialPlan={plan} weeklyMenus={weeklyMenus} onWeeklyMenusChange={setWeeklyMenus} onBack={() => setScreen('home', 'back')} onOpenProfile={() => openProfileSetup('planner')} onOpenGrocery={openGrocery} onPlanGenerated={setPlan} />;
+  else if (screen === 'grocery') content = <GroceryScreen savedPlanId={groceryPlanId} openedFromPlanner={Boolean(groceryPlanContext?.openedFromPlanner)} isSamplePlanContext={Boolean(groceryPlanContext?.isSamplePlan)} onBack={() => setScreen(groceryReturn, 'back')} />;
+  else if (screen === 'diary') content = <DiaryScreen onTodayDataLoaded={updateTodayDiary} onDiaryMutation={() => setDiaryHydrationVersion(value => value + 1)} onBack={() => setScreen(diaryReturn, 'back')} />;
+  else if (screen === 'dashboard') content = <DashboardScreen profile={profile} accountCreatedAt={account?.createdAt} diary={diary} diaryTotals={diaryTotals} diaryHasEntries={diaryHasEntries} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} />;
   else if (screen === 'profile') content = <ProfileScreen profile={profile} account={account} onSaveProfile={persistProfile} onNavigate={navigate} onExitDemo={handleLogout} />;
-  else if (screen === routes.profilePaymentMethods) content = <PaymentMethodsScreen onBack={() => setScreen(profilePaymentReturn)} />;
+  else if (screen === routes.profilePaymentMethods) content = <PaymentMethodsScreen onBack={() => setScreen(profilePaymentReturn, 'back')} />;
   else if (screen === routes.chat) content = <ChatInboxScreen account={account} onOpenAssistant={openAssistantConversation} onOpenDoctorChat={contact => openDoctorConversation(contact, routes.chat)} />;
-  else if (screen === routes.assistantChat) content = <ChatScreen account={account} onBack={() => setScreen(chatReturnScreen)} />;
-  else if (screen === routes.doctorChat) content = <ChatScreen account={account} contact={chatContact} onBack={() => setScreen(chatReturnScreen)} />;
-  else if (screen === 'notifications') content = <NotificationsScreen accountId={account?.id} onNavigate={navigate} onBack={() => setScreen('home')} />;
-  else if (screen.startsWith('settings')) content = <SettingsScreen screen={screen} account={account} phone={account?.phone} consentRecord={consentRecord} busy={authBusy} elderlyMode={elderlyMode} elderlyModeBusy={elderlyModeBusy} elderlyModeError={elderlyModeError} elderlyModeLoading={elderlyModeLoading} onToggleElderlyMode={setElderlyMode} onNavigate={navigate} onBack={() => setScreen(screen === 'settings' ? settingsReturn : settingsPageReturn)} onReviewConsent={() => reviewConsent('settings-privacy')} onWithdrawConsent={withdrawConsentAndDelete} onForgotPassword={() => { setAuthReturn('settings-password'); setScreen('auth-forgot'); }} onUpdatePassword={handleAccountPasswordUpdate} onRequestPhoneLink={handlePhoneLink} onVerifyPhoneLink={handlePhoneVerify} onExportAccount={handleAccountExport} onDeleteAccount={handleAccountDelete} />;
-  else if (screen === 'appointments' || screen === 'appointments-list' || screen === 'payment-methods' || screen === 'provider-workspace') content = <AppointmentScreen initialView={screen} account={account} onOpenDoctorChat={appointment => openDoctorConversation({ id: appointment.providerId, role: appointment.chatCounterpartyRole || 'provider', name: appointment.chatCounterpartyName || appointment.provider?.name || 'Nhà cung cấp', appointmentId: appointment.id }, screen)} onNavigate={navigate} onBack={() => setScreen(appointmentReturn)} />;
-  else if (screen === 'medical-record') content = <MedicalRecordScreen profile={profile} account={account} onBack={() => setScreen(medicalRecordReturn)} onNavigate={navigate} />;
-  else if (screen === 'personalization') content = <PersonalizationScreen profile={profile} healthRecordConsent={consentRecord?.choices?.health_record_storage === true} onEnableHealthRecordStorage={enableHealthRecordStorage} onBack={() => setScreen(personalizationReturn)} onEditProfile={() => openProfileSetup('personalization')} onOpenMedicalRecord={() => { setMedicalRecordReturn('personalization'); setScreen('medical-record'); }} />;
+  else if (screen === routes.assistantChat) content = <ChatScreen account={account} onBack={() => setScreen(chatReturnScreen, 'back')} />;
+  else if (screen === routes.doctorChat) content = <ChatScreen account={account} contact={chatContact} onBack={() => setScreen(chatReturnScreen, 'back')} />;
+  else if (screen === 'notifications') content = <NotificationsScreen accountId={account?.id} onNavigate={navigate} onBack={() => setScreen('home', 'back')} />;
+  else if (screen.startsWith('settings')) content = <SettingsScreen screen={screen} account={account} phone={account?.phone} consentRecord={consentRecord} busy={authBusy} elderlyMode={elderlyMode} elderlyModeBusy={elderlyModeBusy} elderlyModeError={elderlyModeError} elderlyModeLoading={elderlyModeLoading} onToggleElderlyMode={setElderlyMode} onNavigate={navigate} onBack={() => setScreen(screen === 'settings' ? settingsReturn : settingsPageReturn, 'back')} onReviewConsent={() => reviewConsent('settings-privacy')} onWithdrawConsent={withdrawConsentAndDelete} onForgotPassword={() => { setAuthReturn('settings-password'); setScreen('auth-forgot', 'forward'); }} onUpdatePassword={handleAccountPasswordUpdate} onRequestPhoneLink={handlePhoneLink} onVerifyPhoneLink={handlePhoneVerify} onExportAccount={handleAccountExport} onDeleteAccount={handleAccountDelete} />;
+  else if (screen === 'appointments' || screen === 'appointments-list' || screen === 'payment-methods' || screen === 'provider-workspace') content = <AppointmentScreen initialView={screen} account={account} onOpenDoctorChat={appointment => openDoctorConversation({ id: appointment.providerId, role: appointment.chatCounterpartyRole || 'provider', name: appointment.chatCounterpartyName || appointment.provider?.name || 'Nhà cung cấp', appointmentId: appointment.id }, screen)} onNavigate={navigate} onBack={() => setScreen(appointmentReturn, 'back')} />;
+  else if (screen === 'medical-record') content = <MedicalRecordScreen profile={profile} account={account} onBack={() => setScreen(medicalRecordReturn, 'back')} onNavigate={navigate} />;
+  else if (screen === 'personalization') content = <PersonalizationScreen profile={profile} healthRecordConsent={consentRecord?.choices?.health_record_storage === true} onEnableHealthRecordStorage={enableHealthRecordStorage} onBack={() => setScreen(personalizationReturn, 'back')} onEditProfile={() => openProfileSetup('personalization')} onOpenMedicalRecord={() => { setMedicalRecordReturn('personalization'); setScreen('medical-record', 'forward'); }} />;
   else content = <HomeScreen onNavigate={navigate} diary={diary} diaryTotals={diaryTotals} plan={plan} profile={profile} account={account} />;
 
   const topPaddingSurface = getTopPaddingSurface(screen);
-  return <SafeAreaView testID="app-safe-area" style={[styles.safe, { backgroundColor: topPaddingSurface }]}><StatusBar barStyle={screen === 'settings-help' ? 'light-content' : 'dark-content'} /><View testID="app-page-content" style={[styles.pageContent, { backgroundColor: topPaddingSurface }]}>{content}</View>
+  return <SafeAreaView testID="app-safe-area" style={[styles.safe, { backgroundColor: topPaddingSurface }]}><StatusBar barStyle={screen === 'settings-help' ? 'light-content' : 'dark-content'} /><View testID="app-page-content" style={[styles.pageContent, { backgroundColor: topPaddingSurface }]}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}>{content}</ScreenTransitionView></View>
     {!!storageError && <Text style={styles.storageError}>{storageError}</Text>}
     {bottomTabs.some(tab => tab.key === screen) && <View accessibilityRole="tablist" style={styles.nav}>{bottomTabs.map(tab => {
       const selected = screen === tab.key;
-      return <TouchableOpacity
+      return <MotionPressable
         key={tab.key}
         accessibilityRole="tab"
         accessibilityLabel={tab.title}
         accessibilityState={{ selected }}
+        haptic="selection"
+        pressScale={0.93}
         style={[styles.navItem, selected && styles.navItemSelected]}
         onPress={() => navigate(tab.key)}
       >
-        <Text style={styles.navIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{tab.icon}</Text>
-      </TouchableOpacity>;
+        <AppIcon name={tab.icon} size={22} color="white" style={styles.navIcon} />
+      </MotionPressable>;
     })}</View>}
   </SafeAreaView>;
 }
@@ -465,4 +521,4 @@ export default function AppShell() {
   return <TypographyProvider><AppShellContent /></TypographyProvider>;
 }
 
-const styles = StyleSheet.create({ safe: { flex: 1, backgroundColor: colors.surface }, pageContent: { flex: 1, paddingTop: 32, backgroundColor: colors.surface }, splash: { backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }, splashMark: { width: 76, height: 76, alignItems: 'center', justifyContent: 'center' }, splashVertical: { position: 'absolute', width: 27, height: 76, borderRadius: 11, backgroundColor: 'white' }, splashHorizontal: { position: 'absolute', width: 76, height: 27, borderRadius: 11, backgroundColor: 'white' }, splashTitle: { color: 'white', fontSize: 19, letterSpacing: 4, fontWeight: '300', marginTop: 24 }, splashLoader: { marginTop: 76 }, splashCopy: { color: 'white', fontSize: 12, marginTop: 10 }, accountError: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.surface }, accountErrorText: { color: colors.muted, fontSize: 14, lineHeight: 21, textAlign: 'center', marginVertical: 18 }, retryButton: { minHeight: 50, minWidth: 180, alignItems: 'center', justifyContent: 'center', marginTop: 8, backgroundColor: colors.primary, borderRadius: 24 }, retryText: { color: 'white', fontWeight: '800' }, nav: { position: 'absolute', bottom: 14, left: 30, right: 30, minHeight: 54, borderRadius: 29, backgroundColor: colors.primary, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', paddingHorizontal: 8, elevation: 8 }, navItem: { alignItems: 'center', justifyContent: 'center', width: 48, minWidth: 48, minHeight: 48, borderRadius: 24 }, navItemSelected: { backgroundColor: 'rgba(255,255,255,0.16)' }, navIcon: { color: 'white', fontSize: 25 }, placeholderCopy: { color: colors.muted, fontSize: 14 }, storageError: { color: colors.danger, backgroundColor: '#FFF0F0', padding: 10, marginHorizontal: 16, borderRadius: 9, fontSize: 14 } });
+const styles = StyleSheet.create({ safe: { flex: 1, backgroundColor: colors.surface }, pageContent: { flex: 1, paddingTop: 32, backgroundColor: colors.surface }, splash: { backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }, splashTitle: { color: 'white', fontSize: 19, letterSpacing: 4, fontWeight: '300', marginTop: 24 }, splashLoader: { marginTop: 76 }, splashCopy: { color: 'white', fontSize: 12, marginTop: 10 }, accountError: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, backgroundColor: colors.surface }, accountErrorText: { color: colors.muted, fontSize: 14, lineHeight: 21, textAlign: 'center', marginVertical: 18 }, retryButton: { minHeight: 50, minWidth: 180, alignItems: 'center', justifyContent: 'center', marginTop: 8, backgroundColor: colors.primary, borderRadius: 24 }, retryText: { color: 'white', fontWeight: '800' }, nav: { position: 'absolute', bottom: 14, left: 30, right: 30, minHeight: 54, borderRadius: 29, backgroundColor: colors.primary, flexDirection: 'row', justifyContent: 'space-around', alignItems: 'center', paddingHorizontal: 8, elevation: 8 }, navItem: { alignItems: 'center', justifyContent: 'center', width: 48, minWidth: 48, minHeight: 48, borderRadius: 24 }, navItemSelected: { backgroundColor: 'rgba(255,255,255,0.16)' }, navIcon: { color: 'white' }, placeholderCopy: { color: colors.muted, fontSize: 14 }, storageError: { color: colors.danger, backgroundColor: '#FFF0F0', padding: 10, marginHorizontal: 16, borderRadius: 9, fontSize: 14 } });

@@ -5,26 +5,49 @@ import * as Sharing from 'expo-sharing';
 import MedicalRecordScreen from './MedicalRecordScreen';
 import { api } from '../../services/api';
 import { Alert } from 'react-native';
+import { clearHospitalDietCache } from '../profile/hospital-diet-display';
 
 jest.mock('expo-print', () => ({ printToFileAsync: jest.fn() }));
 jest.mock('expo-sharing', () => ({ isAvailableAsync: jest.fn(), shareAsync: jest.fn() }));
-jest.mock('../../services/api', () => ({ api: { getMyHealthRecords: jest.fn(), getMyHealthRecordSource: jest.fn(), deleteMyHealthRecord: jest.fn() } }));
+jest.mock('../../services/api', () => ({ api: { getMyHealthRecords: jest.fn(), getMyHealthRecordSource: jest.fn(), deleteMyHealthRecord: jest.fn(), searchDatasetHospitalDiets: jest.fn() } }));
 
 beforeEach(() => {
   jest.clearAllMocks();
+  clearHospitalDietCache();
   Print.printToFileAsync.mockResolvedValue({ uri: 'file:///cache/medical-record.pdf' });
   Sharing.isAvailableAsync.mockResolvedValue(true);
   Sharing.shareAsync.mockResolvedValue(undefined);
   api.getMyHealthRecords.mockResolvedValue({ items: [], total: 0 });
   api.getMyHealthRecordSource.mockResolvedValue({ source: { url: 'https://storage.example/signed', mimeType: 'image/jpeg' } });
   api.deleteMyHealthRecord.mockResolvedValue(null);
+  api.searchDatasetHospitalDiets.mockResolvedValue({ items: [] });
+});
+
+test('resolves the selected hospital diet disease for display and PDF, with a Vietnamese fallback', async () => {
+  const diseaseName = 'Viêm cầu thận cấp, thể urê máu cao';
+  api.searchDatasetHospitalDiets.mockResolvedValueOnce({ items: [{ code: 'TN1-X', name: 'A substring result', ageGroup: 'adult' }, { code: 'TN01-X', name: diseaseName, ageGroup: 'adult' }] });
+  const screen = render(<MedicalRecordScreen profile={{ conditionType: 'other', hospitalDietCode: 'TN01-X', allergies: [], hardLimits: {} }} />);
+
+  expect(await screen.findByText(diseaseName)).toBeTruthy();
+  expect(screen.queryByText('Tình trạng khác')).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'Xem trước nội dung PDF' }));
+  expect(screen.getByText(new RegExp(`Bệnh lý / tình trạng tự khai báo \\(không phải chẩn đoán\\): ${diseaseName}`))).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Xuất PDF cục bộ' }));
+  await waitFor(() => expect(Print.printToFileAsync).toHaveBeenCalledWith(expect.objectContaining({ html: expect.stringContaining(diseaseName) })));
+
+  api.searchDatasetHospitalDiets.mockRejectedValueOnce(new Error('lookup failed'));
+  const fallbackScreen = render(<MedicalRecordScreen profile={{ conditionType: 'other', hospitalDietCode: 'TN02-X', allergies: [], hardLimits: {} }} />);
+  expect(await fallbackScreen.findByText('Tình trạng khác')).toBeTruthy();
+  await waitFor(() => expect(api.searchDatasetHospitalDiets).toHaveBeenCalledTimes(2));
 });
 
 test('exports the current demo record locally and opens the platform share sheet', async () => {
-  const screen = render(<MedicalRecordScreen profile={{ age: 30, heightCm: 170, weightKg: 70, allergies: [], hardLimits: {} }} />);
+  const screen = render(<MedicalRecordScreen profile={{ mode: 'patient', age: 30, heightCm: 170, weightKg: 70, allergies: [], hardLimits: {}, hospitalDietCode: 'DD01-X' }} />);
+  expect(screen.getByText(/Mã chế độ ăn bệnh viện tham khảo do bạn chọn: DD01-X/)).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Xuất PDF cục bộ' }));
 
   await waitFor(() => expect(screen.getByText('Đã tạo PDF cục bộ và mở bảng chia sẻ.')).toBeTruthy());
+  expect(Print.printToFileAsync).toHaveBeenCalledWith(expect.objectContaining({ html: expect.stringContaining('DD01-X') }));
   expect(Print.printToFileAsync).toHaveBeenCalledWith(expect.objectContaining({ html: expect.stringContaining('70 kg') }));
   expect(Sharing.shareAsync).toHaveBeenCalledWith('file:///cache/medical-record.pdf', expect.objectContaining({ mimeType: 'application/pdf' }));
 });
@@ -63,6 +86,17 @@ test('loads account-owned lab results, offers a short-lived private source previ
   await waitFor(() => expect(api.deleteMyHealthRecord).toHaveBeenCalledWith('record-1'));
   expect(screen.queryByText('Blood panel')).toBeNull();
   alertSpy.mockRestore();
+});
+
+test('keeps the health record page usable when one legacy result contains malformed display fields', async () => {
+  api.getMyHealthRecords.mockResolvedValue({ items: [{
+    id: 'record-malformed', title: { legacy: true }, sourceDate: null, source: null,
+    results: [{ id: 'result-malformed', name: { legacy: true }, value: { legacy: true }, unit: { legacy: true }, referenceRange: { legacy: true } }],
+  }], total: 1 });
+  const screen = render(<MedicalRecordScreen account={{ id: 'patient-1' }} profile={{ age: 30, allergies: [], hardLimits: {} }} />);
+
+  await waitFor(() => expect(screen.getByText(/Kết quả: Chưa có dữ liệu/)).toBeTruthy());
+  expect(screen.queryByText('[object Object]')).toBeNull();
 });
 
 test('exports account result values into the local PDF preview with a non-clinical note', async () => {

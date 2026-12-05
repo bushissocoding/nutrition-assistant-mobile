@@ -145,18 +145,46 @@ test('PayOS config stays optional until all server credentials and HTTPS callbac
   ]) assert.throws(() => readServerConfig(invalid), error => error.code === 'INVALID_SERVER_CONFIG');
 });
 
-test('OpenAI chat config is optional and requires a bounded server key and explicit model', () => {
+test('AI assistant config is optional and supports bounded Gemini or OpenAI credentials', () => {
   assert.equal(readServerConfig({}).assistant, null);
   assert.deepEqual(readServerConfig({ OPENAI_API_KEY: ' synthetic-openai-key ', OPENAI_MODEL: 'gpt-6.2-sol' }).assistant, {
-    apiKey: 'synthetic-openai-key', model: 'gpt-6.2-sol',
+    provider: 'openai', apiKey: 'synthetic-openai-key', model: 'gpt-6.2-sol',
   });
+  assert.deepEqual(readServerConfig({ GEMINI_API_KEY: ' synthetic-gemini-key ', GEMINI_MODEL: ' models/gemini-2.5-flash-lite ' }).assistant, {
+    provider: 'gemini', apiKey: 'synthetic-gemini-key', model: 'gemini-2.5-flash-lite',
+  });
+  assert.deepEqual(readServerConfig({
+    ASSISTANT_PROVIDER: 'gemini',
+    GEMINI_API_KEY: 'synthetic-gemini-key',
+    GEMINI_MODEL: 'gemini-3.5-flash-lite',
+    OPENAI_API_KEY: 'synthetic-openai-key',
+    OPENAI_MODEL: 'gpt-5-nano',
+  }).assistant, {
+    provider: 'gemini', apiKey: 'synthetic-gemini-key', model: 'gemini-3.5-flash-lite',
+  });
+
+  const secret = 'synthetic-secret-do-not-echo';
   for (const invalid of [
-    { OPENAI_API_KEY: 'synthetic-openai-key' },
+    { OPENAI_API_KEY: secret },
     { OPENAI_MODEL: 'gpt-6.2-sol' },
+    { GEMINI_API_KEY: secret },
+    { GEMINI_MODEL: 'gemini-2.5-flash-lite' },
+    { GEMINI_API_KEY: 'bad\nkey', GEMINI_MODEL: 'gemini-2.5-flash-lite' },
+    { GEMINI_API_KEY: secret, GEMINI_MODEL: 'gemini-2.5-flash-lite:streamGenerateContent' },
+    { GEMINI_API_KEY: secret, GEMINI_MODEL: 'https://attacker.example' },
+    { GEMINI_API_KEY: secret, GEMINI_MODEL: '../gemini-2.5-flash-lite' },
     { OPENAI_API_KEY: 'bad\nkey', OPENAI_MODEL: 'gpt-6.2-sol' },
-    { OPENAI_API_KEY: 'synthetic-key', OPENAI_MODEL: 'https://attacker.example' },
+    { OPENAI_API_KEY: secret, OPENAI_MODEL: 'https://attacker.example' },
     { OPENAI_API_KEY: 'x'.repeat(501), OPENAI_MODEL: 'gpt-6.2-sol' },
-  ]) assert.throws(() => readServerConfig(invalid), error => error.code === 'INVALID_SERVER_CONFIG');
+    { ASSISTANT_PROVIDER: 'unknown', GEMINI_API_KEY: secret, GEMINI_MODEL: 'gemini-2.5-flash-lite' },
+    { ASSISTANT_PROVIDER: 'gemini' },
+    { GEMINI_API_KEY: secret, GEMINI_MODEL: 'gemini-2.5-flash-lite', OPENAI_API_KEY: secret, OPENAI_MODEL: 'gpt-5-nano' },
+  ]) {
+    assert.throws(
+      () => readServerConfig(invalid),
+      error => error.code === 'INVALID_SERVER_CONFIG' && !error.message.includes(secret),
+    );
+  }
 });
 
 test('Expo Push access token is optional, server-only and bounded', () => {

@@ -14,6 +14,7 @@ const DEFAULT_PERSONALIZATION = Object.freeze({
   foodPreferences: Object.freeze(['Vietnamese']),
   allergyReminder: true,
   trackConfirmedTargets: false,
+  monthlyBudgetVnd: null,
 });
 
 function throwIfError(error) {
@@ -24,7 +25,7 @@ function createPersonalizationRepository() {
   return {
     async get({ db, userId }) {
       const { data, error } = await db.from('nutrition_preferences')
-        .select('dietary_variety,food_preferences,allergy_reminder,track_confirmed_targets,updated_at')
+        .select('dietary_variety,food_preferences,allergy_reminder,track_confirmed_targets,monthly_budget_vnd,updated_at')
         .eq('user_id', userId).maybeSingle();
       throwIfError(error);
       if (!data) return { ...DEFAULT_PERSONALIZATION, foodPreferences: [...DEFAULT_PERSONALIZATION.foodPreferences], updatedAt: null };
@@ -33,6 +34,7 @@ function createPersonalizationRepository() {
         foodPreferences: [...data.food_preferences],
         allergyReminder: data.allergy_reminder,
         trackConfirmedTargets: data.track_confirmed_targets,
+        monthlyBudgetVnd: data.monthly_budget_vnd == null ? null : Number(data.monthly_budget_vnd),
         updatedAt: data.updated_at,
       };
     },

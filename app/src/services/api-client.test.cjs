@@ -29,6 +29,7 @@ test('exposes the existing API methods with their original v1 paths and payloads
   const plan = { servings: 2, allergies: ['peanut'] };
   const foods = await api.getFoods('rau muống');
   await api.searchSourcedFoods('beans', { page: 2 });
+  await api.browseFoodCatalog({ query: 'cà chua', category: 'vegetable_produce', page: 2, pageSize: 20 });
   await api.getSourcedFood('synthetic-test-source:12345');
   await api.calculateSourcedNutrition([{ foodId: 'synthetic-test-source:12345', grams: 100 }]);
   await api.calculateNutrition([{ foodId: 'food-1', grams: 150 }]);
@@ -48,6 +49,7 @@ test('exposes the existing API methods with their original v1 paths and payloads
   assert.deepEqual(calls, [
     { path: '/api/v1/foods?q=rau%20mu%E1%BB%91ng', options: undefined },
     { path: '/api/v1/foods/search?q=beans&page=2', options: { signal: undefined } },
+    { path: '/api/v1/foods/catalog?q=c%C3%A0+chua&category=vegetable_produce&page=2&pageSize=20', options: { signal: undefined } },
     { path: '/api/v1/foods/synthetic-test-source/12345', options: { signal: undefined } },
     { path: '/api/v1/nutrition/calculate-sourced', options: { method: 'POST', signal: undefined, body: JSON.stringify({ items: [{ foodId: 'synthetic-test-source:12345', grams: 100 }] }) } },
     { path: '/api/v1/nutrition/calculate', options: { method: 'POST', body: '{"items":[{"foodId":"food-1","grams":150}]}' } },
@@ -80,6 +82,18 @@ test('exposes the development dataset browser endpoints with bounded query param
   ]);
 });
 
+test('searches hospital diet references with optional group and condition filters and forwards cancellation', async () => {
+  const calls = [];
+  const signal = new AbortController().signal;
+  const api = createApiMethods({ async request(path, options) { calls.push({ path, options }); return { items: [] }; } });
+  await api.searchDatasetHospitalDiets({ q: 'DD01-X', limit: 5, offset: 10, category: 'diabetes', conditionType: 'diabetes' }, { signal });
+  await api.searchDatasetHospitalDiets({ conditionType: '' });
+  assert.deepEqual(calls, [
+    { path: '/api/v1/datasets/hospital-diets?q=DD01-X&limit=5&offset=10&category=diabetes&conditionType=diabetes', options: { signal } },
+    { path: '/api/v1/datasets/hospital-diets?limit=30&offset=0', options: { signal: undefined } },
+  ]);
+});
+
 test('account diary and report methods require bearer authentication without demo namespaces', async () => {
   const calls = [];
   const api = createApiMethods({ async request(path, options) { calls.push({ path, options }); return null; } });
@@ -90,6 +104,7 @@ test('account diary and report methods require bearer authentication without dem
   await api.updateMyMealEntry('entry/one', entry);
   await api.deleteMyMealEntry('entry/one');
   await api.getMyNutritionReport({ date: '2026-11-24', timeZone: 'Asia/Saigon', days: 7 });
+  await api.getMyNutritionReport({ month: '2026-11', timeZone: 'Asia/Saigon' });
   assert.deepEqual(calls, [
     { path: '/api/v1/me/meal-entries', options: { method: 'POST', authenticated: true, headers: { 'Idempotency-Key': 'diary-intent-0001' }, body: JSON.stringify(entry) } },
     { path: '/api/v1/me/meal-entries?date=2026-11-24&timeZone=Asia%2FSaigon&limit=25&offset=50', options: { authenticated: true } },
@@ -97,6 +112,7 @@ test('account diary and report methods require bearer authentication without dem
     { path: '/api/v1/me/meal-entries/entry%2Fone', options: { method: 'PATCH', authenticated: true, body: JSON.stringify(entry) } },
     { path: '/api/v1/me/meal-entries/entry%2Fone', options: { method: 'DELETE', authenticated: true } },
     { path: '/api/v1/me/nutrition-report?date=2026-11-24&timeZone=Asia%2FSaigon&days=7', options: { authenticated: true } },
+    { path: '/api/v1/me/nutrition-report?month=2026-11&timeZone=Asia%2FSaigon', options: { authenticated: true } },
   ]);
 });
 
@@ -313,6 +329,16 @@ test('account pantry and shopping-list methods use authenticated /me routes with
   }
   assert.equal(calls[1].options.headers['Idempotency-Key'], 'grocery-intent-1');
   assert.deepEqual(JSON.parse(calls[1].options.body), { savedPlanId: '82b4fefe-81fd-44f1-8be0-905e33f10b16' });
+  await api.createMyShoppingList(null, 'grocery-manual-1');
+  assert.deepEqual(JSON.parse(calls[4].options.body), { mode: 'manual' });
+  await api.batchAddMyShoppingListItems({ items: [{ foodId: 'synthetic-test-source:12345', amount: 200, unit: 'g' }], mergeExisting: true });
+  await api.markAllMyShoppingListItems(true);
+  await api.syncPurchasedMyGroceryToPantry({ overwriteIncompatible: false });
+  assert.deepEqual(calls.slice(5).map(call => new URL(call.url).pathname), [
+    '/api/v1/me/grocery/shopping-list/items/batch',
+    '/api/v1/me/grocery/shopping-list/mark-all',
+    '/api/v1/me/grocery/shopping-list/sync-purchased',
+  ]);
 });
 
 test('care booking and provider workspace methods use authenticated account routes and stable booking idempotency', async () => {

@@ -1,4 +1,5 @@
 const { validIdempotencyKey } = require('./meal-plan-repository');
+const { mergeQuantities } = require('../services/food-measurement');
 
 const LIST_COLUMNS = 'id,user_id,source_plan_id,request_key,is_current,created_at,updated_at';
 const ITEM_COLUMNS = 'id,list_id,food_id,name,amount,unit,purchased,source,catalog_version,created_at,updated_at';
@@ -105,6 +106,21 @@ function createAccountGroceryRepository() {
       return { list, replayed: false };
     },
 
+    async createManual({ db, userId, requestKey }) {
+      if (!validIdempotencyKey(requestKey)) throw new AccountGroceryRepositoryError('Cần Idempotency-Key dài 8–128 ký tự ASCII.', 400, 'INVALID_IDEMPOTENCY_KEY');
+      const replay = await existingRequest(db, userId, requestKey, null);
+      if (replay) return replay;
+      const { data, error } = await db.rpc('create_manual_shopping_list', { p_request_key: requestKey });
+      if (error) {
+        const concurrent = error.code === '23505' ? await existingRequest(db, userId, requestKey, null) : null;
+        if (concurrent) return concurrent;
+        throw mapRpcError(error);
+      }
+      const list = await loadList(db, await findList(db, userId, { id: typeof data === 'string' ? data : data?.id }));
+      if (!list) throw new AccountGroceryRepositoryError('Danh sách vừa tạo chưa thể tải lại.');
+      return { list, replayed: false };
+    },
+
     async addShoppingItem({ db, userId, item }) {
       let current = await getCurrent(db, userId);
       if (!current) {
@@ -128,6 +144,100 @@ function createAccountGroceryRepository() {
       if (error?.code === '54000') throw new AccountGroceryRepositoryError('Danh sách đã đạt giới hạn 100 nguyên liệu.', 409, 'SHOPPING_LIST_FULL');
       if (error) throw error;
       return toShoppingItem(data);
+    },
+
+    async upsertShoppingItems({ db, userId, items, mergeExisting = true, replaceIncompatible = false }) {
+      const current = await getCurrent(db, userId);
+      if (!current) throw new AccountGroceryRepositoryError('Hãy tạo danh sách đi chợ trước khi thêm nguyên liệu.', 409, 'SHOPPING_LIST_REQUIRED');
+      const existingByFoodId = new Map(current.items.map(row => [row.foodId, row]));
+      const savedItems = [];
+      const conflicts = [];
+
+      for (const item of items) {
+        const existing = existingByFoodId.get(item.foodId);
+        if (existing) {
+          if (!mergeExisting) {
+            throw new AccountGroceryRepositoryError('Thực phẩm đã có trong danh sách.', 409, 'SHOPPING_ITEM_EXISTS');
+          }
+          const merged = mergeQuantities(existing.amount, existing.unit, item.amount, item.unit);
+          if (!merged || (!merged.compatible && !replaceIncompatible)) {
+            conflicts.push({
+              itemId: existing.id,
+              foodId: item.foodId,
+              name: existing.name,
+              existingAmount: existing.amount,
+              existingUnit: existing.unit,
+              incomingAmount: item.amount,
+              incomingUnit: item.unit,
+            });
+            continue;
+          }
+          const { data, error } = await db.from('shopping_list_items')
+            .update({ amount: merged.amount, unit: merged.unit, purchased: false })
+            .eq('id', existing.id)
+            .eq('list_id', current.id)
+            .select(ITEM_COLUMNS)
+            .maybeSingle();
+          if (error) throw error;
+          const updated = toShoppingItem(data);
+          if (updated) {
+            savedItems.push(updated);
+            existingByFoodId.set(item.foodId, updated);
+          }
+          continue;
+        }
+
+        const { data, error } = await db.from('shopping_list_items').insert({
+          list_id: current.id,
+          food_id: item.foodId,
+          name: item.name,
+          amount: item.amount,
+          unit: item.unit,
+          purchased: false,
+          source: item.source,
+          catalog_version: item.catalogVersion,
+        }).select(ITEM_COLUMNS).single();
+        if (error?.code === '23505') throw new AccountGroceryRepositoryError('Thực phẩm đã có trong danh sách.', 409, 'SHOPPING_ITEM_EXISTS');
+        if (error?.code === '54000') throw new AccountGroceryRepositoryError('Danh sách đã đạt giới hạn 100 nguyên liệu.', 409, 'SHOPPING_LIST_FULL');
+        if (error) throw error;
+        const created = toShoppingItem(data);
+        if (created) {
+          savedItems.push(created);
+          existingByFoodId.set(item.foodId, created);
+        }
+      }
+
+      return { items: savedItems, conflicts, list: await getCurrent(db, userId) };
+    },
+
+    async markAllShoppingItems({ db, userId, purchased }) {
+      const current = await getCurrent(db, userId);
+      if (!current) return null;
+      if (current.items.length > 0) {
+        const { error } = await db.from('shopping_list_items')
+          .update({ purchased })
+          .eq('list_id', current.id)
+          .select(ITEM_COLUMNS);
+        if (error) throw error;
+      }
+      return { list: await getCurrent(db, userId) };
+    },
+
+    async syncPurchasedToPantry({ db, userId, overwriteIncompatible = false }) {
+      const { data, error } = await db.rpc('sync_purchased_shopping_items_to_pantry', {
+        p_overwrite_incompatible: Boolean(overwriteIncompatible),
+      });
+      if (error) throw mapRpcError(error);
+      const [list, pantry] = await Promise.all([
+        getCurrent(db, userId),
+        this.listPantry({ db, userId, limit: 100, offset: 0 }),
+      ]);
+      return {
+        syncedCount: Number(data?.syncedCount) || 0,
+        skippedConflicts: Array.isArray(data?.skippedConflicts) ? data.skippedConflicts : [],
+        list,
+        pantry,
+      };
     },
 
     async updateShoppingItem({ db, userId, itemId, patch }) {

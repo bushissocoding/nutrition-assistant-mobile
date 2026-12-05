@@ -45,7 +45,7 @@ function fixture() {
   return {
     id: 'entry-1',
     foodId: 'synthetic-test-source:12345', foodName: 'Beans, cooked', portion: { amount: 100, unit: 'g' },
-    mealType: 'LUNCH', consumedAt: '2026-11-24T05:15:00.000Z', timeZone: 'Asia/Saigon', notes: null,
+    mealType: 'LUNCH', foodPriceVnd: 24000, mealSource: 'eat_out', consumedAt: '2026-11-24T05:15:00.000Z', timeZone: 'Asia/Saigon', notes: null,
     nutrients: { energyKcal: 127, proteinG: 8.7, carbohydrateG: 22.8, fatG: 0.5, fiberG: null, sodiumMg: 2 },
     source: { id: 'synthetic-test-source', recordId: '12345', edition: '2025-04-01' },
     catalogVersion: 'synthetic-test-v1', foodSnapshot: { id: 'synthetic-test-source:12345', name: 'Beans, cooked' },
@@ -60,6 +60,10 @@ test('account diary create writes verified owner and saved source snapshot; retr
   const replay = await repo.replay({ db, userId: 'synthetic-user-a', requestKey: 'diary-intent-001', input });
   assert.equal(db.rows[0].user_id, 'synthetic-user-a');
   assert.equal(created.item.source.recordId, '12345');
+  assert.equal(created.item.foodPriceVnd, 24000);
+  assert.equal(created.item.mealSource, 'eat_out');
+  assert.equal(db.rows[0].food_price_vnd, 24000);
+  assert.equal(db.rows[0].meal_source, 'eat_out');
   assert.equal(replay.item.id, created.item.id);
   assert.equal(replay.replayed, true);
   assert.equal(db.rows.length, 1);
@@ -97,4 +101,12 @@ test('account meal diary migration scopes reads/writes and retains retry keys wi
   assert.match(migration, /for insert to authenticated with check \(user_id = \(select auth\.uid\(\)\)\)/i);
   assert.match(migration, /for update to authenticated using \(user_id = \(select auth\.uid\(\)\)\) with check \(user_id = \(select auth\.uid\(\)\)\)/i);
   assert.match(migration, /deleted_at timestamptz/i);
+});
+
+test('account diary spending migration limits stored prices and meal source values', () => {
+  const migration = fs.readFileSync(path.join(__dirname, '../../supabase/migrations/202612050001_account_meal_entry_spending.sql'), 'utf8');
+  assert.match(migration, /food_price_vnd integer check \(food_price_vnd is null or food_price_vnd between 0 and 100000000\)/i);
+  assert.match(migration, /meal_source text check \(meal_source is null or meal_source in \('eat_out', 'home_cooked'\)\)/i);
+  assert.match(migration, /grant insert \(food_price_vnd, meal_source\).*authenticated/i);
+  assert.match(migration, /grant update \(food_price_vnd, meal_source\).*authenticated/i);
 });

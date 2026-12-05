@@ -4,18 +4,20 @@ import PersonalizationScreen from './PersonalizationScreen';
 import { api } from '../../services/api';
 import * as ImagePicker from 'expo-image-picker';
 import { recognizeLabImage } from '../../services/health-record-ocr';
+import { clearHospitalDietCache } from '../profile/hospital-diet-display';
 
-jest.mock('../../services/api', () => ({ api: { getMyPersonalization: jest.fn(), saveMyPersonalization: jest.fn(), saveMyHealthRecord: jest.fn(), uploadMyHealthRecordSource: jest.fn() } }));
+jest.mock('../../services/api', () => ({ api: { getMyPersonalization: jest.fn(), saveMyPersonalization: jest.fn(), saveMyHealthRecord: jest.fn(), uploadMyHealthRecordSource: jest.fn(), searchDatasetHospitalDiets: jest.fn() } }));
 jest.mock('expo-image-picker', () => ({
   requestCameraPermissionsAsync: jest.fn(), launchCameraAsync: jest.fn(), launchImageLibraryAsync: jest.fn(),
   UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' },
 }));
 jest.mock('../../services/health-record-ocr', () => ({ recognizeLabImage: jest.fn() }));
 
-const profile = { username: 'patient', mode: 'healthy', age: 30, heightCm: 170, weightKg: 70, gender: 'unspecified', activityLevel: 'moderate', conditionType: 'unspecified', allergies: [], hardLimits: {} };
+const profile = { username: 'patient', mode: 'patient', age: 30, heightCm: 170, weightKg: 70, gender: 'unspecified', activityLevel: 'moderate', conditionType: 'unspecified', hospitalDietCode: 'DD01-X', allergies: [], hardLimits: {} };
 
 beforeEach(() => {
   jest.clearAllMocks();
+  clearHospitalDietCache();
   api.getMyPersonalization.mockResolvedValue({ preferences: { dietaryVariety: 'balanced', foodPreferences: ['Vietnamese'], allergyReminder: true, trackConfirmedTargets: false, updatedAt: '2026-11-24T00:00:00.000Z' } });
   api.saveMyPersonalization.mockImplementation(async preferences => ({ preferences: { ...preferences, updatedAt: '2026-11-25T00:00:00.000Z' } }));
   ImagePicker.launchImageLibraryAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///lab.jpg', fileName: 'panel.jpg', fileSize: 1024, mimeType: 'image/jpeg' }] });
@@ -24,7 +26,18 @@ beforeEach(() => {
   recognizeLabImage.mockResolvedValue({ candidates: [{ id: 'ocr-1', name: 'Glucose', value: '5.4', unit: 'mmol/L', referenceRange: '3.9–5.5', confirmed: false }] });
   api.saveMyHealthRecord.mockResolvedValue({ record: { id: 'record-1' } });
   api.uploadMyHealthRecordSource.mockResolvedValue({ record: { id: 'record-1', source: { available: true } } });
+  api.searchDatasetHospitalDiets.mockResolvedValue({ items: [] });
   global.fetch = jest.fn().mockResolvedValue({ async blob() { return new Blob(['jpeg'], { type: 'image/jpeg' }); } });
+});
+
+test('shows the selected disease name and localized condition fallback', async () => {
+  const diseaseName = 'Viêm cầu thận cấp, thể urê máu cao';
+  api.searchDatasetHospitalDiets.mockResolvedValueOnce({ items: [{ code: 'TN01-X', name: diseaseName, ageGroup: 'adult' }] });
+  const screen = render(<PersonalizationScreen profile={{ ...profile, conditionType: 'other', hospitalDietCode: 'TN01-X' }} />);
+  expect(await screen.findByText(diseaseName)).toBeTruthy();
+
+  const fallbackScreen = render(<PersonalizationScreen profile={{ ...profile, conditionType: 'unspecified', hospitalDietCode: null }} />);
+  expect(fallbackScreen.getByText('Chưa khai báo')).toBeTruthy();
 });
 
 test('loads and saves account personalization without sending server timestamps', async () => {
@@ -33,11 +46,20 @@ test('loads and saves account personalization without sending server timestamps'
   fireEvent.press(screen.getByRole('button', { name: 'Đa dạng' }));
   fireEvent.press(screen.getByRole('button', { name: 'Ăn chay' }));
   fireEvent.press(screen.getByRole('switch', { name: 'Nhắc kiểm tra thành phần gây dị ứng' }));
+  fireEvent.changeText(screen.getByLabelText('Ngân sách tháng (đồng)'), '5200000');
   fireEvent.press(screen.getByRole('button', { name: 'Lưu lựa chọn' }));
 
-  await waitFor(() => expect(api.saveMyPersonalization).toHaveBeenCalledWith({ dietaryVariety: 'varied', foodPreferences: ['Vietnamese', 'vegetarian'], allergyReminder: false, trackConfirmedTargets: false }));
+  await waitFor(() => expect(api.saveMyPersonalization).toHaveBeenCalledWith({ dietaryVariety: 'varied', foodPreferences: ['Vietnamese', 'vegetarian'], allergyReminder: false, trackConfirmedTargets: false, monthlyBudgetVnd: 5200000 }));
   expect(screen.getByText('Lựa chọn cá nhân hóa đã được lưu vào tài khoản.')).toBeTruthy();
   expect(api.getMyPersonalization).toHaveBeenCalledTimes(1);
+});
+
+test('requires a valid monthly budget amount before saving a typed value', async () => {
+  const screen = render(<PersonalizationScreen profile={profile} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Cân bằng' }).props.accessibilityState.selected).toBe(true));
+  fireEvent.changeText(screen.getByLabelText('Ngân sách tháng (đồng)'), '99999');
+  expect(screen.getByRole('button', { name: 'Lưu lựa chọn' }).props.accessibilityState.disabled).toBe(true);
+  expect(api.saveMyPersonalization).not.toHaveBeenCalled();
 });
 
 test('keeps edits visible and offers a retry after an account preference save failure', async () => {
@@ -64,6 +86,7 @@ test('shows account health profile and opens the real scan consent flow', () => 
   const screen = render(<PersonalizationScreen profile={profile} onEditProfile={onEditProfile} />);
   expect(screen.getByText('170 cm')).toBeTruthy();
   expect(screen.getByText('70 kg')).toBeTruthy();
+  expect(screen.getByText(/Mã chế độ ăn tham khảo do bạn chọn: DD01-X/)).toBeTruthy();
   fireEvent.press(screen.getByText('Chỉnh sửa hồ sơ sức khỏe'));
   expect(onEditProfile).toHaveBeenCalledTimes(1);
   fireEvent.press(screen.getByText('Thêm kết quả xét nghiệm'));

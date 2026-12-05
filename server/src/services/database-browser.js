@@ -1,11 +1,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { classifyFoodMeasurement } = require('./food-measurement');
 
 const DEFAULT_DATA_DIRECTORY = path.resolve(__dirname, '../../..', 'database/data');
 const NIN_URL = 'https://chuyentrang.viendinhduong.vn/viewfilenew/vi/thu-vien-sach-chuyen-nganh/189/1.html';
 const WINMART_URL = 'https://winmart.vn/';
 const NIN_LOOKUP_URL = 'https://viendinhduong.vn/vi/cong-cu-va-tien-ich/gia-tri-dinh-duong-thuc-pham';
+const NIN_IMAGE_PREFIX = '/storage/app/uploads/public/';
 const CORE_NUTRIENTS = Object.freeze({
   'nang-luong': { key: 'energyKcal', unit: 'kcal', max: 1000 },
   'chat-dam': { key: 'proteinG', unit: 'g', max: 100 },
@@ -137,7 +139,19 @@ const SNAPSHOT_MEAL_TEMPLATES = Object.freeze([
 ]);
 
 function sha256(bytes) {
-  return createHash('sha256').update(bytes).digest('hex');
+  const text = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes);
+  return createHash('sha256').update(text.replace(/\r\n/g, '\n'), 'utf8').digest('hex');
+}
+
+function safeNinImageUrl(value) {
+  if (typeof value !== 'string' || !value.startsWith(NIN_IMAGE_PREFIX) || value.startsWith('//') || value.includes('\\')) return null;
+  try {
+    const url = new URL(value, NIN_LOOKUP_URL);
+    if (url.origin !== new URL(NIN_LOOKUP_URL).origin || !url.pathname.startsWith(NIN_IMAGE_PREFIX)) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
 }
 
 function parseCsv(bytes) {
@@ -259,6 +273,18 @@ function readNutritionLinkedDataset(dataDirectory, relativePath, nutritionSnapsh
   return { bytes, document };
 }
 
+function readGeneratedDataset(dataDirectory, relativePath, nutritionSnapshot) {
+  const bytes = readBytes(dataDirectory, relativePath);
+  const document = JSON.parse(bytes.toString('utf8'));
+  if (document?.schemaVersion !== 1 || !Array.isArray(document.records)) {
+    throw new Error(`${relativePath} must be a version 1 generated dataset with a records array.`);
+  }
+  if (document.nutritionSnapshot !== nutritionSnapshot) {
+    throw new Error(`${relativePath} was generated from a different nutrition snapshot. Regenerate aligned food data.`);
+  }
+  return { bytes, document };
+}
+
 function validateAlignedRecords(records, nutrition, label, { onePerFood = false } = {}) {
   const validFoodIds = new Set(nutrition.map(food => food.id.replace(/^nin-/, '')));
   const seenIds = new Set();
@@ -283,6 +309,10 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
   const nutritionSnapshot = sha256(nutritionBytes);
   const recipeFile = readNutritionLinkedDataset(dataDirectory, 'recipe/food_recipes.json', nutritionSnapshot);
   const priceFile = readNutritionLinkedDataset(dataDirectory, 'price/food_prices.json', nutritionSnapshot);
+  const hospitalDietBytes = readBytes(dataDirectory, 'hospital-diets/hospital_diets.json');
+  const hospitalDietDocument = JSON.parse(hospitalDietBytes.toString('utf8'));
+  const hospitalDiets = hospitalDietDocument.records;
+  if (!Array.isArray(hospitalDiets)) throw new Error('Hospital diet dataset must contain a records array.');
   const nutritionSource = createSource(
     'vietnam-nin-lookup-scrape',
     'Viện Dinh dưỡng Quốc gia Việt Nam — bảng tra cứu được người dùng thu thập',
@@ -307,6 +337,14 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     'database/data/price/food_prices.json',
     'Khoảng giá có độ tin cậy thấp; không phải báo giá tại cửa hàng và không dùng để tính ngân sách.'
   );
+  const hospitalDietSource = createSource(
+    'hospital-diet-guidelines',
+    'Hướng dẫn chế độ ăn bệnh viện — dữ liệu khởi đầu chờ xác minh nguồn',
+    null,
+    sha256(hospitalDietBytes),
+    'database/data/hospital-diets/hospital_diets.json',
+    'Nguồn, mã provisional và hướng dẫn lâm sàng chưa được xác minh; chỉ dùng để tra cứu phát triển/kiểm thử.'
+  );
 
   const nutrition = nutritionRows.map((row, rowIndex) => ({
     id: `nin-${String(row.code || 'record').replace(/[^A-Za-z0-9._-]/g, '-')}-${rowIndex + 1}`,
@@ -317,7 +355,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     nameEnglish: typeof row.name_en === 'string' ? row.name_en : null,
     categoryId: row.category_id === undefined || row.category_id === null ? null : String(row.category_id),
     description: typeof row.description === 'string' ? row.description : '',
-    imageUrl: typeof row.image_url === 'string' ? row.image_url : null,
+    imageUrl: safeNinImageUrl(row.image_url ?? row.image),
     components: (Array.isArray(row.nutritional_components) ? row.nutritional_components : []).map(component => ({
       key: typeof component?.key === 'string' ? component.key : '',
       name: typeof component?.name === 'string' ? component.name : '',
@@ -379,7 +417,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     parent: 'Ước tính theo nhóm',
     slug: normalizeSearch(name).replace(/\s+/g, '-'),
   }));
-  const sources = [nutritionSource, recipeSource, priceSource, ...(winmartSource ? [winmartSource] : [])];
+  const sources = [nutritionSource, recipeSource, priceSource, hospitalDietSource, ...(winmartSource ? [winmartSource] : [])];
   const version = createHash('sha256').update(sources.map(source => `${source.id}:${source.snapshot}`).join('\n')).digest('hex').slice(0, 16);
   const index = Object.freeze({
     version: `local-${version}`,
@@ -391,14 +429,23 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
       exactPriceMatches: prices.filter(price => price.priceKind === 'observed-exact-name-match').length,
       priceEstimates: prices.filter(price => price.priceKind === 'category-estimate').length,
       priceCategories: priceCategories.length,
+      hospitalDiets: hospitalDiets.length,
+      hospitalDietExpectedTotal: hospitalDietDocument.expectedTotalCodes,
     },
     priceCategories,
+    hospitalDietGroups: [...new Map(hospitalDiets.map(record => [record.diseaseGroup, {
+      key: record.diseaseGroup,
+      label: record.diseaseGroupLabel,
+      count: hospitalDiets.filter(item => item.diseaseGroup === record.diseaseGroup).length,
+    }])).values()].sort((left, right) => left.key.localeCompare(right.key)),
     sources,
     notice: `Trong môi trường phát triển/kiểm thử, snapshot dinh dưỡng NIN hỗ trợ tra cứu, tính nhật ký theo gram và các mẫu thực đơn minh họa đủ 6 dưỡng chất. Có ${recipes.length.toLocaleString('vi-VN')} bản nháp công thức và ${priceRecords.filter(price => price.priceKind === 'category-estimate').length.toLocaleString('vi-VN')} khoảng giá ước tính theo nhóm (cùng ${prices.filter(price => price.priceKind === 'observed-exact-name-match').length.toLocaleString('vi-VN')} quan sát WinMart chưa rõ ngày chụp) chỉ để tham khảo, không dùng để tính dưỡng chất hoặc xét ngân sách.`,
   });
   const nutritionBySourceRecordId = new Map();
   const completeRecordIds = [];
   const incompleteRecordIds = [];
+  const catalogFoods = [];
+  const categoryCounts = new Map();
   for (const [rowIndex, row] of nutritionRows.entries()) {
     const browseRecord = nutrition[rowIndex];
     const recordId = browseRecord.id.replace(/^nin-/, '');
@@ -407,12 +454,18 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     const mapped = mapSnapshotNutrition(row.nutritional_components, sourceReference);
     const recipeRecord = recipeByFoodId.get(foodId) || null;
     const priceRecord = priceByFoodId.get(foodId) || null;
+    const measurement = classifyFoodMeasurement({
+      name: browseRecord.name,
+      nameEnglish: browseRecord.nameEnglish,
+      categoryId: browseRecord.categoryId,
+    });
     const foodRecord = {
       id: foodId,
       name: browseRecord.name,
       nameEnglish: browseRecord.nameEnglish,
       categoryId: browseRecord.categoryId,
-      category: priceRecord?.category || null,
+      category: priceRecord?.category || measurement.categoryLabel,
+      measurement,
       basis: { amount: 100, unit: 'g', ediblePortion: true },
       nutrition: { values: mapped.values },
       dataType: 'NIN online lookup snapshot',
@@ -459,6 +512,17 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
       mapped.values[key]?.status === 'reported' && Number.isFinite(mapped.values[key].value));
     if (hasAllCoreNutrients) completeRecordIds.push(recordId);
     else incompleteRecordIds.push(recordId);
+    catalogFoods.push({ browse: browseRecord, food: foodRecord });
+    const existingCategory = categoryCounts.get(measurement.group);
+    if (existingCategory) {
+      existingCategory.count += 1;
+    } else {
+      categoryCounts.set(measurement.group, {
+        key: measurement.group,
+        label: measurement.categoryLabel,
+        count: 1,
+      });
+    }
   }
   const orderedBrowseRecordIds = [...completeRecordIds, ...incompleteRecordIds];
 
@@ -610,13 +674,19 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
       priceReference: food.priceReference,
     };
   }
+  const catalogCategories = [...categoryCounts.values()].sort((left, right) => right.count - left.count);
 
   function search(collection, query, predicate = () => true) {
     const needle = normalizeSearch(query);
+    const ingredientValues = item => Array.isArray(item.ingredients)
+      ? item.ingredients.flatMap(ingredient => ingredient && typeof ingredient === 'object'
+        ? [ingredient.name, ingredient.nutritionFoodCode, ingredient.nutritionFoodId, ingredient.code]
+        : [ingredient])
+      : [item.ingredients];
     return collection.filter(item => predicate(item) && (!needle || normalizeSearch([
-      item.name, item.nameEnglish, item.code, item.sku, item.category, item.subcategory,
+      item.name, item.nameEnglish, item.code, item.sku, item.category, item.subcategory, item.diseaseGroupLabel,
       item.nutritionFoodCode, item.nutritionFoodId,
-      item.description, item.ingredients, ...(item.tags || []),
+      item.description, item.provenance?.section, ...ingredientValues(item), ...(item.tags || []),
     ].filter(Boolean).join(' ')).includes(needle)));
   }
 
@@ -643,7 +713,15 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
         enrichMeal: enrichPlannedMeal,
       });
     },
+    searchHospitalDiets(query, { category = '', conditionType = '' } = {}) {
+      const categoryKey = normalizeSearch(category);
+      return search(hospitalDiets, query, item => (!categoryKey
+        || normalizeSearch(item.diseaseGroup) === categoryKey
+        || normalizeSearch(item.diseaseGroupLabel) === categoryKey)
+        && (!conditionType || item.conditionTypes.includes(conditionType)));
+    },
     createNutritionFoodSource() {
+      const snapshotLimitations = ['Khẩu phần mặc định là 100 g phần ăn được theo cổng tra cứu của Viện; edition sách trong snapshot chưa xác định.', 'Dưỡng chất thiếu hoặc ngoài phạm vi kiểm tra hiển thị là chưa có dữ liệu; không được xem là 0.', 'Dữ liệu không xác nhận dị ứng hoặc thay thế tư vấn y tế; chỉ các mẫu cố định trong môi trường phát triển/kiểm thử mới dùng snapshot này để minh họa kế hoạch.'];
       return Object.freeze({
         async search(query, { page = 1 } = {}) {
           const matches = search(nutrition, query);
@@ -672,6 +750,37 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
             limitations: foodSourceLimitations,
           };
         },
+        async listCatalog({ query = '', category = '', page = 1, pageSize = FOOD_PAGE_SIZE } = {}) {
+          const needle = normalizeSearch(query);
+          const categoryNeedle = normalizeSearch(category);
+          const matches = catalogFoods.filter(({ browse, food }) => {
+            const categoryMatch = !categoryNeedle
+              || food.measurement.group === category
+              || normalizeSearch(food.measurement.categoryLabel) === categoryNeedle;
+            if (!categoryMatch) return false;
+            if (!needle) return true;
+            return normalizeSearch([
+              browse.name,
+              browse.nameEnglish,
+              browse.code,
+              food.category,
+            ].filter(Boolean).join(' ')).includes(needle);
+          });
+          const safePageSize = Math.max(1, Math.min(60, Number(pageSize) || FOOD_PAGE_SIZE));
+          const start = (page - 1) * safePageSize;
+          return {
+            items: matches.slice(start, start + safePageSize).map(entry => entry.food),
+            page,
+            pageSize: safePageSize,
+            count: matches.length,
+            totalCatalogCount: catalogFoods.length,
+            categories: catalogCategories,
+            catalogVersion: index.version,
+            environmentScope: index.environmentScope,
+            notice: index.notice,
+            limitations: snapshotLimitations,
+          };
+        },
         async getFood(recordId) {
           const food = nutritionBySourceRecordId.get(recordId);
           if (!food) {
@@ -686,4 +795,4 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
   });
 }
 
-module.exports = { DEFAULT_DATA_DIRECTORY, SNAPSHOT_MEAL_TEMPLATES, loadDatabaseBrowser, mapSnapshotNutrition, normalizeSearch, numberOrNull, parseCsv, readNutritionLinkedDataset, validateAlignedRecords };
+module.exports = { DEFAULT_DATA_DIRECTORY, SNAPSHOT_MEAL_TEMPLATES, loadDatabaseBrowser, mapSnapshotNutrition, normalizeSearch, numberOrNull, parseCsv, readGeneratedDataset, readNutritionLinkedDataset, safeNinImageUrl, sha256, validateAlignedRecords };

@@ -5,6 +5,7 @@ const { getLocalDateRange, sortAndPaginateEntries } = require('../services/meal-
 const {
   aggregateMealEntries,
   createAccountMealEntry,
+  createUserLabelFood,
   normalizeAccountMealEntryInput,
   updateAccountMealEntry,
 } = require('../services/account-meal-entries');
@@ -17,18 +18,36 @@ const { validIdempotencyKey } = require('../repositories/meal-plan-repository');
 const { sendFoodSourceError } = require('./sourced-foods');
 const { FoodSourceError, parseFoodId } = require('../services/food-source');
 
-const DISCLAIMER = 'Giá trị dinh dưỡng là ước tính tham khảo từ nguồn thực phẩm đã lưu tại thời điểm ghi nhận; đây không phải tư vấn y tế.';
+const DISCLAIMER = 'Giá trị dinh dưỡng là ước tính tham khảo; thông tin từ nhãn do người dùng nhập chưa được xác minh và đây không phải tư vấn y tế.';
 const MAX_DAILY_ROWS = 500;
 const MAX_REPORT_DAYS = 31;
 const MAX_REPORT_ROWS = 2000;
 
 function parseReportQuery(query) {
-  if (Object.keys(query).some(key => !['date', 'timeZone', 'days'].includes(key))) {
+  if (Object.keys(query).some(key => !['date', 'month', 'timeZone', 'days'].includes(key))) {
     const error = new Error('Truy vấn báo cáo có tham số không được hỗ trợ.');
     error.status = 400; error.code = 'VALIDATION_ERROR'; throw error;
   }
-  if (typeof query.date !== 'string' || typeof query.timeZone !== 'string') {
-    const error = new Error('Cần cung cấp date và timeZone để xem báo cáo.');
+  if (typeof query.timeZone !== 'string' || !query.timeZone.trim()) {
+    const error = new Error('Cần cung cấp timeZone để xem báo cáo.');
+    error.status = 400; error.code = 'VALIDATION_ERROR'; throw error;
+  }
+  if (query.month !== undefined) {
+    if (query.date !== undefined || query.days !== undefined || typeof query.month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(query.month)) {
+      const error = new Error('month phải có dạng YYYY-MM và không được kết hợp với date hoặc days.');
+      error.status = 400; error.code = 'VALIDATION_ERROR'; throw error;
+    }
+    const [year, month] = query.month.split('-').map(Number);
+    const lastDay = new Date(0);
+    lastDay.setUTCHours(0, 0, 0, 0);
+    lastDay.setUTCFullYear(year, month, 0);
+    const dates = Array.from({ length: lastDay.getUTCDate() }, (_, index) => `${query.month}-${String(index + 1).padStart(2, '0')}`);
+    const firstRange = getLocalDateRange(dates[0], query.timeZone);
+    const lastRange = getLocalDateRange(dates.at(-1), query.timeZone);
+    return { month: query.month, timeZone: query.timeZone, dates, start: firstRange.start, end: lastRange.end };
+  }
+  if (typeof query.date !== 'string') {
+    const error = new Error('Cần cung cấp date hoặc month để xem báo cáo.');
     error.status = 400; error.code = 'VALIDATION_ERROR'; throw error;
   }
   let days = 7;
@@ -88,7 +107,7 @@ function createAccountMealEntryRouter({ foodSource, repository = createAccountMe
     if (!validIdempotencyKey(requestKey)) return res.status(400).json({ error: 'Cần Idempotency-Key dài 8–128 ký tự ASCII.', code: 'INVALID_IDEMPOTENCY_KEY' });
     const replay = await repository.replay({ db: req.userDatabase, userId: req.auth.user.id, requestKey, input });
     if (replay) return res.json({ item: replay.item, disclaimer: DISCLAIMER });
-    const food = await resolveFood(foodSource, input.foodId);
+    const food = input.nutritionLabel ? createUserLabelFood(input.nutritionLabel) : await resolveFood(foodSource, input.foodId);
     const item = createAccountMealEntry(input, food, randomUUID());
     const result = await repository.create({ db: req.userDatabase, userId: req.auth.user.id, requestKey, input, item });
     return res.status(result.replayed ? 200 : 201).json({ item: result.item, disclaimer: DISCLAIMER });
@@ -120,7 +139,7 @@ function createAccountMealEntryRouter({ foodSource, repository = createAccountMe
     const current = await repository.get({ db: req.userDatabase, userId: req.auth.user.id, id: req.params.id });
     if (!current) return res.status(404).json({ error: 'Không tìm thấy bản ghi nhật ký.', code: 'MEAL_ENTRY_NOT_FOUND' });
     const input = normalizeAccountMealEntryInput(req.body);
-    const food = await resolveFood(foodSource, input.foodId);
+    const food = input.nutritionLabel ? createUserLabelFood(input.nutritionLabel) : await resolveFood(foodSource, input.foodId);
     const item = updateAccountMealEntry(current, input, food);
     const updated = await repository.update({ db: req.userDatabase, userId: req.auth.user.id, id: req.params.id, item });
     if (!updated) return res.status(404).json({ error: 'Không tìm thấy bản ghi nhật ký.', code: 'MEAL_ENTRY_NOT_FOUND' });

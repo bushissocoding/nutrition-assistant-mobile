@@ -24,10 +24,20 @@ function monthKey(year, month) {
   return `${year}-${String(month).padStart(2, '0')}`;
 }
 
+function formatWeekdayLabel(date, weekday = 'short') {
+  return new Intl.DateTimeFormat('vi-VN', { weekday }).format(date);
+}
+
+function formatDateLabel(value) {
+  const parsed = parseDateKey(value);
+  if (!parsed) return '';
+  const [year, month, day] = parsed.split('-').map(Number);
+  return `${day} tháng ${month} năm ${year}`;
+}
+
 function monthLabel(key) {
   const [year, month] = key.split('-').map(Number);
-  const name = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)));
-  return `${name}-${year}`;
+  return new Intl.DateTimeFormat('vi-VN', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)));
 }
 
 function getAccountMonthOptions(createdAt, today = new Date()) {
@@ -45,36 +55,16 @@ function getAccountMonthOptions(createdAt, today = new Date()) {
   return options;
 }
 
-function getMonthDateOptions(key, createdAt, today = new Date()) {
+function getMonthDateOptions(key, _createdAt, today = new Date()) {
   const selectedMonth = parseMonth(key);
   if (!selectedMonth) return [];
-  const todayKey = localDateKey(today);
-  const todayMonth = parseMonth(todayKey);
+  const todayMonth = parseMonth(localDateKey(today));
   if (selectedMonth.year > todayMonth.year || (selectedMonth.year === todayMonth.year && selectedMonth.month > todayMonth.month)) return [];
 
-  const firstOfMonth = `${key}-01`;
-  const lastDay = new Date(selectedMonth.year, selectedMonth.month, 0).getDate();
-  const lastOfMonth = `${key}-${String(lastDay).padStart(2, '0')}`;
-  const accountDate = parseDateKey(createdAt);
-  const accountMonth = accountDate ? parseMonth(accountDate) : null;
-  const start = accountMonth?.year === selectedMonth.year && accountMonth.month === selectedMonth.month && accountDate > firstOfMonth
-    ? accountDate
-    : firstOfMonth;
-  const end = selectedMonth.year === todayMonth.year && selectedMonth.month === todayMonth.month && todayKey < lastOfMonth
-    ? todayKey
-    : lastOfMonth;
-  if (start > end) return [];
-
-  const dates = [];
-  const startParts = start.split('-').map(Number);
-  const endParts = end.split('-').map(Number);
-  const cursor = new Date(startParts[0], startParts[1] - 1, startParts[2]);
-  const endDate = new Date(endParts[0], endParts[1] - 1, endParts[2]);
-  while (cursor <= endDate) {
-    dates.push(localDateKey(cursor));
-    cursor.setDate(cursor.getDate() + 1);
-  }
-  return dates;
+  const monthLastDay = new Date(selectedMonth.year, selectedMonth.month, 0).getDate();
+  const isCurrentMonth = selectedMonth.year === todayMonth.year && selectedMonth.month === todayMonth.month;
+  const lastDay = isCurrentMonth ? Math.min(monthLastDay, today.getDate()) : monthLastDay;
+  return Array.from({ length: lastDay }, (_, index) => `${key}-${String(index + 1).padStart(2, '0')}`);
 }
 
 function getDateInMonth(key, referenceDate, createdAt, today = new Date()) {
@@ -90,4 +80,4 @@ function getDateInMonth(key, referenceDate, createdAt, today = new Date()) {
   return candidate;
 }
 
-module.exports = { getAccountMonthOptions, getDateInMonth, getMonthDateOptions, monthLabel };
+module.exports = { formatDateLabel, formatWeekdayLabel, getAccountMonthOptions, getDateInMonth, getMonthDateOptions, monthLabel };

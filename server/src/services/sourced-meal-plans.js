@@ -1,4 +1,4 @@
-const { PENDING_DATASET_MESSAGE } = require('./food-source');
+const { PENDING_DATASET_MESSAGE, parseFoodId } = require('./food-source');
 const { generatePlan, validateMealPlanRequest } = require('./meal-planner');
 
 function normalizeMatch(value) {
@@ -72,14 +72,15 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
 
   let request;
   try {
-    const allowedFields = ['contractVersion', 'preferences', 'dietaryVariety'];
+    const allowedFields = ['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd'];
     if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !allowedFields.includes(key))) {
-      return unavailable('INVALID_MEAL_PLAN_REQUEST', 'Kế hoạch chỉ nhận sở thích và phiên bản yêu cầu; chỉ tiêu được lấy từ hồ sơ tài khoản.', currentCatalogVersion);
+      return unavailable('INVALID_MEAL_PLAN_REQUEST', 'Kế hoạch chỉ nhận sở thích, ngân sách theo ngày và phiên bản yêu cầu; dị ứng/giới hạn lấy từ hồ sơ tài khoản.', currentCatalogVersion);
     }
     request = validateMealPlanRequest({
       contractVersion: input.contractVersion,
       preferences: input.preferences,
       dietaryVariety: input.dietaryVariety,
+      budgetVnd: input.budgetVnd,
       allergies,
       hardLimits: profile.mode === 'patient' ? profile.hard_limits : {},
     }, { foods: [] });
@@ -124,12 +125,15 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
     let search;
     try { search = await foodSource.search(query, { page: 1 }); }
     catch { return unavailable('FOOD_SOURCE_UNAVAILABLE', PENDING_DATASET_MESSAGE, currentCatalogVersion); }
-    const exact = (search.items || []).filter(item => normalizeMatch(item.name) === normalizeMatch(query));
+    const searchItems = Array.isArray(search?.items) ? search.items : [];
+    const exact = searchItems.filter(item => item && typeof item === 'object' && normalizeMatch(item.name) === normalizeMatch(query));
     if (exact.length !== 1) return unavailable('FOOD_MATCH_UNVERIFIED', 'Không tìm thấy một bản ghi duy nhất khớp với thành phần mẫu.', currentCatalogVersion);
+    const recordId = exact[0].recordId || exact[0].source?.recordId || parseFoodId(exact[0].id)?.recordId;
+    if (typeof recordId !== 'string' || !recordId.trim()) return unavailable('FOOD_MATCH_UNVERIFIED', 'Bản ghi tìm thấy không có mã tra cứu hợp lệ.', currentCatalogVersion);
     let detail;
-    try { detail = await foodSource.getFood(exact[0].recordId); }
+    try { detail = await foodSource.getFood(recordId); }
     catch { return unavailable('FOOD_SOURCE_UNAVAILABLE', PENDING_DATASET_MESSAGE, currentCatalogVersion); }
-    if (detail.id !== exact[0].id || detail.catalogVersion !== currentCatalogVersion) return unavailable('FOOD_SOURCE_UNAVAILABLE', 'Chi tiết thực phẩm không khớp với bản ghi đã tìm thấy.', currentCatalogVersion);
+    if (!detail || detail.id !== exact[0].id || detail.catalogVersion !== currentCatalogVersion) return unavailable('FOOD_SOURCE_UNAVAILABLE', 'Chi tiết thực phẩm không khớp với bản ghi đã tìm thấy.', currentCatalogVersion);
     const food = toPlannerFood(templateFood, detail);
     if (!food) return unavailable('NUTRIENT_DATA_UNAVAILABLE', 'Bản ghi nguồn chưa có bảng dưỡng chất hợp lệ.', currentCatalogVersion);
     sourcedFoods.push(food);

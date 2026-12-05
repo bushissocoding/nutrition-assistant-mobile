@@ -101,6 +101,15 @@ test('development snapshot supports source search and deterministic calculations
     assert.equal(calculationBody.items[0].nutrients.carbohydrateG, null);
     assert.match(calculationBody.disclaimer, /phát triển/);
 
+    const catalogRes = await fetch(`${base}/foods/catalog?category=fruit&page=1&pageSize=10`);
+    assert.equal(catalogRes.status, 200);
+    const catalogBody = await catalogRes.json();
+    assert.equal(catalogBody.totalCatalogCount, 1024);
+    assert.ok(Array.isArray(catalogBody.categories) && catalogBody.categories.length > 0);
+    assert.ok(catalogBody.items.length > 0 && catalogBody.items.length <= 10);
+    assert.equal(catalogBody.items[0].measurement.group, 'fruit');
+    assert.deepEqual(catalogBody.items[0].measurement.allowedUnits, ['kg', 'g', 'piece', 'pack']);
+
     const browse = await fetch(`${base}/foods/browse?page=1`);
     const browseBody = await browse.json();
     assert.equal(browse.status, 200);
