@@ -43,7 +43,7 @@ test('meal planner returns complete portions, daily totals and traceable source 
   assert.equal(result.estimatedCostVnd, null);
   assert.ok(result.warnings.some(warning => warning.code === 'PRICE_DATA_UNAVAILABLE'));
   assert.equal(result.metadata.catalogVersion, catalog.version);
-  assert.equal(result.metadata.algorithmVersion, 'meal-planner-v2');
+  assert.equal(result.metadata.algorithmVersion, 'meal-planner-v3');
   assert.equal(result.metadata.nutrientUnits.sodiumMg, 'mg');
   assert.ok(mealTemplates.every(template => !Object.hasOwn(template, 'estimatedCostVnd') && template.price.status === 'missing'));
 
@@ -92,10 +92,40 @@ test('meal planner excludes declared allergens and can choose a safe alternative
 });
 
 test('planner fails closed when the declared allergen is not covered by the catalog', () => {
-  const result = generatePlan({ foods, mealTemplates, catalog, allergies: ['đậu phộng'] });
+  const result = generatePlan({ foods, mealTemplates, catalog, allergies: ['lupin'] });
   assert.equal(result.status, 'unavailable');
   assert.equal(result.unavailability.code, 'ALLERGEN_NOT_COVERED');
   assert.deepEqual(result.plan, []);
+});
+
+test('planner treats missing allergen coverage as unavailable and uses may-contain/cross-contact as hard exclusions', () => {
+  const missingCoverageFoods = foods.map(food => food.id === 'rice-steamed'
+    ? { ...food, allergens: [], allergenEvidence: { status: 'unknown', coveredAllergens: [], contains: [], mayContain: [], crossContactRisks: [] } }
+    : food);
+  const missingCoverage = generatePlan({ foods: missingCoverageFoods, mealTemplates, catalog, allergies: ['cá'] });
+  assert.equal(missingCoverage.status, 'unavailable');
+  assert.equal(missingCoverage.unavailability.code, 'ALLERGEN_DATA_UNAVAILABLE');
+  assert.deepEqual(missingCoverage.plan, []);
+
+  const safeLunch = {
+    ...mealTemplates.find(meal => meal.slot === 'Bữa trưa'),
+    id: 'test-safe-lunch',
+    name: 'Synthetic lunch without tofu',
+    items: [
+      { foodId: 'rice-steamed', grams: 150 },
+      { foodId: 'chicken-breast', grams: 100 },
+      { foodId: 'pumpkin', grams: 100 },
+    ],
+  };
+  for (const riskField of ['mayContain', 'crossContactRisks']) {
+    const riskFoods = foods.map(food => food.id === 'tofu-firm'
+      ? { ...food, allergens: [], allergenEvidence: { ...food.allergenEvidence, contains: [], [riskField]: ['peanuts'] } }
+      : food);
+    const result = generatePlan({ foods: riskFoods, mealTemplates: [...mealTemplates, safeLunch], catalog, allergies: ['peanuts'] });
+    assert.equal(result.status, 'feasible', riskField);
+    assert.ok(result.constraintsApplied.excludedFoodIds.includes('tofu-firm'), riskField);
+    assert.ok(result.plan.every(meal => meal.portions.every(portion => portion.foodId !== 'tofu-firm')), riskField);
+  }
 });
 
 test('budget cannot be evaluated using unproven template estimates', () => {

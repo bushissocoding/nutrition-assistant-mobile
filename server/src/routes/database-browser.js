@@ -48,13 +48,16 @@ function createDatabaseBrowserRouter(databaseBrowser) {
     ['/nutrition', 'searchNutrition'],
     ['/recipes', 'searchRecipes'],
     ['/prices', 'searchPrices'],
+    ['/ingredients', 'searchIngredients'],
   ]) {
     router.get(route, (req, res) => {
       try {
         const options = parseListQuery(req.query);
         const matches = method === 'searchPrices'
           ? databaseBrowser[method](options.query, options.category)
-          : databaseBrowser[method](options.query);
+          : method === 'searchIngredients'
+            ? databaseBrowser[method](options.query).filter(item => !options.category || item.measurement?.group === options.category || item.category === options.category)
+            : databaseBrowser[method](options.query);
         const items = matches.slice(options.offset, options.offset + options.limit);
         return res.json({
           items,
@@ -62,6 +65,17 @@ function createDatabaseBrowserRouter(databaseBrowser) {
           pagination: { limit: options.limit, offset: options.offset, total: matches.length, hasMore: options.offset + items.length < matches.length },
           catalogVersion: databaseBrowser.index.version,
           disclaimer: databaseBrowser.index.notice,
+          ...(method === 'searchIngredients' ? {
+            totalCatalogCount: databaseBrowser.index.counts.groceryIngredients,
+            categories: [...new Map(databaseBrowser.searchIngredients('').map(item => [item.measurement.group, {
+              key: item.measurement.group,
+              label: item.measurement.categoryLabel,
+            }])).values()].map(category => ({
+              ...category,
+              count: databaseBrowser.searchIngredients('').filter(item => item.measurement.group === category.key).length,
+            })).sort((left, right) => left.label.localeCompare(right.label, 'vi')),
+            sourceNotice: 'Tên và đơn vị lấy từ bản nháp công thức CC BY 4.0; dữ liệu chưa được thẩm định, không dùng để tính dinh dưỡng. Nhãn ghép hoặc lựa chọn tùy ý vẫn được giữ nguyên nguồn nhưng chưa thể chọn mua vì không có lượng riêng cho từng thành phần.',
+          } : {}),
         });
       } catch (error) { return sendError(res, error); }
     });

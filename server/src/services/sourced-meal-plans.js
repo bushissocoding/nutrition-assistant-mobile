@@ -24,7 +24,7 @@ function unavailable(code, message, catalogVersion = null) {
     warnings: [],
     unavailability: { code, message },
     disclaimer: 'Không tạo được kế hoạch từ dữ liệu có nguồn đầy đủ. Nội dung không phải tư vấn y khoa.',
-    metadata: { catalogVersion, algorithmVersion: 'meal-planner-v2', nutrientUnits: {} },
+    metadata: { catalogVersion, algorithmVersion: 'meal-planner-v3', nutrientUnits: {} },
   };
 }
 
@@ -40,7 +40,18 @@ function toPlannerFood(templateFood, sourcedFood) {
     name: sourcedFood.name,
     aliases: [],
     category: templateFood.category,
-    allergens: [],
+    allergens: Array.isArray(sourcedFood.allergens) ? sourcedFood.allergens : [],
+    mayContainAllergens: Array.isArray(sourcedFood.mayContainAllergens) ? sourcedFood.mayContainAllergens : [],
+    crossContactAllergens: Array.isArray(sourcedFood.crossContactAllergens) ? sourcedFood.crossContactAllergens : [],
+    allergenEvidence: sourcedFood.allergenEvidence || {
+      status: 'unknown',
+      crossContactStatus: 'unknown',
+      coveredAllergens: [],
+      contains: [],
+      mayContain: [],
+      crossContactRisks: [],
+      note: 'Nguồn thực phẩm chưa cung cấp đánh giá dị ứng hoặc nhiễm chéo.',
+    },
     tags: templateFood.tags || [],
     preparation: templateFood.preparation,
     serving: { amount: 100, unit: 'g', household: '', conversions: [] },
@@ -68,7 +79,6 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
     return unavailable('FOOD_SOURCE_UNAVAILABLE', PENDING_DATASET_MESSAGE, currentCatalogVersion);
   }
   const allergies = Array.isArray(profile.allergies) ? profile.allergies : [];
-  if (allergies.length) return unavailable('ALLERGEN_COVERAGE_UNAVAILABLE', 'Nguồn thực phẩm chưa xác minh đầy đủ thành phần gây dị ứng hoặc nhiễm chéo; chưa tạo kế hoạch.', currentCatalogVersion);
 
   let request;
   try {
@@ -103,10 +113,17 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
     result.metadata.catalogVersion = currentCatalogVersion;
     result.metadata.profileUpdatedAt = profile.updated_at || null;
     result.metadata.environmentScope = 'development-and-test-only';
+    result.metadata.allergenEvidenceMode = 'synthetic-demo';
+    if (allergies.length) {
+      result.warnings = [
+        ...(result.warnings || []),
+        { code: 'ALLERGEN_EVIDENCE_SYNTHETIC', message: 'Đã lọc theo fixture dị ứng tổng hợp cho đồ án; kết quả không xác nhận an toàn khi ăn.' },
+      ];
+    }
     result.limitations = [
       ...(result.limitations || []),
       'Thực đơn minh họa được tạo từ các bản ghi đủ 6 dưỡng chất cốt lõi trong snapshot cục bộ (chỉ bật trong môi trường phát triển/kiểm thử).',
-      'Nguồn dữ liệu không xác nhận nhiễm chéo dị ứng; không dùng kế hoạch này để điều trị bệnh.',
+      'Lọc dị ứng dùng fixture tổng hợp để minh họa luồng phần mềm; không dựa trên nhãn, hồ sơ nhà sản xuất, xét nghiệm hoặc thẩm định y tế, và không xác nhận an toàn khi ăn.',
       'Hướng dẫn nấu là bản nháp minh họa và khoảng giá chỉ để tham khảo theo nhóm, không dùng để tính dưỡng chất hoặc xét ngân sách.',
     ];
     return result;

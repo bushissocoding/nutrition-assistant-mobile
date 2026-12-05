@@ -38,7 +38,7 @@ const generatedPlan = {
   ],
   dailyTotals: { energyKcal: 430, proteinG: 12.7, carbohydrateG: 73.2, fatG: 8.3, fiberG: 5.5 },
   limitations: ['Gợi ý demo; không phải tư vấn điều trị.'],
-  metadata: { catalogVersion: 'catalog-1', algorithmVersion: 'meal-planner-v2' },
+  metadata: { catalogVersion: 'catalog-1', algorithmVersion: 'meal-planner-v3' },
 };
 const persistedPlan = {
   ...generatedPlan,
@@ -371,7 +371,7 @@ test('shows sourced reference prices on generated meals and their recipe details
     plan: [{
       ...persistedPlan.plan[0],
       preparationTimeMinutes: 25,
-      referencePriceSummary: { lowVnd: 15000, highVnd: 26000, unit: 'VND', budgetEligible: false },
+      referencePriceSummary: { lowVnd: 15000, midpointVnd: 20500, highVnd: 26000, unit: 'VND', budgetEligible: true },
     }],
   };
   api.createMyMealPlan.mockResolvedValue(planWithReferencePrice);
@@ -380,11 +380,11 @@ test('shows sourced reference prices on generated meals and their recipe details
   await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo và lưu thực đơn' }).props.accessibilityState.disabled).toBe(false));
   await pressButton(screen, 'Tạo và lưu thực đơn');
   await screen.findByText('Thực đơn đã được lưu trên máy chủ.');
-  await waitFor(() => expect(screen.getAllByText(/Ước tính tham khảo: 15\.000–26\.000 ₫/).length).toBeGreaterThan(0));
+  await waitFor(() => expect(screen.getAllByText(/Ước tính theo nhóm: 15\.000–26\.000 ₫ · midpoint dùng để xét ngân sách prototype/).length).toBeGreaterThan(0));
 
   const mealName = planWithReferencePrice.plan[0].name;
   fireEvent.press(screen.getByRole('button', { name: `Xem công thức ${mealName}` }));
-  expect(screen.getByText(/Ước tính tham khảo: 15\.000–26\.000 ₫/)).toBeTruthy();
+  expect(screen.getByText(/Ước tính theo nhóm: 15\.000–26\.000 ₫ · midpoint dùng để xét ngân sách prototype/)).toBeTruthy();
 });
 
 test('keeps the example labeled when the server cannot produce a source-verified plan', async () => {
@@ -400,5 +400,21 @@ test('keeps the example labeled when the server cannot produce a source-verified
 
   expect(screen.getByRole('alert')).toHaveTextContent('Nguồn thực phẩm chưa sẵn sàng.');
   expect(screen.getByText('Thực đơn đang xem chỉ là minh họa trên thiết bị; chưa được tạo hoặc lưu trên máy chủ.')).toBeTruthy();
+  expect(screen.getByText(/Dữ liệu dị ứng của bản demo là dữ liệu tổng hợp/)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Xem công thức Trứng và bánh mì' })).toBeTruthy();
+});
+
+test('shows the planner reason when profile constraints leave no feasible plan', async () => {
+  api.createMyMealPlan.mockResolvedValue({
+    status: 'infeasible',
+    planFeasible: false,
+    plan: [],
+    infeasibility: { code: 'HARD_CONSTRAINTS_UNSATISFIABLE', message: 'Không có tổ hợp món phù hợp với các giới hạn đã khai báo.' },
+  });
+  const screen = render(<MealPlanScreen profile={profile} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo và lưu thực đơn' }).props.accessibilityState.disabled).toBe(false));
+  await pressButton(screen, 'Tạo và lưu thực đơn');
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Không có tổ hợp món phù hợp với các giới hạn đã khai báo.');
+  expect(screen.getByText('Thực đơn đang xem chỉ là minh họa trên thiết bị; chưa được tạo hoặc lưu trên máy chủ.')).toBeTruthy();
 });

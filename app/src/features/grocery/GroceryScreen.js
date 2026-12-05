@@ -375,6 +375,7 @@ export default function GroceryScreen({
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogLoadingMore, setCatalogLoadingMore] = useState(false);
   const [catalogError, setCatalogError] = useState('');
+  const [catalogNotice, setCatalogNotice] = useState('');
   const [selectedFood, setSelectedFood] = useState(null);
   const [pantryAmount, setPantryAmount] = useState('100');
   const [pantryUnit, setPantryUnit] = useState('g');
@@ -489,7 +490,9 @@ export default function GroceryScreen({
     else setCatalogLoading(true);
     setCatalogError('');
     try {
-      const result = typeof api.browseFoodCatalog === 'function'
+      const result = typeof api.browseIngredientCatalog === 'function'
+        ? await api.browseIngredientCatalog({ query: query.trim(), category, page, pageSize: 20 })
+        : typeof api.browseFoodCatalog === 'function'
         ? await api.browseFoodCatalog({ query: query.trim(), category, page, pageSize: 20 })
         : await api.searchSourcedFoods(query.trim(), { page });
       if (catalogRequestId.current !== requestSeq) return;
@@ -498,6 +501,7 @@ export default function GroceryScreen({
       setCatalogPage(page);
       setCatalogCount(Number.isSafeInteger(result?.count) ? result.count : items.length);
       if (Number.isSafeInteger(result?.totalCatalogCount)) setCatalogTotalCount(result.totalCatalogCount);
+      setCatalogNotice(typeof result?.sourceNotice === 'string' ? result.sourceNotice : '');
       if (Array.isArray(result?.categories) && result.categories.length) {
         setCatalogCategories(result.categories);
       }
@@ -1617,6 +1621,7 @@ export default function GroceryScreen({
         catalogLoading={catalogLoading}
         catalogLoadingMore={catalogLoadingMore}
         catalogError={catalogError}
+        catalogNotice={catalogNotice}
         selectedFood={selectedFood}
         onSelectFood={handleSelectFood}
         amount={pantryAmount}

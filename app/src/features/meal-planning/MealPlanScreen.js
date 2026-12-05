@@ -151,7 +151,10 @@ function referencePriceText(summary) {
   if (!summary || !Number.isFinite(summary.lowVnd) || !Number.isFinite(summary.highVnd)) return '';
   const low = Math.round(summary.lowVnd).toLocaleString('vi-VN');
   const high = Math.round(summary.highVnd).toLocaleString('vi-VN');
-  return `Ước tính tham khảo: ${low}–${high} ₫ · không phải báo giá, không tính ngân sách`;
+  const budgetLabel = summary.budgetEligible
+    ? 'midpoint dùng để xét ngân sách prototype'
+    : 'không dùng để xét ngân sách';
+  return `Ước tính theo nhóm: ${low}–${high} ₫ · ${budgetLabel}, không phải báo giá cửa hàng`;
 }
 
 function mealIllustration(meal) {
@@ -513,7 +516,7 @@ export default function MealPlanScreen({
     try {
       const saved = await api.createMyMealPlan(intent.payload, intent.idempotencyKey);
       if (!isDisplayablePlan(saved) || typeof saved.savedPlan?.id !== 'string') {
-        setCreatePlanError(saved?.unavailability?.message || saved?.error || 'Máy chủ chưa tạo và lưu được thực đơn.');
+        setCreatePlanError(saved?.unavailability?.message || saved?.infeasibility?.message || saved?.error || 'Máy chủ chưa tạo và lưu được thực đơn.');
         return;
       }
       setWeeklyMenus(current => ({ ...current, [targetDateKey]: saved }));
@@ -649,6 +652,7 @@ export default function MealPlanScreen({
         {isSample || !hasMeals ? (
           <View style={styles.createPlanPanel}>
             {isSample && <Text style={styles.disclaimer}>Thực đơn đang xem chỉ là minh họa trên thiết bị; chưa được tạo hoặc lưu trên máy chủ.</Text>}
+            <Text style={styles.disclaimer}>Dữ liệu dị ứng của bản demo là dữ liệu tổng hợp, không dựa trên nhãn hoặc kiểm nghiệm thực tế và không bảo đảm tránh nhiễm chéo. Không dùng thực đơn này để quyết định ăn uống.</Text>
             {budgetLoading ? <Text style={styles.disclaimer}>Đang tải ngân sách cá nhân hóa…</Text> : dailyBudgetVnd !== null ? <Text style={styles.dailyBudget}>Ngân sách thực đơn mỗi ngày: ~{dailyBudgetVnd.toLocaleString('vi-VN')} đồng</Text> : null}
             <TouchableOpacity
               accessibilityRole="button"
