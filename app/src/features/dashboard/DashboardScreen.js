@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Animated, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
@@ -9,10 +9,10 @@ import { colors, radius, spacing } from '../../theme/tokens';
 import { motionCurves, motionDurations, useReducedMotion } from '../../theme/motion';
 import DropdownMenu from '../../shared/components/DropdownMenu';
 import { formatLocalDateKey, getRecentLocalDays, loadDiaryHistory } from '../diary/diary-history.cjs';
-import { aggregateMonthlySpending, compareAmounts, getMonthOptions, getNiceChartScale, getPreviousMonth, validateMonthlyReport } from './report-model.cjs';
+import { aggregateMonthlySpending, compareAmounts, getBudgetAllocation, getMonthOptions, getNiceChartScale, getPreviousMonth, validateMonthlyReport } from './report-model.cjs';
 import { NUTRIENTS } from '../profile/profile-model.cjs';
 
-const MAX_BAR_HEIGHT = 156;
+const MAX_BAR_HEIGHT = 132;
 const CHART_LABEL_HEIGHT = 34;
 const metrics = [
   { key: 'proteinG', label: 'Protein', unit: 'g', icon: 'leaf' },
@@ -59,6 +59,10 @@ function rounded(value) {
 
 function formatMoney(value) {
   return `${new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(value)} đồng`;
+}
+
+function formatMoneyAmount(value) {
+  return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(value);
 }
 
 function formatPercent(value) {
@@ -172,6 +176,44 @@ function ExpensePie({ spending, selectedSource, reveal, onSelect }) {
   );
 }
 
+function BudgetDonut({ spending, budgetVnd, budgetLoading, budgetError }) {
+  const usedVnd = spending?.totalVnd ?? 0;
+  const ratio = Number.isSafeInteger(budgetVnd) && budgetVnd > 0 ? Math.min(1, usedVnd / budgetVnd) : 0;
+  const accessibilityValue = budgetVnd > 0 && spending
+    ? { min: 0, max: 100, now: Math.round(ratio * 100) }
+    : { text: budgetError ? 'Không tải được ngân sách tháng' : budgetLoading ? 'Đang tải ngân sách tháng' : budgetVnd === null ? 'Chưa đặt ngân sách tháng' : 'Chưa có dữ liệu chi tiêu tháng' };
+  const circumference = 2 * Math.PI * 45;
+  return <View
+    testID="budget-progress"
+    style={styles.budgetDonut}
+    accessible
+    accessibilityRole="progressbar"
+    accessibilityLabel="Ngân sách đã sử dụng"
+    accessibilityValue={accessibilityValue}
+  >
+    <Svg width={120} height={120} viewBox="0 0 120 120" accessibilityElementsHidden>
+      <Circle cx={60} cy={60} r={45} fill="none" stroke={colors.trackBg} strokeWidth={8} />
+      <Circle
+        cx={60}
+        cy={60}
+        r={45}
+        fill="none"
+        stroke={ratio < 1 ? '#E0A34F' : colors.danger}
+        strokeWidth={8}
+        strokeLinecap="round"
+        strokeDasharray={`${circumference} ${circumference}`}
+        strokeDashoffset={circumference * (1 - ratio)}
+        rotation={-90}
+        origin="60, 60"
+      />
+    </Svg>
+    <View pointerEvents="none" style={styles.budgetDonutCenter}>
+      <Text style={styles.budgetDonutAmount}>{spending ? formatMoneyAmount(usedVnd) : '—'}</Text>
+      <Text style={styles.budgetDonutCaption}>đã dùng</Text>
+    </View>
+  </View>;
+}
+
 function summarizeChange(current, previous, hasPrevious, previousError, includeComparedText = false) {
   if (!hasPrevious) return { amount: 'Chưa có tháng trước trong tài khoản', percent: '—% · chưa có dữ liệu tháng trước', category: 'chưa có tháng trước' };
   if (previousError) return { amount: 'Không tải được dữ liệu tháng trước', percent: '—% · không tải được tháng trước', category: 'chưa tải được' };
@@ -193,11 +235,11 @@ function summarizeChange(current, previous, hasPrevious, previousError, includeC
   };
 }
 
-function SummaryRow({ label, value, emphasized = false, trend = null }) {
+function SummaryRow({ label, value, emphasized = false, trend = null, tone = null }) {
   return <View style={styles.summaryRow}>
     <Text style={styles.summaryLabel}>{label}</Text>
     <View style={styles.summaryValueCell}>
-      <Text style={[styles.summaryValue, emphasized && styles.summaryValueEmphasized]} numberOfLines={2}>{value}</Text>
+      <Text style={[styles.summaryValue, emphasized && styles.summaryValueEmphasized, tone === 'danger' && styles.summaryValueDanger]} numberOfLines={2}>{value}</Text>
       {trend && <View testID={`spending-trend-${trend}`} style={styles.trendIcon}>
         <AppIcon name={trend === 'up' ? 'arrow-up' : 'arrow-down'} size={15} color={trend === 'up' ? colors.danger : colors.success} />
       </View>}
@@ -213,6 +255,7 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
   const [metricIndex, setMetricIndex] = useState(0);
   const [metricPickerVisible, setMetricPickerVisible] = useState(false);
   const [monthPickerVisible, setMonthPickerVisible] = useState(false);
+  const [detailsVisible, setDetailsVisible] = useState(false);
   const monthPickerRef = useRef(null);
   const metricPickerRef = useRef(null);
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
@@ -226,7 +269,7 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
   const [selectedChartIndex, setSelectedChartIndex] = useState(null);
   const [pieReveal, setPieReveal] = useState(0);
   const pieRevealProgress = useRef(new Animated.Value(0)).current;
-  const chartHeight = Math.max(MAX_BAR_HEIGHT, Math.min(340, windowHeight - 610));
+  const chartHeight = Math.max(MAX_BAR_HEIGHT, Math.min(300, windowHeight - 650));
   const activeMetric = metrics[metricIndex];
   const week = useMemo(() => getRecentLocalDays(today, 7), [today]);
   const timeZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', []);
@@ -335,11 +378,12 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
   const eatOutTrend = canCompareSpending ? getSpendingTrend(spending.eatOutVnd, previousSpending.eatOutVnd) : null;
   const homeCookedTrend = canCompareSpending ? getSpendingTrend(spending.homeCookedVnd, previousSpending.homeCookedVnd) : null;
   const budgetRemaining = spending && personalization.monthlyBudgetVnd !== null ? personalization.monthlyBudgetVnd - spending.totalVnd : null;
+  const budgetAllocation = getBudgetAllocation(personalization.monthlyBudgetVnd, activeMonth);
 
   useEffect(() => {
     pieRevealProgress.stopAnimation();
-    if (!spending || reducedMotion) {
-      const reveal = spending ? 1 : 0;
+    if (!spending || !detailsVisible || reducedMotion) {
+      const reveal = spending && detailsVisible ? 1 : 0;
       pieRevealProgress.setValue(reveal);
       setPieReveal(reveal);
       return undefined;
@@ -359,7 +403,7 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
       animation.stop();
       pieRevealProgress.removeListener(listenerId);
     };
-  }, [pieRevealProgress, reducedMotion, spending]);
+  }, [detailsVisible, pieRevealProgress, reducedMotion, spending]);
 
   function retryReports() {
     setMonthRetryVersion(value => value + 1);
@@ -370,7 +414,8 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
     setSelectedChartIndex(null);
   }
 
-  return <ScrollView testID="report-screen" style={styles.screen} contentContainerStyle={styles.content} onTouchStart={resetChartSelections}>
+  return <>
+  <ScrollView testID="report-screen" style={styles.screen} contentContainerStyle={styles.content} onTouchStart={resetChartSelections}>
     <View style={styles.header}>
       <Text accessibilityRole="header" style={styles.title}>Báo cáo</Text>
     </View>
@@ -384,24 +429,28 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
     </View>
 
     <View style={styles.budgetCard}>
-      <ExpensePie spending={spending} selectedSource={selectedExpenseSource} reveal={pieReveal} onSelect={setSelectedExpenseSource} />
-      <View style={styles.spendingSummary}>
-        <SummaryRow label="Tổng chi tiêu" value={spending ? formatMoney(spending.totalVnd) : monthReport.loading ? 'Đang tải…' : '—'} emphasized />
-        <Text style={styles.budgetNote}>
-          {personalization.loading ? 'Đang tải ngân sách tháng…'
-            : personalization.error ? 'Không tải được ngân sách tháng.'
-              : personalization.monthlyBudgetVnd === null ? 'Chưa đặt ngân sách tháng'
-                : `Ngân sách ${formatMoney(personalization.monthlyBudgetVnd)}${budgetRemaining === null ? '' : budgetRemaining >= 0 ? ` · còn ${formatMoney(budgetRemaining)}` : ` · vượt ${formatMoney(Math.abs(budgetRemaining))}`}`}
-        </Text>
-        <SummaryRow label="So với tháng trước" value={spending ? totalChange.amount : monthReport.loading ? 'Đang tải…' : '—'} trend={totalTrend} />
-        <SummaryRow label="Thay đổi" value={spending ? totalChange.percent : '—'} trend={totalTrend} />
-        <SummaryRow label="Ăn ngoài" value={spending ? eatOutChange.category : '—'} trend={eatOutTrend} />
-        <SummaryRow label="Tự nấu" value={spending ? homeCookedChange.category : '—'} trend={homeCookedTrend} />
+      <BudgetDonut
+        spending={spending}
+        budgetVnd={personalization.monthlyBudgetVnd}
+        budgetLoading={personalization.loading}
+        budgetError={personalization.error}
+      />
+      <View testID="budget-summary" style={styles.spendingSummary}>
+        <SummaryRow
+          label="Ngân sách"
+          value={personalization.loading ? 'Đang tải…' : personalization.error ? '—' : personalization.monthlyBudgetVnd === null ? 'Chưa đặt' : formatMoney(personalization.monthlyBudgetVnd)}
+        />
+        <SummaryRow label="Đã dùng" value={spending ? formatMoney(spending.totalVnd) : monthReport.loading ? 'Đang tải…' : '—'} emphasized />
+        <SummaryRow
+          label="Còn lại"
+          value={budgetRemaining === null ? '—' : budgetRemaining >= 0 ? formatMoney(budgetRemaining) : `Vượt ${formatMoney(Math.abs(budgetRemaining))}`}
+          tone={budgetRemaining !== null && budgetRemaining < 0 ? 'danger' : null}
+        />
       </View>
     </View>
-    {selectedExpenseSource === null && spending && <View style={styles.pieHint}>
-      <Text style={styles.pieHintText}>Chạm vào phần biểu đồ để xem mức chi tiêu.</Text>
-    </View>}
+    <MotionPressable accessibilityRole="button" accessibilityLabel="Nhấn để xem chi tiết" haptic="light" pressScale={0.98} style={styles.detailLink} onPress={() => setDetailsVisible(true)}>
+      <Text style={styles.detailLinkText}>Nhấn để xem chi tiết</Text>
+    </MotionPressable>
     {(monthReport.error || monthReport.previousError || personalization.error) && <View style={styles.reportErrorBox}>
       {monthReport.error ? <Text accessibilityRole="alert" style={styles.reportError}>{monthReport.error}</Text> : null}
       {monthReport.previousError ? <Text accessibilityRole="alert" style={styles.reportError}>{monthReport.previousError}</Text> : null}
@@ -491,7 +540,55 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
       onSelect={setSelectedMonth}
       onClose={() => setMonthPickerVisible(false)}
     />
-  </ScrollView>;
+  </ScrollView>
+  <Modal visible={detailsVisible} transparent animationType="fade" onRequestClose={() => setDetailsVisible(false)}>
+    <View testID="spending-details-overlay" style={styles.detailOverlay}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Đóng chi tiết chi tiêu" style={styles.detailBackdrop} onPress={() => setDetailsVisible(false)} />
+      <View testID="spending-details-modal" accessibilityViewIsModal style={styles.detailModal} onTouchStart={resetChartSelections}>
+        <View style={styles.detailHeader}>
+          <View style={styles.detailHeaderCopy}>
+            <Text accessibilityRole="header" style={styles.detailTitle}>Chi tiết chi tiêu</Text>
+            <Text style={styles.detailMonth}>{selectedMonthOption?.label || 'Tháng báo cáo'}</Text>
+          </View>
+          <MotionPressable accessibilityRole="button" accessibilityLabel="Đóng chi tiết chi tiêu" haptic="light" style={styles.detailCloseButton} onPress={() => setDetailsVisible(false)}>
+            <AppIcon name="x" size={18} color={colors.muted} />
+          </MotionPressable>
+        </View>
+        <ScrollView style={styles.detailScroll} contentContainerStyle={styles.detailContent}>
+          <View style={styles.detailOverview}>
+            <ExpensePie spending={spending} selectedSource={selectedExpenseSource} reveal={1} onSelect={setSelectedExpenseSource} />
+            <View style={styles.detailOverviewSummary}>
+              <SummaryRow label="Ăn ngoài" value={spending ? formatMoney(spending.eatOutVnd) : '—'} />
+              <SummaryRow label="Tự nấu" value={spending ? formatMoney(spending.homeCookedVnd) : '—'} />
+              <SummaryRow label="Tổng chi tiêu" value={spending ? formatMoney(spending.totalVnd) : monthReport.loading ? 'Đang tải…' : '—'} emphasized />
+            </View>
+          </View>
+
+          <View style={styles.detailSection}>
+            <Text accessibilityRole="header" style={styles.detailSectionTitle}>So với tháng trước</Text>
+            <SummaryRow label="Tổng chi tiêu" value={spending ? totalChange.amount : monthReport.loading ? 'Đang tải…' : '—'} trend={totalTrend} />
+            <Text style={styles.detailPercent}>{spending ? totalChange.percent : '—'}</Text>
+            <SummaryRow label="Ăn ngoài" value={spending ? formatMoney(spending.eatOutVnd) : '—'} trend={eatOutTrend} />
+            <Text style={styles.detailPercent}>{spending ? eatOutChange.category : '—'}</Text>
+            <SummaryRow label="Tự nấu" value={spending ? formatMoney(spending.homeCookedVnd) : '—'} trend={homeCookedTrend} />
+            <Text style={styles.detailPercent}>{spending ? homeCookedChange.category : '—'}</Text>
+          </View>
+
+          <View style={styles.detailSection}>
+            <Text accessibilityRole="header" style={styles.detailSectionTitle}>Mức chi theo ngân sách</Text>
+            <SummaryRow label="Ngân sách tháng" value={personalization.monthlyBudgetVnd === null ? 'Chưa đặt' : formatMoney(personalization.monthlyBudgetVnd)} />
+            <SummaryRow label="Tối đa gợi ý mỗi ngày" value={budgetAllocation ? formatMoney(budgetAllocation.dailyVnd) : '—'} />
+            <SummaryRow label="Tối đa gợi ý mỗi bữa" value={budgetAllocation ? formatMoney(budgetAllocation.perMealVnd) : '—'} />
+            <SummaryRow label="Ngày chi tiêu cao nhất" value={spending?.maxDailyVnd ? formatMoney(spending.maxDailyVnd) : 'Chưa có chi tiêu'} />
+            <SummaryRow label="Ngày có chi tiêu" value={spending ? `${spending.spendingDays} ngày` : '—'} />
+            <SummaryRow label="Món đã ghi giá" value={spending ? `${spending.pricedEntries} món` : '—'} />
+          </View>
+          <Text style={styles.detailDisclaimer}>Hạn mức mỗi ngày và mỗi bữa được chia đều từ ngân sách tháng, chỉ để tham khảo.</Text>
+        </ScrollView>
+      </View>
+    </View>
+  </Modal>
+  </>;
 }
 
 const styles = StyleSheet.create({
@@ -500,10 +597,14 @@ const styles = StyleSheet.create({
   header: { minHeight: 36, alignItems: 'center', justifyContent: 'center', marginBottom: 3 },
   title: { color: colors.primary, fontSize: 22, fontWeight: '800', textAlign: 'center' },
   sectionHeading: { minHeight: 43, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 },
-  sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '600' },
   monthPicker: { minHeight: 38, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, backgroundColor: colors.surface },
   monthPickerLabel: { color: colors.text, fontSize: 13, fontWeight: '700' },
-  budgetCard: { minHeight: 184, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderWidth: 1, borderColor: '#EDF0F5', borderRadius: 18, backgroundColor: 'white' },
+  budgetCard: { minHeight: 152, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderWidth: 1, borderColor: '#EDF0F5', borderRadius: 18, backgroundColor: 'white' },
+  budgetDonut: { width: 120, height: 120, alignItems: 'center', justifyContent: 'center' },
+  budgetDonutCenter: { position: 'absolute', width: 94, alignItems: 'center', justifyContent: 'center' },
+  budgetDonutAmount: { color: colors.text, fontSize: 13, lineHeight: 18, fontWeight: '700', textAlign: 'center' },
+  budgetDonutCaption: { color: colors.muted, fontSize: 10, lineHeight: 14, textAlign: 'center' },
   pieColumn: { width: 120, alignItems: 'center', justifyContent: 'center' },
   pieChartFrame: { width: 120, height: 108, alignItems: 'center', justifyContent: 'center' },
   pieLegend: { width: '100%', marginTop: 3, gap: 3 },
@@ -520,15 +621,31 @@ const styles = StyleSheet.create({
   trendIcon: { width: 15, alignItems: 'center', justifyContent: 'center' },
   summaryValue: { flex: 1, minWidth: 0, color: colors.text, fontSize: 11, lineHeight: 15, fontWeight: '700', textAlign: 'right' },
   summaryValueEmphasized: { color: colors.primaryDark, fontSize: 13, fontWeight: '900' },
-  budgetNote: { color: colors.muted, fontSize: 10, lineHeight: 14, textAlign: 'right', marginBottom: 2 },
-  pieHint: { alignItems: 'center', marginTop: 3 },
-  pieHintText: { color: colors.muted, fontSize: 10, lineHeight: 14 },
+  summaryValueDanger: { color: colors.danger },
+  detailLink: { minHeight: 32, alignSelf: 'flex-end', justifyContent: 'center', paddingHorizontal: 4, marginBottom: 4 },
+  detailLinkText: { color: colors.primary, fontSize: 11, fontWeight: '400', textDecorationLine: 'underline' },
+  detailOverlay: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 16 },
+  detailBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: colors.backdrop },
+  detailModal: { width: '100%', maxWidth: 400, maxHeight: '88%', padding: 16, borderRadius: 22, backgroundColor: colors.surface, elevation: 8 },
+  detailHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 },
+  detailHeaderCopy: { flex: 1 },
+  detailTitle: { color: colors.text, fontSize: 18, fontWeight: '700' },
+  detailMonth: { color: colors.muted, fontSize: 11, marginTop: 2 },
+  detailCloseButton: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceMuted },
+  detailScroll: { flexShrink: 1 },
+  detailContent: { gap: 12, paddingBottom: 4 },
+  detailOverview: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 16 },
+  detailOverviewSummary: { flex: 1, minWidth: 0 },
+  detailSection: { padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 15, backgroundColor: colors.surfaceMuted },
+  detailSectionTitle: { color: colors.text, fontSize: 13, fontWeight: '700', marginBottom: 6 },
+  detailPercent: { alignSelf: 'flex-end', color: colors.muted, fontSize: 10, fontWeight: '600', marginTop: -1, marginBottom: 5 },
+  detailDisclaimer: { color: colors.muted, fontSize: 10, lineHeight: 14, paddingHorizontal: 2 },
   reportErrorBox: { marginTop: 5, paddingHorizontal: 9, paddingVertical: 6, borderRadius: radius.sm, backgroundColor: colors.dangerSoft },
   reportError: { color: colors.danger, fontSize: 10, lineHeight: 14 },
   retryButton: { minHeight: 36, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 7 },
   retryText: { color: colors.primary, fontSize: 11, fontWeight: '800' },
   chartHeading: { minHeight: 43, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 5, gap: 8 },
-  chartTitle: { color: colors.text, fontSize: 18, fontWeight: '800', flex: 1 },
+  chartTitle: { color: colors.text, fontSize: 18, fontWeight: '600', flex: 1 },
   metricPicker: { minHeight: 38, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, backgroundColor: colors.surface },
   metricPickerLabel: { color: colors.text, fontSize: 13, fontWeight: '700' },
   chartCard: { paddingHorizontal: 8, paddingTop: 8, paddingBottom: 8, borderRadius: 16, borderWidth: 1, borderColor: '#EDF0F5', backgroundColor: 'white' },

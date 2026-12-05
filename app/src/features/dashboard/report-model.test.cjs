@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { aggregateMonthlySpending, getMonthOptions, getNiceChartScale, getPreviousMonth, compareAmounts, validateMonthlyReport } = require('./report-model.cjs');
+const { aggregateMonthlySpending, getBudgetAllocation, getMonthOptions, getNiceChartScale, getPreviousMonth, compareAmounts, validateMonthlyReport } = require('./report-model.cjs');
 
 test('month options begin at the account registration month and end at the current month', () => {
   const boundaryRegistrationDate = new Date('2024-11-30T18:00:00.000Z');
@@ -24,6 +24,17 @@ test('previous month handles January and leap February boundaries', () => {
   assert.equal(getPreviousMonth('bad-month'), null);
 });
 
+test('splits a monthly budget into daily and three-meal guidance', () => {
+  assert.deepEqual(getBudgetAllocation(2700000, '2024-02'), {
+    dailyVnd: 93103,
+    perMealVnd: 31034,
+    daysInMonth: 29,
+  });
+  assert.equal(getBudgetAllocation(null, '2024-02'), null);
+  assert.equal(getBudgetAllocation(0, '2024-02'), null);
+  assert.equal(getBudgetAllocation(2700000, 'invalid'), null);
+});
+
 test('builds readable five-step chart scales from the selected nutrient values', () => {
   assert.deepEqual(getNiceChartScale([62, 0, null]), { maximum: 80, ticks: [80, 60, 40, 20, 0] });
   assert.deepEqual(getNiceChartScale([2300, 400, 1800]).ticks, [3000, 2250, 1500, 750, 0]);
@@ -35,7 +46,7 @@ test('monthly spending totals include only valid integer totals from report days
     { spending: { totalVnd: 1000, eatOutVnd: 400, homeCookedVnd: 600, pricedEntries: 2 } },
     { spending: { totalVnd: 300, eatOutVnd: 0, homeCookedVnd: 300, pricedEntries: 1 } },
     { spending: { totalVnd: -1, eatOutVnd: 2.5, homeCookedVnd: 0, pricedEntries: 1 } },
-  ]), { totalVnd: 1300, eatOutVnd: 400, homeCookedVnd: 900, pricedEntries: 3 });
+  ]), { totalVnd: 1300, eatOutVnd: 400, homeCookedVnd: 900, pricedEntries: 3, maxDailyVnd: 1000, spendingDays: 2 });
 });
 
 test('monthly report validation requires every calendar day and consistent price totals', () => {

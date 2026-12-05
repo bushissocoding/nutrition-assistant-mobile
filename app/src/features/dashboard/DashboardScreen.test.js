@@ -43,6 +43,9 @@ test('shows monthly budget and spending comparison, and limits month choices to 
   const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   const previousMonth = `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, '0')}`;
   const unavailableMonth = `${monthBeforeRegistration.getFullYear()}-${String(monthBeforeRegistration.getMonth() + 1).padStart(2, '0')}`;
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const monthlyBudgetVnd = daysInMonth * 90000;
+  api.getMyPersonalization.mockResolvedValue({ preferences: { monthlyBudgetVnd } });
   api.getMyNutritionReport.mockImplementation(async query => query.month === currentMonth
     ? reportForMonth(query.month, spending(150000, 90000, 60000))
     : query.month === previousMonth ? reportForMonth(query.month, spending(100000, 50000, 50000)) : { days: [] });
@@ -52,22 +55,48 @@ test('shows monthly budget and spending comparison, and limits month choices to 
   expect(screen.getByRole('header', { name: 'Báo cáo' })).toBeTruthy();
   const budgetHeading = screen.getByRole('header', { name: 'Ngân sách' });
   const chartHeading = screen.getByRole('header', { name: 'Dinh dưỡng 7 ngày gần nhất' });
+  expect(StyleSheet.flatten(budgetHeading.props.style).fontWeight).toBe('600');
+  expect(StyleSheet.flatten(chartHeading.props.style).fontWeight).toBe('600');
   expect(StyleSheet.flatten(chartHeading.props.style).fontSize).toBe(StyleSheet.flatten(budgetHeading.props.style).fontSize);
   const monthPickerStyle = StyleSheet.flatten(screen.getByRole('button', { name: `Tháng ${now.getMonth() + 1}/${now.getFullYear()}` }).props.style);
   const metricPickerStyle = StyleSheet.flatten(screen.getByRole('button', { name: 'Chỉ số đang xem: Protein' }).props.style);
   expect(metricPickerStyle.minHeight).toBe(monthPickerStyle.minHeight);
   expect(metricPickerStyle.paddingHorizontal).toBe(monthPickerStyle.paddingHorizontal);
-  expect(await screen.findByText(/Ngân sách 3\.000\.000 đồng/)).toBeTruthy();
-  expect(screen.getByText('150.000 đồng')).toBeTruthy();
-  expect(screen.getByText('Tăng 50.000 đồng so với tháng trước')).toBeTruthy();
-  expect(screen.getByText('Tăng 50% so với tháng trước')).toBeTruthy();
-  expect(screen.getByText('tăng 80%')).toBeTruthy();
-  expect(screen.getByText('tăng 20%')).toBeTruthy();
-  const upwardIndicators = screen.getAllByTestId('spending-trend-up');
-  expect(upwardIndicators).toHaveLength(4);
-  expect(upwardIndicators[0].props.children.props.color).toBe(colors.danger);
+  const budgetSummary = within(screen.getByTestId('budget-summary'));
+  expect(await budgetSummary.findByText('Ngân sách')).toBeTruthy();
+  expect(budgetSummary.getByText('Đã dùng')).toBeTruthy();
+  expect(budgetSummary.getByText('Còn lại')).toBeTruthy();
+  expect(budgetSummary.getByText(`${monthlyBudgetVnd.toLocaleString('vi-VN')} đồng`)).toBeTruthy();
+  expect(budgetSummary.getByText('150.000 đồng')).toBeTruthy();
+  expect(budgetSummary.getByText(`${(monthlyBudgetVnd - 150000).toLocaleString('vi-VN')} đồng`)).toBeTruthy();
+  expect(screen.getByTestId('budget-progress').props.accessibilityValue.now)
+    .toBe(Math.round((150000 / monthlyBudgetVnd) * 100));
+  expect(screen.queryByTestId('spending-details-modal')).toBeNull();
   expect(api.getMyNutritionReport).toHaveBeenCalledWith(expect.objectContaining({ month: currentMonth, timeZone: expect.any(String) }));
   expect(api.getMyNutritionReport).toHaveBeenCalledWith(expect.objectContaining({ month: previousMonth, timeZone: expect.any(String) }));
+
+  const detailLink = screen.getByRole('button', { name: 'Nhấn để xem chi tiết' });
+  expect(StyleSheet.flatten(screen.getByText('Nhấn để xem chi tiết').props.style).textDecorationLine).toBe('underline');
+  fireEvent.press(detailLink);
+  const details = await screen.findByTestId('spending-details-modal');
+  const overlayStyle = StyleSheet.flatten(screen.getByTestId('spending-details-overlay').props.style);
+  expect(overlayStyle.justifyContent).toBe('center');
+  expect(within(details).getByRole('header', { name: 'Chi tiết chi tiêu' })).toBeTruthy();
+  expect(within(details).getByLabelText('Chi tiêu ăn ngoài')).toBeTruthy();
+  expect(within(details).getByLabelText('Chi tiêu tự nấu')).toBeTruthy();
+  expect(within(details).getByText('Tăng 50.000 đồng so với tháng trước')).toBeTruthy();
+  expect(within(details).getByText('Tăng 50% so với tháng trước')).toBeTruthy();
+  expect(within(details).getByText('tăng 80%')).toBeTruthy();
+  expect(within(details).getByText('tăng 20%')).toBeTruthy();
+  expect(within(details).getByText('Tối đa gợi ý mỗi ngày')).toBeTruthy();
+  expect(within(details).getByText('Tối đa gợi ý mỗi bữa')).toBeTruthy();
+  expect(within(details).getAllByText('90.000 đồng')).toHaveLength(3);
+  expect(within(details).getByText('30.000 đồng')).toBeTruthy();
+  const upwardIndicators = within(details).getAllByTestId('spending-trend-up');
+  expect(upwardIndicators).toHaveLength(3);
+  expect(upwardIndicators[0].props.children.props.color).toBe(colors.danger);
+  fireEvent.press(within(details).getByRole('button', { name: 'Đóng chi tiết chi tiêu' }));
+  await waitFor(() => expect(screen.queryByTestId('spending-details-modal')).toBeNull());
 
   fireEvent.press(screen.getByRole('button', { name: `Tháng ${now.getMonth() + 1}/${now.getFullYear()}` }));
   const menu = within(screen.getByTestId('dropdown-menu'));
@@ -91,12 +120,22 @@ test('shows green downward arrows when monthly spending decreases', async () => 
 
   const screen = render(<DashboardScreen accountCreatedAt={accountCreatedAt} />);
 
-  expect(await screen.findByText('Giảm 100.000 đồng so với tháng trước')).toBeTruthy();
-  expect(await screen.findByText(/Ngân sách 3\.000\.000 đồng/)).toBeTruthy();
-  const downwardIndicators = screen.getAllByTestId('spending-trend-down');
-  expect(downwardIndicators).toHaveLength(4);
+  expect(screen.queryByText('Giảm 100.000 đồng so với tháng trước')).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'Nhấn để xem chi tiết' }));
+  const details = await screen.findByTestId('spending-details-modal');
+  expect(within(details).getByText('Giảm 100.000 đồng so với tháng trước')).toBeTruthy();
+  const downwardIndicators = within(details).getAllByTestId('spending-trend-down');
+  expect(downwardIndicators).toHaveLength(3);
   expect(downwardIndicators[0].props.children.props.color).toBe(colors.success);
-  expect(screen.queryByTestId('spending-trend-up')).toBeNull();
+  expect(within(details).queryByTestId('spending-trend-up')).toBeNull();
+});
+
+test('does not announce zero percent when no monthly budget is configured', async () => {
+  api.getMyPersonalization.mockResolvedValue({ preferences: { monthlyBudgetVnd: null } });
+  const screen = render(<DashboardScreen />);
+
+  expect(await within(screen.getByTestId('budget-summary')).findByText('Chưa đặt')).toBeTruthy();
+  expect(screen.getByTestId('budget-progress').props.accessibilityValue).toEqual({ text: 'Chưa đặt ngân sách tháng' });
 });
 
 test('uses a bounded adaptive scale, two-line dates, and selects a chart column with its value label', async () => {
@@ -126,7 +165,7 @@ test('uses a bounded adaptive scale, two-line dates, and selects a chart column 
 
 test('expands the chart to the available display height while preserving a minimum plot size', async () => {
   const screen = render(<DashboardScreen />);
-  const expectedPlotHeight = Math.max(156, Math.min(340, Dimensions.get('window').height - 610)) + 34;
+  const expectedPlotHeight = Math.max(132, Math.min(300, Dimensions.get('window').height - 650)) + 34;
   const layoutStyle = StyleSheet.flatten(screen.getByTestId('chart-layout').props.style);
 
   expect(layoutStyle.height).toBe(expectedPlotHeight);
@@ -169,22 +208,25 @@ test('selects a pie slice, fades that segment, and shows its actual spending amo
     : { days: [] });
   const screen = render(<DashboardScreen />);
 
-  const eatOutSlice = await screen.findByLabelText('Chi tiêu ăn ngoài');
+  fireEvent.press(screen.getByRole('button', { name: 'Nhấn để xem chi tiết' }));
+  const details = await screen.findByTestId('spending-details-modal');
+  const modal = within(details);
+  const eatOutSlice = await modal.findByLabelText('Chi tiêu ăn ngoài');
   expect(eatOutSlice.props.d).toMatch(/^M 56 56 L 56 4/);
   fireEvent.press(eatOutSlice);
-  expect(await screen.findByText('Ăn ngoài · 16.000 đồng')).toBeTruthy();
-  const tooltip = screen.getByTestId('pie-value-tooltip');
+  expect(await modal.findByText('Ăn ngoài · 16.000 đồng')).toBeTruthy();
+  const tooltip = modal.getByTestId('pie-value-tooltip');
   const tooltipStyle = StyleSheet.flatten(tooltip.props.style);
   expect(tooltipStyle).toEqual(expect.objectContaining({ position: 'absolute' }));
   expect(tooltipStyle.width).toBeLessThan(120);
   expect(tooltipStyle.left).toBeGreaterThan(0);
   expect(tooltipStyle.top).toBeGreaterThan(0);
   expect(Animated.timing.mock.calls.some(([, config]) => config.duration === motionDurations.chart * 2 && config.useNativeDriver === false)).toBe(true);
-  expect(screen.getByTestId('expense-slice-eat_out').props.fillOpacity).toBeLessThan(1);
-  expect(screen.getByLabelText('Chi tiêu tự nấu')).toBeTruthy();
-  fireEvent(screen.getByTestId('report-screen'), 'touchStart');
-  expect(screen.queryByTestId('pie-value-tooltip')).toBeNull();
-  expect(screen.getByTestId('expense-slice-eat_out').props.fillOpacity).toBe(1);
+  expect(modal.getByTestId('expense-slice-eat_out').props.fillOpacity).toBeLessThan(1);
+  expect(modal.getByLabelText('Chi tiêu tự nấu')).toBeTruthy();
+  fireEvent(details, 'touchStart');
+  expect(modal.queryByTestId('pie-value-tooltip')).toBeNull();
+  expect(modal.getByTestId('expense-slice-eat_out').props.fillOpacity).toBe(1);
 });
 
 test('waits for the 7-day history before mounting any animated nutrient columns', async () => {
@@ -217,7 +259,9 @@ test('shows that percentage change has no baseline when the prior month has no s
     : reportForMonth(query.month, spending()));
   const screen = render(<DashboardScreen accountCreatedAt={accountCreatedAt} />);
 
-  expect(await screen.findByText('Tăng 24.000 đồng so với tháng trước')).toBeTruthy();
-  expect(screen.getByText('—% · tháng trước chưa có chi tiêu')).toBeTruthy();
-  expect(screen.getByText('mới phát sinh')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Nhấn để xem chi tiết' }));
+  const details = await screen.findByTestId('spending-details-modal');
+  expect(await within(details).findByText('Tăng 24.000 đồng so với tháng trước')).toBeTruthy();
+  expect(within(details).getByText('—% · tháng trước chưa có chi tiêu')).toBeTruthy();
+  expect(within(details).getByText('mới phát sinh')).toBeTruthy();
 });
