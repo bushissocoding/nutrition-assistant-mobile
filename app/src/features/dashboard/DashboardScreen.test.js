@@ -63,7 +63,7 @@ test('shows monthly budget and spending comparison, and limits month choices to 
   expect(metricPickerStyle.minHeight).toBe(monthPickerStyle.minHeight);
   expect(metricPickerStyle.paddingHorizontal).toBe(monthPickerStyle.paddingHorizontal);
   const budgetSummary = within(screen.getByTestId('budget-summary'));
-  expect(StyleSheet.flatten(screen.getByTestId('budget-progress').props.style).width).toBe(144);
+  expect(StyleSheet.flatten(screen.getByTestId('budget-progress').props.style).width).toBe(160);
   expect(screen.getByTestId('budget-icon-budget')).toBeTruthy();
   expect(screen.getByTestId('budget-icon-spent')).toBeTruthy();
   expect(screen.getByTestId('budget-icon-remaining')).toBeTruthy();
@@ -87,8 +87,8 @@ test('shows monthly budget and spending comparison, and limits month choices to 
   const overlayStyle = StyleSheet.flatten(screen.getByTestId('spending-details-overlay').props.style);
   expect(overlayStyle.justifyContent).toBe('center');
   expect(within(details).getByRole('header', { name: 'Chi tiết chi tiêu' })).toBeTruthy();
-  expect(within(details).getByLabelText('Chi tiêu ăn ngoài')).toBeTruthy();
-  expect(within(details).getByLabelText('Chi tiêu tự nấu')).toBeTruthy();
+  expect(within(details).getByLabelText('Chi phí cho bữa ăn bên ngoài')).toBeTruthy();
+  expect(within(details).getByLabelText('Chi phí cho bữa ăn tự chuẩn bị tại nhà')).toBeTruthy();
   expect(within(details).getByText('Tăng 50.000đ').props.numberOfLines).toBe(1);
   expect(within(details).getByText('Tăng 50%').props.numberOfLines).toBe(1);
   expect(within(details).getByText('tăng 80%')).toBeTruthy();
@@ -188,9 +188,9 @@ test('uses a bounded adaptive scale, two-line dates, and selects a chart column 
   expect(screen.queryByText('Chỉ số')).toBeNull();
 });
 
-test('keeps the nutrient chart compact while preserving a readable plot size', async () => {
+test('enlarges the nutrient chart while preserving scrolling for smaller screens', async () => {
   const screen = render(<DashboardScreen />);
-  const expectedPlotHeight = Math.max(96, Math.min(124, Math.round(Dimensions.get('window').height * 0.14))) + 34;
+  const expectedPlotHeight = Math.max(220, Math.min(340, Math.round(Dimensions.get('window').height * 0.33))) + 34;
   const layoutStyle = StyleSheet.flatten(screen.getByTestId('chart-layout').props.style);
 
   expect(layoutStyle.height).toBe(expectedPlotHeight);
@@ -238,10 +238,10 @@ test('selects a pie slice, fades that segment, and shows its actual spending amo
   fireEvent.press(screen.getByRole('button', { name: 'Nhấn để xem chi tiết' }));
   const details = await screen.findByTestId('spending-details-modal');
   const modal = within(details);
-  const eatOutSlice = await modal.findByLabelText('Chi tiêu ăn ngoài');
+  const eatOutSlice = await modal.findByLabelText('Chi phí cho bữa ăn bên ngoài');
   expect(eatOutSlice.props.d).toMatch(/^M 56 56 L 56 4/);
   fireEvent.press(eatOutSlice);
-  expect(await modal.findByText('Ăn ngoài · 16.000đ')).toBeTruthy();
+  expect(await modal.findByText('Bên ngoài · 16.000đ')).toBeTruthy();
   const tooltip = modal.getByTestId('pie-value-tooltip');
   const tooltipStyle = StyleSheet.flatten(tooltip.props.style);
   expect(tooltipStyle).toEqual(expect.objectContaining({ position: 'absolute' }));
@@ -250,7 +250,7 @@ test('selects a pie slice, fades that segment, and shows its actual spending amo
   expect(tooltipStyle.top).toBeGreaterThan(0);
   expect(Animated.timing.mock.calls.some(([, config]) => config.duration === motionDurations.chart * 2 && config.useNativeDriver === false)).toBe(true);
   expect(modal.getByTestId('expense-slice-eat_out').props.fillOpacity).toBeLessThan(1);
-  expect(modal.getByLabelText('Chi tiêu tự nấu')).toBeTruthy();
+  expect(modal.getByLabelText('Chi phí cho bữa ăn tự chuẩn bị tại nhà')).toBeTruthy();
   fireEvent(details, 'touchStart');
   expect(modal.queryByTestId('pie-value-tooltip')).toBeNull();
   expect(modal.getByTestId('expense-slice-eat_out').props.fillOpacity).toBe(1);

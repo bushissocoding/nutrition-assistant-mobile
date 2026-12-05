@@ -13,9 +13,10 @@ import { aggregateMonthlySpending, compareAmounts, getBudgetAllocation, getMonth
 import { NUTRIENTS } from '../profile/profile-model.cjs';
 
 const CHART_LABEL_HEIGHT = 34;
-const MIN_CHART_HEIGHT = 96;
-const MAX_COMPACT_CHART_HEIGHT = 124;
-const BUDGET_DONUT_SIZE = 144;
+const MIN_CHART_HEIGHT = 220;
+const MAX_CHART_HEIGHT = 340;
+const BUDGET_DONUT_SIZE = 160;
+const CHART_BLUE = '#56C1F5';
 const metrics = [
   { key: 'proteinG', label: 'Protein', unit: 'g', icon: 'leaf' },
   { key: 'fatG', label: 'Lipid', unit: 'g', icon: 'droplets' },
@@ -70,6 +71,13 @@ function formatMoneyAmount(value) {
 
 function formatCompactMoney(value) {
   return `${formatMoneyAmount(value)}đ`;
+}
+
+function getBudgetTone(usedVnd, budgetVnd) {
+  if (!Number.isSafeInteger(budgetVnd) || budgetVnd <= 0) return null;
+  if (usedVnd > budgetVnd) return 'danger';
+  if (usedVnd / budgetVnd >= 0.8) return 'warning';
+  return null;
 }
 
 function formatPercent(value) {
@@ -129,7 +137,7 @@ function PieSlice({ source, spending, startAngle, endAngle, reveal, selected, on
   if (value <= 0) return null;
   const revealedEnd = Math.min(endAngle, -90 + 360 * reveal);
   if (revealedEnd <= startAngle) return null;
-  const label = source === 'eat_out' ? 'Chi tiêu ăn ngoài' : 'Chi tiêu tự nấu';
+  const label = source === 'eat_out' ? 'Chi phí cho bữa ăn bên ngoài' : 'Chi phí cho bữa ăn tự chuẩn bị tại nhà';
   const common = {
     testID: `expense-slice-${source}`,
     accessible: true,
@@ -171,12 +179,12 @@ function ExpensePie({ spending, selectedSource, reveal, onSelect }) {
           </>}
         </Svg>
         {selectedSource && hasSpending && <View pointerEvents="none" testID="pie-value-tooltip" accessibilityLiveRegion="polite" style={[styles.pieTooltip, getPieTooltipPosition(selectedSource, spending)]}>
-          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.pieTooltipText}>{selectedSource === 'eat_out' ? 'Ăn ngoài' : 'Tự nấu'} · {formatCompactMoney(selectedSource === 'eat_out' ? spending.eatOutVnd : spending.homeCookedVnd)}</Text>
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.pieTooltipText}>{selectedSource === 'eat_out' ? 'Bên ngoài' : 'Tại nhà'} · {formatCompactMoney(selectedSource === 'eat_out' ? spending.eatOutVnd : spending.homeCookedVnd)}</Text>
         </View>}
       </View>
       <View style={styles.pieLegend}>
-        <View style={styles.legendRow}><View style={[styles.legendDot, { backgroundColor: expenseColors.eat_out }]} /><Text numberOfLines={1} style={styles.legendText}>Ăn ngoài</Text></View>
-        <View style={styles.legendRow}><View style={[styles.legendDot, { backgroundColor: expenseColors.home_cooked }]} /><Text numberOfLines={1} style={styles.legendText}>Tự nấu</Text></View>
+        <View style={styles.legendRow}><View style={[styles.legendDot, { backgroundColor: expenseColors.eat_out }]} /><Text numberOfLines={1} style={styles.legendText}>Dùng bữa bên ngoài</Text></View>
+        <View style={styles.legendRow}><View style={[styles.legendDot, { backgroundColor: expenseColors.home_cooked }]} /><Text numberOfLines={1} style={styles.legendText}>Tự chuẩn bị tại nhà</Text></View>
       </View>
       {!hasSpending && <Text numberOfLines={1} style={styles.noExpenseText}>Chưa có chi tiêu</Text>}
     </View>
@@ -186,6 +194,9 @@ function ExpensePie({ spending, selectedSource, reveal, onSelect }) {
 function BudgetDonut({ spending, budgetVnd, budgetLoading, budgetError, reducedMotion }) {
   const usedVnd = spending?.totalVnd ?? 0;
   const ratio = Number.isSafeInteger(budgetVnd) && budgetVnd > 0 ? Math.min(1, usedVnd / budgetVnd) : 0;
+  const tone = getBudgetTone(usedVnd, budgetVnd);
+  const ringColor = tone === 'danger' ? colors.danger : tone === 'warning' ? colors.warningChart : CHART_BLUE;
+  const amountColor = tone === 'danger' ? colors.danger : tone === 'warning' ? colors.warning : colors.text;
   const accessibilityValue = budgetVnd > 0 && spending
     ? { min: 0, max: 100, now: Math.round(ratio * 100) }
     : { text: budgetError ? 'Không tải được ngân sách tháng' : budgetLoading ? 'Đang tải ngân sách tháng' : budgetVnd === null ? 'Chưa đặt ngân sách tháng' : 'Chưa có dữ liệu chi tiêu tháng' };
@@ -230,7 +241,7 @@ function BudgetDonut({ spending, budgetVnd, budgetLoading, budgetError, reducedM
         cy={60}
         r={45}
         fill="none"
-        stroke={colors.primary}
+        stroke={ringColor}
         strokeWidth={8}
         strokeLinecap="round"
         strokeDasharray={`${circumference} ${circumference}`}
@@ -240,7 +251,7 @@ function BudgetDonut({ spending, budgetVnd, budgetLoading, budgetError, reducedM
       />
     </Svg>
     <View pointerEvents="none" style={styles.budgetDonutCenter}>
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.budgetDonutAmount}>{spending ? formatMoneyAmount(usedVnd) : '—'}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.budgetDonutAmount, { color: amountColor }]}>{spending ? formatMoneyAmount(usedVnd) : '—'}</Text>
       <Text style={styles.budgetDonutCaption}>đã dùng</Text>
     </View>
   </View>;
@@ -274,7 +285,7 @@ function SummaryRow({ label, value, emphasized = false, trend = null, tone = nul
       <Text numberOfLines={oneLine ? 1 : undefined} adjustsFontSizeToFit={oneLine} minimumFontScale={oneLine ? 0.8 : undefined} style={styles.summaryLabel}>{label}</Text>
     </View>
     <View style={styles.summaryValueCell}>
-      <Text style={[styles.summaryValue, emphasized && styles.summaryValueEmphasized, tone === 'danger' && styles.summaryValueDanger]} numberOfLines={oneLine ? 1 : 2} adjustsFontSizeToFit={oneLine} minimumFontScale={oneLine ? 0.8 : undefined}>{value}</Text>
+      <Text style={[styles.summaryValue, emphasized && styles.summaryValueEmphasized, tone === 'danger' && styles.summaryValueDanger, tone === 'warning' && styles.summaryValueWarning]} numberOfLines={oneLine ? 1 : 2} adjustsFontSizeToFit={oneLine} minimumFontScale={oneLine ? 0.8 : undefined}>{value}</Text>
       {trend && <View testID={`spending-trend-${trend}`} style={styles.trendIcon}>
         <AppIcon name={trend === 'up' ? 'arrow-up' : 'arrow-down'} size={15} color={trend === 'up' ? colors.danger : colors.success} />
       </View>}
@@ -304,7 +315,7 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
   const [selectedChartIndex, setSelectedChartIndex] = useState(null);
   const [pieReveal, setPieReveal] = useState(0);
   const pieRevealProgress = useRef(new Animated.Value(0)).current;
-  const chartHeight = Math.max(MIN_CHART_HEIGHT, Math.min(MAX_COMPACT_CHART_HEIGHT, Math.round(windowHeight * 0.14)));
+  const chartHeight = Math.max(MIN_CHART_HEIGHT, Math.min(MAX_CHART_HEIGHT, Math.round(windowHeight * 0.33)));
   const activeMetric = metrics[metricIndex];
   const week = useMemo(() => getRecentLocalDays(today, 7), [today]);
   const timeZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', []);
@@ -413,6 +424,7 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
   const eatOutTrend = canCompareSpending ? getSpendingTrend(spending.eatOutVnd, previousSpending.eatOutVnd) : null;
   const homeCookedTrend = canCompareSpending ? getSpendingTrend(spending.homeCookedVnd, previousSpending.homeCookedVnd) : null;
   const budgetRemaining = spending && personalization.monthlyBudgetVnd !== null ? personalization.monthlyBudgetVnd - spending.totalVnd : null;
+  const budgetUsedTone = getBudgetTone(spending?.totalVnd ?? 0, personalization.monthlyBudgetVnd);
   const budgetAllocation = getBudgetAllocation(personalization.monthlyBudgetVnd, activeMonth);
 
   useEffect(() => {
@@ -485,6 +497,7 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
             label="Đã dùng"
             value={spending ? formatMoney(spending.totalVnd) : monthReport.loading ? 'Đang tải…' : '—'}
             emphasized
+            tone={budgetUsedTone}
             icon="receipt"
             iconTestID="budget-icon-spent"
             oneLine
@@ -492,9 +505,9 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
           <SummaryRow
             label="Còn lại"
             value={budgetRemaining === null ? '—' : budgetRemaining >= 0 ? formatMoney(budgetRemaining) : `Vượt ${formatMoney(Math.abs(budgetRemaining))}`}
-            tone={budgetRemaining !== null && budgetRemaining < 0 ? 'danger' : null}
+            tone={budgetRemaining !== null && budgetRemaining < 0 ? 'danger' : budgetUsedTone}
             icon="circle-dollar-sign"
-            iconColor={budgetRemaining !== null && budgetRemaining < 0 ? colors.danger : colors.success}
+            iconColor={budgetRemaining !== null && budgetRemaining < 0 ? colors.danger : budgetUsedTone === 'warning' ? colors.warning : colors.success}
             iconTestID="budget-icon-remaining"
             oneLine
           />
@@ -611,8 +624,8 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
           <View style={styles.detailOverview}>
             <ExpensePie spending={spending} selectedSource={selectedExpenseSource} reveal={1} onSelect={setSelectedExpenseSource} />
             <View style={styles.detailOverviewSummary}>
-              <SummaryRow label="Ăn ngoài" value={spending ? formatCompactMoney(spending.eatOutVnd) : '—'} oneLine />
-              <SummaryRow label="Tự nấu" value={spending ? formatCompactMoney(spending.homeCookedVnd) : '—'} oneLine />
+              <SummaryRow label="Dùng bữa bên ngoài" value={spending ? formatCompactMoney(spending.eatOutVnd) : '—'} oneLine />
+              <SummaryRow label="Tự chuẩn bị tại nhà" value={spending ? formatCompactMoney(spending.homeCookedVnd) : '—'} oneLine />
               <SummaryRow label="Tổng" value={spending ? formatCompactMoney(spending.totalVnd) : monthReport.loading ? 'Đang tải…' : '—'} emphasized oneLine />
             </View>
           </View>
@@ -621,9 +634,9 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
             <Text accessibilityRole="header" numberOfLines={1} style={styles.detailSectionTitle}>So với tháng trước</Text>
             <SummaryRow label="Tổng" value={spending ? totalChange.amount : monthReport.loading ? 'Đang tải…' : '—'} trend={totalTrend} oneLine />
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.detailPercent}>{spending ? totalChange.percent : '—'}</Text>
-            <SummaryRow label="Ăn ngoài" value={spending ? formatCompactMoney(spending.eatOutVnd) : '—'} trend={eatOutTrend} oneLine />
+            <SummaryRow label="Dùng bữa bên ngoài" value={spending ? formatCompactMoney(spending.eatOutVnd) : '—'} trend={eatOutTrend} oneLine />
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.detailPercent}>{spending ? eatOutChange.category : '—'}</Text>
-            <SummaryRow label="Tự nấu" value={spending ? formatCompactMoney(spending.homeCookedVnd) : '—'} trend={homeCookedTrend} oneLine />
+            <SummaryRow label="Tự chuẩn bị tại nhà" value={spending ? formatCompactMoney(spending.homeCookedVnd) : '—'} trend={homeCookedTrend} oneLine />
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.detailPercent}>{spending ? homeCookedChange.category : '—'}</Text>
           </View>
 
@@ -653,7 +666,7 @@ const styles = StyleSheet.create({
   sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '600' },
   monthPicker: { minHeight: 38, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, backgroundColor: colors.surface },
   monthPickerLabel: { color: colors.text, fontSize: 13, fontWeight: '700' },
-  budgetCard: { minHeight: 184, justifyContent: 'space-between', gap: 2, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4, borderWidth: 1, borderColor: '#EDF0F5', borderRadius: 18, backgroundColor: 'white' },
+  budgetCard: { minHeight: 202, justifyContent: 'space-between', gap: 2, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 4, borderWidth: 1, borderColor: '#EDF0F5', borderRadius: 18, backgroundColor: 'white' },
   budgetCardContent: { minHeight: BUDGET_DONUT_SIZE, flexDirection: 'row', alignItems: 'center', gap: 8 },
   budgetDonut: { width: BUDGET_DONUT_SIZE, height: BUDGET_DONUT_SIZE, alignItems: 'center', justifyContent: 'center' },
   budgetDonutCenter: { position: 'absolute', width: 122, alignItems: 'center', justifyContent: 'center' },
@@ -677,6 +690,7 @@ const styles = StyleSheet.create({
   trendIcon: { width: 15, alignItems: 'center', justifyContent: 'center' },
   summaryValue: { flex: 1, minWidth: 0, color: colors.text, fontSize: 11, lineHeight: 15, fontWeight: '700', textAlign: 'right' },
   summaryValueEmphasized: { color: colors.primaryDark, fontSize: 13, fontWeight: '900' },
+  summaryValueWarning: { color: colors.warning },
   summaryValueDanger: { color: colors.danger },
   detailLink: { minHeight: 28, alignSelf: 'flex-end', justifyContent: 'center', paddingHorizontal: 4 },
   detailLinkText: { color: colors.primary, fontSize: 11, fontWeight: '400', textDecorationLine: 'underline' },
@@ -712,10 +726,10 @@ const styles = StyleSheet.create({
   chartLine: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: '#EEF0F4' },
   chartColumns: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-around' },
   chartColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', minWidth: 0 },
-  chartTrack: { width: 24, justifyContent: 'flex-end', alignItems: 'center' },
-  chartBarOpacity: { flex: 1, width: 24 },
-  chartBarMask: { width: 24, overflow: 'hidden', borderRadius: 8 },
-  chartBar: { width: 24, borderRadius: 8, backgroundColor: '#56C1F5' },
+  chartTrack: { width: 28, justifyContent: 'flex-end', alignItems: 'center' },
+  chartBarOpacity: { flex: 1, width: 28 },
+  chartBarMask: { width: 28, overflow: 'hidden', borderRadius: 8 },
+  chartBar: { width: 28, borderRadius: 8, backgroundColor: CHART_BLUE },
   chartBarWarning: { backgroundColor: colors.warningChart },
   chartMissing: { color: colors.warning, fontSize: 15, fontWeight: '900' },
   chartValueLabel: { position: 'absolute', zIndex: 2, maxWidth: 88, paddingHorizontal: 5, paddingVertical: 3, borderRadius: 7, backgroundColor: colors.softBlue },
