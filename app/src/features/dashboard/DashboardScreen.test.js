@@ -1,4 +1,5 @@
 import React from 'react';
+import { Dimensions, StyleSheet } from 'react-native';
 import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import DashboardScreen from './DashboardScreen';
 import { api } from '../../services/api';
@@ -84,6 +85,14 @@ test('uses a bounded adaptive scale, two-line dates, and selects a chart column 
   expect(screen.queryByText('Giá trị lấy từ các snapshot')).toBeNull();
   expect(screen.queryByText('Nhật ký hôm nay')).toBeNull();
   expect(screen.queryByText('Chỉ số')).toBeNull();
+});
+
+test('expands the chart to the available display height while preserving a minimum plot size', async () => {
+  const screen = render(<DashboardScreen />);
+  const expectedPlotHeight = Math.max(156, Math.min(340, Dimensions.get('window').height - 610)) + 34;
+  const layoutStyle = StyleSheet.flatten(screen.getByTestId('chart-layout').props.style);
+
+  expect(layoutStyle.height).toBe(expectedPlotHeight);
 });
 
 test('marks values outside the confirmed profile range and only exposes confirmed patient limits', async () => {

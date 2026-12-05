@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, ScrollView, StyleSheet, View } from 'react-native';
+import { Animated, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
@@ -23,10 +23,10 @@ const metrics = [
 ];
 const expenseColors = { eat_out: '#59BDF0', home_cooked: colors.primary };
 
-const AnimatedChartBar = memo(function AnimatedChartBar({ height, reducedMotion, danger }) {
-  const clamped = Math.min(MAX_BAR_HEIGHT, Math.max(0, height));
-  const targetTranslateY = MAX_BAR_HEIGHT - clamped;
-  const translateY = useRef(new Animated.Value(reducedMotion ? targetTranslateY : MAX_BAR_HEIGHT)).current;
+const AnimatedChartBar = memo(function AnimatedChartBar({ height, chartHeight, reducedMotion, danger }) {
+  const clamped = Math.min(chartHeight, Math.max(0, height));
+  const targetTranslateY = chartHeight - clamped;
+  const translateY = useRef(new Animated.Value(reducedMotion ? targetTranslateY : chartHeight)).current;
 
   useEffect(() => {
     if (reducedMotion) {
@@ -44,10 +44,10 @@ const AnimatedChartBar = memo(function AnimatedChartBar({ height, reducedMotion,
   }, [reducedMotion, targetTranslateY, translateY]);
 
   return (
-    <View style={styles.chartBarMask}>
+    <View style={[styles.chartBarMask, { height: chartHeight }]}>
       <Animated.View
         testID={danger ? 'chart-bar-danger' : 'chart-bar'}
-        style={[styles.chartBar, danger && styles.chartBarDanger, { transform: [{ translateY }] }]}
+        style={[styles.chartBar, danger && styles.chartBarDanger, { height: chartHeight, transform: [{ translateY }] }]}
       />
     </View>
   );
@@ -175,6 +175,7 @@ function SummaryRow({ label, value, emphasized = false }) {
 
 export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals = {}, diary = [], diaryHasEntries = false, diaryError = '', diaryLoading = false, onRetryDiary }) {
   const today = useMemo(() => new Date(), []);
+  const { height: windowHeight } = useWindowDimensions();
   const todayKey = formatLocalDateKey(today);
   const currentMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
   const [metricIndex, setMetricIndex] = useState(0);
@@ -191,6 +192,7 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
   const [monthReport, setMonthReport] = useState({ month: currentMonth, current: null, previous: null, loading: true, error: '', previousError: '', hasPrevious: false });
   const [selectedExpenseSource, setSelectedExpenseSource] = useState(null);
   const [selectedChartIndex, setSelectedChartIndex] = useState(null);
+  const chartHeight = Math.max(MAX_BAR_HEIGHT, Math.min(340, windowHeight - 610));
   const activeMetric = metrics[metricIndex];
   const week = useMemo(() => getRecentLocalDays(today, 7), [today]);
   const timeZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', []);
@@ -346,18 +348,18 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
     </View>
 
     <View style={styles.chartCard}>
-      <View style={styles.chartLayout}>
-        <View style={styles.chartAxis}>
-          {chartScale.ticks.map((tick, index) => <Text key={`${tick}-${index}`} style={[styles.axisLabel, { top: index * (MAX_BAR_HEIGHT / 4) - 8 }]}>{formatAxisValue(tick)}</Text>)}
+      <View testID="chart-layout" style={[styles.chartLayout, { height: chartHeight + CHART_LABEL_HEIGHT }]}>
+        <View style={[styles.chartAxis, { height: chartHeight }]}>
+          {chartScale.ticks.map((tick, index) => <Text key={`${tick}-${index}`} style={[styles.axisLabel, { top: index * (chartHeight / 4) - 8 }]}>{formatAxisValue(tick)}</Text>)}
         </View>
-        <View style={styles.chartPlot}>
-          {chartScale.ticks.map((tick, index) => <View key={`${tick}-${index}`} style={[styles.chartLine, { top: index * (MAX_BAR_HEIGHT / 4) }]} />)}
+        <View style={[styles.chartPlot, { height: chartHeight + CHART_LABEL_HEIGHT }]}>
+          {chartScale.ticks.map((tick, index) => <View key={`${tick}-${index}`} style={[styles.chartLine, { top: index * (chartHeight / 4) }]} />)}
           <View style={styles.chartColumns}>
             {week.map((day, index) => {
               const value = chartValues[index];
               const dayFailed = day.current ? Boolean(diaryError) : Boolean(history.errorsByDate[day.date]);
               const dayHasEntries = day.current ? hasTodayEntries : Boolean(history.byDate[day.date]?.hasEntries);
-              const height = value !== null && value > 0 ? Math.max(5, value / chartScale.maximum * MAX_BAR_HEIGHT) : 0;
+              const height = value !== null && value > 0 ? Math.max(5, value / chartScale.maximum * chartHeight) : 0;
               const outsideRange = dayHasEntries && valueOutsideRange(value, confirmedRange);
               const state = outsideRange ? ' · Ngoài giới hạn đã xác nhận' : confirmedRange && value !== null ? ' · Trong khoảng bạn xác nhận' : '';
               const dayDescription = `${activeMetric.label} ${day.date}: ${value === null ? dayFailed ? 'không tải được' : 'chưa có dữ liệu dưỡng chất' : !dayHasEntries ? 'chưa ghi món' : `${rounded(value)} ${activeMetric.unit}${state}`}`;
@@ -373,12 +375,12 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
                 style={styles.chartColumn}
                 onPress={() => setSelectedChartIndex(index)}
               >
-                {selected && <View accessibilityLiveRegion="polite" style={[styles.chartValueLabel, { top: Math.max(0, MAX_BAR_HEIGHT - height - 22) }]}><Text style={styles.chartValueText}>{selectedValue}</Text></View>}
-                <View style={styles.chartTrack}>
+                {selected && <View accessibilityLiveRegion="polite" style={[styles.chartValueLabel, { top: Math.max(0, chartHeight - height - 22) }]}><Text style={styles.chartValueText}>{selectedValue}</Text></View>}
+                <View style={[styles.chartTrack, { height: chartHeight }]}>
                   {value === null && dayFailed ? <Text testID="chart-unavailable" style={styles.chartMissing}>!</Text> : null}
                   {value === null && !dayFailed ? <Text style={styles.chartMissing}>—</Text> : null}
                   {!!height && <View style={[styles.chartBarOpacity, { opacity: selected ? 0.52 : 1 }]}>
-                    <AnimatedChartBar height={height} reducedMotion={reducedMotion} danger={outsideRange} />
+                    <AnimatedChartBar height={height} chartHeight={chartHeight} reducedMotion={reducedMotion} danger={outsideRange} />
                   </View>}
                 </View>
                 <View style={[styles.dayLabel, day.current && styles.dayLabelCurrent]}>
@@ -425,28 +427,28 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { paddingHorizontal: spacing.lg, paddingTop: 4, paddingBottom: 8 },
+  content: { flexGrow: 1, paddingHorizontal: spacing.lg, paddingTop: 4, paddingBottom: 8 },
   header: { minHeight: 36, alignItems: 'center', justifyContent: 'center', marginBottom: 3 },
   title: { color: colors.primary, fontSize: 22, fontWeight: '800', textAlign: 'center' },
   sectionHeading: { minHeight: 43, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 },
   sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '800' },
   monthPicker: { minHeight: 38, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, backgroundColor: colors.surface },
   monthPickerLabel: { color: colors.text, fontSize: 13, fontWeight: '700' },
-  budgetCard: { minHeight: 169, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderWidth: 1, borderColor: '#EDF0F5', borderRadius: 18, backgroundColor: 'white' },
-  pieColumn: { width: 116, alignItems: 'center', justifyContent: 'center' },
-  pieLegend: { width: '100%', marginTop: 1, gap: 2 },
+  budgetCard: { minHeight: 184, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderWidth: 1, borderColor: '#EDF0F5', borderRadius: 18, backgroundColor: 'white' },
+  pieColumn: { width: 120, alignItems: 'center', justifyContent: 'center' },
+  pieLegend: { width: '100%', marginTop: 3, gap: 3 },
   legendRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   legendDot: { width: 7, height: 7, borderRadius: 4 },
-  legendText: { color: colors.muted, fontSize: 10, fontWeight: '600' },
+  legendText: { color: colors.muted, fontSize: 11, fontWeight: '600' },
   pieTooltip: { maxWidth: 116, marginTop: 3, paddingHorizontal: 5, paddingVertical: 3, borderRadius: 7, backgroundColor: colors.softBlue },
-  pieTooltipText: { color: colors.primaryDark, fontSize: 9, lineHeight: 12, fontWeight: '800', textAlign: 'center' },
+  pieTooltipText: { color: colors.primaryDark, fontSize: 10, lineHeight: 13, fontWeight: '800', textAlign: 'center' },
   noExpenseText: { color: colors.muted, fontSize: 9, textAlign: 'center' },
   spendingSummary: { flex: 1, justifyContent: 'center', minWidth: 0 },
-  summaryRow: { minHeight: 23, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
-  summaryLabel: { flex: 1, color: colors.muted, fontSize: 10, lineHeight: 14 },
-  summaryValue: { flex: 1.25, color: colors.text, fontSize: 10, lineHeight: 14, fontWeight: '700', textAlign: 'right' },
-  summaryValueEmphasized: { color: colors.primaryDark, fontSize: 12, fontWeight: '900' },
-  budgetNote: { color: colors.muted, fontSize: 9, lineHeight: 13, textAlign: 'right', marginBottom: 2 },
+  summaryRow: { minHeight: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
+  summaryLabel: { flex: 1, color: colors.muted, fontSize: 11, lineHeight: 15 },
+  summaryValue: { flex: 1.25, color: colors.text, fontSize: 11, lineHeight: 15, fontWeight: '700', textAlign: 'right' },
+  summaryValueEmphasized: { color: colors.primaryDark, fontSize: 13, fontWeight: '900' },
+  budgetNote: { color: colors.muted, fontSize: 10, lineHeight: 14, textAlign: 'right', marginBottom: 2 },
   pieHint: { alignItems: 'center', marginTop: 3 },
   pieHintText: { color: colors.muted, fontSize: 10, lineHeight: 14 },
   reportErrorBox: { marginTop: 5, paddingHorizontal: 9, paddingVertical: 6, borderRadius: radius.sm, backgroundColor: colors.dangerSoft },
@@ -458,17 +460,17 @@ const styles = StyleSheet.create({
   metricPicker: { minHeight: 38, paddingHorizontal: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill },
   metricPickerLabel: { color: colors.text, fontSize: 12, fontWeight: '700' },
   chartCard: { paddingHorizontal: 8, paddingTop: 8, paddingBottom: 8, borderRadius: 16, borderWidth: 1, borderColor: '#EDF0F5', backgroundColor: 'white' },
-  chartLayout: { flexDirection: 'row', alignItems: 'flex-start', height: MAX_BAR_HEIGHT + CHART_LABEL_HEIGHT },
-  chartAxis: { width: 36, height: MAX_BAR_HEIGHT, position: 'relative' },
+  chartLayout: { flexDirection: 'row', alignItems: 'flex-start' },
+  chartAxis: { width: 36, position: 'relative' },
   axisLabel: { position: 'absolute', right: 4, color: colors.muted, fontSize: 9, lineHeight: 15, textAlign: 'right' },
-  chartPlot: { flex: 1, height: MAX_BAR_HEIGHT + CHART_LABEL_HEIGHT, position: 'relative' },
+  chartPlot: { flex: 1, position: 'relative' },
   chartLine: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: '#EEF0F4' },
   chartColumns: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-around' },
   chartColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', minWidth: 0 },
-  chartTrack: { height: MAX_BAR_HEIGHT, width: 24, justifyContent: 'flex-end', alignItems: 'center' },
-  chartBarOpacity: { height: MAX_BAR_HEIGHT, width: 24 },
-  chartBarMask: { height: MAX_BAR_HEIGHT, width: 24, overflow: 'hidden', borderRadius: 8 },
-  chartBar: { width: 24, height: MAX_BAR_HEIGHT, borderRadius: 8, backgroundColor: '#56C1F5' },
+  chartTrack: { width: 24, justifyContent: 'flex-end', alignItems: 'center' },
+  chartBarOpacity: { flex: 1, width: 24 },
+  chartBarMask: { width: 24, overflow: 'hidden', borderRadius: 8 },
+  chartBar: { width: 24, borderRadius: 8, backgroundColor: '#56C1F5' },
   chartBarDanger: { backgroundColor: colors.danger },
   chartMissing: { color: colors.warning, fontSize: 15, fontWeight: '900' },
   chartValueLabel: { position: 'absolute', zIndex: 2, maxWidth: 88, paddingHorizontal: 5, paddingVertical: 3, borderRadius: 7, backgroundColor: colors.softBlue },
