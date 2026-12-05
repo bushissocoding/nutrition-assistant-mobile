@@ -5,6 +5,8 @@ import DiaryScreen from './DiaryScreen';
 import { suggestMealType } from './diary-meal-type.cjs';
 import { getMondayWeek, formatLocalDateKey } from './diary-history.cjs';
 import { api } from '../../services/api';
+import * as ImagePicker from 'expo-image-picker';
+import { recognizeNutritionLabelImage } from '../../services/nutrition-label-ocr';
 
 jest.mock('../../services/api', () => ({
   api: {
@@ -16,6 +18,15 @@ jest.mock('../../services/api', () => ({
     deleteMyMealEntry: jest.fn(),
   },
 }));
+
+jest.mock('expo-image-picker', () => ({
+  requestCameraPermissionsAsync: jest.fn(),
+  launchCameraAsync: jest.fn(),
+  launchImageLibraryAsync: jest.fn(),
+  UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' },
+}));
+
+jest.mock('../../services/nutrition-label-ocr', () => ({ recognizeNutritionLabelImage: jest.fn() }));
 
 const emptyDiary = {
   items: [],
@@ -42,6 +53,13 @@ beforeEach(() => {
   jest.clearAllMocks();
   api.getMyMealEntries.mockResolvedValue(emptyDiary);
   api.searchDatasetPrices.mockResolvedValue({ items: [] });
+  ImagePicker.requestCameraPermissionsAsync.mockResolvedValue({ granted: true });
+  ImagePicker.launchCameraAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///label-camera.jpg', fileSize: 1024 }] });
+  ImagePicker.launchImageLibraryAsync.mockResolvedValue({ canceled: false, assets: [{ uri: 'file:///label-gallery.jpg', fileSize: 1024 }] });
+  recognizeNutritionLabelImage.mockResolvedValue({
+    name: 'Bánh gạo', ingredients: 'Gạo, muối', netWeightG: 120, basisAmountG: 30,
+    nutrients: { energyKcal: 100, proteinG: 2, carbohydrateG: 20, fatG: 1, fiberG: 1, sodiumMg: 150 },
+  });
 });
 
 function renderDiary() {
@@ -83,6 +101,95 @@ async function openAddFood(screen) {
   await screen.findByRole('button', { name: 'Thêm món ăn' });
   await press(screen, 'Thêm món ăn');
 }
+
+test('reviews and edits scanned label values before saving a user-attributed diary entry', async () => {
+  api.createMyMealEntry.mockResolvedValue({ item: savedEntry });
+  const screen = renderDiary();
+  await openAddFood(screen);
+  await pressLabel(screen, 'Chụp nhãn dinh dưỡng');
+
+  expect(await screen.findByLabelText('Tên món từ nhãn')).toBeTruthy();
+  expect(ImagePicker.requestCameraPermissionsAsync).toHaveBeenCalledTimes(1);
+  expect(ImagePicker.launchCameraAsync).toHaveBeenCalledTimes(1);
+  expect(recognizeNutritionLabelImage).toHaveBeenCalledWith('file:///label-camera.jpg');
+  expect(screen.getByLabelText('Thành phần nguyên liệu')).toBeTruthy();
+  expect(screen.getByLabelText('Khối lượng tịnh (g)')).toBeTruthy();
+  expect(api.createMyMealEntry).not.toHaveBeenCalled();
+
+  fireEvent.changeText(screen.getByLabelText('Tên món từ nhãn'), 'Bánh gạo mè');
+  fireEvent.changeText(screen.getByLabelText('Thành phần nguyên liệu'), 'Gạo, mè, muối');
+  fireEvent.changeText(screen.getByLabelText('Khối lượng tịnh (g)'), '150');
+  fireEvent.changeText(screen.getByLabelText('Giá trị dinh dưỡng theo (g)'), '25');
+  fireEvent.changeText(screen.getByLabelText('Năng lượng trên nhãn (kcal)'), '110');
+  fireEvent.press(screen.getByRole('button', { name: 'Xác nhận và lưu vào nhật ký' }));
+
+  await waitFor(() => expect(api.createMyMealEntry).toHaveBeenCalledTimes(1));
+  const [payload] = api.createMyMealEntry.mock.calls[0];
+  expect(payload.nutritionLabel).toEqual({
+    name: 'Bánh gạo mè', ingredients: 'Gạo, mè, muối', netWeightG: 150, basisAmountG: 25,
+    nutrients: { energyKcal: 110, proteinG: 2, carbohydrateG: 20, fatG: 1, fiberG: 1, sodiumMg: 150 },
+  });
+  expect(payload.portion).toEqual({ amount: 120, unit: 'g' });
+  expect(payload).not.toHaveProperty('foodId');
+  expect(payload).not.toHaveProperty('nutrients');
+});
+
+test('keeps a manual label form available when on-device OCR is unavailable', async () => {
+  recognizeNutritionLabelImage.mockRejectedValueOnce(new Error('Thiết bị hiện không hỗ trợ nhận diện văn bản ngoại tuyến.'));
+  api.createMyMealEntry.mockResolvedValue({ item: savedEntry });
+  const screen = renderDiary();
+  await openAddFood(screen);
+  await pressLabel(screen, 'Chọn ảnh nhãn dinh dưỡng');
+
+  expect(await screen.findByLabelText('Tên món từ nhãn')).toBeTruthy();
+  expect(await screen.findByText('Thiết bị hiện không hỗ trợ nhận diện văn bản ngoại tuyến.')).toBeTruthy();
+  expect(api.createMyMealEntry).not.toHaveBeenCalled();
+  fireEvent.changeText(screen.getByLabelText('Tên món từ nhãn'), 'Sữa đậu nành');
+  fireEvent.changeText(screen.getByLabelText('Khối lượng tịnh (g)'), '200');
+  fireEvent.changeText(screen.getByLabelText('Năng lượng trên nhãn (kcal)'), '80');
+  fireEvent.press(screen.getByRole('button', { name: 'Xác nhận và lưu vào nhật ký' }));
+
+  await waitFor(() => expect(api.createMyMealEntry).toHaveBeenCalledTimes(1));
+  expect(api.createMyMealEntry.mock.calls[0][0].nutritionLabel).toEqual(expect.objectContaining({
+    name: 'Sữa đậu nành', netWeightG: 200, nutrients: expect.objectContaining({ energyKcal: 80, proteinG: null }),
+  }));
+});
+
+test('reopens saved label details and updates the edited label through the account diary API', async () => {
+  const labelEntry = {
+    ...savedEntry,
+    foodName: 'Bánh gạo',
+    source: { id: 'user-entered-label' },
+    foodSnapshot: {
+      ingredients: 'Gạo, muối',
+      netWeightG: 120,
+      labelNutrition: {
+        basis: { amount: 30, unit: 'g' },
+        values: {
+          energyKcal: { value: 100 }, proteinG: { value: 2 }, carbohydrateG: { value: 20 },
+          fatG: { value: 1 }, fiberG: { value: 1 }, sodiumMg: { value: 150 },
+        },
+      },
+    },
+  };
+  api.getMyMealEntries.mockResolvedValueOnce({ items: [labelEntry], hasEntries: true, totals: labelEntry.nutrients });
+  api.updateMyMealEntry.mockResolvedValue({ item: labelEntry });
+  const screen = renderDiary();
+
+  await screen.findByText('Bánh gạo');
+  expect(screen.getByText('Nhãn do người dùng nhập · chưa xác minh')).toBeTruthy();
+  await press(screen, 'Sửa');
+  expect(screen.getByLabelText('Tên món từ nhãn').props.value).toBe('Bánh gạo');
+  expect(screen.getByLabelText('Giá trị dinh dưỡng theo (g)').props.value).toBe('30');
+  fireEvent.changeText(screen.getByLabelText('Thành phần nguyên liệu'), 'Gạo, muối, mè');
+  await pressLabel(screen, 'Xác nhận và lưu vào nhật ký');
+
+  await waitFor(() => expect(api.updateMyMealEntry).toHaveBeenCalledTimes(1));
+  const [entryId, payload] = api.updateMyMealEntry.mock.calls[0];
+  expect(entryId).toBe(labelEntry.id);
+  expect(payload.nutritionLabel).toEqual(expect.objectContaining({ ingredients: 'Gạo, muối, mè', basisAmountG: 30 }));
+  expect(payload).not.toHaveProperty('foodId');
+});
 
 async function changeText(screen, placeholder, value) {
   await act(async () => { fireEvent.changeText(screen.getByPlaceholderText(placeholder), value); });

@@ -17,6 +17,10 @@ const input = {
   foodId: food.id, portion: { amount: 100, unit: 'g' }, mealType: 'LUNCH',
   consumedAt: '2026-11-24T12:15:00+07:00', timeZone: 'Asia/Saigon', notes: 'synthetic',
 };
+const nutritionLabel = {
+  name: 'Crispy Rice', ingredients: 'Rice flour, salt', netWeightG: 120, basisAmountG: 30,
+  nutrients: { energyKcal: 100, proteinG: 2, carbohydrateG: 20, fatG: 1, fiberG: 1, sodiumMg: 150 },
+};
 
 async function withServer(diaries, reports, run) {
   const app = express();
@@ -64,6 +68,44 @@ test('private diary creates only server-resolved nguồn thử nghiệm data and
     assert.equal(tampered.status, 400);
     assert.equal(createCalls, 1);
   });
+});
+
+test('private diary accepts a reviewed user label and still calculates portion nutrients on the server', async () => {
+  let createInput;
+  let createCalls = 0;
+  let providerCalls = 0;
+  const { foodId, ...entryFields } = input;
+  const labelEntry = { ...entryFields, portion: { amount: 60, unit: 'g' }, nutritionLabel };
+  const repository = {
+    async replay() { return null; },
+    async create(value) { createCalls += 1; createInput = value; return { item: value.item, replayed: false }; },
+  };
+  await withServer(createAccountMealEntryRouter({
+    foodSource: { async getFood() { providerCalls += 1; throw new Error('label entries do not use catalog lookup'); } },
+    repository,
+    requireCurrentConsent: testConsent,
+  }), createNutritionReportRouter({ repository, requireCurrentConsent: testConsent }), async base => {
+    const response = await fetch(`${base}/meal-entries`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'label-intent-001' },
+      body: JSON.stringify(labelEntry),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 201);
+    assert.equal(body.item.foodName, 'Crispy Rice');
+    assert.equal(body.item.nutrients.energyKcal, 200);
+    assert.equal(body.item.source.id, 'user-entered-label');
+    assert.equal(createInput.item.foodSnapshot.ingredients, 'Rice flour, salt');
+
+    const tampered = await fetch(`${base}/meal-entries`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'label-intent-002' },
+      body: JSON.stringify({ ...labelEntry, nutrients: { energyKcal: 999 } }),
+    });
+    assert.equal(tampered.status, 400);
+    assert.equal(createCalls, 1);
+  });
+  assert.equal(providerCalls, 0);
 });
 
 test('create retry replays owner snapshot without calling the nguồn thử nghiệm provider', async () => {
