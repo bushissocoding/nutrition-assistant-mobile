@@ -127,3 +127,50 @@ test('keeps the selected image and allows OCR retry when on-device recognition i
   expect(screen.getByText('Thử nhận diện lại')).toBeTruthy();
   expect(api.saveMyHealthRecord).not.toHaveBeenCalled();
 });
+
+test('opens blood test scan directly from Hồ sơ sức khỏe and supports pasted lab text extraction plus blood test presets when OCR is unavailable', async () => {
+  recognizeLabImage.mockRejectedValueOnce(new Error('Bản cài đặt chưa bật OCR ảnh.'));
+  const screen = render(<ConsentWrapper />);
+  fireEvent.press(screen.getByLabelText('Quét hồ sơ xét nghiệm máu'));
+  fireEvent.press(screen.getByText('Đồng ý lưu hồ sơ xét nghiệm'));
+  await waitFor(() => expect(screen.getByLabelText('Chọn ảnh kết quả xét nghiệm')).toBeTruthy());
+
+  ImagePicker.launchImageLibraryAsync.mockResolvedValueOnce({
+    canceled: false,
+    assets: [{ uri: 'file:///IMG_20261206_010203.jpg', fileName: 'IMG_20261206_010203.jpg', fileSize: 2048, mimeType: 'image/jpg' }],
+  });
+  fireEvent.press(screen.getByLabelText('Chọn ảnh kết quả xét nghiệm'));
+  await waitFor(() => expect(screen.getByLabelText('Nội dung văn bản phiếu xét nghiệm')).toBeTruthy());
+  expect(screen.getByLabelText('Tên hồ sơ xét nghiệm').props.value).toBe('Hồ sơ xét nghiệm máu');
+
+  fireEvent.changeText(
+    screen.getByLabelText('Nội dung văn bản phiếu xét nghiệm'),
+    'TỔNG PHÂN TÍCH TẾ BÀO MÁU\nNgày xét nghiệm: 05/12/2026\nWBC (Bạch cầu) 7.1 10^9/L 4.0 - 10.0',
+  );
+  fireEvent.press(screen.getByText('Tách chỉ số từ văn bản'));
+
+  expect(screen.getByLabelText('Tên hồ sơ xét nghiệm').props.value).toBe('Tổng phân tích tế bào máu');
+  expect(screen.getByLabelText('Ngày xét nghiệm').props.value).toBe('2026-12-05');
+  expect(screen.getByLabelText('Tên chỉ số 1').props.value).toBe('WBC (Bạch cầu)');
+  expect(screen.getByLabelText('Giá trị chỉ số 1').props.value).toBe('7.1');
+  expect(screen.getByLabelText('Đơn vị chỉ số 1').props.value).toBe('10^9/L');
+
+  fireEvent.press(screen.getByLabelText('Thêm chỉ số HbA1c'));
+  expect(screen.getByLabelText('Tên chỉ số 2').props.value).toBe('HbA1c');
+  fireEvent.changeText(screen.getByLabelText('Giá trị chỉ số 2'), '5.4');
+
+  fireEvent.press(screen.getByLabelText('Xác nhận chỉ số 1'));
+  fireEvent.press(screen.getByLabelText('Xác nhận chỉ số 2'));
+  expect(screen.getByText('Đã đối chiếu 2/2')).toBeTruthy();
+
+  fireEvent.press(screen.getByText('Xác nhận và lưu hồ sơ'));
+  await waitFor(() => expect(api.uploadMyHealthRecordSource).toHaveBeenCalledWith('record-1', expect.any(Blob), 'image/jpeg'));
+  expect(api.saveMyHealthRecord).toHaveBeenCalledWith(expect.objectContaining({
+    title: 'Tổng phân tích tế bào máu',
+    sourceDate: '2026-12-05',
+    results: [
+      { name: 'WBC (Bạch cầu)', value: '7.1', unit: '10^9/L', referenceRange: '4.0–10.0', confirmed: true },
+      { name: 'HbA1c', value: '5.4', unit: '%', referenceRange: '4.0–5.6', confirmed: true },
+    ],
+  }), null, expect.any(String));
+});

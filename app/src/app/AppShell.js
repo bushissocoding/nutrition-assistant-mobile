@@ -107,6 +107,7 @@ function AppShellContent() {
   const [settingsReturn, setSettingsReturn] = useState('profile');
   const [settingsPageReturn, setSettingsPageReturn] = useState('profile');
   const [personalizationReturn, setPersonalizationReturn] = useState('profile');
+  const [personalizationInitialScreen, setPersonalizationInitialScreen] = useState('preferences');
   const [appointmentReturn, setAppointmentReturn] = useState('home');
   const [chatContact, setChatContact] = useState(null);
   const [chatReturnScreen, setChatReturnScreen] = useState(routes.chat);
@@ -442,7 +443,10 @@ function AppShellContent() {
       if (!screen.startsWith('settings')) setSettingsReturn(screen);
       setSettingsPageReturn(screen);
     }
-    if (target === 'personalization') setPersonalizationReturn(screen);
+    if (target === 'personalization') {
+      setPersonalizationReturn(screen);
+      setPersonalizationInitialScreen('preferences');
+    }
     if (target === routes.profilePaymentMethods) setProfilePaymentReturn(screen);
     if (target === 'profile-setup') setProfileSetupReturn(screen);
     if (target === 'appointments' || target === 'appointments-list' || target === 'payment-methods' || target === 'provider-workspace') setAppointmentReturn(screen);
@@ -492,8 +496,8 @@ function AppShellContent() {
   else if (screen === 'notifications') content = <NotificationsScreen accountId={account?.id} onNavigate={navigate} onBack={() => setScreen('home', 'back')} />;
   else if (screen.startsWith('settings')) content = <SettingsScreen screen={screen} account={account} phone={account?.phone} consentRecord={consentRecord} busy={authBusy} elderlyMode={elderlyMode} elderlyModeBusy={elderlyModeBusy} elderlyModeError={elderlyModeError} elderlyModeLoading={elderlyModeLoading} onToggleElderlyMode={setElderlyMode} onNavigate={navigate} onBack={() => setScreen(screen === 'settings' ? settingsReturn : settingsPageReturn, 'back')} onReviewConsent={() => reviewConsent('settings-privacy')} onWithdrawConsent={withdrawConsentAndDelete} onForgotPassword={() => { setAuthReturn('settings-password'); setScreen('auth-forgot', 'forward'); }} onUpdatePassword={handleAccountPasswordUpdate} onRequestPhoneLink={handlePhoneLink} onVerifyPhoneLink={handlePhoneVerify} onExportAccount={handleAccountExport} onDeleteAccount={handleAccountDelete} />;
   else if (screen === 'appointments' || screen === 'appointments-list' || screen === 'payment-methods' || screen === 'provider-workspace') content = <AppointmentScreen initialView={screen} account={account} onOpenDoctorChat={appointment => openDoctorConversation({ id: appointment.providerId, role: appointment.chatCounterpartyRole || 'provider', name: appointment.chatCounterpartyName || appointment.provider?.name || 'Nhà cung cấp', appointmentId: appointment.id }, screen)} onNavigate={navigate} onBack={() => setScreen(appointmentReturn, 'back')} />;
-  else if (screen === 'medical-record') content = <MedicalRecordScreen profile={profile} account={account} onBack={() => setScreen(medicalRecordReturn, 'back')} onNavigate={navigate} />;
-  else if (screen === 'personalization') content = <PersonalizationScreen profile={profile} healthRecordConsent={consentRecord?.choices?.health_record_storage === true} onEnableHealthRecordStorage={enableHealthRecordStorage} onBack={() => setScreen(personalizationReturn, 'back')} onEditProfile={() => openProfileSetup('personalization')} onOpenMedicalRecord={() => { setMedicalRecordReturn('personalization'); setScreen('medical-record', 'forward'); }} />;
+  else if (screen === 'medical-record') content = <MedicalRecordScreen profile={profile} account={account} onBack={() => setScreen(medicalRecordReturn, 'back')} onNavigate={navigate} onScanBloodTest={() => { setPersonalizationReturn('medical-record'); setPersonalizationInitialScreen('scan'); setScreen('personalization', 'forward'); }} />;
+  else if (screen === 'personalization') content = <PersonalizationScreen key={`personalization-${personalizationInitialScreen}`} initialScreen={personalizationInitialScreen} profile={profile} healthRecordConsent={consentRecord?.choices?.health_record_storage === true} onEnableHealthRecordStorage={enableHealthRecordStorage} onBack={() => setScreen(personalizationReturn, 'back')} onEditProfile={() => openProfileSetup('personalization')} onOpenMedicalRecord={() => { if (personalizationReturn !== 'medical-record') setMedicalRecordReturn('personalization'); setScreen('medical-record', 'forward'); }} />;
   else content = <HomeScreen onNavigate={navigate} diary={diary} diaryTotals={diaryTotals} plan={plan} profile={profile} account={account} />;
 
   const topPaddingSurface = getTopPaddingSurface(screen);

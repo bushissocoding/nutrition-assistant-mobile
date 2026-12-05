@@ -7,7 +7,13 @@ import * as ImagePicker from 'expo-image-picker';
 import { colors, radius } from '../../theme/tokens';
 import { calculateAdultBmi, normalizeProfile } from '../profile/profile-model.cjs';
 import { api } from '../../services/api';
-import { MAX_RECORD_SOURCE_BYTES, validateHealthRecordCandidates } from '../../services/health-record-ocr.cjs';
+import {
+  COMMON_BLOOD_TEST_PRESETS,
+  MAX_RECORD_SOURCE_BYTES,
+  cleanRecordTitleFromFileName,
+  parseLabReport,
+  validateHealthRecordCandidates,
+} from '../../services/health-record-ocr.cjs';
 import { recognizeLabImage } from '../../services/health-record-ocr';
 import { useConditionDisplayLabel } from '../profile/hospital-diet-display';
 
@@ -23,8 +29,26 @@ function preferenceSignature(value) { return JSON.stringify(copyPreferences(valu
 function localDate() { const value = new Date(); return value.getFullYear() + '-' + String(value.getMonth() + 1).padStart(2, '0') + '-' + String(value.getDate()).padStart(2, '0'); }
 function newRequestKey() { return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, char => { const value = Math.floor(Math.random() * 16); return (char === 'x' ? value : (value & 0x3) | 0x8).toString(16); }); }
 
-export default function PersonalizationScreen({ profile, onBack, onOpenMedicalRecord, onEditProfile, healthRecordConsent = false, onEnableHealthRecordStorage }) {
-  const [screen, setScreen] = useState('preferences');
+function resolveImageMimeType(rawMimeType, uri) {
+  const normalized = String(rawMimeType || '').trim().toLowerCase();
+  if (normalized === 'image/jpg' || normalized === 'image/jpeg') return 'image/jpeg';
+  if (normalized === 'image/png') return 'image/png';
+  const cleanUri = String(uri || '').split('?')[0].toLowerCase();
+  if (cleanUri.endsWith('.png')) return 'image/png';
+  if (cleanUri.endsWith('.jpg') || cleanUri.endsWith('.jpeg')) return 'image/jpeg';
+  return normalized;
+}
+
+export default function PersonalizationScreen({
+  profile,
+  onBack,
+  onOpenMedicalRecord,
+  onEditProfile,
+  healthRecordConsent = false,
+  onEnableHealthRecordStorage,
+  initialScreen = 'preferences',
+}) {
+  const [screen, setScreen] = useState(initialScreen === 'scan' ? 'scan' : 'preferences');
   const [preferences, setPreferences] = useState(defaultPreferences);
   const [savedPreferences, setSavedPreferences] = useState(defaultPreferences);
   const [preferencesLoading, setPreferencesLoading] = useState(true);
@@ -35,7 +59,10 @@ export default function PersonalizationScreen({ profile, onBack, onOpenMedicalRe
   const [candidates, setCandidates] = useState([]);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrError, setOcrError] = useState('');
-  const [recordTitle, setRecordTitle] = useState('Kết quả xét nghiệm');
+  const [showTextExtractor, setShowTextExtractor] = useState(false);
+  const [pastedLabText, setPastedLabText] = useState('');
+  const [textExtractFeedback, setTextExtractFeedback] = useState('');
+  const [recordTitle, setRecordTitle] = useState('Hồ sơ xét nghiệm máu');
   const [recordDate, setRecordDate] = useState(localDate());
   const [recordNote, setRecordNote] = useState('');
   const [recordSaving, setRecordSaving] = useState(false);
@@ -52,6 +79,7 @@ export default function PersonalizationScreen({ profile, onBack, onOpenMedicalRe
   const monthlyBudgetValue = preferences.monthlyBudgetVnd;
   const monthlyBudgetNumber = monthlyBudgetValue === null ? null : Number(monthlyBudgetValue);
   const monthlyBudgetValid = monthlyBudgetNumber === null || (Number.isSafeInteger(monthlyBudgetNumber) && monthlyBudgetNumber >= 100000 && monthlyBudgetNumber <= 280000000);
+  const confirmedCount = candidates.filter(item => item.confirmed && item.name.trim() && item.value.trim()).length;
 
   async function loadPreferences() {
     setPreferencesLoading(true); setPreferencesError(''); setPreferencesNotice('');
@@ -66,6 +94,28 @@ export default function PersonalizationScreen({ profile, onBack, onOpenMedicalRe
   }
 
   useEffect(() => { loadPreferences(); }, []);
+
+  function openScanView() {
+    setOcrError('');
+    setTextExtractFeedback('');
+    setScreen('scan');
+  }
+
+  function handleHeaderBack() {
+    if (screen === 'preferences') {
+      onBack?.();
+      return;
+    }
+    if (screen === 'scan' && initialScreen === 'scan') {
+      onBack?.();
+      return;
+    }
+    if (screen === 'result') {
+      setScreen('scan');
+      return;
+    }
+    setScreen('preferences');
+  }
 
   function toggle(key) {
     setPreferencesNotice('');
@@ -89,12 +139,20 @@ export default function PersonalizationScreen({ profile, onBack, onOpenMedicalRe
   function updateCandidate(id, key, value) { setCandidates(current => current.map(item => item.id === id ? { ...item, [key]: value } : item)); }
 
   async function processImage(uri) {
-    setOcrBusy(true); setOcrError('');
+    setOcrBusy(true); setOcrError(''); setTextExtractFeedback('');
     try {
       const result = await recognizeLabImage(uri);
-      setCandidates(result.candidates.map((item, index) => ({ ...item, id: 'candidate-' + (index + 1) })));
-    } catch (error) { setOcrError(error?.message || 'Không nhận diện được ảnh trên thiết bị. Ảnh vẫn còn để thử lại.'); }
-    finally { setOcrBusy(false); }
+      const nextCandidates = (result?.candidates || []).map((item, index) => ({ ...item, id: 'candidate-' + (index + 1) }));
+      setCandidates(nextCandidates);
+      if (result?.suggestedTitle) setRecordTitle(result.suggestedTitle);
+      if (result?.suggestedDate) setRecordDate(result.suggestedDate);
+      setShowTextExtractor(nextCandidates.length === 0);
+    } catch (error) {
+      setOcrError(error?.message || 'Không nhận diện được ảnh trên thiết bị. Ảnh vẫn còn để thử lại.');
+      setShowTextExtractor(true);
+    } finally {
+      setOcrBusy(false);
+    }
   }
 
   async function chooseImage(useCamera) {
@@ -114,8 +172,9 @@ export default function PersonalizationScreen({ profile, onBack, onOpenMedicalRe
       if (!asset?.uri) { setOcrError('Không nhận được ảnh. Hãy thử chụp hoặc chọn lại.'); return; }
       if (asset.fileSize && asset.fileSize > MAX_RECORD_SOURCE_BYTES) { setOcrError('Ảnh vượt quá giới hạn 8 MB. Chụp lại gần hơn hoặc chọn ảnh nhỏ hơn.'); return; }
       setPhoto(asset); setCandidates([]); setRecordSaved(false); setSavedRecordId(null); setPendingUpload(null); setRecordError('');
+      setPastedLabText(''); setTextExtractFeedback(''); setShowTextExtractor(false);
       requestKey.current = newRequestKey();
-      setRecordTitle(asset.fileName?.replace(/\.[^.]+$/, '').slice(0, 120) || 'Kết quả xét nghiệm');
+      setRecordTitle(cleanRecordTitleFromFileName(asset.fileName, 'Hồ sơ xét nghiệm máu'));
       setRecordDate(localDate()); setRecordNote('');
       setScreen('result');
       await processImage(asset.uri);
@@ -135,10 +194,66 @@ export default function PersonalizationScreen({ profile, onBack, onOpenMedicalRe
     setCandidates(current => [...current, { id: 'manual-' + Date.now() + '-' + current.length, name: '', value: '', unit: '', referenceRange: '', confirmed: false }]);
   }
 
+  function addPresetCandidate(preset) {
+    if (candidates.length >= 50) return;
+    setCandidates(current => {
+      const exists = current.some(item => item.name.trim().toLocaleLowerCase('vi') === preset.name.toLocaleLowerCase('vi'));
+      if (exists) return current;
+      return [
+        ...current,
+        {
+          id: `preset-${preset.key}-${Date.now()}-${current.length}`,
+          name: preset.name,
+          value: '',
+          unit: preset.unit,
+          referenceRange: preset.referenceRange,
+          confirmed: false,
+        },
+      ];
+    });
+  }
+
+  function extractFromPastedText() {
+    const raw = pastedLabText.trim();
+    if (!raw) {
+      setTextExtractFeedback('Hãy dán nội dung chữ từ phiếu xét nghiệm máu trước khi bấm tách.');
+      return;
+    }
+    const parsed = parseLabReport(raw);
+    if (!parsed.candidates.length) {
+      setTextExtractFeedback('Chưa tìm thấy dòng chỉ số hợp lệ (ví dụ: Glucose máu 5.4 mmol/L 3.9 - 6.4). Bạn có thể chọn nhanh chỉ số máu bên dưới.');
+      return;
+    }
+    if (parsed.suggestedTitle && (!recordTitle.trim() || recordTitle === 'Hồ sơ xét nghiệm máu' || recordTitle === 'Kết quả xét nghiệm')) {
+      setRecordTitle(parsed.suggestedTitle);
+    }
+    if (parsed.suggestedDate) {
+      setRecordDate(parsed.suggestedDate);
+    }
+    let addedCount = 0;
+    setCandidates(current => {
+      const existingNames = new Set(current.map(item => item.name.trim().toLocaleLowerCase('vi')).filter(Boolean));
+      const merged = [...current];
+      for (const item of parsed.candidates) {
+        if (merged.length >= 50) break;
+        const key = item.name.trim().toLocaleLowerCase('vi');
+        if (existingNames.has(key)) continue;
+        existingNames.add(key);
+        addedCount += 1;
+        merged.push({ ...item, id: `pasted-${Date.now()}-${merged.length}` });
+      }
+      return merged;
+    });
+    setPastedLabText('');
+    setTextExtractFeedback(addedCount > 0
+      ? `Đã tách ${addedCount} chỉ số xét nghiệm trên thiết bị. Hãy đối chiếu với ảnh gốc rồi tích xác nhận từng dòng.`
+      : 'Các chỉ số trong văn bản đã có sẵn trong danh sách rà soát bên dưới.');
+  }
+
   async function readLocalImage() {
     const response = await fetch(photo.uri);
     const blob = await response.blob();
-    const mimeType = photo.mimeType || blob.type;
+    const mimeType = resolveImageMimeType(photo.mimeType || blob.type, photo.uri);
     if (!blob.size || blob.size > MAX_RECORD_SOURCE_BYTES) throw new Error('Ảnh phải có kích thước tối đa 8 MB. Hãy chọn ảnh nhỏ hơn.');
     if (!['image/jpeg', 'image/png'].includes(mimeType)) throw new Error('Chỉ hỗ trợ ảnh JPEG hoặc PNG. Hãy chọn ảnh tương thích.');
     return { blob, mimeType };
@@ -169,7 +284,7 @@ export default function PersonalizationScreen({ profile, onBack, onOpenMedicalRe
   }
 
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-    <View style={styles.header}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back} onPress={() => screen === 'preferences' ? onBack?.() : setScreen('preferences')}><AppIcon name="chevron-left" size={22} /></TouchableOpacity><Text accessibilityRole="header" style={styles.title}>{screen === 'preferences' ? 'Hồ sơ sức khỏe' : screen === 'scan' ? 'Quét xét nghiệm' : 'Rà soát kết quả'}</Text><View style={styles.headerSpace} /></View>
+    <View style={styles.header}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back} onPress={handleHeaderBack}><AppIcon name="chevron-left" size={22} /></TouchableOpacity><Text accessibilityRole="header" style={styles.title}>{screen === 'preferences' ? 'Hồ sơ sức khỏe' : screen === 'scan' ? 'Quét xét nghiệm máu' : 'Rà soát kết quả'}</Text><View style={styles.headerSpace} /></View>
     {screen === 'preferences' && <>
       <View style={styles.healthCard}>
         <View style={styles.profileHeading}><View style={styles.profileAvatar}><AppIcon name="heart" size={20} /></View><View style={{ flex: 1 }}><Text style={styles.profileName}>{normalized.username || 'Hồ sơ sức khỏe'}</Text><Text style={styles.profileMeta}>Thông tin do bạn cung cấp</Text></View><TouchableOpacity accessibilityRole="button" style={styles.editIcon} onPress={onEditProfile}><Text style={styles.link}>Sửa</Text></TouchableOpacity></View>
@@ -178,6 +293,14 @@ export default function PersonalizationScreen({ profile, onBack, onOpenMedicalRe
         <View style={styles.bmiCard}><Text style={styles.bmiLabel}>Chỉ số BMI tham khảo</Text><Text style={styles.bmiValue}>{bmi ?? 'Chưa đủ dữ liệu'}</Text><Text style={styles.copy}>Chỉ số này không phải đánh giá hoặc chẩn đoán sức khỏe.</Text></View>
         <Text style={styles.sectionTitle}>Tình trạng sức khỏe đã nhập</Text><Text style={styles.conditionText}>{conditionLabel}</Text>{normalized.hospitalDietCode ? <Text style={styles.copy}>Mã chế độ ăn tham khảo do bạn chọn: {normalized.hospitalDietCode} · Không phải chẩn đoán hoặc chỉ định.</Text> : null}
         <TouchableOpacity accessibilityRole="button" style={styles.editProfileButton} onPress={onEditProfile}><Text style={styles.editProfileText}>Chỉnh sửa hồ sơ sức khỏe</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quét hồ sơ xét nghiệm máu" style={styles.bloodScanBanner} onPress={openScanView}>
+          <View style={styles.scanIcon}><AppIcon name="scan-line" size={19} color={colors.primary} /></View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.infoTitle}>Quét hồ sơ xét nghiệm máu</Text>
+            <Text style={styles.copy}>Chụp hoặc tải ảnh phiếu huyết học, sinh hóa máu để tách chỉ số ngay trên thiết bị.</Text>
+          </View>
+          <AppIcon name="chevron-right" size={18} color={colors.primary} />
+        </TouchableOpacity>
       </View>
       <Text style={styles.sectionTitle}>Cá nhân hóa thực đơn</Text>
       <Text style={styles.copy}>Các lựa chọn này điều chỉnh cách bạn muốn xem gợi ý. Dị ứng và giới hạn cứng trong hồ sơ luôn được áp dụng.</Text>
@@ -196,30 +319,72 @@ export default function PersonalizationScreen({ profile, onBack, onOpenMedicalRe
       </View>
       {!!preferencesNotice && <Text accessibilityLiveRegion="polite" style={styles.copy}>{preferencesNotice}</Text>}
       <TouchableOpacity accessibilityRole="button" style={[styles.primary, (!preferencesDirty || !monthlyBudgetValid || preferencesSaving || preferencesLoading) && styles.disabled]} disabled={!preferencesDirty || !monthlyBudgetValid || preferencesSaving || preferencesLoading} onPress={savePreferences}>{preferencesSaving ? <ActivityIndicator color="white" /> : <Text style={styles.primaryText}>Lưu lựa chọn</Text>}</TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" style={styles.scanCard} onPress={() => { setOcrError(''); setScreen('scan'); }}><View style={styles.scanIcon}><AppIcon name="file-heart" size={19} color="#2FAACD" /></View><View style={{ flex: 1 }}><Text style={styles.infoTitle}>Thêm kết quả xét nghiệm</Text><Text style={styles.copy}>Chụp/chọn ảnh, nhận diện trên thiết bị và xác nhận trước khi lưu.</Text></View><AppIcon name="chevron-right" size={18} /></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" style={styles.scanCard} onPress={openScanView}><View style={styles.scanIcon}><AppIcon name="file-heart" size={19} color="#2FAACD" /></View><View style={{ flex: 1 }}><Text style={styles.infoTitle}>Thêm kết quả xét nghiệm</Text><Text style={styles.copy}>Chụp/chọn ảnh, nhận diện trên thiết bị và xác nhận trước khi lưu.</Text></View><AppIcon name="chevron-right" size={18} /></TouchableOpacity>
       <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={onOpenMedicalRecord}><Text style={[styles.link, styles.secondaryLink]}>Xem hồ sơ y tế đã lưu</Text><AppIcon name="chevron-right" size={16} style={styles.secondaryChevron} /></TouchableOpacity>
     </>}
     {screen === 'scan' && <>
-      <View style={styles.resultCard}><Text style={styles.resultTitle}>Ảnh và hồ sơ sức khỏe là dữ liệu nhạy cảm</Text><Text style={styles.copy}>OCR chạy trên thiết bị. Ảnh và các giá trị nhận diện chưa được tải lên. Chỉ khi bạn xác nhận lưu, ứng dụng mới gửi các giá trị đã xem lại và ảnh nguồn tới tài khoản riêng tư của bạn.</Text></View>
+      <View style={styles.resultCard}><Text style={styles.resultTitle}>Ảnh và hồ sơ sức khỏe là dữ liệu nhạy cảm</Text><Text style={styles.copy}>OCR chạy hoàn toàn trên thiết bị để đọc các chỉ số xét nghiệm máu (Glucose, HbA1c, mỡ máu, công thức máu, chức năng gan thận…). Ảnh và số liệu chỉ được lưu vào kho riêng tư của bạn sau khi bạn kiểm tra và xác nhận.</Text></View>
       {!healthRecordConsent ? <TouchableOpacity accessibilityRole="button" style={styles.primary} onPress={enableRecordStorage} disabled={consentBusy}>{consentBusy ? <ActivityIndicator color="white" /> : <Text style={styles.primaryText}>Đồng ý lưu hồ sơ xét nghiệm</Text>}</TouchableOpacity> : <>
-        <View style={styles.scanStage}><View style={styles.scanFrame}><View style={styles.cornerTL} /><View style={styles.cornerTR} /><View style={styles.paper}><Text style={styles.paperTitle}>KẾT QUẢ XÉT NGHIỆM</Text><View style={styles.paperLine} /><View style={styles.paperLine} /><View style={styles.paperLineShort} /><View style={styles.paperLine} /><Text style={styles.paperBlank}>Ảnh chỉ ở trên thiết bị trong lúc nhận diện</Text></View><View style={styles.cornerBL} /><View style={styles.cornerBR} /></View></View>
+        <View style={styles.scanStage}><View style={styles.scanFrame}><View style={styles.cornerTL} /><View style={styles.cornerTR} /><View style={styles.paper}><Text style={styles.paperTitle}>PHIẾU XÉT NGHIỆM MÁU</Text><View style={styles.paperLine} /><View style={styles.paperLine} /><View style={styles.paperLineShort} /><View style={styles.paperLine} /><Text style={styles.paperBlank}>Đặt thẳng tờ kết quả, rõ cột Tên chỉ số · Kết quả · Đơn vị</Text></View><View style={styles.cornerBL} /><View style={styles.cornerBR} /></View></View>
         <View style={styles.scanControls}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Chọn ảnh kết quả xét nghiệm" style={styles.scanSmall} onPress={() => chooseImage(false)}><AppIcon name="image" size={20} /><Text style={styles.scanControlLabel}>Chọn ảnh</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="Chụp ảnh kết quả xét nghiệm" style={styles.capture} onPress={() => chooseImage(true)}><AppIcon name="camera" size={23} /></TouchableOpacity><TouchableOpacity accessibilityRole="button" style={styles.scanSmall} onPress={onOpenMedicalRecord}><AppIcon name="file-heart" size={20} /><Text style={styles.scanControlLabel}>Hồ sơ</Text></TouchableOpacity></View>
       </>}
       {!!ocrError && <View accessibilityRole="alert" style={styles.notice}><Text style={styles.copy}>{ocrError}</Text></View>}
-      <Text style={styles.scanHelp}>Ứng dụng không diễn giải kết quả y tế. Hãy đối chiếu từng giá trị với ảnh gốc.</Text>
+      <Text style={styles.scanHelp}>Ứng dụng chỉ hỗ trợ số hóa phiếu xét nghiệm, không diễn giải hay chẩn đoán y tế. Hãy đối chiếu từng giá trị với ảnh gốc.</Text>
     </>}
     {screen === 'result' && <>
       <View style={styles.resultCard}><Text style={styles.resultTitle}>{recordSaved ? 'Hồ sơ đã được lưu vào tài khoản' : 'Rà soát nội dung trước khi lưu'}</Text><Text style={styles.copy}>Chỉ xác nhận từng giá trị sau khi đã đối chiếu với ảnh gốc. Các giá trị không được diễn giải y tế.</Text></View>
       {photo?.uri && <Image accessibilityLabel="Ảnh xét nghiệm đang được rà soát trên thiết bị" source={{ uri: photo.uri }} style={styles.sourcePreview} resizeMode="contain" />}
       {ocrBusy && <View style={styles.loadingRow}><ActivityIndicator color={colors.primary} /><Text style={styles.copy}>Đang nhận diện chữ trên thiết bị…</Text></View>}
       {!!ocrError && <View accessibilityRole="alert" style={styles.notice}><Text style={styles.copy}>{ocrError}</Text>{photo?.uri && <TouchableOpacity accessibilityRole="button" onPress={() => processImage(photo.uri)}><Text style={styles.link}>Thử nhận diện lại</Text></TouchableOpacity>}</View>}
-      {!ocrBusy && candidates.length === 0 && <View style={styles.notice}><Text style={styles.copy}>Chưa trích xuất được dòng kết quả. Bạn có thể nhập từng dòng thủ công từ ảnh.</Text></View>}
+      {!ocrBusy && candidates.length === 0 && <View style={styles.notice}><Text style={styles.copy}>Chưa trích xuất tự động được dòng kết quả từ ảnh. Bạn có thể dán chữ từ phiếu xét nghiệm để tách tự động, chọn nhanh chỉ số máu bên dưới hoặc nhập thủ công.</Text></View>}
+
+      <View style={styles.helperCard}>
+        <TouchableOpacity accessibilityRole="button" style={styles.helperHeader} onPress={() => setShowTextExtractor(current => !current)}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.infoTitle}>Tách tự động từ văn bản phiếu xét nghiệm</Text>
+            <Text style={styles.copy}>Hữu ích khi thiết bị/Expo Go chưa bật OCR ảnh hoặc ảnh chụp bị mờ.</Text>
+          </View>
+          <Text style={styles.link}>{showTextExtractor ? 'Thu gọn' : 'Mở'}</Text>
+        </TouchableOpacity>
+        {showTextExtractor && <View style={styles.extractorBody}>
+          <TextInput
+            accessibilityLabel="Nội dung văn bản phiếu xét nghiệm"
+            value={pastedLabText}
+            onChangeText={setPastedLabText}
+            multiline
+            maxLength={10000}
+            placeholder={'Ví dụ:\nGlucose máu 5.4 mmol/L (3.9 - 6.4)\nHbA1c 5.6 % 4.0 - 5.6\nHemoglobin (HGB) 140 g/L 120 - 160'}
+            style={[styles.input, styles.extractorInput]}
+          />
+          <TouchableOpacity accessibilityRole="button" style={styles.extractButton} onPress={extractFromPastedText}>
+            <Text style={styles.extractButtonText}>Tách chỉ số từ văn bản</Text>
+          </TouchableOpacity>
+        </View>}
+        {!!textExtractFeedback && <Text accessibilityLiveRegion="polite" style={styles.copy}>{textExtractFeedback}</Text>}
+      </View>
+
+      <Text style={styles.inputLabel}>Thêm nhanh chỉ số xét nghiệm máu thường gặp</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetStrip}>
+        {COMMON_BLOOD_TEST_PRESETS.map(preset => <TouchableOpacity
+          key={preset.key}
+          accessibilityRole="button"
+          accessibilityLabel={`Thêm chỉ số ${preset.name}`}
+          style={styles.presetChip}
+          onPress={() => addPresetCandidate(preset)}
+        >
+          <Text style={styles.presetChipText}>+ {preset.name}</Text>
+        </TouchableOpacity>)}
+      </ScrollView>
+
       <Text style={styles.inputLabel}>Tên hồ sơ</Text><TextInput accessibilityLabel="Tên hồ sơ xét nghiệm" value={recordTitle} onChangeText={setRecordTitle} maxLength={120} style={styles.input} />
       <Text style={styles.inputLabel}>Ngày xét nghiệm (YYYY-MM-DD, tùy chọn)</Text><TextInput accessibilityLabel="Ngày xét nghiệm" value={recordDate} onChangeText={setRecordDate} placeholder="YYYY-MM-DD" autoCapitalize="none" style={styles.input} />
       <Text style={styles.inputLabel}>Ghi chú</Text><TextInput accessibilityLabel="Ghi chú xét nghiệm" value={recordNote} onChangeText={setRecordNote} maxLength={1000} multiline style={[styles.input, styles.multiline]} />
-      <Text style={styles.sectionTitle}>Giá trị đã nhận diện · xác nhận từng dòng</Text>
+      <View style={styles.candidatesHeader}>
+        <Text style={[styles.sectionTitle, styles.candidatesTitle]}>Giá trị đã nhận diện · xác nhận từng dòng</Text>
+        {candidates.length > 0 && <Text style={styles.progressBadge}>Đã đối chiếu {confirmedCount}/{candidates.length}</Text>}
+      </View>
       {candidates.map((item, index) => <View key={item.id} style={styles.candidateCard}>
-        <TextInput accessibilityLabel={'Tên chỉ số ' + (index + 1)} value={item.name} onChangeText={value => updateCandidate(item.id, 'name', value)} placeholder="Tên chỉ số" maxLength={100} style={styles.input} />
+        <TextInput accessibilityLabel={'Tên chỉ số ' + (index + 1)} value={item.name} onChangeText={value => updateCandidate(item.id, 'name', value)} placeholder="Tên chỉ số (VD: Glucose máu)" maxLength={100} style={styles.input} />
         <View style={styles.candidateFields}><TextInput accessibilityLabel={'Giá trị chỉ số ' + (index + 1)} value={item.value} onChangeText={value => updateCandidate(item.id, 'value', value)} placeholder="Giá trị" maxLength={100} style={[styles.input, styles.candidateInput]} /><TextInput accessibilityLabel={'Đơn vị chỉ số ' + (index + 1)} value={item.unit} onChangeText={value => updateCandidate(item.id, 'unit', value)} placeholder="Đơn vị" maxLength={40} style={[styles.input, styles.candidateInput]} /></View>
         <TextInput accessibilityLabel={'Khoảng tham chiếu chỉ số ' + (index + 1)} value={item.referenceRange} onChangeText={value => updateCandidate(item.id, 'referenceRange', value)} placeholder="Khoảng tham chiếu (nếu có)" maxLength={80} style={styles.input} />
         <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel={'Xác nhận chỉ số ' + (index + 1)} accessibilityState={{ checked: item.confirmed }} style={styles.confirmRow} onPress={() => updateCandidate(item.id, 'confirmed', !item.confirmed)}><View style={[styles.confirmBox, item.confirmed && styles.confirmedBox]}>{item.confirmed && <AppIcon name="check" size={15} color="white" />}</View><Text style={styles.copy}>Đã đối chiếu với ảnh gốc</Text></TouchableOpacity>
@@ -242,9 +407,14 @@ function Chip({ label, selected, onPress }) { return <TouchableOpacity accessibi
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F5F7FF' }, content: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 112 }, header: { minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, back: { width: 48, height: 48, justifyContent: 'center' }, title: { color: colors.primary, fontSize: 20, fontWeight: '800' }, headerSpace: { width: 48 },
   healthCard: { padding: 15, marginTop: 7, borderRadius: 18, backgroundColor: 'white' }, profileHeading: { flexDirection: 'row', alignItems: 'center', gap: 11 }, profileAvatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#DDE8FF', alignItems: 'center', justifyContent: 'center' }, profileName: { color: colors.text, fontSize: 17, fontWeight: '800' }, profileMeta: { color: colors.muted, fontSize: 12, marginTop: 4 }, editIcon: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }, measureRow: { flexDirection: 'row', gap: 9 }, measure: { flex: 1, minHeight: 82, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEF3FF', borderRadius: 13 }, measureLabel: { color: colors.muted, fontSize: 13, fontWeight: '700' }, measureValue: { color: colors.primary, fontSize: 23, fontWeight: '900', marginTop: 5 }, measureUnit: { color: colors.muted, fontSize: 12, fontWeight: '500' }, bmiCard: { padding: 13, marginTop: 11, backgroundColor: '#EEF3FF', borderRadius: 13 }, bmiLabel: { color: colors.text, fontSize: 13, fontWeight: '700' }, bmiValue: { color: colors.primary, fontSize: 21, fontWeight: '900', marginTop: 4 }, conditionText: { color: colors.text, fontSize: 15, fontWeight: '700' }, editProfileButton: { minHeight: 54, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, borderRadius: radius.pill, marginTop: 14 }, editProfileText: { color: 'white', fontSize: 15, fontWeight: '800' },
+  bloodScanBanner: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 13, marginTop: 12, borderRadius: 14, backgroundColor: '#EEF4FF', borderWidth: 1, borderColor: '#CFE0FF' },
   infoTitle: { color: colors.text, fontSize: 15, lineHeight: 21, fontWeight: '800' }, copy: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 5 }, toggleRow: { minHeight: 78, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderColor: colors.border }, toggleTrack: { width: 50, height: 30, padding: 4, borderRadius: 16, backgroundColor: '#D7DFEE', justifyContent: 'center' }, toggleOn: { backgroundColor: colors.primary }, toggleThumb: { width: 22, height: 22, borderRadius: 12, backgroundColor: 'white' }, thumbOn: { alignSelf: 'flex-end' },
   sectionTitle: { color: colors.text, fontSize: 16, fontWeight: '800', marginTop: 17, marginBottom: 8 }, chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, preferenceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, chip: { minHeight: 50, paddingHorizontal: 14, borderRadius: 17, justifyContent: 'center', backgroundColor: '#E8EDFA' }, chipOn: { backgroundColor: colors.primary }, chipText: { color: colors.primaryDark, fontSize: 14, fontWeight: '700' }, chipTextOn: { color: 'white' },
   scanCard: { minHeight: 70, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 13, marginTop: 15, backgroundColor: 'white', borderRadius: 13 }, scanIcon: { width: 43, height: 43, borderRadius: 12, backgroundColor: '#E9F4FF', alignItems: 'center', justifyContent: 'center' }, link: { color: colors.primary, fontSize: 14, fontWeight: '800', marginTop: 7 }, primary: { minHeight: 56, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, marginTop: 14, paddingHorizontal: 12 }, primaryText: { color: 'white', fontSize: 15, fontWeight: '800' }, secondary: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 }, secondaryLink: { marginTop: 0 }, secondaryChevron: { marginTop: 0 }, disabled: { opacity: 0.45 },
-  resultCard: { padding: 15, marginTop: 10, backgroundColor: '#E7F2FF', borderRadius: 14 }, resultTitle: { color: colors.primaryDark, fontSize: 14, fontWeight: '800' }, inputLabel: { color: colors.text, fontSize: 13, fontWeight: '700', marginTop: 13, marginBottom: 5 }, input: { minHeight: 47, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 11, color: colors.text, backgroundColor: 'white' }, budgetError: { color: colors.warning, fontSize: 12, lineHeight: 17, marginTop: 5 }, multiline: { minHeight: 72, paddingTop: 10, textAlignVertical: 'top' }, scanStage: { height: 260, backgroundColor: '#E5EBF5', borderRadius: 16, marginTop: 12, alignItems: 'center', justifyContent: 'center' }, scanFrame: { width: '82%', height: '79%', alignItems: 'center', justifyContent: 'center' }, paper: { width: '83%', height: '91%', backgroundColor: 'white', borderRadius: 5, padding: 17, elevation: 3, justifyContent: 'center' }, paperTitle: { color: '#8C97A9', fontSize: 11, textAlign: 'center', fontWeight: '800', marginBottom: 18 }, paperLine: { height: 4, borderRadius: 2, backgroundColor: '#E1E6EE', marginVertical: 7 }, paperLineShort: { width: '68%', height: 4, borderRadius: 2, backgroundColor: '#E1E6EE', marginVertical: 7 }, paperBlank: { color: '#AAB4C3', fontSize: 11, textAlign: 'center', marginTop: 17 }, cornerTL: { position: 'absolute', zIndex: 1, left: 0, top: 0, width: 35, height: 35, borderLeftWidth: 4, borderTopWidth: 4, borderColor: colors.primary }, cornerTR: { position: 'absolute', zIndex: 1, right: 0, top: 0, width: 35, height: 35, borderRightWidth: 4, borderTopWidth: 4, borderColor: colors.primary }, cornerBL: { position: 'absolute', zIndex: 1, left: 0, bottom: 0, width: 35, height: 35, borderLeftWidth: 4, borderBottomWidth: 4, borderColor: colors.primary }, cornerBR: { position: 'absolute', zIndex: 1, right: 0, bottom: 0, width: 35, height: 35, borderRightWidth: 4, borderBottomWidth: 4, borderColor: colors.primary },
-  scanControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginTop: 12 }, scanSmall: { minHeight: 54, alignItems: 'center', minWidth: 72 }, scanControlLabel: { color: colors.muted, fontSize: 12, marginTop: 3 }, capture: { width: 64, height: 64, borderRadius: 32, borderWidth: 4, borderColor: colors.primary, backgroundColor: 'white', alignItems: 'center', justifyContent: 'center' }, scanHelp: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 12 }, notice: { padding: 12, backgroundColor: '#FFF7E6', borderRadius: 10, marginTop: 10 }, sourcePreview: { width: '100%', height: 210, marginTop: 10, backgroundColor: '#EDF1FA' }, loadingRow: { minHeight: 48, flexDirection: 'row', gap: 9, alignItems: 'center' }, candidateCard: { padding: 11, marginTop: 9, borderRadius: 12, backgroundColor: 'white', gap: 8 }, candidateFields: { flexDirection: 'row', gap: 8 }, candidateInput: { flex: 1 }, confirmRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }, confirmBox: { width: 24, height: 24, borderRadius: 5, borderWidth: 1, borderColor: colors.primary, alignItems: "center", justifyContent: "center" }, confirmedBox: { backgroundColor: colors.primary },
+  resultCard: { padding: 15, marginTop: 10, backgroundColor: '#E7F2FF', borderRadius: 14 }, resultTitle: { color: colors.primaryDark, fontSize: 14, fontWeight: '800' }, inputLabel: { color: colors.text, fontSize: 13, fontWeight: '700', marginTop: 13, marginBottom: 5 }, input: { minHeight: 47, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 11, color: colors.text, backgroundColor: 'white' }, budgetError: { color: colors.warning, fontSize: 12, lineHeight: 17, marginTop: 5 }, multiline: { minHeight: 72, paddingTop: 10, textAlignVertical: 'top' }, scanStage: { height: 260, backgroundColor: '#E5EBF5', borderRadius: 16, marginTop: 12, alignItems: 'center', justifyContent: 'center' }, scanFrame: { width: '82%', height: '79%', alignItems: 'center', justifyContent: 'center' }, paper: { width: '83%', height: '91%', backgroundColor: 'white', borderRadius: 5, padding: 17, elevation: 3, justifyContent: 'center' }, paperTitle: { color: '#8C97A9', fontSize: 11, textAlign: 'center', fontWeight: '800', marginBottom: 18 }, paperLine: { height: 4, borderRadius: 2, backgroundColor: '#E1E6EE', marginVertical: 7 }, paperLineShort: { width: '68%', height: 4, borderRadius: 2, backgroundColor: '#E1E6EE', marginVertical: 7 }, paperBlank: { color: '#AAB4C3', fontSize: 11, textAlign: 'center', marginTop: 17 }, cornerTL: { position: 'absolute', zIndex: 1, left: 0, top: 0, width: 35, height: 35, borderLeftWidth: 4, borderTopWidth: 4, borderColor: colors.primary }, cornerTR: { position: 'absolute', zIndex: 1, right: 0, top: 0, width: 35, height: 35, borderRightWidth: 4, borderBottomWidth: 0, borderTopWidth: 4, borderColor: colors.primary }, cornerBL: { position: 'absolute', zIndex: 1, left: 0, bottom: 0, width: 35, height: 35, borderLeftWidth: 4, borderBottomWidth: 4, borderColor: colors.primary }, cornerBR: { position: 'absolute', zIndex: 1, right: 0, bottom: 0, width: 35, height: 35, borderRightWidth: 4, borderBottomWidth: 4, borderColor: colors.primary },
+  scanControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginTop: 12 }, scanSmall: { minHeight: 54, alignItems: 'center', minWidth: 72 }, scanControlLabel: { color: colors.muted, fontSize: 12, marginTop: 3 }, capture: { width: 64, height: 64, borderRadius: 32, borderWidth: 4, borderColor: colors.primary, backgroundColor: 'white', alignItems: 'center', justifyContent: 'center' }, scanHelp: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 12 }, notice: { padding: 12, backgroundColor: '#FFF7E6', borderRadius: 10, marginTop: 10 }, sourcePreview: { width: '100%', height: 210, marginTop: 10, backgroundColor: '#EDF1FA' }, loadingRow: { minHeight: 48, flexDirection: 'row', gap: 9, alignItems: 'center' },
+  helperCard: { padding: 13, marginTop: 12, borderRadius: 13, backgroundColor: 'white', borderWidth: 1, borderColor: colors.border }, helperHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 }, extractorBody: { marginTop: 10, gap: 9 }, extractorInput: { minHeight: 96, paddingTop: 10, textAlignVertical: 'top' }, extractButton: { minHeight: 44, borderRadius: radius.pill, backgroundColor: '#E8F0FF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 }, extractButtonText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
+  presetStrip: { gap: 8, paddingVertical: 4 }, presetChip: { minHeight: 38, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: '#E9F0FF', justifyContent: 'center' }, presetChipText: { color: colors.primaryDark, fontSize: 12, fontWeight: '700' },
+  candidatesHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 17, marginBottom: 8 }, candidatesTitle: { flex: 1, marginTop: 0, marginBottom: 0 }, progressBadge: { color: colors.primaryDark, backgroundColor: '#E7F0FF', paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, fontSize: 12, fontWeight: '800' },
+  candidateCard: { padding: 11, marginTop: 9, borderRadius: 12, backgroundColor: 'white', gap: 8 }, candidateFields: { flexDirection: 'row', gap: 8 }, candidateInput: { flex: 1 }, confirmRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }, confirmBox: { width: 24, height: 24, borderRadius: 5, borderWidth: 1, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center' }, confirmedBox: { backgroundColor: colors.primary },
 });

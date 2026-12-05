@@ -72,7 +72,12 @@ if (config.supabase) {
   personalizationRepository = createPersonalizationRepository();
 }
 const payosGateway = createPayosGateway({ config: config.payos });
-const assistantProvider = createAssistantProvider({ config: config.assistant });
+const assistantProvider = createAssistantProvider({
+  config: config.assistant,
+  databaseBrowser,
+  foodSource,
+  catalogFoods: catalog?.foods,
+});
 app.use('/api/v1', createApiRouter(catalog, demoContext, { authMiddleware, deleteAccount, foodSource, databaseBrowser, paymentRepository, payosGateway, payosConfig: config.payos, chatRepository, assistantProvider, healthRecordRepository, notificationRepository, personalizationRepository }));
 app.use((err, req, res, _next) => {
   const isMealEntryRequest = req.path.startsWith('/api/v1/meal-entries');

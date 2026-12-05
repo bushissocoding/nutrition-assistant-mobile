@@ -156,3 +156,10 @@ test('does not show or export a partial record list when a later page fails', as
   expect(screen.getByRole('button', { name: 'Xem trước nội dung PDF' }).props.accessibilityState.disabled).toBe(true);
   expect(Print.printToFileAsync).not.toHaveBeenCalled();
 });
+
+test('opens the blood test scanner directly from the lab section when provided', async () => {
+  const onScanBloodTest = jest.fn();
+  const screen = render(<MedicalRecordScreen profile={{ age: 30, allergies: [], hardLimits: {} }} onScanBloodTest={onScanBloodTest} />);
+  fireEvent.press(screen.getByRole('button', { name: 'Quét / thêm kết quả xét nghiệm máu' }));
+  expect(onScanBloodTest).toHaveBeenCalledTimes(1);
+});

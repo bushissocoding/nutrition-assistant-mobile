@@ -68,7 +68,7 @@ async function loadAllHealthRecords(isActive) {
   return records;
 }
 
-export default function MedicalRecordScreen({ profile, account, onBack, onNavigate }) {
+export default function MedicalRecordScreen({ profile, account, onBack, onNavigate, onScanBloodTest }) {
   const [showPreview, setShowPreview] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportFeedback, setExportFeedback] = useState(null);
@@ -187,7 +187,7 @@ export default function MedicalRecordScreen({ profile, account, onBack, onNaviga
               </View>
               {sourcePreview?.recordId === record.id && <View><Image accessibilityLabel={'Ảnh nguồn ' + record.title} source={{ uri: sourcePreview.url }} style={styles.sourcePreview} resizeMode="contain" /><TouchableOpacity accessibilityRole="button" onPress={() => setSourcePreview(null)}><Text style={styles.outlineText}>Đóng ảnh nguồn</Text></TouchableOpacity></View>}
             </View>)}
-      <TouchableOpacity accessibilityRole="button" style={styles.outlineButton} onPress={() => onNavigate?.('personalization')}><Text style={styles.outlineText}>Thêm kết quả xét nghiệm</Text></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" style={styles.outlineButton} onPress={() => (onScanBloodTest ? onScanBloodTest() : onNavigate?.('personalization'))}><Text style={styles.outlineText}>Quét / thêm kết quả xét nghiệm máu</Text></TouchableOpacity>
       <Text style={styles.muted}>Các giá trị được người dùng xác nhận đã phiên âm; chưa được kiểm tra y tế.</Text>
     </Section>
     <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: exporting || recordsUnavailable }} disabled={exporting || recordsUnavailable} style={styles.primary} onPress={exportPdf}>
