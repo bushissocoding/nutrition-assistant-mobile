@@ -104,15 +104,20 @@ function sectorPath(cx, cy, radiusValue, startAngle, endAngle) {
     return { x: cx + radiusValue * Math.cos(radians), y: cy + radiusValue * Math.sin(radians) };
   };
   const start = toPoint(startAngle);
+  if (endAngle - startAngle >= 360) {
+    const opposite = toPoint(startAngle + 180);
+    return `M ${cx} ${cy} L ${start.x} ${start.y} A ${radiusValue} ${radiusValue} 0 1 1 ${opposite.x} ${opposite.y} A ${radiusValue} ${radiusValue} 0 1 1 ${start.x} ${start.y} Z`;
+  }
   const end = toPoint(endAngle);
   const largeArc = endAngle - startAngle > 180 ? 1 : 0;
   return `M ${cx} ${cy} L ${start.x} ${start.y} A ${radiusValue} ${radiusValue} 0 ${largeArc} 1 ${end.x} ${end.y} Z`;
 }
 
-function PieSlice({ source, spending, startAngle, endAngle, selected, onSelect }) {
+function PieSlice({ source, spending, startAngle, endAngle, reveal, selected, onSelect }) {
   const value = source === 'eat_out' ? spending.eatOutVnd : spending.homeCookedVnd;
   if (value <= 0) return null;
-  const share = spending.totalVnd > 0 ? value / spending.totalVnd : 0;
+  const revealedEnd = Math.min(endAngle, -90 + 360 * reveal);
+  if (revealedEnd <= startAngle) return null;
   const label = source === 'eat_out' ? 'Chi tiêu ăn ngoài' : 'Chi tiêu tự nấu';
   const common = {
     testID: `expense-slice-${source}`,
@@ -123,29 +128,45 @@ function PieSlice({ source, spending, startAngle, endAngle, selected, onSelect }
     fillOpacity: selected ? 0.5 : 1,
     onPress: onSelect,
   };
-  if (share >= 1) return <Circle {...common} cx={56} cy={56} r={52} />;
-  return <Path {...common} d={sectorPath(56, 56, 52, startAngle, endAngle)} />;
+  return <Path {...common} d={sectorPath(56, 56, 52, startAngle, revealedEnd)} />;
 }
 
-function ExpensePie({ spending, selectedSource, onSelect }) {
+function getPieTooltipPosition(source, spending) {
+  const eatOutShare = spending.eatOutVnd / spending.totalVnd;
+  const startAngle = source === 'eat_out' ? -90 : -90 + 360 * eatOutShare;
+  const endAngle = source === 'eat_out' ? -90 + 360 * eatOutShare : 270;
+  const middleRadians = ((startAngle + endAngle) / 2 * Math.PI) / 180;
+  const chartScale = 108 / 112;
+  const anchorX = (56 + 39 * Math.cos(middleRadians)) * chartScale;
+  const anchorY = (56 + 39 * Math.sin(middleRadians)) * chartScale;
+  return {
+    left: Math.max(0, Math.min(24, anchorX - 48)),
+    top: Math.max(0, Math.min(66, anchorY - 38)),
+  };
+}
+
+function ExpensePie({ spending, selectedSource, reveal, onSelect }) {
   const hasSpending = spending && spending.totalVnd > 0;
   const eatOutShare = hasSpending ? spending.eatOutVnd / spending.totalVnd : 0;
   return (
     <View style={styles.pieColumn}>
-      <Svg accessibilityLabel="Tỷ lệ chi tiêu" width={108} height={108} viewBox="0 0 112 112">
-        {!hasSpending && <Circle cx={56} cy={56} r={52} fill={colors.softBlue} />}
-        {hasSpending && <>
-          <PieSlice source="eat_out" spending={spending} startAngle={-90} endAngle={-90 + 360 * eatOutShare} selected={selectedSource === 'eat_out'} onSelect={() => onSelect('eat_out')} />
-          <PieSlice source="home_cooked" spending={spending} startAngle={-90 + 360 * eatOutShare} endAngle={270} selected={selectedSource === 'home_cooked'} onSelect={() => onSelect('home_cooked')} />
-        </>}
-      </Svg>
+      <View style={styles.pieChartFrame}>
+        <Svg accessibilityLabel="Tỷ lệ chi tiêu" width={108} height={108} viewBox="0 0 112 112">
+          {!hasSpending && <Circle cx={56} cy={56} r={52} fill={colors.softBlue} />}
+          {hasSpending && <Circle cx={56} cy={56} r={52} fill={colors.softBlue} />}
+          {hasSpending && <>
+            <PieSlice source="eat_out" spending={spending} startAngle={-90} endAngle={-90 + 360 * eatOutShare} reveal={reveal} selected={selectedSource === 'eat_out'} onSelect={() => onSelect('eat_out')} />
+            <PieSlice source="home_cooked" spending={spending} startAngle={-90 + 360 * eatOutShare} endAngle={270} reveal={reveal} selected={selectedSource === 'home_cooked'} onSelect={() => onSelect('home_cooked')} />
+          </>}
+        </Svg>
+        {selectedSource && hasSpending && <View pointerEvents="none" testID="pie-value-tooltip" accessibilityLiveRegion="polite" style={[styles.pieTooltip, getPieTooltipPosition(selectedSource, spending)]}>
+          <Text style={styles.pieTooltipText}>{selectedSource === 'eat_out' ? 'Ăn ngoài' : 'Tự nấu'} · {formatMoney(selectedSource === 'eat_out' ? spending.eatOutVnd : spending.homeCookedVnd)}</Text>
+        </View>}
+      </View>
       <View style={styles.pieLegend}>
         <View style={styles.legendRow}><View style={[styles.legendDot, { backgroundColor: expenseColors.eat_out }]} /><Text style={styles.legendText}>Ăn ngoài</Text></View>
         <View style={styles.legendRow}><View style={[styles.legendDot, { backgroundColor: expenseColors.home_cooked }]} /><Text style={styles.legendText}>Tự nấu</Text></View>
       </View>
-      {selectedSource && spending && <View accessibilityLiveRegion="polite" style={styles.pieTooltip}>
-        <Text style={styles.pieTooltipText}>{selectedSource === 'eat_out' ? 'Ăn ngoài' : 'Tự nấu'} · {formatMoney(selectedSource === 'eat_out' ? spending.eatOutVnd : spending.homeCookedVnd)}</Text>
-      </View>}
       {!hasSpending && <Text style={styles.noExpenseText}>Chưa có chi tiêu</Text>}
     </View>
   );
@@ -203,6 +224,8 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
   const [monthReport, setMonthReport] = useState({ month: currentMonth, current: null, previous: null, loading: true, error: '', previousError: '', hasPrevious: false });
   const [selectedExpenseSource, setSelectedExpenseSource] = useState(null);
   const [selectedChartIndex, setSelectedChartIndex] = useState(null);
+  const [pieReveal, setPieReveal] = useState(0);
+  const pieRevealProgress = useRef(new Animated.Value(0)).current;
   const chartHeight = Math.max(MAX_BAR_HEIGHT, Math.min(340, windowHeight - 610));
   const activeMetric = metrics[metricIndex];
   const week = useMemo(() => getRecentLocalDays(today, 7), [today]);
@@ -271,6 +294,7 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
 
   const reducedMotion = useReducedMotion();
   const hasTodayEntries = diaryHasEntries || diary.length > 0;
+  const chartReady = !historyLoading && !diaryLoading;
   const chartValues = week.map(day => {
     if (day.current) {
       if (diaryLoading || diaryError) return null;
@@ -312,11 +336,41 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
   const homeCookedTrend = canCompareSpending ? getSpendingTrend(spending.homeCookedVnd, previousSpending.homeCookedVnd) : null;
   const budgetRemaining = spending && personalization.monthlyBudgetVnd !== null ? personalization.monthlyBudgetVnd - spending.totalVnd : null;
 
+  useEffect(() => {
+    pieRevealProgress.stopAnimation();
+    if (!spending || reducedMotion) {
+      const reveal = spending ? 1 : 0;
+      pieRevealProgress.setValue(reveal);
+      setPieReveal(reveal);
+      return undefined;
+    }
+
+    setPieReveal(0);
+    pieRevealProgress.setValue(0);
+    const listenerId = pieRevealProgress.addListener(({ value }) => setPieReveal(value));
+    const animation = Animated.timing(pieRevealProgress, {
+      toValue: 1,
+      duration: motionDurations.chart * 2,
+      easing: motionCurves.easeOut,
+      useNativeDriver: false,
+    });
+    animation.start();
+    return () => {
+      animation.stop();
+      pieRevealProgress.removeListener(listenerId);
+    };
+  }, [pieRevealProgress, reducedMotion, spending]);
+
   function retryReports() {
     setMonthRetryVersion(value => value + 1);
   }
 
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+  function resetChartSelections() {
+    setSelectedExpenseSource(null);
+    setSelectedChartIndex(null);
+  }
+
+  return <ScrollView testID="report-screen" style={styles.screen} contentContainerStyle={styles.content} onTouchStart={resetChartSelections}>
     <View style={styles.header}>
       <Text accessibilityRole="header" style={styles.title}>Báo cáo</Text>
     </View>
@@ -330,7 +384,7 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
     </View>
 
     <View style={styles.budgetCard}>
-      <ExpensePie spending={spending} selectedSource={selectedExpenseSource} onSelect={setSelectedExpenseSource} />
+      <ExpensePie spending={spending} selectedSource={selectedExpenseSource} reveal={pieReveal} onSelect={setSelectedExpenseSource} />
       <View style={styles.spendingSummary}>
         <SummaryRow label="Tổng chi tiêu" value={spending ? formatMoney(spending.totalVnd) : monthReport.loading ? 'Đang tải…' : '—'} emphasized />
         <Text style={styles.budgetNote}>
@@ -356,7 +410,7 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
     </View>}
 
     <View style={styles.chartHeading}>
-      <Text accessibilityRole="header" style={styles.chartTitle}>Biểu đồ dinh dưỡng 7 ngày gần nhất</Text>
+      <Text accessibilityRole="header" style={styles.chartTitle}>Dinh dưỡng 7 ngày gần nhất</Text>
       <MotionPressable ref={metricPickerRef} accessibilityRole="button" accessibilityLabel={`Chỉ số đang xem: ${activeMetric.label}`} haptic="selection" pressScale={0.96} style={styles.metricPicker} onPress={() => setMetricPickerVisible(true)}>
         <Text style={styles.metricPickerLabel}>{activeMetric.label}</Text><AppIcon name="chevron-down" size={14} color={colors.muted} />
       </MotionPressable>
@@ -390,11 +444,11 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
                 style={styles.chartColumn}
                 onPress={() => setSelectedChartIndex(index)}
               >
-                {selected && <View accessibilityLiveRegion="polite" style={[styles.chartValueLabel, { top: Math.max(0, chartHeight - height - 22) }]}><Text style={styles.chartValueText}>{selectedValue}</Text></View>}
+                {selected && <View testID="nutrient-value-tooltip" accessibilityLiveRegion="polite" style={[styles.chartValueLabel, { top: Math.max(0, chartHeight - height - 22) }]}><Text style={styles.chartValueText}>{selectedValue}</Text></View>}
                 <View style={[styles.chartTrack, { height: chartHeight }]}>
                   {value === null && dayFailed ? <Text testID="chart-unavailable" style={styles.chartMissing}>!</Text> : null}
                   {value === null && !dayFailed ? <Text style={styles.chartMissing}>—</Text> : null}
-                  {!!height && <View style={[styles.chartBarOpacity, { opacity: selected ? 0.52 : 1 }]}>
+                  {chartReady && !!height && <View style={[styles.chartBarOpacity, { opacity: selected ? 0.52 : 1 }]}>
                     <AnimatedChartBar height={height} chartHeight={chartHeight} reducedMotion={reducedMotion} danger={outsideRange} />
                   </View>}
                 </View>
@@ -451,11 +505,12 @@ const styles = StyleSheet.create({
   monthPickerLabel: { color: colors.text, fontSize: 13, fontWeight: '700' },
   budgetCard: { minHeight: 184, flexDirection: 'row', alignItems: 'center', gap: 8, padding: 12, borderWidth: 1, borderColor: '#EDF0F5', borderRadius: 18, backgroundColor: 'white' },
   pieColumn: { width: 120, alignItems: 'center', justifyContent: 'center' },
+  pieChartFrame: { width: 120, height: 108, alignItems: 'center', justifyContent: 'center' },
   pieLegend: { width: '100%', marginTop: 3, gap: 3 },
   legendRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   legendDot: { width: 7, height: 7, borderRadius: 4 },
   legendText: { color: colors.muted, fontSize: 11, fontWeight: '600' },
-  pieTooltip: { maxWidth: 116, marginTop: 3, paddingHorizontal: 5, paddingVertical: 3, borderRadius: 7, backgroundColor: colors.softBlue },
+  pieTooltip: { position: 'absolute', width: 96, paddingHorizontal: 5, paddingVertical: 3, borderRadius: 7, backgroundColor: colors.softBlue },
   pieTooltipText: { color: colors.primaryDark, fontSize: 10, lineHeight: 13, fontWeight: '800', textAlign: 'center' },
   noExpenseText: { color: colors.muted, fontSize: 9, textAlign: 'center' },
   spendingSummary: { flex: 1, justifyContent: 'center', minWidth: 0 },
