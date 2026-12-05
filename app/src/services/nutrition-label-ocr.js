@@ -27,7 +27,24 @@ function createOcrUnavailableError(message, cause) {
   return error;
 }
 
+function hasNativeExpoAiKit() {
+  try {
+    const { requireOptionalNativeModule } = require('expo-modules-core');
+    if (typeof requireOptionalNativeModule === 'function') {
+      return Boolean(requireOptionalNativeModule('ExpoAiKit'));
+    }
+  } catch {
+    // Allow fallback to direct require in non-Expo test environments.
+  }
+  return true;
+}
+
 function loadDefaultVisionModule() {
+  if (!hasNativeExpoAiKit()) {
+    throw createOcrUnavailableError(
+      'Bản cài đặt này chưa bật nhận diện văn bản. Bạn vẫn có thể nhập thông tin trên nhãn bằng tay.',
+    );
+  }
   return require('expo-ai-kit');
 }
 

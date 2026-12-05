@@ -1,11 +1,16 @@
 test('importing nutrition-label-ocr does not eagerly load expo-ai-kit and reports OCR_UNAVAILABLE when absent', async () => {
   jest.resetModules();
-  jest.doMock('expo-ai-kit', () => {
+  const loadExpoAiKit = jest.fn(() => {
     throw new Error("Cannot find native module 'ExpoAiKit'");
   });
+  const requireOptionalNativeModule = jest.fn(() => null);
+  jest.doMock('expo-modules-core', () => ({ requireOptionalNativeModule }));
+  jest.doMock('expo-ai-kit', loadExpoAiKit);
 
   const { recognizeNutritionLabelImage } = require('./nutrition-label-ocr');
   await expect(recognizeNutritionLabelImage('file:///label.jpg')).rejects.toMatchObject({ code: 'OCR_UNAVAILABLE' });
+  expect(requireOptionalNativeModule).toHaveBeenCalledWith('ExpoAiKit');
+  expect(loadExpoAiKit).not.toHaveBeenCalled();
   await expect(
     recognizeNutritionLabelImage('file:///label.jpg', {
       loadVision: () => {
@@ -13,6 +18,23 @@ test('importing nutrition-label-ocr does not eagerly load expo-ai-kit and report
       },
     }),
   ).rejects.toMatchObject({ code: 'OCR_UNAVAILABLE' });
+});
+
+test('loads expo-ai-kit when ExpoAiKit native module is registered', async () => {
+  jest.resetModules();
+  const recognizeText = jest.fn(async () => ({ text: 'BÁNH GẠO\nCalories 110', blocks: [] }));
+  jest.doMock('expo-modules-core', () => ({ requireOptionalNativeModule: jest.fn(() => ({})) }));
+  jest.doMock('expo-ai-kit', () => ({
+    getVisionAvailability: async () => ({ textRecognition: { status: 'available' } }),
+    prepareVision: async () => {},
+    recognizeText,
+  }));
+
+  const { recognizeNutritionLabelImage } = require('./nutrition-label-ocr');
+  const result = await recognizeNutritionLabelImage('file:///label.jpg');
+  expect(recognizeText).toHaveBeenCalledTimes(1);
+  expect(result.name).toBe('BÁNH GẠO');
+  expect(result.nutrients.energyKcal).toBe(110);
 });
 
 test('recognizeNutritionLabelImage reconstructs tabular OCR blocks when native vision is available', async () => {
