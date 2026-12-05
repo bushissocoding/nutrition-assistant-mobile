@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
+import BackButton from '../../shared/components/BackButton';
 import TextInput from '../../shared/components/ScalableTextInput';
 import { api } from '../../services/api';
 import { colors, radius } from '../../theme/tokens';
@@ -133,7 +134,7 @@ export default function ChatScreen({ onNavigate, onBack, contact, account }) {
 
   return <View style={styles.screen}>
     <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.backButton} onPress={() => (onBack ? onBack() : onNavigate?.(contact ? 'appointments-list' : 'home'))}><AppIcon name="chevron-left" size={22} color="white" /></TouchableOpacity>
+      <BackButton tone="inverse" onPress={() => (onBack ? onBack() : onNavigate?.(contact ? 'appointments-list' : 'home'))} />
       <View style={styles.headerCopy}><Text accessibilityRole="header" style={styles.title}>{contact?.name || 'Trợ lý ảo ViCi'}</Text><Text style={styles.online}>{contact ? 'Tin nhắn trong lịch hẹn đã xác nhận' : 'Trợ lý dinh dưỡng · dữ liệu tài khoản'}</Text></View>
     </View>
     {!contact && <View style={styles.consentCard}>
@@ -157,8 +158,8 @@ export default function ChatScreen({ onNavigate, onBack, contact, account }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#FFFFFF' }, header: { minHeight: 78, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, backgroundColor: colors.primary },
-  backButton: { width: 38, height: 48, alignItems: 'flex-start', justifyContent: 'center' }, headerCopy: { flex: 1 }, title: { color: 'white', fontSize: 17, fontWeight: '900' }, online: { color: '#E1E9FF', fontSize: 10, marginTop: 3 },
+  screen: { flex: 1, backgroundColor: colors.surface }, header: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.primary },
+  headerCopy: { flex: 1 }, title: { color: 'white', fontSize: 18, fontWeight: '800' }, online: { color: '#E1E9FF', fontSize: 11, marginTop: 2 },
   consentCard: { margin: 12, padding: 12, borderRadius: 14, backgroundColor: '#F4F6FA' }, consentTitle: { color: colors.text, fontSize: 13, fontWeight: '800' }, consentCopy: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 5 }, consentAction: { color: colors.primary, fontSize: 12, fontWeight: '800', marginTop: 8 }, consentButton: { minHeight: 40, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 14, marginTop: 8, borderRadius: radius.pill, backgroundColor: colors.primary }, consentButtonText: { color: 'white', fontSize: 12, fontWeight: '800' },
   messages: { flex: 1 }, messageContent: { paddingHorizontal: 15, paddingTop: 14, paddingBottom: 14 }, loading: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center' }, empty: { color: colors.muted, fontSize: 12, textAlign: 'center', alignSelf: 'center', marginVertical: 16 },
   bubble: { maxWidth: '86%', padding: 12, borderRadius: 18, marginBottom: 10 }, assistantBubble: { alignSelf: 'flex-start', backgroundColor: '#EDF1FA', borderBottomLeftRadius: 4 }, userBubble: { alignSelf: 'flex-end', backgroundColor: '#CED9FF', borderBottomRightRadius: 4 }, messageText: { color: colors.text, fontSize: 12, lineHeight: 18 }, userText: { color: colors.text },

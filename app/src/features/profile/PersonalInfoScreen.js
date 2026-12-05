@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
-import AppIcon from '../../shared/components/AppIcon';
+import ScreenHeader from '../../shared/components/ScreenHeader';
 import TextInput from '../../shared/components/ScalableTextInput';
 import { colors, radius, spacing } from '../../theme/tokens';
 import { formatDateOfBirth, isValidProfileName, normalizeProfileName, parseDateOfBirthInput } from './profile-model.cjs';
+import { classifyNormalHospitalDietCode, isAdultNormalHospitalDietCode } from '../../../../shared/domain/hospital-diet-scaling.cjs';
 
 function firstInitial(value) {
   return Array.from(String(value || 'T').trim())[0]?.toLocaleUpperCase('vi') || 'T';
@@ -46,7 +47,10 @@ export default function PersonalInfoScreen({ profile, account, onBack, onSave, o
     setSaving(true);
     setError('');
     try {
-      const nextProfile = { ...savedProfile, username, dateOfBirth: birthDate?.iso || null, age: birthDate?.age ?? savedProfile.age };
+      const updatedProfile = { ...savedProfile, username, dateOfBirth: birthDate?.iso || null, age: birthDate?.age ?? savedProfile.age };
+      const nextProfile = isAdultNormalHospitalDietCode(updatedProfile.hospitalDietCode)
+        ? { ...updatedProfile, hospitalDietCode: classifyNormalHospitalDietCode(updatedProfile).code }
+        : updatedProfile;
       const persistedProfile = await onSave?.(nextProfile);
       setSavedProfile(persistedProfile || nextProfile);
       setEditing(false);
@@ -58,11 +62,7 @@ export default function PersonalInfoScreen({ profile, account, onBack, onSave, o
   }
 
   return <View style={styles.root}>
-    <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.backButton} onPress={onBack}><AppIcon name="chevron-left" size={22} /></TouchableOpacity>
-      <Text accessibilityRole="header" style={styles.title}>Thông tin cá nhân</Text>
-      <View style={styles.headerSpacer} />
-    </View>
+    <ScreenHeader title="Thông tin cá nhân" onBack={onBack} style={styles.header} />
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <View style={styles.avatar}><Text style={styles.avatarText}>{firstInitial(displayName)}</Text></View>
       <Field label="Họ và tên" value={editing ? draft.username : displayName} editable={editing} onChangeText={username => setDraft(current => ({ ...current, username }))} />
@@ -95,10 +95,7 @@ function Field({ label, value, editable = false, onChangeText, keyboardType, pla
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surface },
-  header: { minHeight: 52, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.md },
-  backButton: { width: 44, height: 44, justifyContent: 'center' },
-  title: { color: colors.primary, fontSize: 20, fontWeight: '800' },
-  headerSpacer: { width: 44 },
+  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   scroll: { flex: 1 },
   content: { paddingHorizontal: spacing.xl, paddingTop: spacing.sm, paddingBottom: spacing.md },
   avatar: { width: 88, height: 88, borderRadius: 44, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', backgroundColor: '#D8E2F2', marginVertical: spacing.md },

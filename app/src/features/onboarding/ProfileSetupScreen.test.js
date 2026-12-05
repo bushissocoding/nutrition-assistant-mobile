@@ -314,3 +314,53 @@ test('updates age smoothly when scrolling or tapping the vertical age wheel', as
 
   expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ age: '24' }));
 });
+
+test('merges adult BT01-X and BT02-X into one normal diet option and classifies code via Mifflin-St Jeor TDEE', async () => {
+  api.searchDatasetHospitalDiets.mockResolvedValue({
+    items: [
+      { id: 'bt02-x', code: 'BT02-X', name: 'Chế độ ăn thông thường (Năng lượng: 2200- 2400 (Kcal))', ageGroup: 'adult', conditionTypes: [] },
+      { id: 'bt01-x', code: 'BT01-X', name: 'Chế độ ăn thông thường (Năng lượng: 1800- 1900 (Kcal))', ageGroup: 'adult', conditionTypes: [] },
+      { id: 'bt-x', code: 'BT-X', name: 'Chế độ ăn thông thường', ageGroup: 'pediatric', conditionTypes: [] },
+    ],
+    pagination: { limit: 100, offset: 0, total: 3, hasMore: false },
+  });
+
+  const onCompleteHigh = jest.fn();
+  const highScreen = render(
+    <ProfileSetupScreen
+      initialProfile={{ username: 'patient_high', gender: 'male', age: '30', heightCm: '170', weightKg: '65', activityLevel: 'moderate' }}
+      onComplete={onCompleteHigh}
+    />,
+  );
+  fireEvent.press(highScreen.getByText(/Tiếp tục/));
+  fireEvent.press(highScreen.getByText(/Tiếp tục/));
+  fireEvent.press(highScreen.getByText(/Tiếp tục/));
+  fireEvent.press(highScreen.getByText(/Tiếp tục/));
+
+  const mergedOption = await highScreen.findByRole('radio', { name: 'Chế độ ăn thông thường' });
+  expect(highScreen.queryByText(/2200- 2400/)).toBeNull();
+  expect(highScreen.queryByText(/1800- 1900/)).toBeNull();
+  expect(highScreen.getByRole('radio', { name: 'Chế độ ăn thông thường (Trẻ em)' })).toBeTruthy();
+
+  fireEvent.press(mergedOption);
+  fireEvent.press(highScreen.getByText(/Tiếp tục/));
+  fireEvent.press(highScreen.getByRole('button', { name: /Lưu hồ sơ/ }));
+  expect(onCompleteHigh).toHaveBeenCalledWith(expect.objectContaining({ hospitalDietCode: 'BT02-X', conditionType: 'other' }));
+
+  const onCompleteLow = jest.fn();
+  const lowScreen = render(
+    <ProfileSetupScreen
+      initialProfile={{ username: 'patient_low', gender: 'female', age: '28', heightCm: '158', weightKg: '50', activityLevel: 'low' }}
+      onComplete={onCompleteLow}
+    />,
+  );
+  fireEvent.press(lowScreen.getByText(/Tiếp tục/));
+  fireEvent.press(lowScreen.getByText(/Tiếp tục/));
+  fireEvent.press(lowScreen.getByText(/Tiếp tục/));
+  fireEvent.press(lowScreen.getByText(/Tiếp tục/));
+
+  fireEvent.press(await lowScreen.findByRole('radio', { name: 'Chế độ ăn thông thường' }));
+  fireEvent.press(lowScreen.getByText(/Tiếp tục/));
+  fireEvent.press(lowScreen.getByRole('button', { name: /Lưu hồ sơ/ }));
+  expect(onCompleteLow).toHaveBeenCalledWith(expect.objectContaining({ hospitalDietCode: 'BT01-X', conditionType: 'other' }));
+});
