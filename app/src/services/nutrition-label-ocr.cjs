@@ -432,6 +432,41 @@ function parseNutritionLabel(text, options = {}) {
   };
 }
 
+function normalizeExtractedLabelPayload(raw) {
+  const emptyNutrients = Object.fromEntries(NUTRIENT_KEYS.map(key => [key, null]));
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { name: '', ingredients: '', netWeightG: null, basisAmountG: 100, nutrients: emptyNutrients };
+  }
+  const round3 = value => Math.round((value + Number.EPSILON) * 1000) / 1000;
+  const name = typeof raw.name === 'string'
+    ? raw.name.normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, 160)
+    : '';
+  const ingredients = typeof raw.ingredients === 'string'
+    ? raw.ingredients.normalize('NFC').replace(/\s+/g, ' ').trim().slice(0, 2000)
+    : '';
+  const netWeightG = typeof raw.netWeightG === 'number' && Number.isFinite(raw.netWeightG)
+    && raw.netWeightG >= MIN_GRAM_AMOUNT && raw.netWeightG <= MAX_GRAM_AMOUNT
+    ? round3(raw.netWeightG)
+    : null;
+  const basisAmountG = typeof raw.basisAmountG === 'number' && Number.isFinite(raw.basisAmountG)
+    && raw.basisAmountG >= MIN_GRAM_AMOUNT && raw.basisAmountG <= MAX_GRAM_AMOUNT
+    ? round3(raw.basisAmountG)
+    : 100;
+  const rawNutrients = raw.nutrients && typeof raw.nutrients === 'object' ? raw.nutrients : {};
+  const nutrients = {};
+  for (const key of NUTRIENT_KEYS) {
+    const value = rawNutrients[key];
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+      const rounded = round3(value);
+      const per100g = round3((rounded * 100) / basisAmountG);
+      nutrients[key] = per100g <= NUTRIENT_MAX_PER_100G[key] ? rounded : null;
+    } else {
+      nutrients[key] = null;
+    }
+  }
+  return { name, ingredients, netWeightG, basisAmountG, nutrients };
+}
+
 function calculateLabelPortionPreview(draft, portionGramsInput) {
   const emptyValues = Object.fromEntries(NUTRIENT_KEYS.map(key => [key, null]));
   const rawBasis = parseLabelDecimalInput(draft?.basisAmountG);
@@ -469,6 +504,7 @@ module.exports = {
   NUTRIENT_KEYS,
   NUTRIENT_MAX_PER_100G,
   decodeBase64ToBytes,
+  normalizeExtractedLabelPayload,
   parseLabelDecimalInput,
   parseNutritionLabel,
   calculateLabelPortionPreview,

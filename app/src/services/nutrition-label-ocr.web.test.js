@@ -50,3 +50,30 @@ test('web nutrition label OCR decodes base64 directly into Uint8Array without fe
   expect(result.name).toBe('SỮA HẠT');
   expect(result.nutrients.energyKcal).toBe(110);
 });
+
+test('web nutrition label OCR consumes structured VLM label payloads with accented Vietnamese ingredients', async () => {
+  const requestLabelOcr = jest.fn(async () => ({
+    extractor: 'vlm',
+    text: '',
+    blocks: [],
+    label: {
+      name: 'Sữa đậu nành ít đường',
+      ingredients: 'Nước, dịch trích từ đậu nành hạt (52%), đường tinh luyện, muối ăn.',
+      netWeightG: 200,
+      basisAmountG: 100,
+      nutrients: { energyKcal: 46, proteinG: 2.6, carbohydrateG: 5.2, fatG: 1.6, fiberG: 0.4, sodiumMg: 40 },
+    },
+    extractedAt: '2026-12-06T01:38:00.000Z',
+  }));
+
+  const result = await recognizeNutritionLabelImage('blob:synthetic-label', {
+    base64: '/9j/4AAQSkZJRgABAQ==',
+    mimeType: 'image/jpeg',
+    requestLabelOcr,
+  });
+
+  expect(result.name).toBe('Sữa đậu nành ít đường');
+  expect(result.ingredients).toBe('Nước, dịch trích từ đậu nành hạt (52%), đường tinh luyện, muối ăn.');
+  expect(result.nutrients.energyKcal).toBe(46);
+  expect(result.nutrients.proteinG).toBe(2.6);
+});

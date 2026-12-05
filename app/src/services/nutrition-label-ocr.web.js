@@ -4,6 +4,7 @@ import {
   NUTRIENT_MAX_PER_100G,
   calculateLabelPortionPreview,
   decodeBase64ToBytes,
+  normalizeExtractedLabelPayload,
   parseLabelDecimalInput,
   parseNutritionLabel,
 } from './nutrition-label-ocr.cjs';
@@ -96,6 +97,12 @@ export async function recognizeNutritionLabelImage(uri, { base64, mimeType, fetc
   } catch (cause) {
     if (shouldFallbackToUnavailableError(cause)) throw fallbackError;
     throw cause;
+  }
+  if (remote?.label && typeof remote.label === 'object') {
+    return {
+      ...normalizeExtractedLabelPayload(remote.label),
+      extractedAt: remote.extractedAt || new Date().toISOString(),
+    };
   }
   if (typeof remote?.text !== 'string') {
     throw new Error('Máy chủ không trích xuất được nội dung ảnh nhãn.');

@@ -4,6 +4,7 @@ import {
   NUTRIENT_MAX_PER_100G,
   calculateLabelPortionPreview,
   decodeBase64ToBytes,
+  normalizeExtractedLabelPayload,
   parseLabelDecimalInput,
   parseNutritionLabel,
 } from './nutrition-label-ocr.cjs';
@@ -172,6 +173,12 @@ async function recognizeViaServer(uri, { base64, mimeType, readFileBytes, fetchI
     if (shouldFallbackToUnavailableError(cause)) throw fallbackError;
     throw cause;
   }
+  if (remote?.label && typeof remote.label === 'object') {
+    return {
+      ...normalizeExtractedLabelPayload(remote.label),
+      extractedAt: remote.extractedAt || new Date().toISOString(),
+    };
+  }
   if (typeof remote?.text !== 'string') {
     throw new Error('Máy chủ không trích xuất được nội dung ảnh nhãn.');
   }
@@ -270,7 +277,22 @@ async function recognizeOnDevice(uri, loadVision) {
 export async function recognizeNutritionLabelImage(uri, { base64, mimeType, readFileBytes, loadVision = loadDefaultVisionModule, fetchImpl = globalThis.fetch, requestLabelOcr } = {}) {
   if (typeof uri !== 'string' || !uri.trim()) throw new Error('Không đọc được đường dẫn ảnh trên thiết bị.');
   try {
-    return await recognizeOnDevice(uri, loadVision);
+    const onDevice = await recognizeOnDevice(uri, loadVision);
+    if (onDevice?.nutrients?.energyKcal === null) {
+      try {
+        return await recognizeViaServer(uri, {
+          base64,
+          mimeType,
+          readFileBytes,
+          fetchImpl,
+          requestLabelOcr,
+          fallbackError: createOcrUnavailableError(''),
+        });
+      } catch {
+        return onDevice;
+      }
+    }
+    return onDevice;
   } catch (error) {
     if (error?.code !== 'OCR_UNAVAILABLE') throw error;
     return recognizeViaServer(uri, { base64, mimeType, readFileBytes, fetchImpl, requestLabelOcr, fallbackError: error });

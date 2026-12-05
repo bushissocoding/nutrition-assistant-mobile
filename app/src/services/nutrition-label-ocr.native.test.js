@@ -159,3 +159,51 @@ test('uploads decoded Uint8Array from ImagePicker base64 directly without callin
   expect(result.nutrients.energyKcal).toBe(420);
   expect(result.nutrients.proteinG).toBe(7.5);
 });
+
+test('consumes structured VLM label payload directly and preserves Vietnamese ingredients without regex re-parsing', async () => {
+  jest.resetModules();
+  jest.doMock('expo-modules-core', () => ({ requireOptionalNativeModule: jest.fn(() => null) }));
+  const requestLabelOcr = jest.fn(async () => ({
+    extractor: 'vlm',
+    text: '',
+    blocks: [],
+    label: {
+      name: 'Bánh gạo lứt rong biển',
+      ingredients: 'Gạo lứt (75%), dầu cám gạo, rong biển khô, đường mía, muối biển.',
+      netWeightG: 200,
+      basisAmountG: 100,
+      nutrients: {
+        energyKcal: 420,
+        proteinG: 7.5,
+        carbohydrateG: 68.2,
+        fatG: 12.4,
+        fiberG: 3.8,
+        sodiumMg: 280,
+      },
+    },
+    extractedAt: '2026-12-06T01:38:00.000Z',
+  }));
+
+  const { recognizeNutritionLabelImage } = require('./nutrition-label-ocr');
+  const result = await recognizeNutritionLabelImage('file:///label.jpg', {
+    base64: '/9j/4AAQSkZJRgABAQ==',
+    mimeType: 'image/jpeg',
+    requestLabelOcr,
+  });
+
+  expect(result).toEqual({
+    name: 'Bánh gạo lứt rong biển',
+    ingredients: 'Gạo lứt (75%), dầu cám gạo, rong biển khô, đường mía, muối biển.',
+    netWeightG: 200,
+    basisAmountG: 100,
+    nutrients: {
+      energyKcal: 420,
+      proteinG: 7.5,
+      carbohydrateG: 68.2,
+      fatG: 12.4,
+      fiberG: 3.8,
+      sodiumMg: 280,
+    },
+    extractedAt: '2026-12-06T01:38:00.000Z',
+  });
+});
