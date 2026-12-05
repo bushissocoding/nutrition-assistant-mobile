@@ -1,4 +1,6 @@
-const ALGORITHM_VERSION = 'meal-planner-v2';
+const { acceptedEvidence, assessFoodAllergens, canonicalizeAllergen } = require('./allergen-evidence');
+
+const ALGORITHM_VERSION = 'meal-planner-v3';
 const PORTION_SCALES = [0.75, 1, 1.25];
 const NUTRIENTS = {
   energyKcal: { unit: 'kcal', maximum: 100000 },
@@ -427,18 +429,24 @@ function generatePlan(input) {
   const catalog = input?.catalog;
   const sources = Array.isArray(catalog?.sources) ? catalog.sources : [];
   const foodById = new Map((foods || []).filter(food => typeof food?.id === 'string').map(food => [food.id, food]));
-  const normalizedAllergies = request.allergies.map(normalizeLabel);
-  const recognizedAllergens = new Set((foods || []).flatMap(food => Array.isArray(food?.allergens) ? food.allergens.map(normalizeLabel) : []));
-  const blockedFoodIds = (foods || []).filter(food => {
-    const foodAllergens = Array.isArray(food?.allergens) ? food.allergens.map(normalizeLabel) : [];
-    return request.excludedFoodIds.includes(food?.id) || foodAllergens.some(allergen => normalizedAllergies.includes(allergen));
-  }).map(food => food.id);
-  const base = buildBaseResult(request, catalog, blockedFoodIds);
+  const normalizedAllergies = request.allergies.map(canonicalizeAllergen);
+  const recognizedAllergens = new Set((foods || []).flatMap(food => acceptedEvidence(food, catalog)?.coveredAllergens || []));
+  const blockedFoodIds = [];
+  const allergenDataUnavailableFoodIds = [];
+  for (const food of foods || []) {
+    if (!request.allergies.length) continue;
+    const assessment = assessFoodAllergens(food, normalizedAllergies, catalog);
+    if (assessment === 'blocked') blockedFoodIds.push(food.id);
+    else if (assessment === 'unknown') allergenDataUnavailableFoodIds.push(food.id);
+  }
+  const excludedByAllergenIds = [...new Set([...blockedFoodIds, ...allergenDataUnavailableFoodIds])].sort();
+  const base = buildBaseResult(request, catalog, excludedByAllergenIds);
 
   if (!foods?.length || !Array.isArray(mealTemplates) || mealTemplates.length === 0 || !sources.length || typeof catalog?.version !== 'string' || !catalog.version.trim()) {
     return unavailableResult(base, 'CATALOG_DATA_UNAVAILABLE', 'Chưa có đầy đủ catalog, công thức hoặc registry nguồn để tạo thực đơn.');
   }
-  const unsupportedAllergies = request.allergies.filter(allergy => !recognizedAllergens.has(normalizeLabel(allergy)));
+  const unsupportedAllergies = request.allergies.filter((allergy, index) => !normalizedAllergies[index]
+    || !recognizedAllergens.has(normalizedAllergies[index]));
   if (unsupportedAllergies.length) {
     return unavailableResult(base, 'ALLERGEN_NOT_COVERED', 'Catalog không phân loại được một hoặc nhiều dị ứng đã khai báo; không tạo thực đơn.', unsupportedAllergies.map(allergen => ({ allergen })));
   }
@@ -453,8 +461,8 @@ function generatePlan(input) {
         diagnostics.push({ slot, code: 'MEAL_TEMPLATE_INVALID' });
         continue;
       }
-      if (template.items.some(item => blockedFoodIds.includes(item?.foodId))) continue;
-      if (request.allergies.length && template.items.some(item => !Array.isArray(foodById.get(item?.foodId)?.allergens))) {
+      if (template.items.some(item => request.excludedFoodIds.includes(item?.foodId) || blockedFoodIds.includes(item?.foodId))) continue;
+      if (request.allergies.length && template.items.some(item => allergenDataUnavailableFoodIds.includes(item?.foodId))) {
         diagnostics.push({ slot, code: 'ALLERGEN_DATA_UNAVAILABLE' });
         continue;
       }
@@ -472,7 +480,10 @@ function generatePlan(input) {
     const dataCodes = new Set(diagnostics.map(item => item.code));
     const dataUnavailableCode = ['NUTRIENT_DATA_UNAVAILABLE', 'NUTRIENT_PROVENANCE_UNAVAILABLE', 'ALLERGEN_DATA_UNAVAILABLE', 'MEAL_TEMPLATE_PROVENANCE_UNAVAILABLE', 'MEAL_TEMPLATE_INVALID'].find(code => dataCodes.has(code));
     if (dataUnavailableCode) {
-      return unavailableResult(base, dataUnavailableCode, 'Catalog thiếu dữ liệu thành phần, nguồn hoặc công thức để đánh giá đầy đủ.', emptySlots.map(item => ({ slot: item.slot })));
+      const message = dataUnavailableCode === 'ALLERGEN_DATA_UNAVAILABLE'
+        ? 'Catalog chưa có đủ dữ liệu dị ứng hoặc nhiễm chéo cho một hay nhiều món; không tạo thực đơn.'
+        : 'Catalog thiếu dữ liệu thành phần, nguồn hoặc công thức để đánh giá đầy đủ.';
+      return unavailableResult(base, dataUnavailableCode, message, emptySlots.map(item => ({ slot: item.slot })));
     }
     return infeasibleResult(base, 'NO_SAFE_MEAL_FOR_SLOT', 'Không có lựa chọn an toàn cho một hoặc nhiều vị trí bữa ăn; không trả thực đơn một phần.', emptySlots.map(item => ({ slot: item.slot })));
   }

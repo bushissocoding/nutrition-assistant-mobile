@@ -3,6 +3,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { classifyFoodMeasurement } = require('./food-measurement');
 const { buildIngredientCatalog } = require('./ingredient-catalog');
+const { canonicalizeList } = require('./allergen-evidence');
 
 const DEFAULT_DATA_DIRECTORY = path.resolve(__dirname, '../../..', 'database/data');
 const NIN_URL = 'https://chuyentrang.viendinhduong.vn/viewfilenew/vi/thu-vien-sach-chuyen-nganh/189/1.html';
@@ -316,6 +317,40 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
   const nutritionRows = JSON.parse(nutritionBytes.toString('utf8'));
   if (!Array.isArray(nutritionRows)) throw new Error('Nutrition snapshot must contain an array.');
 
+  const allergenEvidenceBytes = readBytes(dataDirectory, 'fixtures/synthetic-allergen-evidence.json');
+  const allergenEvidenceDocument = JSON.parse(allergenEvidenceBytes.toString('utf8'));
+  const supportedAllergens = canonicalizeList(allergenEvidenceDocument.supportedAllergens);
+  const allergenEvidenceRecords = allergenEvidenceDocument.records && typeof allergenEvidenceDocument.records === 'object'
+    && !Array.isArray(allergenEvidenceDocument.records)
+    ? Object.entries(allergenEvidenceDocument.records).map(([recordId, row]) => ({ recordId, ...row }))
+    : allergenEvidenceDocument.records;
+  if (allergenEvidenceDocument.schemaVersion !== 1
+    || allergenEvidenceDocument.status !== 'synthetic-demo-only'
+    || allergenEvidenceDocument.environmentScope !== 'development-and-test-only'
+    || typeof allergenEvidenceDocument.version !== 'string'
+    || !allergenEvidenceDocument.version.trim()
+    || typeof allergenEvidenceDocument.notice !== 'string'
+    || !allergenEvidenceDocument.notice.trim()
+    || !supportedAllergens
+    || !Array.isArray(allergenEvidenceRecords)) {
+    throw new Error('Synthetic allergen fixture has an invalid version, scope, notice, or coverage schema.');
+  }
+  const allergenEvidenceByRecordId = new Map();
+  for (const row of allergenEvidenceRecords) {
+    if (typeof row?.recordId !== 'string' || !row.recordId.trim() || allergenEvidenceByRecordId.has(row.recordId)) {
+      throw new Error('Synthetic allergen fixture has a missing or duplicate food record ID.');
+    }
+    const lists = ['contains', 'mayContain', 'crossContactRisks'].map(field => canonicalizeList(row[field]));
+    if (lists.some(list => !list || list.some(allergen => !supportedAllergens.includes(allergen)))) {
+      throw new Error(`Synthetic allergen fixture record ${row.recordId} has invalid allergen coverage.`);
+    }
+    allergenEvidenceByRecordId.set(row.recordId, {
+      contains: lists[0],
+      mayContain: lists[1],
+      crossContactRisks: lists[2],
+    });
+  }
+
   const nutritionSnapshot = sha256(nutritionBytes);
   const recipeFile = readNutritionLinkedDataset(dataDirectory, 'recipe/food_recipes.json', nutritionSnapshot);
   const priceFile = readNutritionLinkedDataset(dataDirectory, 'price/food_prices.json', nutritionSnapshot);
@@ -447,7 +482,15 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     'database/data/ingredients/ingredients.json',
     'Tên và đơn vị được tổng hợp từ bản nháp công thức CC BY 4.0; các đơn vị/khối lượng chưa được thẩm định.'
   );
-  const sources = [nutritionSource, recipeSource, ingredientSource, priceSource, hospitalDietSource, ...(winmartSource ? [winmartSource] : [])];
+  const allergenSource = createSource(
+    'project-synthetic-allergen-fixture',
+    'Fixture dị ứng tổng hợp cho demo đồ án',
+    null,
+    sha256(allergenEvidenceBytes),
+    'database/data/fixtures/synthetic-allergen-evidence.json',
+    allergenEvidenceDocument.notice
+  );
+  const sources = [nutritionSource, recipeSource, ingredientSource, allergenSource, priceSource, hospitalDietSource, ...(winmartSource ? [winmartSource] : [])];
   const version = createHash('sha256').update(sources.map(source => `${source.id}:${source.snapshot}`).join('\n')).digest('hex').slice(0, 16);
   const index = Object.freeze({
     version: `local-${version}`,
@@ -463,6 +506,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
       ingredientUnitReviewRequired: ingredientDocument.counts.unitReviewRequired,
       ingredientCompositionReviewRequired: ingredientDocument.counts.compositionReviewRequired,
       ingredientReviewRequired: ingredientDocument.counts.groceryReviewRequired,
+      allergenEvidenceRecords: allergenEvidenceByRecordId.size,
       priceCategories: priceCategories.length,
       hospitalDiets: hospitalDiets.length,
       hospitalDietExpectedTotal: hospitalDietDocument.expectedTotalCodes,
@@ -564,6 +608,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
 
   const referencedTemplateRecordIds = [...new Set(SNAPSHOT_MEAL_TEMPLATES.flatMap(template => template.items.map(item => item.recordId)))];
   for (const recordId of referencedTemplateRecordIds) {
+    if (!allergenEvidenceByRecordId.has(recordId)) throw new Error(`Synthetic allergen fixture is missing planner food ${recordId}.`);
     const food = nutritionBySourceRecordId.get(recordId);
     if (!food) throw new Error(`Snapshot meal template references unknown nutrition record ${recordId}.`);
     const missingKey = CORE_NUTRIENT_KEYS.find(key => food.nutrition.values[key]?.status !== 'reported' || !Number.isFinite(food.nutrition.values[key].value));
@@ -575,6 +620,19 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     const values = detail.nutrition.values;
     const per100g = Object.fromEntries(CORE_NUTRIENT_KEYS.map(key => [key, values[key].value]));
     const cookingMinutes = detail.recipeDraft?.cookingTimeMinutes;
+    const demoAllergenRecord = allergenEvidenceByRecordId.get(recordId);
+    const allergenEvidence = {
+      status: 'synthetic-demo',
+      crossContactStatus: 'synthetic-demo',
+      coveredAllergens: supportedAllergens,
+      ...demoAllergenRecord,
+      provenance: {
+        sourceId: allergenSource.id,
+        sourceRecordId: recordId,
+        edition: allergenEvidenceDocument.version,
+        method: 'Synthetic school-project classification; not based on labels, manufacturer records, or testing.',
+      },
+    };
     const aliases = [
       'món Việt',
       ...(Number.isFinite(cookingMinutes) && cookingMinutes <= 15 ? ['dễ nấu'] : []),
@@ -586,7 +644,10 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
       name: detail.name,
       aliases,
       category: detail.category || 'Món ăn',
-      allergens: [],
+      allergens: allergenEvidence.contains,
+      mayContainAllergens: allergenEvidence.mayContain,
+      crossContactAllergens: allergenEvidence.crossContactRisks,
+      allergenEvidence,
       tags: [],
       serving: { amount: 100, unit: 'g', household: '', conversions: [] },
       nutrition: { basis: detail.basis, values },
@@ -628,6 +689,12 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
         id: 'project-price-estimates',
         kind: 'internal',
         name: 'Midpoint ước tính giá theo nhóm, chỉ cho prototype phát triển/kiểm thử',
+        url: null,
+      },
+      {
+        id: allergenSource.id,
+        kind: 'synthetic-fixture',
+        name: allergenSource.name,
         url: null,
       },
     ],

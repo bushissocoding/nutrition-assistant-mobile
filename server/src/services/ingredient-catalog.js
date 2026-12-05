@@ -121,6 +121,15 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
       availableForGrocery: allowedUnits.length > 0 && !requiresReview,
       requiresReview,
       compositionReviewRequired: requiresCompositionReview,
+      allergenEvidence: {
+        status: 'unknown',
+        crossContactStatus: 'unknown',
+        coveredAllergens: [],
+        contains: [],
+        mayContain: [],
+        crossContactRisks: [],
+        note: 'Bản nháp công thức không có dữ liệu đã xác minh về thành phần gây dị ứng hoặc nhiễm chéo.',
+      },
       ...(requiresCompositionReview ? { reviewReason: 'source-label-combines-multiple-or-optional-items' }
         : hasDryGrainVolumeConflict ? { reviewReason: 'dry-grain-volume-conflict' }
           : requiresUnitReview ? { reviewReason: 'unit-dimension-unresolved' } : {}),

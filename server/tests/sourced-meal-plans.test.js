@@ -76,9 +76,23 @@ test('development snapshot planner generates feasible Vietnamese plans while kee
     snapshotPlanner,
     input: { contractVersion: 1, preferences: '' },
   });
-  assert.equal(withAllergy.status, 'unavailable');
-  assert.equal(withAllergy.unavailability.code, 'ALLERGEN_COVERAGE_UNAVAILABLE');
-  assert.deepEqual(withAllergy.plan, []);
+  assert.equal(withAllergy.status, 'feasible');
+  assert.equal(withAllergy.planFeasible, true);
+  assert.ok(withAllergy.plan.every(meal => meal.portions.every(portion =>
+    !['VPF-000008-425', 'VPF-000080-353', 'VPF-000110-323', 'VPF-000254-179'].some(recordId => portion.foodId.endsWith(recordId))
+  )));
+  assert.ok(withAllergy.warnings.some(warning => warning.code === 'ALLERGEN_EVIDENCE_SYNTHETIC'));
+  assert.equal(withAllergy.metadata.allergenEvidenceMode, 'synthetic-demo');
+  assert.ok(withAllergy.limitations.some(limitation => limitation.includes('không xác nhận an toàn khi ăn')));
+
+  const unsupportedAllergy = await createSourcedMealPlan({
+    profile: { ...profile, allergies: ['phấn hoa'] },
+    snapshotPlanner,
+    input: { contractVersion: 1, preferences: '' },
+  });
+  assert.equal(unsupportedAllergy.status, 'unavailable');
+  assert.equal(unsupportedAllergy.unavailability.code, 'ALLERGEN_NOT_COVERED');
+  assert.deepEqual(unsupportedAllergy.plan, []);
 
   const withRedFlag = await createSourcedMealPlan({
     profile: { ...profile, red_flags: ['chest_pain'] },

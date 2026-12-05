@@ -36,6 +36,7 @@ test('local browser indexes aligned datasets and every recipe/price points to an
     nutrition: 1024, recipes: 1024, prices: 1024, exactPriceMatches: 2, priceEstimates: 1022, priceCategories: 13,
     ingredientRecords: 877, groceryIngredients: 793, ingredientUnitReviewRequired: 0,
     ingredientCompositionReviewRequired: 84, ingredientReviewRequired: 84,
+    allergenEvidenceRecords: 22,
     hospitalDiets: 104, hospitalDietExpectedTotal: 104,
   });
   assert.ok(browser.index.hospitalDietGroups.length >= 10);
@@ -268,6 +269,12 @@ test('database browser exposes cross-linked references, browse listing, and vali
   const plannerContext = browser.createMealPlanningContext();
   assert.equal(plannerContext.catalog.status, 'development-snapshot');
   assert.equal(plannerContext.mealTemplates.length, 12);
+  assert.equal(plannerContext.catalog.environmentScope, 'development-and-test-only');
+  const eggFood = plannerContext.foods.find(food => food.id.endsWith('VPF-000309-124'));
+  assert.ok(eggFood.allergenEvidence.coveredAllergens.includes('eggs'));
+  assert.ok(eggFood.allergenEvidence.contains.includes('eggs'));
+  assert.equal(eggFood.allergenEvidence.status, 'synthetic-demo');
+  assert.equal(plannerContext.catalog.sources.find(source => source.id === 'project-synthetic-allergen-fixture').kind, 'synthetic-fixture');
   assert.ok(plannerContext.foods.every(food =>
     ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'].every(key => Number.isFinite(food.per100g[key]))));
   assert.ok(plannerContext.mealTemplates.every(template => template.price.status === 'estimate'

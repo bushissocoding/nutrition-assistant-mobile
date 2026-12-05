@@ -28,6 +28,8 @@ test('deduplicates recipe ingredients and only allows conversions within their m
   assert.deepEqual(rice.measurement.allowedUnits, ['g', 'kg']);
   assert.equal(rice.measurement.defaultUnit, 'g');
   assert.deepEqual(rice.provenance.recipeIds, ['recipe-1', 'recipe-2']);
+  assert.equal(rice.allergenEvidence.status, 'unknown');
+  assert.deepEqual(rice.allergenEvidence.coveredAllergens, []);
   assert.ok(broth);
   assert.deepEqual(broth.measurement.allowedUnits, ['ml', 'l']);
   assert.equal(broth.measurement.defaultUnit, 'ml');
@@ -67,6 +69,7 @@ test('retains combined and alternative source labels without making unsplittable
   for (const record of catalog.records) {
     assert.equal(record.availableForGrocery, false);
     assert.equal(record.requiresReview, true);
+    assert.equal(record.allergenEvidence.status, 'unknown');
     assert.equal(record.recipeOccurrences.length, 1);
     assert.equal(record.recipeOccurrences[0].amount, record.name.startsWith('Nước cốt dừa') ? 30 : record.name.startsWith('Cà chua') ? 50 : 5);
     assert.deepEqual(record.provenance.recipeIds, ['recipe-combined']);

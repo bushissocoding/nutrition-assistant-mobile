@@ -2,6 +2,8 @@ const NUTRIENTS = ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 
 const UNITS = { energyKcal: 'kcal', proteinG: 'g', carbohydrateG: 'g', fatG: 'g', fiberG: 'g', sodiumMg: 'mg' };
 const SOURCE = { id: 'synthetic-fixture', name: 'Synthetic test fixture', kind: 'synthetic-fixture', url: null };
 const TEMPLATE_SOURCE = { id: 'project-curated-meal-templates', name: 'Synthetic project test templates', kind: 'internal', url: null };
+const ALLERGEN_SOURCE = { id: 'synthetic-allergen-fixture', name: 'Synthetic test allergen fixture', kind: 'synthetic-fixture', url: null };
+const SUPPORTED_ALLERGENS = ['fish', 'crustaceans', 'molluscs', 'seafood', 'eggs', 'soy', 'peanuts', 'milk', 'wheat', 'sesame', 'tree_nuts'];
 
 function makeFood(id, index, allergens = []) {
   const values = Object.fromEntries(NUTRIENTS.map((key, nutrientIndex) => [key, 10 + index * 5 + nutrientIndex]));
@@ -19,6 +21,20 @@ function makeFood(id, index, allergens = []) {
     aliases: [],
     category: 'test-category-' + (index + 1),
     allergens,
+    allergenEvidence: {
+      status: 'synthetic-demo',
+      crossContactStatus: 'synthetic-demo',
+      coveredAllergens: SUPPORTED_ALLERGENS,
+      contains: allergens,
+      mayContain: [],
+      crossContactRisks: [],
+      provenance: {
+        sourceId: ALLERGEN_SOURCE.id,
+        sourceRecordId: id,
+        edition: 'synthetic-test-v1',
+        method: 'Synthetic test-only allergen fixture.',
+      },
+    },
     tags: ['synthetic-test'],
     preparation: { state: 'cooked', maturity: 'not-applicable', description: 'Synthetic test fixture only.' },
     serving: { amount: 100, unit: 'g', household: 'synthetic test amount', conversions: [] },
@@ -65,9 +81,11 @@ function createSyntheticPlannerFixture() {
   const catalog = {
     version: 'synthetic-test-catalog-v1',
     status: 'prototype',
+    environmentScope: 'development-and-test-only',
     sources: [
       SOURCE,
       TEMPLATE_SOURCE,
+      ALLERGEN_SOURCE,
       {
         id: 'synthetic-fixture-price',
         name: 'Synthetic test price fixture',
