@@ -4,7 +4,7 @@ const { parseEnv } = require('node:util');
 const { OPENAI_RESPONSES_URL, buildGeminiGenerateUrl } = require('./assistant-provider');
 const { LabelOcrError, MAX_LABEL_IMAGE_BYTES, detectImageFormat } = require('./label-vision-ocr');
 
-const DEFAULT_GEMINI_LABEL_MODEL = 'gemini-2.5-flash';
+const DEFAULT_GEMINI_LABEL_MODEL = 'gemini-3.5-flash-lite';
 const DEFAULT_OPENAI_LABEL_MODEL = 'gpt-4.1-mini';
 const DEFAULT_ENV_FILE_PATH = path.resolve(__dirname, '../../.env');
 const MAX_VLM_JSON_LENGTH = 20_000;
@@ -248,6 +248,9 @@ function createLabelVlmExtractor({
   envFilePath = DEFAULT_ENV_FILE_PATH,
   fetchImpl = globalThis.fetch,
   timeoutMs = 20_000,
+  onFailure = environment === 'test'
+    ? null
+    : info => console.error(JSON.stringify({ event: 'label_vlm_failed', ...info })),
 } = {}) {
   const staticConfig = normalizeProviderConfig(config);
   let cachedMtimeMs = null;
@@ -294,70 +297,94 @@ function createLabelVlmExtractor({
 
       const isGemini = activeConfig.provider === 'gemini';
       const base64Data = bytes.toString('base64');
-      let url;
-      try {
-        url = isGemini ? buildGeminiGenerateUrl(activeConfig.model) : OPENAI_RESPONSES_URL;
-      } catch {
-        throw createVlmUnavailableError();
-      }
       const headers = isGemini
         ? { 'x-goog-api-key': activeConfig.apiKey, 'content-type': 'application/json' }
         : { authorization: `Bearer ${activeConfig.apiKey}`, 'content-type': 'application/json' };
-      const payload = isGemini
-        ? {
-            system_instruction: { parts: [{ text: LABEL_EXTRACTION_INSTRUCTIONS }] },
-            contents: [{
-              role: 'user',
-              parts: [
-                { inline_data: { mime_type: resolvedFormat.mimeType, data: base64Data } },
-                { text: LABEL_EXTRACTION_PROMPT },
-              ],
-            }],
-            generationConfig: {
-              temperature: 0,
-              maxOutputTokens: 2048,
-              responseMimeType: 'application/json',
-              responseSchema: GEMINI_LABEL_SCHEMA,
-            },
-          }
-        : {
-            model: activeConfig.model,
-            instructions: LABEL_EXTRACTION_INSTRUCTIONS,
-            store: false,
-            max_output_tokens: 1500,
-            input: [{
-              role: 'user',
-              content: [
-                { type: 'input_image', image_url: `data:${resolvedFormat.mimeType};base64,${base64Data}` },
-                { type: 'input_text', text: LABEL_EXTRACTION_PROMPT },
-              ],
-            }],
-            text: {
-              format: {
-                type: 'json_schema',
-                name: 'nutrition_label_extraction',
-                strict: true,
-                schema: OPENAI_LABEL_SCHEMA,
+
+      const buildRequest = model => {
+        let url;
+        try {
+          url = isGemini ? buildGeminiGenerateUrl(model) : OPENAI_RESPONSES_URL;
+        } catch {
+          throw createVlmUnavailableError();
+        }
+        const payload = isGemini
+          ? {
+              system_instruction: { parts: [{ text: LABEL_EXTRACTION_INSTRUCTIONS }] },
+              contents: [{
+                role: 'user',
+                parts: [
+                  { inline_data: { mime_type: resolvedFormat.mimeType, data: base64Data } },
+                  { text: LABEL_EXTRACTION_PROMPT },
+                ],
+              }],
+              generationConfig: {
+                temperature: 0,
+                maxOutputTokens: 2048,
+                responseMimeType: 'application/json',
+                responseSchema: GEMINI_LABEL_SCHEMA,
               },
-            },
-          };
+            }
+          : {
+              model,
+              instructions: LABEL_EXTRACTION_INSTRUCTIONS,
+              store: false,
+              max_output_tokens: 1500,
+              input: [{
+                role: 'user',
+                content: [
+                  { type: 'input_image', image_url: `data:${resolvedFormat.mimeType};base64,${base64Data}` },
+                  { type: 'input_text', text: LABEL_EXTRACTION_PROMPT },
+                ],
+              }],
+              text: {
+                format: {
+                  type: 'json_schema',
+                  name: 'nutrition_label_extraction',
+                  strict: true,
+                  schema: OPENAI_LABEL_SCHEMA,
+                },
+              },
+            };
+        return { url, payload };
+      };
+
+      const candidateModels = isGemini && activeConfig.model !== DEFAULT_GEMINI_LABEL_MODEL
+        ? [activeConfig.model, DEFAULT_GEMINI_LABEL_MODEL]
+        : [activeConfig.model];
 
       let response;
-      try {
-        response = await fetchImpl(url, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-      } catch {
-        throw createVlmUnavailableError();
+      let usedModel = candidateModels[0];
+      for (let index = 0; index < candidateModels.length; index += 1) {
+        usedModel = candidateModels[index];
+        const { url, payload } = buildRequest(usedModel);
+        try {
+          response = await fetchImpl(url, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify(payload),
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+        } catch {
+          onFailure?.({ provider: activeConfig.provider, model: usedModel, upstreamStatus: 'network_error' });
+          throw createVlmUnavailableError();
+        }
+        if (response?.ok) break;
+        const canRetryFallback = isGemini && response?.status === 404 && index + 1 < candidateModels.length;
+        if (!canRetryFallback) {
+          onFailure?.({
+            provider: activeConfig.provider,
+            model: usedModel,
+            upstreamStatus: Number.isInteger(response?.status) ? response.status : 'unknown',
+          });
+          throw createVlmUnavailableError();
+        }
       }
-      if (!response?.ok) throw createVlmUnavailableError();
       let body;
       try {
         body = await response.json();
       } catch {
+        onFailure?.({ provider: activeConfig.provider, model: usedModel, upstreamStatus: 'invalid_json' });
         throw createVlmUnavailableError();
       }
       const extracted = isGemini ? extractGeminiJson(body) : extractOpenAiJson(body);

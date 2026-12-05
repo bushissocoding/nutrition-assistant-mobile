@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const express = require('express');
 const {
+  DEFAULT_GEMINI_LABEL_MODEL,
   createLabelVlmExtractor,
   sanitizeExtractedLabel,
 } = require('../src/services/label-vlm-extractor');
@@ -289,4 +290,47 @@ test('POST /api/v1/me/meal-entries/recognize-label prefers configured labelVlm a
     assert.equal(typeof body.extractedAt, 'string');
     assert.equal(typeof body.disclaimer, 'string');
   });
+});
+
+test('retries automatically with default Gemini model when a configured Gemini model returns HTTP 404', async () => {
+  assert.equal(DEFAULT_GEMINI_LABEL_MODEL, 'gemini-3.5-flash-lite');
+  const calledUrls = [];
+  const failures = [];
+  const extractor = createLabelVlmExtractor({
+    config: { provider: 'gemini', apiKey: 'synthetic-gemini-key', model: 'gemini-2.5-flash' },
+    onFailure: info => failures.push(info),
+    fetchImpl: async url => {
+      calledUrls.push(url);
+      if (calledUrls.length === 1) {
+        return { ok: false, status: 404, json: async () => ({ error: { code: 404, status: 'NOT_FOUND' } }) };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          candidates: [{
+            content: {
+              parts: [{
+                text: JSON.stringify({
+                  name: 'Bánh quy bơ',
+                  ingredients: 'Bột mì, bơ, đường, trứng, muối.',
+                  netWeightG: 150,
+                  basisAmountG: 100,
+                  nutrients: { energyKcal: 480, proteinG: 6.5, carbohydrateG: 64, fatG: 22, fiberG: 2.1, sodiumMg: 290 },
+                }),
+              }],
+            },
+          }],
+        }),
+      };
+    },
+  });
+
+  const label = await extractor.extractLabel(FAKE_JPEG);
+  assert.deepEqual(calledUrls, [
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
+  ]);
+  assert.equal(failures.length, 0);
+  assert.equal(label.name, 'Bánh quy bơ');
+  assert.equal(label.nutrients.energyKcal, 480);
 });
