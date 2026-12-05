@@ -155,7 +155,9 @@ async function recognizeViaServer(uri, { base64, mimeType, readFileBytes, fetchI
   });
   if (!payload || !size) throw fallbackError;
   if (size > MAX_LABEL_SOURCE_BYTES) {
-    throw new Error('Ảnh vượt quá giới hạn 8 MB. Hãy chụp gần hơn hoặc chọn ảnh nhỏ hơn.');
+    const error = new Error('Ảnh vượt quá giới hạn 8 MB. Hãy chụp gần hơn hoặc chọn ảnh nhỏ hơn.');
+    error.code = 'LABEL_IMAGE_TOO_LARGE';
+    throw error;
   }
   let recognizeFn = requestLabelOcr;
   if (typeof recognizeFn !== 'function') {
@@ -276,26 +278,30 @@ async function recognizeOnDevice(uri, loadVision) {
 
 export async function recognizeNutritionLabelImage(uri, { base64, mimeType, readFileBytes, loadVision = loadDefaultVisionModule, fetchImpl = globalThis.fetch, requestLabelOcr } = {}) {
   if (typeof uri !== 'string' || !uri.trim()) throw new Error('Không đọc được đường dẫn ảnh trên thiết bị.');
+  const serverUnavailable = createOcrUnavailableError(
+    'Bản cài đặt này chưa bật nhận diện văn bản. Bạn vẫn có thể nhập thông tin trên nhãn bằng tay.',
+  );
+  let serverError = null;
   try {
-    const onDevice = await recognizeOnDevice(uri, loadVision);
-    if (onDevice?.nutrients?.energyKcal === null) {
-      try {
-        return await recognizeViaServer(uri, {
-          base64,
-          mimeType,
-          readFileBytes,
-          fetchImpl,
-          requestLabelOcr,
-          fallbackError: createOcrUnavailableError(''),
-        });
-      } catch {
-        return onDevice;
-      }
-    }
-    return onDevice;
+    return await recognizeViaServer(uri, {
+      base64,
+      mimeType,
+      readFileBytes,
+      fetchImpl,
+      requestLabelOcr,
+      fallbackError: serverUnavailable,
+    });
   } catch (error) {
-    if (error?.code !== 'OCR_UNAVAILABLE') throw error;
-    return recognizeViaServer(uri, { base64, mimeType, readFileBytes, fetchImpl, requestLabelOcr, fallbackError: error });
+    if (error?.code === 'LABEL_IMAGE_TOO_LARGE') throw error;
+    serverError = error;
+  }
+  try {
+    return await recognizeOnDevice(uri, loadVision);
+  } catch (deviceError) {
+    if (deviceError?.code === 'OCR_UNAVAILABLE' && serverError && serverError.code !== 'OCR_UNAVAILABLE') {
+      throw serverError;
+    }
+    throw deviceError;
   }
 }
 

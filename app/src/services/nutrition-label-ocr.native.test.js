@@ -207,3 +207,57 @@ test('consumes structured VLM label payload directly and preserves Vietnamese in
     extractedAt: '2026-12-06T01:38:00.000Z',
   });
 });
+
+test('prioritizes online VLM over native ExpoAiKit when online succeeds, and falls back to offline ExpoAiKit when offline', async () => {
+  jest.resetModules();
+  const recognizeText = jest.fn(async () => ({ text: 'BÁNH GẠO OFFLINE\nCalories 180\nProtein 4 g', blocks: [] }));
+  jest.doMock('expo-modules-core', () => ({ requireOptionalNativeModule: jest.fn(() => ({})) }));
+  jest.doMock('expo-ai-kit', () => ({
+    getVisionAvailability: async () => ({ textRecognition: { status: 'available' } }),
+    prepareVision: async () => {},
+    recognizeText,
+  }));
+
+  const requestLabelOcr = jest.fn(async () => ({
+    extractor: 'vlm',
+    text: '',
+    blocks: [],
+    label: {
+      name: 'Bánh gạo lứt online',
+      ingredients: 'Gạo lứt (75%), muối biển.',
+      netWeightG: 200,
+      basisAmountG: 100,
+      nutrients: { energyKcal: 420, proteinG: 7.5, carbohydrateG: 68.2, fatG: 12.4, fiberG: 3.8, sodiumMg: 280 },
+    },
+    extractedAt: '2026-12-06T02:20:00.000Z',
+  }));
+
+  const { recognizeNutritionLabelImage } = require('./nutrition-label-ocr');
+  const onlineResult = await recognizeNutritionLabelImage('file:///label.jpg', {
+    base64: '/9j/4AAQSkZJRgABAQ==',
+    mimeType: 'image/jpeg',
+    requestLabelOcr,
+  });
+
+  expect(requestLabelOcr).toHaveBeenCalledTimes(1);
+  expect(recognizeText).not.toHaveBeenCalled();
+  expect(onlineResult.name).toBe('Bánh gạo lứt online');
+  expect(onlineResult.ingredients).toBe('Gạo lứt (75%), muối biển.');
+  expect(onlineResult.nutrients.energyKcal).toBe(420);
+
+  const networkError = new Error('Không kết nối được API.');
+  networkError.code = 'API_NETWORK_ERROR';
+  const offlineFallbackRequest = jest.fn(async () => { throw networkError; });
+
+  const offlineResult = await recognizeNutritionLabelImage('file:///label.jpg', {
+    base64: '/9j/4AAQSkZJRgABAQ==',
+    mimeType: 'image/jpeg',
+    requestLabelOcr: offlineFallbackRequest,
+  });
+
+  expect(offlineFallbackRequest).toHaveBeenCalledTimes(1);
+  expect(recognizeText).toHaveBeenCalledTimes(1);
+  expect(offlineResult.name).toBe('BÁNH GẠO OFFLINE');
+  expect(offlineResult.nutrients.energyKcal).toBe(180);
+  expect(offlineResult.nutrients.proteinG).toBe(4);
+});

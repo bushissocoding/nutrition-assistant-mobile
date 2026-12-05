@@ -59,7 +59,9 @@ function decodeBase64ToBytes(input) {
   const byteLength = (padded.length / 4) * 3 - padding;
   if (byteLength <= 0) return null;
   if (byteLength > MAX_LABEL_SOURCE_BYTES) {
-    throw new Error('Ảnh vượt quá giới hạn 8 MB. Hãy chụp gần hơn hoặc chọn ảnh nhỏ hơn.');
+    const error = new Error('Ảnh vượt quá giới hạn 8 MB. Hãy chụp gần hơn hoặc chọn ảnh nhỏ hơn.');
+    error.code = 'LABEL_IMAGE_TOO_LARGE';
+    throw error;
   }
   const bytes = new Uint8Array(byteLength);
   let out = 0;
