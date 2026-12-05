@@ -88,3 +88,47 @@ test('recognizeNutritionLabelImage maps native VISION_NOT_ENABLED errors to OCR_
     }),
   ).rejects.toMatchObject({ code: 'OCR_UNAVAILABLE' });
 });
+
+test('falls back to server OCR in Expo Go when ExpoAiKit is absent and parses returned blocks', async () => {
+  jest.resetModules();
+  jest.doMock('expo-modules-core', () => ({ requireOptionalNativeModule: jest.fn(() => null) }));
+  const requestLabelOcr = jest.fn(async () => ({
+    text: 'SỮA TƯƠI\nNăng lượng\nChất đạm\n62 kcal\n3,1 g',
+    blocks: [
+      {
+        text: 'SỮA TƯƠI',
+        lines: [{ text: 'SỮA TƯƠI', bounds: { x: 0.1, y: 0.05, width: 0.4, height: 0.03 } }],
+      },
+      {
+        text: 'Năng lượng',
+        lines: [{ text: 'Năng lượng', bounds: { x: 0.1, y: 0.2, width: 0.3, height: 0.025 } }],
+      },
+      {
+        text: '62 kcal',
+        lines: [{ text: '62 kcal', bounds: { x: 0.65, y: 0.201, width: 0.2, height: 0.025 } }],
+      },
+      {
+        text: 'Chất đạm',
+        lines: [{ text: 'Chất đạm', bounds: { x: 0.1, y: 0.26, width: 0.3, height: 0.025 } }],
+      },
+      {
+        text: '3,1 g',
+        lines: [{ text: '3,1 g', bounds: { x: 0.65, y: 0.261, width: 0.15, height: 0.025 } }],
+      },
+    ],
+    extractedAt: '2026-12-06T00:45:00.000Z',
+  }));
+  const fetchImpl = jest.fn(async () => ({
+    ok: true,
+    blob: async () => ({ size: 1024, type: 'image/jpeg' }),
+  }));
+
+  const { recognizeNutritionLabelImage } = require('./nutrition-label-ocr');
+  const result = await recognizeNutritionLabelImage('file:///label.jpg', { fetchImpl, requestLabelOcr });
+
+  expect(fetchImpl).toHaveBeenCalledWith('file:///label.jpg');
+  expect(requestLabelOcr).toHaveBeenCalledWith({ size: 1024, type: 'image/jpeg' }, 'image/jpeg');
+  expect(result.name).toBe('SỮA TƯƠI');
+  expect(result.nutrients.energyKcal).toBe(62);
+  expect(result.nutrients.proteinG).toBe(3.1);
+});

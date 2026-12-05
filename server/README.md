@@ -73,7 +73,7 @@ CI runs the Android bundle export and high/critical dependency audit after unit,
 
 Create and update accept either a catalog `foodId` or `nutritionLabel`, never both. A label contains `name` (1–160 characters), `ingredients` (up to 2000 characters), `netWeightG` and `basisAmountG` (positive values up to 5000 g), and a `nutrients` object with the six supported nutrient keys. Nutrient values are finite nonnegative numbers or `null`; energy in kcal is required. Values are interpreted on the submitted gram basis. The API validates the source values, converts them to a 100 g basis, and calculates nutrients for `portion.amount` on the server; clients cannot send precomputed portion totals.
 
-Label entries use the `user-entered-label` source, are stored as unverified user-provided information, and preserve the ingredients, net weight, and printed basis with the food snapshot. The app runs OCR on the device and does not upload or persist the source image. Responses continue to include server-calculated diary totals and a non-medical disclaimer.
+Label entries use the `user-entered-label` source, are stored as unverified user-provided information, and preserve the ingredients, net weight, and printed basis with the food snapshot. Native builds run OCR on the device via `expo-ai-kit`; in development/test when on-device OCR is unavailable (such as Expo Go or Web), the app can fall back to `POST /api/v1/me/meal-entries/recognize-label`, which processes the JPEG/PNG/WebP image ephemerally in memory/temp storage without persisting or logging it (production returns `503 OCR_UNAVAILABLE`). Responses continue to include server-calculated diary totals and a non-medical disclaimer.
 
 ### Meal diary contract (demo only)
 

@@ -27,6 +27,59 @@ function createOcrUnavailableError(message, cause) {
   return error;
 }
 
+function loadDefaultApiClient() {
+  return require('./api').api;
+}
+
+function shouldFallbackToUnavailableError(error) {
+  if (!error) return true;
+  if (error.name === 'ApiConfigurationError') return true;
+  if (['API_CONFIG_INVALID', 'API_AUTH_REQUIRED', 'API_AUTH_UNAVAILABLE', 'OCR_UNAVAILABLE'].includes(error.code)) {
+    return true;
+  }
+  return error.status === 503;
+}
+
+async function recognizeViaServer(uri, { fetchImpl = globalThis.fetch, requestLabelOcr, fallbackError } = {}) {
+  if (typeof fetchImpl !== 'function') throw fallbackError;
+  let blob;
+  try {
+    const response = await fetchImpl(uri);
+    if (response?.ok === false) throw fallbackError;
+    blob = await response.blob();
+  } catch (cause) {
+    if (cause?.code === 'OCR_UNAVAILABLE') throw cause;
+    throw fallbackError;
+  }
+  if (!blob || !blob.size) throw fallbackError;
+  if (blob.size > MAX_LABEL_SOURCE_BYTES) {
+    throw new Error('Ảnh vượt quá giới hạn 8 MB. Hãy chụp gần hơn hoặc chọn ảnh nhỏ hơn.');
+  }
+  let recognizeFn = requestLabelOcr;
+  if (typeof recognizeFn !== 'function') {
+    try {
+      recognizeFn = loadDefaultApiClient()?.recognizeMyNutritionLabelImage;
+    } catch {
+      throw fallbackError;
+    }
+  }
+  if (typeof recognizeFn !== 'function') throw fallbackError;
+  let remote;
+  try {
+    remote = await recognizeFn(blob, blob.type || '');
+  } catch (cause) {
+    if (shouldFallbackToUnavailableError(cause)) throw fallbackError;
+    throw cause;
+  }
+  if (typeof remote?.text !== 'string') {
+    throw new Error('Máy chủ không trích xuất được nội dung ảnh nhãn.');
+  }
+  return {
+    ...parseNutritionLabel(remote.text, { blocks: Array.isArray(remote.blocks) ? remote.blocks : [] }),
+    extractedAt: remote.extractedAt || new Date().toISOString(),
+  };
+}
+
 function hasNativeExpoAiKit() {
   try {
     const { requireOptionalNativeModule } = require('expo-modules-core');
@@ -48,8 +101,7 @@ function loadDefaultVisionModule() {
   return require('expo-ai-kit');
 }
 
-export async function recognizeNutritionLabelImage(uri, { loadVision = loadDefaultVisionModule } = {}) {
-  if (typeof uri !== 'string' || !uri.trim()) throw new Error('Không đọc được đường dẫn ảnh trên thiết bị.');
+async function recognizeOnDevice(uri, loadVision) {
   let vision;
   try {
     vision = loadVision();
@@ -112,6 +164,16 @@ export async function recognizeNutritionLabelImage(uri, { loadVision = loadDefau
     ...parseNutritionLabel(recognized.text, { blocks: recognized.blocks }),
     extractedAt: new Date().toISOString(),
   };
+}
+
+export async function recognizeNutritionLabelImage(uri, { loadVision = loadDefaultVisionModule, fetchImpl = globalThis.fetch, requestLabelOcr } = {}) {
+  if (typeof uri !== 'string' || !uri.trim()) throw new Error('Không đọc được đường dẫn ảnh trên thiết bị.');
+  try {
+    return await recognizeOnDevice(uri, loadVision);
+  } catch (error) {
+    if (error?.code !== 'OCR_UNAVAILABLE') throw error;
+    return recognizeViaServer(uri, { fetchImpl, requestLabelOcr, fallbackError: error });
+  }
 }
 
 export {

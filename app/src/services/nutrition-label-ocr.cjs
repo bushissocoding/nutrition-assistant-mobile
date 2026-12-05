@@ -13,15 +13,24 @@ const NUTRIENT_MAX_PER_100G = {
   sodiumMg: 100000,
 };
 const LABELS = [
-  { key: 'energyKcal', unit: 'kcal', pattern: '(?:calories?|energy|giá\\s*trị\\s*năng\\s*lượng|năng\\s*lượng|calo)' },
-  { key: 'proteinG', unit: 'g', pattern: '(?:hàm\\s*lượng\\s*(?:chất\\s*)?đạm|chất\\s*đạm|protein|đạm)' },
-  { key: 'carbohydrateG', unit: 'g', pattern: '(?:total\\s+carbohydrates?|carbohydrates?|total\\s+carbs?|carbs?|glucid|tổng\\s+carbohydrate|hàm\\s*lượng\\s*carbohydrate|chất\\s*bột\\s*đường|đường\\s*bột|hydrat\\s*cacbon)' },
-  { key: 'fatG', unit: 'g', pattern: '(?:total\\s+(?:fat|lipid)|hàm\\s*lượng\\s*(?:chất\\s*)?béo|chất\\s*béo\\s*tổng(?:\\s*số)?|total\\s+fat|chất\\s*béo|fat|lipid)' },
-  { key: 'fiberG', unit: 'g', pattern: '(?:dietary\\s+fib(?:er|re)|total\\s+fib(?:er|re)|chất\\s*xơ(?:\\s*(?:thực\\s*phẩm|tiêu\\s*hóa))?|fib(?:er|re))' },
-  { key: 'sodiumMg', unit: 'mg', pattern: '(?:hàm\\s*lượng\\s*natri|sodium|natri)' },
+  { key: 'energyKcal', unit: 'kcal', pattern: '(?:calories?|energy|gia\\s*tri\\s*nang\\s*luong|nang\\s*luong|calo)' },
+  { key: 'proteinG', unit: 'g', pattern: '(?:ham\\s*luong\\s*(?:chat\\s*)?dam|chat\\s*dam|protein|protit|protid|dam)' },
+  { key: 'carbohydrateG', unit: 'g', pattern: '(?:total\\s+carbohydrates?|carbohydrates?|carbohydrat|cacbohydrat|total\\s+carbs?|carbs?|glucid|gluxit|tong\\s+carbohydrates?|ham\\s*luong\\s*carbohydrates?|chat\\s*bot\\s*duong|duong\\s*bot|hydrat\\s*cacbon)' },
+  { key: 'fatG', unit: 'g', pattern: '(?:total\\s+(?:fat|lipid)|ham\\s*luong\\s*(?:chat\\s*)?beo|chat\\s*beo\\s*tong(?:\\s*so)?|total\\s+fat|chat\\s*beo|fat|lipid|lipit)' },
+  { key: 'fiberG', unit: 'g', pattern: '(?:dietary\\s+fib(?:er|re)|total\\s+fib(?:er|re)|chat\\s*xo(?:\\s*(?:thuc\\s*pham|tieu\\s*hoa))?|fib(?:er|re))' },
+  { key: 'sodiumMg', unit: 'mg', pattern: '(?:ham\\s*luong\\s*natri|sodium|natri)' },
 ];
-const SUB_FAT_PATTERN = /^(?:saturated|trans|unsaturated|monounsaturated|polyunsaturated)\s+fat\b|^(?:chất\s*)?béo\s*(?:bão\s*hòa|chuyển\s*hóa|không\s*bão\s*hòa)\b/i;
-const BILINGUAL_ALIAS_PATTERN = /^\s*(?:\/|\||-|–|—)\s*(?:calories?|energy|giá\s*trị\s*năng\s*lượng|năng\s*lượng|calo|protein|hàm\s*lượng\s*(?:chất\s*)?đạm|chất\s*đạm|đạm|total\s+carbohydrates?|carbohydrates?|total\s+carbs?|carbs?|glucid|tổng\s+carbohydrate|chất\s*bột\s*đường|đường\s*bột|hydrat\s*cacbon|total\s+(?:fat|lipid)|chất\s*béo\s*tổng(?:\s*số)?|chất\s*béo|fat|lipid|dietary\s+fib(?:er|re)|total\s+fib(?:er|re)|chất\s*xơ(?:\s*(?:thực\s*phẩm|tiêu\s*hóa))?|fib(?:er|re)|sodium|natri)(?=$|[\s/:=.(\-–—|\d])/i;
+const LEADING_BULLET_PATTERN = '^\\s*(?:[•*–—-]|\\d+[.)])\\s*';
+const SUB_FAT_PATTERN = /^(?:[•*–—-]|\d+[.)])?\s*(?:(?:saturated|trans|unsaturated|monounsaturated|polyunsaturated)\s+fat\b|(?:chat\s*)?beo\s*(?:bao\s*hoa|chuyen\s*hoa|khong\s*bao\s*hoa)\b)/i;
+const BILINGUAL_ALIAS_PATTERN = /^\s*(?:\/|\||-|–|—)\s*(?:calories?|energy|gia\s*tri\s*nang\s*luong|nang\s*luong|calo|protein|protit|protid|ham\s*luong\s*(?:chat\s*)?dam|chat\s*dam|dam|total\s+carbohydrates?|carbohydrates?|carbohydrat|cacbohydrat|total\s+carbs?|carbs?|glucid|gluxit|tong\s+carbohydrates?|chat\s*bot\s*duong|duong\s*bot|hydrat\s*cacbon|total\s+(?:fat|lipid)|chat\s*beo\s*tong(?:\s*so)?|chat\s*beo|fat|lipid|lipit|dietary\s+fib(?:er|re)|total\s+fib(?:er|re)|chat\s*xo(?:\s*(?:thuc\s*pham|tieu\s*hoa))?|fib(?:er|re)|sodium|natri)(?=$|[\s/:=.(\-–—|\d])/i;
+
+function foldVietnamese(value) {
+  return String(value ?? '')
+    .normalize('NFC')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[đĐ]/g, ch => (ch === 'Đ' ? 'D' : 'd'));
+}
 
 function parseNumber(value) {
   let normalized = String(value ?? '').trim();
@@ -64,10 +73,14 @@ function convertNutrientAmount(key, amount, rawUnit, defaultUnit) {
   return unit === 'g' ? amount : null;
 }
 
+function normalizeOcrZeroPrefix(value) {
+  return value.replace(/^[Oo](?=\s*(?:kcal|kj|cal|mg|g)(?=$|[\s)/,;:%]))/, '0');
+}
+
 function stripHeadingModifiers(text) {
   let rest = text;
   let parenUnit = null;
-  for (let step = 0; step < 4; step += 1) {
+  for (let step = 0; step < 5; step += 1) {
     const aliasMatch = BILINGUAL_ALIAS_PATTERN.exec(rest);
     if (aliasMatch) {
       rest = rest.slice(aliasMatch[0].length);
@@ -81,25 +94,33 @@ function stripHeadingModifiers(text) {
       rest = rest.slice(parenMatch[0].length);
       continue;
     }
+    const unitColumnMatch = /^\s*[:=|]?\s*(kcal|kj|cal|mg|g)(?=\s*(?:[:=|]\s*)?(?:\d|[Oo]\s*(?:kcal|kj|cal|mg|g)\b|$))/i.exec(rest);
+    if (unitColumnMatch) {
+      parenUnit = unitColumnMatch[1].toLowerCase();
+      rest = rest.slice(unitColumnMatch[0].length);
+      continue;
+    }
     break;
   }
-  rest = rest.replace(/^\s*[:=.\-–—|]*\s*/, '');
+  rest = normalizeOcrZeroPrefix(rest.replace(/^\s*[:=.\-–—|]*\s*/, ''));
   return { rest, parenUnit };
 }
 
 function matchHeadingOnly(line, definition) {
-  if (definition.key === 'fatG' && SUB_FAT_PATTERN.test(line.trim())) return null;
-  const headingMatch = new RegExp(`^\\s*(?:${definition.pattern})(?=$|[\\s/:=.(\\-–—|])`, 'i').exec(line);
+  const folded = foldVietnamese(line);
+  if (definition.key === 'fatG' && SUB_FAT_PATTERN.test(folded.trim())) return null;
+  const headingMatch = new RegExp(`(?:${LEADING_BULLET_PATTERN}|^\\s*)(?:${definition.pattern})(?=$|[\\s/:=.(\\-–—|])`, 'i').exec(folded);
   if (!headingMatch) return null;
-  const { rest, parenUnit } = stripHeadingModifiers(line.slice(headingMatch[0].length));
+  const { rest, parenUnit } = stripHeadingModifiers(folded.slice(headingMatch[0].length));
   return rest === '' ? { parenUnit } : null;
 }
 
 function parseNutrientLine(line, definition) {
-  if (definition.key === 'fatG' && SUB_FAT_PATTERN.test(line.trim())) return null;
-  const headingMatch = new RegExp(`^\\s*(?:${definition.pattern})(?=$|[\\s/:=.(\\-–—|])`, 'i').exec(line);
+  const folded = foldVietnamese(line);
+  if (definition.key === 'fatG' && SUB_FAT_PATTERN.test(folded.trim())) return null;
+  const headingMatch = new RegExp(`(?:${LEADING_BULLET_PATTERN}|^\\s*)(?:${definition.pattern})(?=$|[\\s/:=.(\\-–—|])`, 'i').exec(folded);
   if (!headingMatch) return null;
-  const { rest, parenUnit } = stripHeadingModifiers(line.slice(headingMatch[0].length));
+  const { rest, parenUnit } = stripHeadingModifiers(folded.slice(headingMatch[0].length));
   if (!rest || !/^\d/.test(rest)) return null;
   if (definition.key === 'energyKcal') {
     const explicitKcal = /(\d+(?:[.,]\d+)?)\s*kcal(?=$|[\s)/,;:])/i.exec(rest);
@@ -115,7 +136,7 @@ function parseNutrientLine(line, definition) {
 }
 
 function parseSplitValueLine(line, definition, parenUnit) {
-  const trimmed = line.trim();
+  const trimmed = normalizeOcrZeroPrefix(line.trim());
   if (!trimmed || !/^\d/.test(trimmed)) return null;
   if (definition.key === 'energyKcal') {
     const explicitKcal = /(\d+(?:[.,]\d+)?)\s*kcal(?=$|[\s)/,;:])/i.exec(trimmed);
@@ -167,7 +188,7 @@ function reconstructOcrLines(blocks) {
     const blockLines = Array.isArray(block?.lines) ? block.lines : [];
     for (const line of blockLines) {
       if (items.length >= MAX_OCR_LINES) break;
-      const text = typeof line?.text === 'string' ? line.text.replace(/\s+/g, ' ').trim() : '';
+      const text = typeof line?.text === 'string' ? line.text.normalize('NFC').replace(/\s+/g, ' ').trim() : '';
       const bounds = line?.bounds;
       if (!text || !bounds
         || !Number.isFinite(bounds.x) || !Number.isFinite(bounds.y)
@@ -220,13 +241,18 @@ function reconstructOcrLines(blocks) {
 }
 
 function isSectionHeading(line) {
-  return /^(?:nutrition\s+facts|nutritional\s+information|nutrition\s+information|thông\s*tin\s*dinh\s*dưỡng|giá\s*trị\s*dinh\s*dưỡng|thành\s*phần\s*dinh\s*dưỡng|hàm\s*lượng\s*dinh\s*dưỡng|trung\s*bình\s*trong|%\s*(?:giá\s*trị|daily\s*value)|daily\s*value|allergen(?:s)?|contains|may\s+contain|storage|directions|bảo\s*quản|hướng\s*dẫn\s*sử\s*dụng|nsx|hsd|ngày\s*sản\s*xuất|hạn\s*sử\s*dụng|xuất\s*xứ|sản\s*xuất\s*tại|serving\s*size|per\s+100|per\s+serving|trên\s+100|trong\s+100|mỗi\s+100|net\s*(?:weight|wt\.?|content)?|khối\s*lượng|tịnh\s*lượng|kl\s*tịnh|khẩu\s*phần|giá\s*trị\s*năng\s*lượng|năng\s*lượng|calories?|energy|calo|protein|hàm\s*lượng\s*(?:chất\s*)?đạm|chất\s*đạm|đạm|hàm\s*lượng\s*(?:chất\s*)?béo|chất\s*béo|total\s+fat|saturated\s+fat|trans\s+fat|fat|lipid|sodium|hàm\s*lượng\s*natri|natri|total\s+carb|carbohydrate|glucid|dietary\s+fib(?:er|re)|fib(?:er|re)|chất\s*xơ|đường\s*bột|chất\s*bột\s*đường|thành\s*phần|ingredients?)(?=\s|[:=/(\-–—|]|$)/i.test(line.trim());
+  return /^(?:[•*–—-]|\d+[.)])?\s*(?:nutrition\s+facts|nutritional\s+information|nutrition\s+information|thong\s*tin\s*dinh\s*duong|gia\s*tri\s*dinh\s*duong|thanh\s*phan\s*dinh\s*duong|ham\s*luong\s*dinh\s*duong|trung\s*binh\s*trong|%\s*(?:gia\s*tri|daily\s*value)|daily\s*value|allergen(?:s)?|contains|may\s+contain|storage|directions|bao\s*quan|huong\s*dan\s*su\s*dung|nsx|hsd|ngay\s*san\s*xuat|han\s*su\s*dung|xuat\s*xu|san\s*xuat\s*tai|serving\s*size|per\s+100|per\s+serving|tren\s+100|trong\s+100|moi\s+100|net\s*(?:weight|wt\.?|content)?|khoi\s*luong|tinh\s*luong|kl\s*tinh|khau\s*phan|gia\s*tri\s*nang\s*luong|nang\s*luong|calories?|energy|calo|protein|protit|protid|ham\s*luong\s*(?:chat\s*)?dam|chat\s*dam|dam(?=\s*(?:[:=/(\-–—|]|\d|$))|ham\s*luong\s*(?:chat\s*)?beo|chat\s*beo|total\s+fat|saturated\s+fat|trans\s+fat|fat|lipid|lipit|sodium|ham\s*luong\s*natri|natri|total\s+carb|carbohydrates?|carbohydrat|cacbohydrat|glucid|gluxit|dietary\s+fib(?:er|re)|fib(?:er|re)|chat\s*xo|duong\s*bot|chat\s*bot\s*duong|thanh\s*phan|ingredients?)(?=\s|[:=/(\-–—|]|$)/i.test(foldVietnamese(line).trim());
 }
 
 function parseIngredients(lines) {
-  const start = lines.findIndex(line => /^(?:ingredients?|thành\s*phần)(?!\s*dinh\s*dưỡng)\b/i.test(line.trim()));
+  const start = lines.findIndex(line => /^(?:ingredients?|thanh\s*phan)(?!\s*dinh\s*duong)\b/i.test(foldVietnamese(line).trim()));
   if (start < 0) return '';
-  const firstLine = lines[start].trim().replace(/^(?:ingredients?|thành\s*phần)(?:\s*(?:\/|\()\s*(?:ingredients?|thành\s*phần|[^)]{1,40})\s*\)?)?\s*[:=\-]?\s*/i, '');
+  const trimmedFirst = lines[start].normalize('NFC').trim();
+  const foldedFirst = foldVietnamese(trimmedFirst);
+  const prefixMatch = /^(?:ingredients?|thanh\s*phan)(?:\s*(?:\/|\()\s*(?:ingredients?|thanh\s*phan|[^)]{1,40})\s*\)?)?\s*[:=\-]?\s*/i.exec(foldedFirst);
+  const firstLine = prefixMatch && foldedFirst.length === trimmedFirst.length
+    ? trimmedFirst.slice(prefixMatch[0].length)
+    : trimmedFirst.replace(/^(?:ingredients?|th[aàáảãạ]nh\s*ph[aầấẩẫậ]n)(?:\s*(?:\/|\()\s*(?:ingredients?|th[aàáảãạ]nh\s*ph[aầấẩẫậ]n|[^)]{1,40})\s*\)?)?\s*[:=\-]?\s*/i, '');
   const values = firstLine ? [firstLine] : [];
   for (let index = start + 1; index < lines.length && values.join(' ').length < 2000; index += 1) {
     const line = lines[index].trim();
@@ -237,14 +263,14 @@ function parseIngredients(lines) {
 }
 
 function findNetWeight(lines) {
-  const startPattern = /^(?:net\s*(?:weight|wt\.?|content)?|khối\s*lượng\s*tịnh|tịnh\s*lượng|kl\s*tịnh|khối\s*lượng)(?:\s*(?:\/|\()\s*(?:net\s*(?:weight|wt\.?|content)?|khối\s*lượng\s*tịnh|tịnh\s*lượng|kl\s*tịnh)\s*\)?)?\s*[:=\-]?\s*(\d+(?:[.,]\d+)?)\s*(kg|g|mg|oz|lb)(?=$|[\s).,;:])/i;
+  const startPattern = /^(?:net\s*(?:weight|wt\.?|content)?|khoi\s*luong\s*tinh|tinh\s*luong|kl\s*tinh|khoi\s*luong)(?:\s*(?:\/|\()\s*(?:net\s*(?:weight|wt\.?|content)?|khoi\s*luong\s*tinh|tinh\s*luong|kl\s*tinh)\s*\)?)?\s*[:=\-]?\s*(\d+(?:[.,]\d+)?)\s*(kg|g|mg|oz|lb)(?=$|[\s).,;:])/i;
   for (const line of lines) {
-    const match = startPattern.exec(line.trim());
+    const match = startPattern.exec(foldVietnamese(line).trim());
     if (match) return toGrams(match[1], match[2]);
   }
-  const inlinePattern = /(?:^|[\s.;:,])(?:net\s*(?:weight|wt\.?|content)|khối\s*lượng\s*tịnh|tịnh\s*lượng|kl\s*tịnh)(?:\s*(?:\/|\()\s*(?:net\s*(?:weight|wt\.?|content)?|khối\s*lượng\s*tịnh|tịnh\s*lượng|kl\s*tịnh)\s*\)?)?\s*[:=\-]?\s*(\d+(?:[.,]\d+)?)\s*(kg|g|mg|oz|lb)(?=$|[\s).,;:])/i;
+  const inlinePattern = /(?:^|[\s.;:,])(?:net\s*(?:weight|wt\.?|content)|khoi\s*luong\s*tinh|tinh\s*luong|kl\s*tinh)(?:\s*(?:\/|\()\s*(?:net\s*(?:weight|wt\.?|content)?|khoi\s*luong\s*tinh|tinh\s*luong|kl\s*tinh)\s*\)?)?\s*[:=\-]?\s*(\d+(?:[.,]\d+)?)\s*(kg|g|mg|oz|lb)(?=$|[\s).,;:])/i;
   for (const line of lines) {
-    const match = inlinePattern.exec(line.trim());
+    const match = inlinePattern.exec(foldVietnamese(line).trim());
     if (match) return toGrams(match[1], match[2]);
   }
   return null;
@@ -252,13 +278,14 @@ function findNetWeight(lines) {
 
 function findBasisAmountG(lines) {
   for (const line of lines) {
-    if (/(?:^|[\s(/])(?:per|for|mỗi|trên|trong)\s*100\s*g(?=$|[\s).,;:])|(?:\/|\bper\s*)100\s*g(?=$|[\s).,;:])/i.test(line)) return 100;
+    if (/(?:^|[\s(/])(?:per|for|moi|tren|trong)\s*100\s*g(?=$|[\s).,;:])|(?:\/|\bper\s*)100\s*g(?=$|[\s).,;:])/i.test(foldVietnamese(line))) return 100;
   }
-  const serving = lines.find(line => /^(?:serving\s*size|khẩu\s*phần(?:\s*ăn)?|mỗi\s*khẩu\s*phần)\b/i.test(line.trim()));
+  const serving = lines.find(line => /^(?:serving\s*size|khau\s*phan(?:\s*an)?|moi\s*khau\s*phan)\b/i.test(foldVietnamese(line).trim()));
   if (!serving) return null;
-  const parenMatch = /\(\s*(\d+(?:[.,]\d+)?)\s*(kg|g|mg|oz|lb)\s*\)/i.exec(serving);
+  const foldedServing = foldVietnamese(serving);
+  const parenMatch = /\(\s*(\d+(?:[.,]\d+)?)\s*(kg|g|mg|oz|lb)\s*\)/i.exec(foldedServing);
   if (parenMatch) return toGrams(parenMatch[1], parenMatch[2]);
-  const directMatch = /(?:^|[\s:=(\-])(\d+(?:[.,]\d+)?)\s*(kg|g|mg|oz|lb)(?=$|[\s).,;:])/i.exec(serving);
+  const directMatch = /(?:^|[\s:=(\-])(\d+(?:[.,]\d+)?)\s*(kg|g|mg|oz|lb)(?=$|[\s).,;:])/i.exec(foldedServing);
   return directMatch ? toGrams(directMatch[1], directMatch[2]) : null;
 }
 
@@ -277,7 +304,7 @@ function parseNutritionLabel(text, options = {}) {
     return { name: '', ingredients: '', netWeightG: null, basisAmountG: 100, nutrients };
   }
   const rawLines = typeof text === 'string'
-    ? text.split(/\r?\n/).slice(0, MAX_OCR_LINES).map(line => line.replace(/\s+/g, ' ').trim()).filter(Boolean)
+    ? text.split(/\r?\n/).slice(0, MAX_OCR_LINES).map(line => line.normalize('NFC').replace(/\s+/g, ' ').trim()).filter(Boolean)
     : [];
   const spatialLines = hasBlocks ? reconstructOcrLines(options.blocks) : [];
   const primaryLines = spatialLines.length ? spatialLines : rawLines;

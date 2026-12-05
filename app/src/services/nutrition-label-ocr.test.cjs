@@ -177,3 +177,71 @@ test('calculates deterministic local portion previews aligned with server roundi
   assert.equal(invalid.valid, false);
   assert.equal(invalid.values.energyKcal, null);
 });
+
+test('parses three-column Vietnamese tables, TCVN terms, bulleted rows, and camera OCR zero misreads', () => {
+  const result = parseNutritionLabel([
+    'BÁNH QUY BƠ',
+    'Giá trị dinh dưỡng trung bình trong 100 g',
+    '1. Năng lượng kcal 450',
+    '2. Protit g 8,2',
+    '3. Gluxit g 62,5',
+    '4. Lipit g 18',
+    '- Chất xơ: 3,2 g',
+    '• Natri mg 310',
+  ].join('\n'));
+
+  assert.equal(result.name, 'BÁNH QUY BƠ');
+  assert.equal(result.basisAmountG, 100);
+  assert.deepEqual(result.nutrients, {
+    energyKcal: 450,
+    proteinG: 8.2,
+    carbohydrateG: 62.5,
+    fatG: 18,
+    fiberG: 3.2,
+    sodiumMg: 310,
+  });
+
+  const zeroOcr = parseNutritionLabel('Trà xanh\nCalories 0\nTotal Fat Og\nSodium O mg');
+  assert.equal(zeroOcr.nutrients.energyKcal, 0);
+  assert.equal(zeroOcr.nutrients.fatG, 0);
+  assert.equal(zeroOcr.nutrients.sodiumMg, 0);
+});
+
+test('matches unaccented Vietnamese OCR headings while keeping diacritics in accented product names and ingredients', () => {
+  const unaccented = parseNutritionLabel([
+    'BANH GAO LUT',
+    'Thong tin dinh duong',
+    'Khau phan an: 45 g',
+    'Nang luong 210 kcal',
+    'Chat dam 5 g',
+    'Chat beo 3,5 g',
+    'Chat bot duong 40 g',
+    'Chat xo 2 g',
+    'Natri 190 mg',
+    'Khoi luong tinh: 180 g',
+    'Thanh phan: gao lut, muoi',
+  ].join('\n'));
+
+  assert.equal(unaccented.name, 'BANH GAO LUT');
+  assert.equal(unaccented.basisAmountG, 45);
+  assert.equal(unaccented.netWeightG, 180);
+  assert.equal(unaccented.ingredients, 'gao lut, muoi');
+  assert.deepEqual(unaccented.nutrients, {
+    energyKcal: 210,
+    proteinG: 5,
+    carbohydrateG: 40,
+    fatG: 3.5,
+    fiberG: 2,
+    sodiumMg: 190,
+  });
+
+  const accented = parseNutritionLabel([
+    'Đậm vị trà gạo lứt',
+    'Thành phần / Ingredients: gạo lứt rang, trà xanh, đường phèn',
+    'Năng lượng 120 kcal',
+  ].join('\n'));
+
+  assert.equal(accented.name, 'Đậm vị trà gạo lứt');
+  assert.equal(accented.ingredients, 'gạo lứt rang, trà xanh, đường phèn');
+  assert.equal(accented.nutrients.energyKcal, 120);
+});

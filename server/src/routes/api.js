@@ -21,7 +21,7 @@ const { createDatabaseBrowserRouter, createDatabaseBrowserUnavailableRouter } = 
 const { PENDING_DATASET_MESSAGE } = require('../services/food-source');
 const { unavailable } = require('../services/sourced-meal-plans');
 
-function createApiRouter({ foods, mealTemplates, catalog }, demoContext, { authMiddleware, deleteAccount, foodSource, databaseBrowser, careBookingRepository, paymentRepository, payosGateway, payosConfig, requireCurrentConsent, chatRepository, assistantProvider, healthRecordRepository, notificationRepository, personalizationRepository } = {}) {
+function createApiRouter({ foods, mealTemplates, catalog }, demoContext, { authMiddleware, deleteAccount, foodSource, databaseBrowser, careBookingRepository, paymentRepository, payosGateway, payosConfig, requireCurrentConsent, chatRepository, assistantProvider, healthRecordRepository, notificationRepository, personalizationRepository, labelOcr } = {}) {
   const hasStoreMethods = ['readCollection', 'updateCollection', 'writeCollection']
     .every(method => typeof demoContext?.store?.[method] === 'function');
   if (!hasStoreMethods || typeof demoContext.requireScope !== 'function') {
@@ -43,7 +43,7 @@ function createApiRouter({ foods, mealTemplates, catalog }, demoContext, { authM
     router.use('/me/consent', authMiddleware, createConsentRouter());
     router.use('/me/profile', authMiddleware, createProfileRouter());
     router.use('/me/meal-plans', authMiddleware, createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, snapshotPlanner }));
-    router.use('/me/meal-entries', authMiddleware, createAccountMealEntryRouter({ foodSource }));
+    router.use('/me/meal-entries', authMiddleware, createAccountMealEntryRouter({ foodSource, labelOcr }));
     router.use('/me/nutrition-report', authMiddleware, createNutritionReportRouter());
     router.use('/me/grocery', authMiddleware, createAccountGroceryRouter({ foodSource, databaseBrowser }));
     router.use('/me/care', authMiddleware, createCareBookingRouter({ repository: careBookingRepository, paymentRepository, payosGateway, requireCurrentConsent }));
