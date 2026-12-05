@@ -5,13 +5,17 @@ const assert = require('node:assert/strict');
 const { aggregateMonthlySpending, getMonthOptions, getNiceChartScale, getPreviousMonth, compareAmounts, validateMonthlyReport } = require('./report-model.cjs');
 
 test('month options begin at the account registration month and end at the current month', () => {
+  const boundaryRegistrationDate = new Date('2024-11-30T18:00:00.000Z');
+  const boundaryRegistrationMonth = `${boundaryRegistrationDate.getFullYear()}-${String(boundaryRegistrationDate.getMonth() + 1).padStart(2, '0')}`;
+  const expectedBoundaryMonths = boundaryRegistrationMonth === '2024-11'
+    ? ['2024-11', '2024-12', '2025-01', '2025-02']
+    : ['2024-12', '2025-01', '2025-02'];
+
   assert.deepEqual(getMonthOptions('2024-11-30T10:00:00Z', new Date(2025, 1, 14)).map(option => option.value), [
     '2024-11', '2024-12', '2025-01', '2025-02',
   ]);
   assert.deepEqual(getMonthOptions('2026-12-01T00:00:00Z', new Date(2025, 1, 14)).map(option => option.value), ['2025-02']);
-  assert.deepEqual(getMonthOptions('2024-11-30T18:00:00.000Z', new Date(2025, 1, 14)).map(option => option.value), [
-    '2024-12', '2025-01', '2025-02',
-  ]);
+  assert.deepEqual(getMonthOptions('2024-11-30T18:00:00.000Z', new Date(2025, 1, 14)).map(option => option.value), expectedBoundaryMonths);
 });
 
 test('previous month handles January and leap February boundaries', () => {
