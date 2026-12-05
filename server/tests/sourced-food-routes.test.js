@@ -109,5 +109,18 @@ test('development snapshot supports source search and deterministic calculations
     assert.ok(catalogBody.items.length > 0 && catalogBody.items.length <= 10);
     assert.equal(catalogBody.items[0].measurement.group, 'fruit');
     assert.deepEqual(catalogBody.items[0].measurement.allowedUnits, ['kg', 'g', 'piece', 'pack']);
+
+    const browse = await fetch(`${base}/foods/browse?page=1`);
+    const browseBody = await browse.json();
+    assert.equal(browse.status, 200);
+    assert.equal(browseBody.items.length, 30);
+    assert.ok(browseBody.items[0].recipeDraft);
+    assert.ok(browseBody.items[0].priceReference);
+  });
+
+  await withServer(createSourcedFoodRouter({ foodSource: createPendingInstituteFoodSource() }), async base => {
+    const browseUnavailable = await fetch(`${base}/foods/browse?page=1`);
+    assert.equal(browseUnavailable.status, 503);
+    assert.equal((await browseUnavailable.json()).code, 'FOOD_SOURCE_UNAVAILABLE');
   });
 });

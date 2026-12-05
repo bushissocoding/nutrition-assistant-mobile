@@ -109,6 +109,38 @@ test('forward source migration accepts namespaced records and retains plan prove
   assert.match(migration, /replace_shopping_list_from_plan[\s\S]*?'id', max\(portion\.value->'provenance'->>'sourceId'\)/i);
 });
 
+test('addShoppingItem auto-initializes a manual shopping list via RPC when the account has no current list', async () => {
+  const db = fixtureDb();
+  db.rows.shopping_lists.length = 0;
+  db.rows.shopping_list_items.length = 0;
+  const originalRpc = db.rpc.bind(db);
+  db.rpc = async (name, args) => {
+    if (name === 'ensure_current_shopping_list') {
+      db.calls.push({ type: 'rpc', name, args });
+      db.rows.shopping_lists.push({ id: 'list-manual', user_id: 'user-a', source_plan_id: null, request_key: 'manual:001', is_current: true, created_at: '2026-11-24T00:00:00.000Z', updated_at: '2026-11-24T00:00:00.000Z' });
+      return { data: 'list-manual', error: null };
+    }
+    return originalRpc(name, args);
+  };
+  const repo = createAccountGroceryRepository();
+  const created = await repo.addShoppingItem({
+    db,
+    userId: 'user-a',
+    item: {
+      foodId: 'vietnam-nin:VPF-000428-5',
+      name: 'Chuối khô',
+      amount: 100,
+      unit: 'g',
+      purchased: false,
+      source: { id: 'vietnam-nin', recordId: 'VPF-000428-5', edition: 'online lookup snapshot' },
+      catalogVersion: 'local-test-v1',
+    },
+  });
+  assert.equal(created.foodId, 'vietnam-nin:VPF-000428-5');
+  assert.ok(db.calls.some(call => call.type === 'rpc' && call.name === 'ensure_current_shopping_list'));
+  assert.equal(db.rows.shopping_list_items[0].list_id, 'list-manual');
+});
+
 test('manual shopping list creation RPC and custom item migration enforce owner scoping and provenance', async () => {
   const db = fixtureDb();
   db.rows.shopping_lists.push({ id: 'list-manual', user_id: 'user-a', source_plan_id: null, request_key: 'grocery-manual-1', is_current: true, created_at: '2026-12-02T00:00:00.000Z', updated_at: '2026-12-02T00:00:00.000Z' });

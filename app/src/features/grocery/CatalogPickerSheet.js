@@ -52,6 +52,12 @@ export const UnitChips = memo(function UnitChips({ options, selectedUnit, onSele
 
 const CatalogFoodRow = memo(function CatalogFoodRow({ food, active, onSelect }) {
   const measurement = getFoodMeasurement(food);
+  const priceRange = food.priceReference?.priceEstimateRangeVnd;
+  const priceText = priceRange && Number.isFinite(priceRange.lowVnd) && Number.isFinite(priceRange.highVnd)
+    ? `Ước tính tham khảo ${Math.round(priceRange.lowVnd).toLocaleString('vi-VN')}–${Math.round(priceRange.highVnd).toLocaleString('vi-VN')} ₫ / 100 ${food.priceReference.packageBaseUnit || 'g'} · không tính ngân sách`
+    : Number.isFinite(food.priceReference?.effectivePriceVnd)
+      ? `Quan sát WinMart chưa rõ ngày chụp: ${Math.round(food.priceReference.effectivePriceVnd).toLocaleString('vi-VN')} ₫`
+      : '';
   return (
     <MotionPressable
       accessibilityRole="button"
@@ -67,6 +73,7 @@ const CatalogFoodRow = memo(function CatalogFoodRow({ food, active, onSelect }) 
         <Text style={styles.foodMeta}>
           {measurement.categoryLabel} · {measurement.unitHint}
         </Text>
+        {!!priceText && <Text style={styles.foodMeta}>{priceText}</Text>}
       </View>
       <View style={[styles.selectPill, active && styles.selectPillActive]}>
         <Text style={[styles.selectPillText, active && styles.selectPillTextActive]}>

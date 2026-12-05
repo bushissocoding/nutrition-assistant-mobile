@@ -122,8 +122,14 @@ function createAccountGroceryRepository() {
     },
 
     async addShoppingItem({ db, userId, item }) {
-      const current = await getCurrent(db, userId);
-      if (!current) throw new AccountGroceryRepositoryError('Hãy tạo danh sách đi chợ từ một thực đơn trước.', 409, 'SHOPPING_LIST_REQUIRED');
+      let current = await getCurrent(db, userId);
+      if (!current) {
+        const { data: ensuredId, error: ensureError } = await db.rpc('ensure_current_shopping_list');
+        if (ensureError) throw mapRpcError(ensureError);
+        const listId = typeof ensuredId === 'string' ? ensuredId : ensuredId?.id;
+        current = listId ? await findList(db, userId, { id: listId }) : null;
+        if (!current) throw new AccountGroceryRepositoryError('Không thể khởi tạo danh sách đi chợ hiện tại.');
+      }
       const { data, error } = await db.from('shopping_list_items').insert({
         list_id: current.id,
         food_id: item.foodId,

@@ -22,24 +22,51 @@ function DatasetTabs({ active, counts, onChange }) {
   </View>;
 }
 
-function NutritionCard({ item }) {
+function priceSummaryLabel(priceSummary) {
+  if (!priceSummary) return '';
+  if (priceSummary.priceKind === 'category-estimate' && priceSummary.priceEstimateRangeVnd) {
+    return `${formatPrice(priceSummary.priceEstimateRangeVnd.lowVnd)}–${formatPrice(priceSummary.priceEstimateRangeVnd.highVnd)} / 100 ${priceSummary.packageBaseUnit || 'g'}`;
+  }
+  if (Number.isFinite(priceSummary.effectivePriceVnd)) return formatPrice(priceSummary.effectivePriceVnd);
+  return '';
+}
+
+function NutritionCard({ item, onOpenRecipe, onOpenPrice, onOpenDiary }) {
   const components = item.components.filter(component => component.amount !== null);
+  const linkedPrice = priceSummaryLabel(item.priceSummary);
+  const linkedMeta = [
+    item.priceSummary?.category || item.category,
+    Number.isFinite(item.recipeSummary?.cookingTimeMinutes) ? `Nháp ${item.recipeSummary.cookingTimeMinutes} phút` : null,
+    linkedPrice ? `Giá tham khảo: ${linkedPrice}` : null,
+  ].filter(Boolean).join(' · ');
   return <View style={styles.card}>
     <Text accessibilityRole="header" style={styles.cardTitle}>{item.name}</Text>
     <Text style={styles.meta}>Mã {item.code || '—'}{item.nameEnglish ? ` · ${item.nameEnglish}` : ''}</Text>
+    {linkedMeta ? <Text style={styles.meta}>{linkedMeta}</Text> : null}
     {item.description ? <Text style={styles.body}>{item.description}</Text> : null}
     <View style={styles.componentList}>{components.map((component, index) => <Text key={`${component.key}-${index}`} style={styles.component}>{component.name || component.key}: {formatAmount(component.amount)} {component.unit}</Text>)}</View>
+    <View style={styles.cardActions}>
+      <TouchableOpacity accessibilityRole="button" style={styles.cardActionButton} onPress={() => onOpenRecipe?.(item.code || item.name)}>
+        <Text style={styles.cardActionText}>Xem công thức nháp</Text>
+      </TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" style={styles.cardActionButton} onPress={() => onOpenPrice?.(item.code || item.name)}>
+        <Text style={styles.cardActionText}>Xem giá tham khảo</Text>
+      </TouchableOpacity>
+      {onOpenDiary ? <TouchableOpacity accessibilityRole="button" style={styles.cardActionButton} onPress={onOpenDiary}>
+        <Text style={styles.cardActionText}>Ghi vào nhật ký</Text>
+      </TouchableOpacity> : null}
+    </View>
     <Text style={styles.source}>Nguồn: {item.source.name} · {item.source.url} · dòng {item.sourceRow} · bản {item.source.snapshot.slice(0, 12)}</Text>
   </View>;
 }
 
-function RecipeCard({ item }) {
+function RecipeCard({ item, onOpenNutrition }) {
   const ingredients = Array.isArray(item.ingredients)
     ? item.ingredients.map(ingredient => `${ingredient.name} · ${formatAmount(ingredient.amount)} ${ingredient.unit}`).join('\n')
     : String(item.ingredients || 'Không có dữ liệu nguyên liệu.');
   return <View style={styles.card}>
     <Text accessibilityRole="header" style={styles.cardTitle}>{item.name}</Text>
-    <Text style={styles.meta}>{item.dishType || 'Món ăn'}{item.servingSize ? ` · ${item.servingSize}` : ''}{item.cookingTimeMinutes ? ` · ${item.cookingTimeMinutes} phút` : ''} · Bản nháp tự động</Text>
+    <Text style={styles.meta}>{item.dishType || 'Món ăn'}{item.servingSize ? ` · ${item.servingSize}` : ''}{item.cookingTimeMinutes ? ` · ${item.cookingTimeMinutes} phút` : ''} · Bản nháp minh họa</Text>
     {item.description ? <Text style={styles.body}>{item.description}</Text> : null}
     <Text style={styles.meta}>Thực phẩm liên kết: {item.nutritionFoodCode || '—'}</Text>
     <Text style={styles.sectionTitle}>Nguyên liệu</Text>
@@ -47,12 +74,17 @@ function RecipeCard({ item }) {
     <Text style={styles.sectionTitle}>Cách làm</Text>
     <Text style={styles.body}>{item.cookingMethod || 'Không có hướng dẫn.'}</Text>
     <Text style={styles.meta}>{item.nutritionUsage || 'Nội dung nháp chưa được kiểm tra.'}</Text>
-    <Text style={styles.source}>Nguồn: {item.source.name} · tạo ngày {item.source.generatedOn || '—'} · bản {item.source.snapshot?.slice(0, 12) || '—'}</Text>
+    <View style={styles.cardActions}>
+      <TouchableOpacity accessibilityRole="button" style={styles.cardActionButton} onPress={() => onOpenNutrition?.(item.nutritionFoodCode || item.name)}>
+        <Text style={styles.cardActionText}>Xem bảng dinh dưỡng</Text>
+      </TouchableOpacity>
+    </View>
+    <Text style={styles.source}>Nguồn: {item.source.name} · tạo ngày {item.source.createdOn || '—'} · bản {item.source.snapshot?.slice(0, 12) || '—'}</Text>
   </View>;
 }
 
-function PriceCard({ item }) {
-  const isEstimate = item.priceKind === 'generated-category-estimate';
+function PriceCard({ item, onOpenNutrition }) {
+  const isEstimate = item.priceKind === 'category-estimate';
   const estimate = item.priceEstimateRangeVnd;
   const observedPrice = item.effectivePriceVnd;
   const priceLabel = isEstimate && estimate
@@ -63,9 +95,14 @@ function PriceCard({ item }) {
     <Text style={styles.price}>{isEstimate ? 'Ước tính: ' : ''}{priceLabel}</Text>
     <Text style={styles.meta}>{item.category}{item.subcategory ? ` · ${item.subcategory}` : ''} · Mã dinh dưỡng {item.nutritionFoodCode || '—'}</Text>
     {isEstimate
-      ? <Text style={styles.body}>Khoảng giá minh họa tạo tự động; không phải giá tại cửa hàng và không dùng để tính ngân sách.</Text>
+      ? <Text style={styles.body}>Khoảng giá ước tính theo nhóm; không phải giá tại cửa hàng và không dùng để tính ngân sách.</Text>
       : <Text style={styles.body}>Mã hàng: {item.sku || '—'} · Quy cách: {formatAmount(item.packageAmount)} {item.packageBaseUnit || item.packageUnit || ''} · ngày chụp không có</Text>}
     {item.pricePer100BaseUnitsVnd !== null && item.pricePer100BaseUnitsVnd !== undefined ? <Text style={styles.body}>{formatPrice(item.pricePer100BaseUnitsVnd)} / 100 {item.packageBaseUnit}</Text> : null}
+    <View style={styles.cardActions}>
+      <TouchableOpacity accessibilityRole="button" style={styles.cardActionButton} onPress={() => onOpenNutrition?.(item.nutritionFoodCode || item.name)}>
+        <Text style={styles.cardActionText}>Xem bảng dinh dưỡng</Text>
+      </TouchableOpacity>
+    </View>
     <Text style={styles.source}>Nguồn: {item.source.name}{item.url ? ` · ${item.url}` : ''} · bản {item.source.snapshot?.slice(0, 12) || '—'}</Text>
   </View>;
 }
@@ -132,7 +169,7 @@ function HospitalDietCard({ item, snapshotHash }) {
   </View>;
 }
 
-export default function DatabaseBrowserScreen({ onBack }) {
+export default function DatabaseBrowserScreen({ onBack, onOpenDiary }) {
   const [index, setIndex] = useState(null);
   const [activeTab, setActiveTab] = useState('nutrition');
   const [query, setQuery] = useState('');
@@ -208,6 +245,14 @@ export default function DatabaseBrowserScreen({ onBack }) {
     setSubmittedQuery('');
   }
 
+  function jumpToTab(tab, nextQuery) {
+    const normalized = String(nextQuery || '').trim();
+    setActiveTab(tab);
+    setActiveCategory('');
+    setQuery(normalized);
+    setSubmittedQuery(normalized);
+  }
+
   function submitSearch() {
     const normalized = query.trim();
     setSubmittedQuery(normalized);
@@ -225,7 +270,7 @@ export default function DatabaseBrowserScreen({ onBack }) {
     <View style={styles.notice}>
       <Text style={styles.noticeTitle}>Dữ liệu minh họa trong prototype</Text>
       <Text style={styles.noticeText}>{index?.notice || 'Dữ liệu được giữ theo các tệp người dùng cung cấp; chỉ dùng để xem và tra cứu.'}</Text>
-      <Text style={styles.noticeText}>Công thức tạo tự động chưa được kiểm tra. Giá ước tính không phải báo giá và không được dùng để tạo thực đơn, tính dinh dưỡng hoặc ngân sách.</Text>
+      <Text style={styles.noticeText}>Công thức là bản nháp chưa được kiểm tra. Giá ước tính không phải báo giá và không được dùng để tạo thực đơn, tính dinh dưỡng hoặc ngân sách.</Text>
     </View>
     <DatasetTabs active={activeTab} counts={index?.counts} onChange={chooseTab} />
 
@@ -242,7 +287,13 @@ export default function DatabaseBrowserScreen({ onBack }) {
     {!!error && <View style={styles.errorBox}><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text><TouchableOpacity accessibilityRole="button" style={styles.retryButton} onPress={() => setRetryVersion(value => value + 1)}><Text style={styles.retryText}>Thử lại</Text></TouchableOpacity></View>}
     {loading ? <ActivityIndicator accessibilityLabel="Đang tải dữ liệu" style={styles.loader} color={colors.primary} /> : null}
     {!loading && !error && visibleItems.length === 0 ? <Text style={styles.empty}>Không tìm thấy dữ liệu phù hợp.</Text> : null}
-    {visibleItems.map(item => activeTab === 'nutrition' ? <NutritionCard key={item.id} item={item} /> : activeTab === 'recipes' ? <RecipeCard key={item.id} item={item} /> : activeTab === 'prices' ? <PriceCard key={`${item.id}-${item.sourceRow}`} item={item} /> : <HospitalDietCard key={item.id} item={item} snapshotHash={hospitalDietSnapshot} />)}
+    {visibleItems.map(item => activeTab === 'nutrition'
+      ? <NutritionCard key={item.id} item={item} onOpenRecipe={term => jumpToTab('recipes', term)} onOpenPrice={term => jumpToTab('prices', term)} onOpenDiary={onOpenDiary} />
+      : activeTab === 'recipes'
+        ? <RecipeCard key={item.id} item={item} onOpenNutrition={term => jumpToTab('nutrition', term)} />
+        : activeTab === 'prices'
+          ? <PriceCard key={`${item.id}-${item.sourceRow}`} item={item} onOpenNutrition={term => jumpToTab('nutrition', term)} />
+          : <HospitalDietCard key={item.id} item={item} snapshotHash={hospitalDietSnapshot} />)}
     {!loading && visiblePagination?.hasMore ? <TouchableOpacity accessibilityRole="button" style={styles.moreButton} disabled={loadingMore} onPress={loadMore}>{loadingMore ? <ActivityIndicator color="white" /> : <Text style={styles.moreText}>Tải thêm ({items.length}/{visiblePagination.total.toLocaleString('vi-VN')})</Text>}</TouchableOpacity> : null}
     <Text style={styles.version}>Bản dữ liệu: {index?.version || 'đang tải'}</Text>
   </ScrollView>;
@@ -277,6 +328,9 @@ const styles = StyleSheet.create({
   body: { color: colors.text, fontSize: 13, lineHeight: 19, marginTop: 7 },
   componentList: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 9 },
   component: { color: colors.primaryDark, backgroundColor: colors.softBlue, borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 5, fontSize: 12 },
+  cardActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
+  cardActionButton: { minHeight: 36, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: '#EEF3FF', justifyContent: 'center' },
+  cardActionText: { color: colors.primaryDark, fontSize: 12, fontWeight: '700' },
   source: { color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 10 },
   sectionTitle: { color: colors.text, fontSize: 13, fontWeight: '800', marginTop: 10 },
   nutrition: { color: colors.primaryDark, fontSize: 12, lineHeight: 18, fontWeight: '700', marginTop: 10 },

@@ -8,6 +8,7 @@ const {
 
 const UNITS = new Set(['g', 'kg', 'ml', 'l', 'piece', 'bunch', 'pack']);
 const MAX_AMOUNT = 1_000_000;
+const CUSTOM_NAME_MAX_LENGTH = 100;
 
 class AccountGroceryValidationError extends Error {
   constructor(message, code = 'VALIDATION_ERROR', status = 400) {
@@ -36,7 +37,17 @@ function normalizeGroceryAmount(value) {
 function normalizePantryMutation(input) {
   if (!isRecord(input)) throw new AccountGroceryValidationError('Nguyên liệu không hợp lệ.');
   if ('customName' in input) {
-    throw new AccountGroceryValidationError('Chỉ được chọn món ăn có trong danh sách đã cung cấp; không hỗ trợ tự nhập món mới.');
+    if (Object.keys(input).sort().join(',') !== 'amount,customName,unit'
+      || typeof input.customName !== 'string'
+      || !input.customName.trim()
+      || input.customName.trim().length > CUSTOM_NAME_MAX_LENGTH
+      || input.unit !== 'g') {
+      throw new AccountGroceryValidationError(`Tên tự nhập phải dài từ 1 đến ${CUSTOM_NAME_MAX_LENGTH} ký tự và dùng đơn vị g.`);
+    }
+    return {
+      customName: input.customName.normalize('NFC').trim().replace(/\s+/g, ' '),
+      ...normalizeGroceryAmount({ amount: input.amount, unit: input.unit }),
+    };
   }
   if (Object.keys(input).some(key => !['foodId', 'amount', 'unit'].includes(key))
     || typeof input.foodId !== 'string' || !FOOD_ID_PATTERN.test(input.foodId)) {

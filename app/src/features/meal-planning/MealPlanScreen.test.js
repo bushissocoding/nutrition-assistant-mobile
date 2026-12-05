@@ -365,6 +365,28 @@ test('retries plan creation with the same payload and idempotency key after a ne
   expect(api.createMyMealPlan.mock.calls[1]).toEqual(api.createMyMealPlan.mock.calls[0]);
 });
 
+test('shows sourced reference prices on generated meals and their recipe details', async () => {
+  const planWithReferencePrice = {
+    ...persistedPlan,
+    plan: [{
+      ...persistedPlan.plan[0],
+      preparationTimeMinutes: 25,
+      referencePriceSummary: { lowVnd: 15000, highVnd: 26000, unit: 'VND', budgetEligible: false },
+    }],
+  };
+  api.createMyMealPlan.mockResolvedValue(planWithReferencePrice);
+  const screen = render(<MealPlanScreen profile={profile} />);
+
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo và lưu thực đơn' }).props.accessibilityState.disabled).toBe(false));
+  await pressButton(screen, 'Tạo và lưu thực đơn');
+  await screen.findByText('Thực đơn đã được lưu trên máy chủ.');
+  await waitFor(() => expect(screen.getAllByText(/Ước tính tham khảo: 15\.000–26\.000 ₫/).length).toBeGreaterThan(0));
+
+  const mealName = planWithReferencePrice.plan[0].name;
+  fireEvent.press(screen.getByRole('button', { name: `Xem công thức ${mealName}` }));
+  expect(screen.getByText(/Ước tính tham khảo: 15\.000–26\.000 ₫/)).toBeTruthy();
+});
+
 test('keeps the example labeled when the server cannot produce a source-verified plan', async () => {
   api.createMyMealPlan.mockResolvedValue({
     status: 'unavailable',

@@ -147,6 +147,13 @@ function weekRangeLabel(days) {
   return formatDayMonth(days[0]) + ' – ' + formatDayMonth(days[6]);
 }
 
+function referencePriceText(summary) {
+  if (!summary || !Number.isFinite(summary.lowVnd) || !Number.isFinite(summary.highVnd)) return '';
+  const low = Math.round(summary.lowVnd).toLocaleString('vi-VN');
+  const high = Math.round(summary.highVnd).toLocaleString('vi-VN');
+  return `Ước tính tham khảo: ${low}–${high} ₫ · không phải báo giá, không tính ngân sách`;
+}
+
 function mealIllustration(meal) {
   const identity = (String(meal?.name || '') + ' ' + String(meal?.slot || '')).toLocaleLowerCase('vi-VN');
   if (/salad|rau|gỏi/.test(identity)) return 'salad';
@@ -167,6 +174,7 @@ function ingredientIllustration(portion) {
 }
 
 function MealCard({ meal, onPress, editing, checked, onToggleSelection }) {
+  const refPrice = referencePriceText(meal.referencePriceSummary);
   return (
     <View style={[styles.mealCard, editing && styles.mealCardEditing]}>
       <TouchableOpacity
@@ -185,6 +193,7 @@ function MealCard({ meal, onPress, editing, checked, onToggleSelection }) {
           <Text style={styles.mealFact}>Calories <Text style={styles.mealFactValue}>{meal.nutrients?.energyKcal ?? '—'} kcal</Text></Text>
           <Text style={styles.mealFact}>Time <Text style={styles.mealFactValue}>{meal.preparationTimeMinutes || meal.cookTimeMinutes || '—'} phút</Text></Text>
         </View>
+        {!!refPrice && <Text style={styles.mealFact}>{refPrice}</Text>}
       </TouchableOpacity>
       {editing && (
         <TouchableOpacity
@@ -273,6 +282,7 @@ function RecipeView({ meal, onBack, isSample }) {
   const instructions = Array.isArray(meal.instructions) ? meal.instructions : [];
   const time = meal.preparationTimeMinutes || meal.cookTimeMinutes || '—';
   const energy = meal.nutrients?.energyKcal ?? '—';
+  const refPrice = referencePriceText(meal.referencePriceSummary);
   const description = instructions.length
     ? instructions
     : [meal.explanation || (isSample
@@ -296,6 +306,7 @@ function RecipeView({ meal, onBack, isSample }) {
         <View style={styles.recipeFact}><AppIcon name="zap" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>{energy} kcal</Text></View>
         <View style={styles.recipeFact}><AppIcon name="user-round" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>1 phần</Text></View>
       </View>
+      {!!refPrice && !isSample && <Text style={styles.recipeDisclaimer}>{refPrice}</Text>}
       <Text accessibilityRole="header" style={styles.recipeSectionTitle}>Nguyên liệu</Text>
       {portions.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recipeIngredients}>

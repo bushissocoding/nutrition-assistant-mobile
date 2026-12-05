@@ -272,19 +272,69 @@ async function runJourney() {
     const replacementSource = await api.getMyHealthRecordSource(healthRecordId);
     ensure(typeof replacementSource.source?.url === 'string', 'replacement health record source signed URL');
 
-    stage = 'verify unconfigured providers fail explicitly';
+    stage = 'verify unconfigured assistant fails explicitly';
     await api.saveMyAssistantConsent({ version: 'ai-assistant-processing-v1', accepted: true });
     await expectStatus(
       () => api.sendMyAssistantTurn({ clientMessageId: randomUUID(), message: 'Synthetic integration check.' }),
       503,
       'unconfigured assistant returns unavailable',
     );
+    stage = 'verify development/test database snapshot search, diary, meal plan, and shopping list';
+    const datasetIndex = await api.getDatasetIndex();
+    ensure(datasetIndex.counts?.nutrition === 1024 && datasetIndex.counts?.recipes === 1024 && datasetIndex.counts?.prices === 1024, 'dataset index counts match aligned local database');
+    const foodSearch = await api.searchSourcedFoods('Cơm sườn');
+    ensure(foodSearch.environmentScope === 'development-and-test-only' && Array.isArray(foodSearch.items) && foodSearch.items.length > 0, 'sourced food search returns development snapshot matches');
+    const searchedFood = foodSearch.items.find(item => item.id === 'vietnam-nin:VPF-000013-420') || foodSearch.items[0];
+    ensure(searchedFood.id.startsWith('vietnam-nin:') && Boolean(searchedFood.recipeDraft) && Boolean(searchedFood.priceReference), 'searched food includes linked recipe draft and price reference');
+
+    const sourcedPantryResult = await api.createMyPantryItem({ foodId: searchedFood.id, amount: 250, unit: 'g' });
+    ensure(sourcedPantryResult.item?.foodId === searchedFood.id && Boolean(sourcedPantryResult.item?.priceReference), 'sourced vietnam-nin pantry item persists with price reference');
+
+    const manualSourcedShopping = await api.createMyShoppingListItem({ foodId: searchedFood.id, amount: 150, unit: 'g' });
+    ensure(manualSourcedShopping.item?.foodId === searchedFood.id && Boolean(manualSourcedShopping.item?.priceReference), 'manual sourced shopping list item auto-creates current list');
+    const manualCustomShopping = await api.createMyShoppingListItem({ customName: 'Hành lá', amount: 50, unit: 'g' });
+    ensure(manualCustomShopping.item?.name === 'Hành lá' && manualCustomShopping.item?.source?.id === 'USER-ENTERED', 'manual custom shopping list item persists');
+    const manualList = await api.getMyShoppingList();
+    ensure(manualList.list?.items?.length === 2, 'manual shopping list contains both sourced and custom items before meal plan replacement');
+
+    const mealEntryResult = await api.createMyMealEntry({
+      foodId: searchedFood.id,
+      portion: { amount: 120, unit: 'g' },
+      mealType: 'LUNCH',
+      consumedAt: `${reportDate}T12:00:00+07:00`,
+      timeZone,
+      notes: 'Synthetic sourced diary entry',
+    }, randomUUID());
+    const mealEntryId = mealEntryResult.item?.id;
+    ensure(typeof mealEntryId === 'string' && Number.isFinite(mealEntryResult.item?.nutrients?.energyKcal), 'sourced meal diary create calculates nutrients');
+    const populatedDiary = await api.getMyMealEntries({ date: reportDate, timeZone });
+    ensure(populatedDiary.hasEntries === true && populatedDiary.items.some(item => item.id === mealEntryId), 'populated account diary returns sourced entry');
+    const populatedReport = await api.getMyNutritionReport({ date: reportDate, timeZone, days: 7 });
+    ensure(populatedReport.days.some(day => day.date === reportDate && day.hasEntries === true), 'nutrition report reflects sourced diary entry');
+
+    const mealPlanResult = await api.createMyMealPlan({
+      contractVersion: 1,
+      dietaryVariety: 'balanced',
+      preferences: '',
+    }, randomUUID());
+    const savedPlanId = mealPlanResult.savedPlan?.id;
+    ensure(mealPlanResult.status === 'feasible' && mealPlanResult.planFeasible === true && typeof savedPlanId === 'string', 'sourced meal plan creates feasible account snapshot');
+    ensure(Array.isArray(mealPlanResult.plan) && mealPlanResult.plan.length === 3 && mealPlanResult.plan.every(meal => meal.portions.every(portion => portion.foodId.startsWith('vietnam-nin:'))), 'meal plan uses aligned vietnam-nin food records');
+
+    const shoppingListResult = await api.createMyShoppingList(savedPlanId, randomUUID());
+    const shoppingListId = shoppingListResult.list?.id;
+    ensure(typeof shoppingListId === 'string' && Array.isArray(shoppingListResult.list?.items) && shoppingListResult.list.items.length > 0, 'shopping list derived from saved snapshot meal plan');
+    ensure(shoppingListResult.list.items.every(item => item.foodId.startsWith('vietnam-nin:') && Boolean(item.priceReference)), 'shopping list items include linked reference prices');
     ensure((await api.searchSourcedFoods('Nước mía')).items.some(item => item.id === pantryFood.id), 'test source retains its source record');
 
     stage = 'verify account export';
     const firstExport = await api.getMyAccountExport();
     ensure(firstExport.identity?.id === first.id, 'first account export identity');
     ensure(firstExport.profile?.username === profileA.username, 'first account export profile');
+    ensure(firstExport.mealPlans?.some(item => item.id === savedPlanId), 'first account export meal plan');
+    ensure(firstExport.mealEntries?.some(item => item.id === mealEntryId), 'first account export meal entry');
+    ensure(firstExport.shoppingLists?.some(item => item.id === shoppingListId), 'first account export shopping list');
+    ensure(firstExport.pantryItems?.some(item => item.id === pantryId), 'first account export pantry');
     ensure(firstExport.pantryItems?.some(item => item.id === pantryId && item.source?.id === 'vietnam-nin'), 'first account export pantry provenance');
     ensure(firstExport.healthRecords?.some(record => record.id === healthRecordId), 'first account export health record');
     ensure(firstExport.notificationPreferences?.inAppMessages === false, 'first account export notification preferences');
@@ -295,6 +345,8 @@ async function runJourney() {
     child = startApi(port, settings);
     await waitForApi(child, baseUrl);
     ensure((await api.getMyProfile()).profile?.username === profileA.username, 'profile survives API restart');
+    ensure((await api.getMyMealPlans({ limit: 5, offset: 0 })).items?.some(item => item.id === savedPlanId), 'meal plan survives API restart');
+    ensure((await api.getMyShoppingList()).list?.id === shoppingListId, 'shopping list survives API restart');
     ensure((await api.getMyPantryItem(pantryId)).item?.amount === 2, 'pantry survives API restart');
     ensure((await api.getMyHealthRecord(healthRecordId)).record?.id === healthRecordId, 'health record survives API restart');
 
@@ -305,13 +357,20 @@ async function runJourney() {
     await api.saveMyConsent(secondConsent);
     const profileB = { ...profileA, username: `e2e_${randomUUID().replaceAll('-', '').slice(0, 18)}` };
     ensure((await api.saveMyProfile(profileB)).profile?.username === profileB.username, 'second account profile save');
+    ensure((await api.getMyMealPlans({ limit: 5, offset: 0 })).items.length === 0, 'second account sees no first account meal plans');
+    ensure((await api.getMyMealEntries({ date: reportDate, timeZone })).items.length === 0, 'second account sees no first account meal entries');
+    ensure((await api.getMyShoppingList()).list === null, 'second account sees no first account shopping list');
     ensure((await api.getMyPantry()).items.length === 0, 'second account sees no first account pantry rows');
     ensure((await api.getMyHealthRecords()).items.length === 0, 'second account sees no first account health records');
+    await expectStatus(() => api.getMyMealEntry(mealEntryId), 404, 'second account cannot read first account meal entry');
     await expectStatus(() => api.getMyPantryItem(pantryId), 404, 'second account cannot read first account pantry item');
     await expectStatus(() => api.getMyHealthRecord(healthRecordId), 404, 'second account cannot read first account health record');
     await expectStatus(() => api.getMyHealthRecordSource(healthRecordId), 404, 'second account cannot access first account health record source');
     const secondExport = await api.getMyAccountExport();
     ensure(secondExport.identity?.id === second.id && secondExport.profile?.username === profileB.username, 'second account export ownership');
+    ensure(!secondExport.mealPlans?.some(item => item.id === savedPlanId), 'second account export excludes first account meal plan');
+    ensure(!secondExport.mealEntries?.some(item => item.id === mealEntryId), 'second account export excludes first account meal entry');
+    ensure(!secondExport.shoppingLists?.some(item => item.id === shoppingListId), 'second account export excludes first account shopping list');
     ensure(!secondExport.pantryItems?.some(item => item.id === pantryId), 'second account export excludes first account pantry');
     ensure(!secondExport.healthRecords?.some(record => record.id === healthRecordId), 'second account export excludes first account record');
 

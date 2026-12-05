@@ -63,10 +63,58 @@ function readItemResponse(result, expectedId) {
   return item;
 }
 
+function formatVnd(value) {
+  return Number.isFinite(value) ? `${Math.round(value).toLocaleString('vi-VN')} ₫` : null;
+}
+
+function formatReferencePrice(priceReference, amount, unit) {
+  if (!priceReference) return '';
+  const baseUnit = priceReference.packageBaseUnit || 'g';
+  const scalable = unit === 'g' && baseUnit === 'g' && Number.isFinite(amount) && amount > 0;
+  if (priceReference.priceKind === 'category-estimate' && priceReference.priceEstimateRangeVnd) {
+    const { lowVnd, highVnd } = priceReference.priceEstimateRangeVnd;
+    if (Number.isFinite(lowVnd) && Number.isFinite(highVnd)) {
+      if (scalable) return `Tham khảo (không phải báo giá): ${formatVnd((lowVnd * amount) / 100)}–${formatVnd((highVnd * amount) / 100)} · ${formatVnd(lowVnd)}–${formatVnd(highVnd)} / 100 g`;
+      return `Tham khảo (không phải báo giá): ${formatVnd(lowVnd)}–${formatVnd(highVnd)} / 100 ${baseUnit}`;
+    }
+  }
+  if (Number.isFinite(priceReference.effectivePriceVnd)) {
+    if (scalable && Number.isFinite(priceReference.pricePer100BaseUnitsVnd)) {
+      return `Quan sát WinMart chưa rõ ngày chụp: khoảng ${formatVnd((priceReference.pricePer100BaseUnitsVnd * amount) / 100)} (${formatVnd(priceReference.effectivePriceVnd)} / gói)`;
+    }
+    return `Quan sát WinMart chưa rõ ngày chụp: ${formatVnd(priceReference.effectivePriceVnd)}`;
+  }
+  return '';
+}
+
+function computeReferenceListRange(items) {
+  if (!Array.isArray(items) || !items.length) return null;
+  let lowVnd = 0;
+  let highVnd = 0;
+  let pricedCount = 0;
+  for (const item of items) {
+    const reference = item?.priceReference;
+    if (!reference || item.unit !== 'g' || reference.packageBaseUnit !== 'g' || !Number.isFinite(item.amount) || item.amount <= 0) continue;
+    const range = reference.priceEstimateRangeVnd;
+    if (range && Number.isFinite(range.lowVnd) && Number.isFinite(range.highVnd)) {
+      lowVnd += (range.lowVnd * item.amount) / 100;
+      highVnd += (range.highVnd * item.amount) / 100;
+      pricedCount += 1;
+    } else if (Number.isFinite(reference.pricePer100BaseUnitsVnd)) {
+      const estimate = (reference.pricePer100BaseUnitsVnd * item.amount) / 100;
+      lowVnd += estimate;
+      highVnd += estimate;
+      pricedCount += 1;
+    }
+  }
+  return pricedCount ? { lowVnd: Math.round(lowVnd), highVnd: Math.round(highVnd), pricedCount, totalCount: items.length } : null;
+}
+
 const PantryRow = memo(function PantryRow({ item, disabled, onChangeAmount, onAddToShopping, onConfirmDelete }) {
   const measurement = getFoodMeasurement(item);
   const delta = getStepDeltaForUnit(item.unit);
   const isLow = isLowStockPantryItem(item);
+  const referencePrice = formatReferencePrice(item.priceReference, item.amount, item.unit);
 
   return (
     <View style={styles.pantryRow}>
@@ -81,6 +129,7 @@ const PantryRow = memo(function PantryRow({ item, disabled, onChangeAmount, onAd
         <Text style={styles.pantryMeta} numberOfLines={1}>
           {item.source?.label || item.source?.id || 'Snapshot nguồn'} · {item.source?.recordId || item.foodId}
         </Text>
+        {!!referencePrice && <Text style={styles.pantryMeta} numberOfLines={2}>{item.category ? `${item.category} · ` : ''}{referencePrice}</Text>}
       </View>
       <View style={styles.pantryActionsCol}>
         <View style={styles.amountControls}>
@@ -154,6 +203,7 @@ const ShoppingRow = memo(function ShoppingRow({
   const measurement = getFoodMeasurement(item);
   const unitOptions = getAllowedUnitOptions(item);
   const stepDelta = getStepDeltaForUnit(item.unit);
+  const referencePrice = formatReferencePrice(item.priceReference, item.amount, item.unit);
 
   return (
     <View style={[styles.shoppingRow, item.purchased && styles.shoppingRowPurchased]}>
@@ -175,6 +225,7 @@ const ShoppingRow = memo(function ShoppingRow({
           <Text accessibilityLabel={`${item.name}, ${item.amount} ${item.unit}`} style={styles.savedAmount}>
             {formatGroceryAmount(item.amount)} {formatGroceryUnit(item.unit)} · {measurement.categoryLabel}
           </Text>
+          {!!referencePrice && <Text style={styles.coverageHint}>{referencePrice}</Text>}
           {pantryCoverage ? (
             <View style={styles.coverageRow}>
               <Text style={pantryCoverage.hasEnoughInPantry ? styles.coverageEnough : styles.coverageHint}>
@@ -362,6 +413,7 @@ export default function GroceryScreen({
 
   const hasAnyPending = Object.keys(pendingIds).length > 0;
   const itemCount = list?.items?.length || 0;
+  const referenceListRange = useMemo(() => computeReferenceListRange(list?.items), [list?.items]);
   const purchasedCount = useMemo(() => (list?.items || []).filter(item => item.purchased).length, [list]);
   const remainingCount = itemCount - purchasedCount;
   const purchaseProgress = itemCount ? purchasedCount / itemCount * 100 : 0;
@@ -1145,6 +1197,7 @@ export default function GroceryScreen({
               </View>
             </View>
             <ProgressBar value={purchaseProgress} label="Tiến độ đi chợ" />
+            {referenceListRange ? <Text style={styles.small}>Giá tham khảo theo nhóm cho {referenceListRange.pricedCount}/{referenceListRange.totalCount} món: {formatVnd(referenceListRange.lowVnd)}–{formatVnd(referenceListRange.highVnd)} · không phải báo giá, không tính ngân sách.</Text> : null}
 
             <View style={styles.filterRow}>
               {[

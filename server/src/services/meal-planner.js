@@ -267,7 +267,7 @@ function targetPenalty(totals, targets) {
 }
 
 function preferenceMatches(meals, preferences) {
-  const words = normalizeLabel(preferences).split(/\s+/).filter(word => word.length > 1);
+  const words = normalizeLabel(preferences).split(/[\s,;.]+/).filter(word => word.length > 1);
   const text = normalizeLabel(meals.flatMap(meal => [meal.name, ...meal.portions.flatMap(portion => [portion.food, ...(portion.aliases || [])])]).join(' '));
   return { words, matched: words.filter(word => text.includes(word)) };
 }

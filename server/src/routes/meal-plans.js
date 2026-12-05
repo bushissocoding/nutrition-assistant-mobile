@@ -22,9 +22,10 @@ function pageValue(value, fallback, maximum) {
   return parsed <= maximum ? parsed : null;
 }
 
-function createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, repository = createMealPlanRepository(), requireCurrentConsent = createCurrentConsentMiddleware() } = {}) {
+function createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, snapshotPlanner = null, repository = createMealPlanRepository(), requireCurrentConsent = createCurrentConsentMiddleware() } = {}) {
   const router = express.Router();
   router.use(requireCurrentConsent);
+  const effectiveCatalogVersion = snapshotPlanner?.catalog?.version || catalog?.version || 'catalog-pending';
 
   function savedResponse(record) {
     return {
@@ -59,7 +60,7 @@ function createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, repos
         requestKey,
         input,
         profileUpdatedAt: profile.updated_at || null,
-        catalogVersion: catalog?.version || 'catalog-pending',
+        catalogVersion: effectiveCatalogVersion,
       });
       if (replay) return res.json(savedResponse(replay.record));
     } catch (error) {
@@ -67,7 +68,7 @@ function createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, repos
       return res.status(503).json({ error: 'Không thể xác minh lần lưu kế hoạch trước.', code: 'MEAL_PLAN_UNAVAILABLE' });
     }
 
-    const result = await createSourcedMealPlan({ foods, mealTemplates, catalog, profile, foodSource, input });
+    const result = await createSourcedMealPlan({ foods, mealTemplates, catalog, profile, foodSource, snapshotPlanner, input });
     if (result.status !== 'feasible' || result.planFeasible !== true) return res.json(result);
     try {
       const { record, replayed } = await repository.create({

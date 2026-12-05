@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const { createAccountGroceryRouter } = require('../src/routes/account-grocery');
+const { createAccountGroceryRouter, createCustomPantryFoodId } = require('../src/routes/account-grocery');
 
 const user = { id: '7f35a680-01cf-4db5-b92c-ea734130c17c' };
 const savedPlanId = '82b4fefe-81fd-44f1-8be0-905e33f10b16';
@@ -121,6 +121,56 @@ test('pantry pages are bounded, report total rows and preserve account filters f
     ['get', { db: { scoped: true }, userId: user.id, itemId: item.id }],
     ['food', { db: { scoped: true }, userId: user.id, foodId: 'synthetic-test-source:12345' }],
   ]);
+});
+
+test('grocery routes attach reference price metadata when databaseBrowser is supplied', async () => {
+  const { loadDatabaseBrowser } = require('../src/services/database-browser');
+  const databaseBrowser = loadDatabaseBrowser();
+  const shoppingItem = {
+    id: '82b4fefe-81fd-44f1-8be0-905e33f10b16',
+    foodId: 'vietnam-nin:VPF-000428-5',
+    name: 'Chuối khô',
+    amount: 200,
+    unit: 'g',
+    purchased: false,
+  };
+  const repository = {
+    async getCurrent() { return { id: 'list-1', items: [shoppingItem] }; },
+    async listPantry() { return { items: [shoppingItem], total: 1, limit: 100, offset: 0 }; },
+  };
+  await withServer(createAccountGroceryRouter({ repository, foodSource: databaseBrowser.createNutritionFoodSource(), databaseBrowser, requireCurrentConsent: consent }), async base => {
+    const listBody = await (await fetch(`${base}/shopping-list`)).json();
+    assert.equal(listBody.list.items[0].priceReference.priceKind, 'category-estimate');
+    assert.equal(listBody.list.items[0].priceReference.budgetEligible, false);
+    const pantryBody = await (await fetch(`${base}/pantry`)).json();
+    assert.equal(pantryBody.items[0].priceReference.priceKind, 'category-estimate');
+    assert.ok(pantryBody.items[0].category);
+  });
+});
+
+test('shopping list item creation accepts user-entered custom ingredients alongside sourced items', async () => {
+  let shoppingCall;
+  let providerCalls = 0;
+  const repository = {
+    async addShoppingItem(input) {
+      shoppingCall = input;
+      return { id: 'item-custom', ...input.item };
+    },
+  };
+  await withServer(createAccountGroceryRouter({ repository, foodSource: { async getFood() { providerCalls += 1; } }, requireCurrentConsent: consent }), async base => {
+    const response = await fetch(`${base}/shopping-list/items`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ customName: '  Hành   lá ', amount: 50, unit: 'g' }),
+    });
+    assert.equal(response.status, 201);
+    const body = await response.json();
+    assert.equal(body.item.name, 'Hành lá');
+    assert.equal(body.item.source.id, 'USER-ENTERED');
+    assert.equal(body.item.catalogVersion, 'user-entered-v1');
+  });
+  assert.equal(providerCalls, 0);
+  assert.equal(shoppingCall.item.foodId, createCustomPantryFoodId('Hành lá'));
 });
 
 test('manual shopping lists require catalog foods and enforce food measurement units on create and patch', async () => {
