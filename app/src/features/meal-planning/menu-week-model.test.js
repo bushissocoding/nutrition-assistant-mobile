@@ -2,6 +2,8 @@ import {
   dateInWeek,
   getMenuItemId,
   getWeekDates,
+  getRecentMealDays,
+  getRecentMealSignatures,
   isDateEditable,
   removeMenuItems,
   replaceMenuItemsWithSuggestions,
@@ -25,6 +27,28 @@ describe('menu week model', () => {
   test('keeps the selected weekday when switching between week modes', () => {
     expect(toDateKey(dateInWeek(reference, 'next', weekdayIndex(reference)))).toBe('2026-12-09');
     expect(toDateKey(dateInWeek(reference, 'current', weekdayIndex(reference)))).toBe('2026-12-02');
+  });
+
+  test('collects recipe signatures only from the two preceding calendar days', () => {
+    const menus = {
+      '2026-11-29': { plan: [{ slot: 'Bữa tối', portions: [{ foodId: 'old-food' }] }] },
+      '2026-11-30': { plan: [{ slot: 'Bữa sáng', portions: [{ foodId: 'rice' }, { foodId: 'egg' }] }] },
+      '2026-12-01': { plan: [{ slot: 'Bữa trưa', portions: [{ foodId: 'fish' }] }] },
+      '2026-12-02': { plan: [{ slot: 'Bữa tối', portions: [{ foodId: 'today-food' }] }] },
+    };
+
+    expect(getRecentMealSignatures(menus, '2026-12-02')).toEqual([
+      { slot: 'Bữa sáng', foodIds: ['egg', 'rice'] },
+      { slot: 'Bữa trưa', foodIds: ['fish'] },
+    ]);
+    expect(getRecentMealSignatures(menus, '2026-12-03')).toEqual([
+      { slot: 'Bữa trưa', foodIds: ['fish'] },
+      { slot: 'Bữa tối', foodIds: ['today-food'] },
+    ]);
+    expect(getRecentMealDays(menus, '2026-12-07')).toEqual([
+      { date: '2026-12-05', meals: [] },
+      { date: '2026-12-06', meals: [] },
+    ]);
   });
 
   test('locks past days only in the current week', () => {

@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const express = require('express');
-const { createMealPlanRouter, parsePlanInput } = require('../src/routes/meal-plans');
+const { createMealPlanRouter, parsePlanInput, parseWeekInput } = require('../src/routes/meal-plans');
 
 const profile = { id: 'synthetic-user-a', username: 'patient_a', mode: 'healthy', allergies: [], red_flags: [], hard_limits: {}, updated_at: '2026-11-24T00:00:00.000Z' };
 const food = { id: 'rice-steamed', name: 'Cơm', category: 'Grain', tags: [], preparation: { description: 'Source query: rice, white, long-grain, regular, cooked.' } };
@@ -12,6 +12,21 @@ test('meal plan parser accepts only a bounded daily VND budget', () => {
   assert.deepEqual(parsePlanInput({ contractVersion: 1, budgetVnd: 100000 }), { contractVersion: 1, preferences: '', dietaryVariety: 'balanced', budgetVnd: 100000 });
   assert.equal(parsePlanInput({ contractVersion: 1, budgetVnd: 10000001 }), null);
   assert.equal(parsePlanInput({ contractVersion: 1, budgetVnd: 100000.5 }), null);
+});
+
+test('weekly meal-plan parser requires a Monday start and accepts two dated history buckets', () => {
+  const parsed = parseWeekInput({
+    contractVersion: 1,
+    weekStart: '2026-12-07',
+    recentDays: [
+      { date: '2026-12-05', meals: [] },
+      { date: '2026-12-06', meals: [{ slot: 'Bữa sáng', foodIds: ['food-1'] }] },
+    ],
+  });
+  assert.equal(parsed.weekStart, '2026-12-07');
+  assert.equal(parsed.recentDays[1].meals[0].foodIds[0], 'food-1');
+  assert.equal(parseWeekInput({ weekStart: '2026-12-08' }), null);
+  assert.equal(parseWeekInput({ weekStart: '2026-02-30' }), null);
 });
 
 async function withServer(router, run) {
@@ -54,6 +69,111 @@ test('meal-plan route stores only feasible account-owned sourced snapshots with 
     assert.equal(stored.userId, profile.id);
     assert.deepEqual(stored.input, { contractVersion: 1, preferences: 'rice', dietaryVariety: 'balanced' });
     assert.equal(stored.plan.plan[0].portions[0].foodId, 'synthetic-test-source:12345');
+  });
+});
+
+test('weekly route generates and saves seven dated plans with rolling two-day meal history', async () => {
+  const { db } = requestContext();
+  const stored = [];
+  const generated = [];
+  const repository = {
+    async replay() { return null; },
+    async create(input) {
+      stored.push(input);
+      return { replayed: false, record: { id: `saved-${stored.length}`, plan: input.plan, createdAt: '2026-12-01T00:00:00.000Z', catalogVersion: input.catalogVersion, profileUpdatedAt: input.profileUpdatedAt } };
+    },
+  };
+  const planGenerator = async ({ input }) => {
+    generated.push(input);
+    return {
+      status: 'feasible',
+      planFeasible: true,
+      plan: ['Bữa sáng', 'Bữa trưa', 'Bữa tối'].map((slot, index) => ({
+        id: `meal-${index}`,
+        slot,
+        portions: [{ foodId: `${input.scheduledDate}-food-${index}` }],
+      })),
+      metadata: { catalogVersion: 'synthetic-test-v1', scheduledDate: input.scheduledDate },
+    };
+  };
+  const router = createMealPlanRouter({ repository, planGenerator, requireCurrentConsent: testConsent(db) });
+
+  await withServer(router, async base => {
+    const response = await fetch(`${base}/week`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'week-intent-001' },
+      body: JSON.stringify({
+        contractVersion: 1,
+        weekStart: '2026-12-07',
+        recentDays: [
+          { date: '2026-12-05', meals: ['Bữa sáng', 'Bữa trưa', 'Bữa tối'].map((slot, index) => ({ slot, foodIds: [`sat-${index}`] })) },
+          { date: '2026-12-06', meals: ['Bữa sáng', 'Bữa trưa', 'Bữa tối'].map((slot, index) => ({ slot, foodIds: [`sun-${index}`] })) },
+        ],
+      }),
+    });
+    assert.equal(response.status, 201);
+    const result = await response.json();
+    assert.equal(result.days.length, 7);
+    assert.equal(result.days[0].date, '2026-12-07');
+    assert.equal(result.days[6].date, '2026-12-13');
+    assert.equal(generated.length, 7);
+    assert.equal(stored.length, 7);
+    assert.deepEqual(generated[0].recentMealSignatures.map(item => item.foodIds[0]), [
+      'sat-0', 'sat-1', 'sat-2', 'sun-0', 'sun-1', 'sun-2',
+    ]);
+    assert.deepEqual(generated[1].recentMealSignatures.map(item => item.foodIds[0]), [
+      'sun-0', 'sun-1', 'sun-2', '2026-12-07-food-0', '2026-12-07-food-1', '2026-12-07-food-2',
+    ]);
+    assert.deepEqual(generated[2].recentMealSignatures.map(item => item.foodIds[0]), [
+      '2026-12-07-food-0', '2026-12-07-food-1', '2026-12-07-food-2',
+      '2026-12-08-food-0', '2026-12-08-food-1', '2026-12-08-food-2',
+    ]);
+    assert.equal(generated[0].recentDaySignatures.length, 2);
+    assert.equal(generated[2].recentDaySignatures.length, 4);
+  });
+});
+
+test('weekly route returns saved days with a retriable infeasible result', async () => {
+  const { db } = requestContext();
+  const stored = [];
+  let generationIndex = 0;
+  const repository = {
+    async replay() { return null; },
+    async create(input) {
+      stored.push(input);
+      return { replayed: false, record: { id: `saved-${stored.length}`, plan: input.plan, createdAt: '2026-12-01T00:00:00.000Z', catalogVersion: input.catalogVersion, profileUpdatedAt: input.profileUpdatedAt } };
+    },
+  };
+  const planGenerator = async ({ input }) => {
+    generationIndex += 1;
+    if (generationIndex === 3) {
+      return { status: 'infeasible', planFeasible: false, plan: [], infeasibility: { code: 'NO_FEASIBLE_PLAN', message: 'No plan for this date.' } };
+    }
+    return {
+      status: 'feasible',
+      planFeasible: true,
+      plan: ['Bữa sáng', 'Bữa trưa', 'Bữa tối'].map((slot, index) => ({
+        id: `meal-${index}`,
+        slot,
+        portions: [{ foodId: `${input.scheduledDate}-food-${index}` }],
+      })),
+      metadata: { catalogVersion: 'synthetic-test-v1', scheduledDate: input.scheduledDate },
+    };
+  };
+  const router = createMealPlanRouter({ repository, planGenerator, requireCurrentConsent: testConsent(db) });
+
+  await withServer(router, async base => {
+    const response = await fetch(`${base}/week`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'week-intent-partial' },
+      body: JSON.stringify({ contractVersion: 1, weekStart: '2026-12-07' }),
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.status, 'infeasible');
+    assert.equal(result.failedDate, '2026-12-09');
+    assert.equal(result.completedDays.length, 2);
+    assert.equal(stored.length, 2);
   });
 });
 

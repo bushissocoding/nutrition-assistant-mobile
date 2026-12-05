@@ -44,6 +44,7 @@ test('exposes the existing API methods with their original v1 paths and payloads
   await api.deleteMyAccount();
   await api.getMyMealPlans({ limit: 10, offset: 20 });
   await api.createMyMealPlan({ contractVersion: 1, preferences: 'rice' }, 'plan-intent-0001');
+  await api.createMyMealPlanWeek({ weekStart: '2026-12-07' }, 'week-intent-0001');
 
   assert.deepEqual(foods, { ok: true });
   assert.deepEqual(calls, [
@@ -64,6 +65,7 @@ test('exposes the existing API methods with their original v1 paths and payloads
     { path: '/api/v1/me', options: { method: 'DELETE', authenticated: true } },
     { path: '/api/v1/me/meal-plans?limit=10&offset=20', options: { authenticated: true } },
     { path: '/api/v1/me/meal-plans', options: { method: 'POST', authenticated: true, timeoutMs: 60000, headers: { 'Idempotency-Key': 'plan-intent-0001' }, body: JSON.stringify({ contractVersion: 1, preferences: 'rice' }) } },
+    { path: '/api/v1/me/meal-plans/week', options: { method: 'POST', authenticated: true, timeoutMs: 180000, headers: { 'Idempotency-Key': 'week-intent-0001' }, body: JSON.stringify({ weekStart: '2026-12-07' }) } },
   ]);
 });
 

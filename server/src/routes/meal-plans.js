@@ -1,18 +1,101 @@
 const express = require('express');
+const { createHash } = require('node:crypto');
 const { getProfile } = require('../repositories/profile-repository');
 const { createMealPlanRepository, MealPlanRepositoryError, validIdempotencyKey } = require('../repositories/meal-plan-repository');
 const { createCurrentConsentMiddleware } = require('../middleware/current-consent');
 const { createSourcedMealPlan } = require('../services/sourced-meal-plans');
 
+const MEAL_SLOTS = ['Bữa sáng', 'Bữa trưa', 'Bữa tối'];
+
+function isDateKey(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+function dateKeyOffset(value, offset) {
+  const date = new Date(`${value}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
+}
+
+function parseMealSignatures(value, maximum = 18) {
+  if (!Array.isArray(value) || value.length > maximum) return null;
+  const result = [];
+  for (const signature of value) {
+    if (!signature || typeof signature !== 'object' || Array.isArray(signature)
+      || Object.keys(signature).some(key => !['slot', 'foodIds'].includes(key))
+      || !MEAL_SLOTS.includes(signature.slot)
+      || !Array.isArray(signature.foodIds) || signature.foodIds.length < 1 || signature.foodIds.length > 5
+      || signature.foodIds.some(id => typeof id !== 'string' || !id.trim() || id.length > 100)) return null;
+    result.push({ slot: signature.slot, foodIds: [...new Set(signature.foodIds)].sort() });
+  }
+  return result;
+}
+
+function parseRecentDaySignatures(value) {
+  if (!Array.isArray(value) || value.length > 14) return null;
+  const days = [];
+  for (const day of value) {
+    if (!day || typeof day !== 'object' || Array.isArray(day)
+      || Object.keys(day).some(key => key !== 'meals')) return null;
+    const meals = parseMealSignatures(day.meals, 3);
+    if (!meals || meals.length !== 3 || new Set(meals.map(meal => meal.slot)).size !== 3) return null;
+    days.push({ meals });
+  }
+  return days;
+}
+
 function parsePlanInput(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  if (Object.keys(input).some(key => !['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd'].includes(key))) return null;
+  if (Object.keys(input).some(key => !['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'scheduledDate', 'recentMealSignatures', 'recentDaySignatures'].includes(key))) return null;
   if (input.contractVersion !== undefined && input.contractVersion !== 1) return null;
   if (input.preferences !== undefined && (typeof input.preferences !== 'string' || input.preferences.length > 200)) return null;
   if (input.budgetVnd !== undefined && (!Number.isSafeInteger(input.budgetVnd) || input.budgetVnd < 0 || input.budgetVnd > 10000000)) return null;
+  if (input.scheduledDate !== undefined && !isDateKey(input.scheduledDate)) return null;
+  const recentMealSignatures = input.recentMealSignatures === undefined ? [] : parseMealSignatures(input.recentMealSignatures);
+  const recentDaySignatures = input.recentDaySignatures === undefined ? [] : parseRecentDaySignatures(input.recentDaySignatures);
+  if (!recentMealSignatures || !recentDaySignatures) return null;
   const dietaryVariety = input.dietaryVariety === undefined ? 'balanced' : input.dietaryVariety;
   if (!['simple', 'balanced', 'varied'].includes(dietaryVariety)) return null;
-  return { contractVersion: 1, preferences: typeof input.preferences === 'string' ? input.preferences.trim() : '', dietaryVariety, ...(input.budgetVnd === undefined ? {} : { budgetVnd: input.budgetVnd }) };
+  return {
+    contractVersion: 1,
+    preferences: typeof input.preferences === 'string' ? input.preferences.trim() : '',
+    dietaryVariety,
+    ...(input.budgetVnd === undefined ? {} : { budgetVnd: input.budgetVnd }),
+    ...(input.scheduledDate === undefined ? {} : { scheduledDate: input.scheduledDate }),
+    ...(input.recentMealSignatures === undefined ? {} : { recentMealSignatures }),
+    ...(input.recentDaySignatures === undefined ? {} : { recentDaySignatures }),
+  };
+}
+
+function parseWeekInput(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)
+    || Object.keys(input).some(key => !['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'weekStart', 'recentDays'].includes(key))
+    || !isDateKey(input.weekStart)) return null;
+  const weekStart = new Date(`${input.weekStart}T00:00:00.000Z`);
+  if (weekStart.getUTCDay() !== 1) return null;
+  const dailyInput = { ...input };
+  delete dailyInput.weekStart;
+  delete dailyInput.recentDays;
+  const planInput = parsePlanInput(dailyInput);
+  if (!planInput) return null;
+
+  const recentDaysInput = input.recentDays === undefined ? [] : input.recentDays;
+  if (!Array.isArray(recentDaysInput) || recentDaysInput.length > 13) return null;
+  const minimumHistoryDate = dateKeyOffset(input.weekStart, -13);
+  const recentDays = [];
+  for (const [index, day] of recentDaysInput.entries()) {
+    if (!day || typeof day !== 'object' || Array.isArray(day)
+      || Object.keys(day).some(key => !['date', 'meals'].includes(key))
+      || !isDateKey(day.date)
+      || day.date < minimumHistoryDate || day.date >= input.weekStart
+      || (index > 0 && day.date <= recentDays[index - 1].date)) return null;
+    const meals = parseMealSignatures(day.meals, 3);
+    if (!meals) return null;
+    recentDays.push({ date: day.date, meals });
+  }
+  return { ...planInput, weekStart: input.weekStart, recentDays };
 }
 
 function pageValue(value, fallback, maximum) {
@@ -22,7 +105,7 @@ function pageValue(value, fallback, maximum) {
   return parsed <= maximum ? parsed : null;
 }
 
-function createMealPlanRouter({ foods, catalog, foodSource, snapshotPlanner = null, repository = createMealPlanRepository(), requireCurrentConsent = createCurrentConsentMiddleware() } = {}) {
+function createMealPlanRouter({ foods, catalog, foodSource, snapshotPlanner = null, repository = createMealPlanRepository(), planGenerator = createSourcedMealPlan, requireCurrentConsent = createCurrentConsentMiddleware() } = {}) {
   const router = express.Router();
   router.use(requireCurrentConsent);
   const effectiveCatalogVersion = snapshotPlanner?.catalog?.version || catalog?.version || 'catalog-pending';
@@ -34,12 +117,87 @@ function createMealPlanRouter({ foods, catalog, foodSource, snapshotPlanner = nu
     };
   }
 
+  async function createSavedPlan(req, { input, requestKey, profile }) {
+    const replay = await repository.replay({
+      db: req.userDatabase,
+      userId: req.auth.user.id,
+      requestKey,
+      input,
+      profileUpdatedAt: profile.updated_at || null,
+      catalogVersion: effectiveCatalogVersion,
+    });
+    if (replay) return { record: replay.record, replayed: true };
+
+    const result = await planGenerator({ foods, catalog, profile, foodSource, snapshotPlanner, input });
+    if (result.status !== 'feasible' || result.planFeasible !== true) return { result };
+    const saved = await repository.create({
+      db: req.userDatabase,
+      userId: req.auth.user.id,
+      requestKey,
+      input,
+      plan: result,
+      profileUpdatedAt: profile.updated_at || null,
+      catalogVersion: result.metadata.catalogVersion,
+    });
+    return { record: saved.record, replayed: saved.replayed };
+  }
+
   router.get('/', async (req, res) => {
     const limit = pageValue(req.query.limit, 20, 50);
     const offset = pageValue(req.query.offset, 0, 10000);
     if (!limit || offset === null) return res.status(400).json({ error: 'Phân trang kế hoạch không hợp lệ.', code: 'INVALID_PAGINATION' });
     try { return res.json(await repository.list({ db: req.userDatabase, userId: req.auth.user.id, limit, offset })); }
     catch { return res.status(503).json({ error: 'Không thể tải lịch sử kế hoạch lúc này.', code: 'MEAL_PLAN_UNAVAILABLE' }); }
+  });
+
+  router.post('/week', async (req, res) => {
+    const input = parseWeekInput(req.body);
+    if (!input) return res.status(400).json({ error: 'Yêu cầu tạo tuần phải có ngày thứ Hai và lịch sử món hợp lệ.', code: 'INVALID_MEAL_PLAN_REQUEST' });
+    const requestKey = req.get('Idempotency-Key');
+    if (!validIdempotencyKey(requestKey)) return res.status(400).json({ error: 'Cần Idempotency-Key dài 8–128 ký tự ASCII.', code: 'INVALID_IDEMPOTENCY_KEY' });
+
+    let profile;
+    try { profile = await getProfile(req.userDatabase, req.auth.user.id); }
+    catch { return res.status(503).json({ error: 'Không thể tải hồ sơ tài khoản lúc này.', code: 'PROFILE_UNAVAILABLE' }); }
+    if (!profile) return res.status(409).json({ error: 'Hãy hoàn tất hồ sơ trước khi tạo kế hoạch.', code: 'PROFILE_REQUIRED' });
+
+    try {
+      const recentByDate = new Map(input.recentDays.map(day => [day.date, day.meals]));
+      const days = [];
+      for (let index = 0; index < 7; index += 1) {
+        const date = dateKeyOffset(input.weekStart, index);
+        const recentMealSignatures = [
+          ...(recentByDate.get(dateKeyOffset(date, -2)) || []),
+          ...(recentByDate.get(dateKeyOffset(date, -1)) || []),
+        ];
+        const recentDaySignatures = Array.from({ length: 13 }, (_value, historyIndex) => dateKeyOffset(date, historyIndex - 13))
+          .map(historyDate => recentByDate.get(historyDate))
+          .filter(meals => Array.isArray(meals) && meals.length === 3)
+          .map(meals => ({ meals }));
+        const dailyInput = { ...input, scheduledDate: date, recentMealSignatures, recentDaySignatures };
+        delete dailyInput.weekStart;
+        delete dailyInput.recentDays;
+        const dayKey = `week-${createHash('sha256').update(`${requestKey}:${date}`).digest('hex').slice(0, 48)}`;
+        const saved = await createSavedPlan(req, { input: dailyInput, requestKey: dayKey, profile });
+        if (!saved.record) {
+          return res.json({ ...saved.result, failedDate: date, completedDays: days });
+        }
+        const day = savedResponse(saved.record);
+        days.push({ date, ...day });
+        recentByDate.set(date, mealSignaturesFromPlan(day));
+      }
+      return res.status(201).json({
+        status: 'feasible',
+        planFeasible: true,
+        weekStart: input.weekStart,
+        days,
+        disclaimer: days[0]?.disclaimer,
+        metadata: { algorithmVersion: days[0]?.metadata?.algorithmVersion, catalogVersion: effectiveCatalogVersion },
+      });
+    } catch (error) {
+      if (error instanceof MealPlanRepositoryError) return res.status(error.status).json({ error: error.message, code: error.code });
+      return res.status(503).json({ error: 'Không thể tạo và lưu đề xuất cho tuần lúc này.', code: 'MEAL_PLAN_UNAVAILABLE' });
+    }
   });
 
   router.post('/', async (req, res) => {
@@ -54,39 +212,25 @@ function createMealPlanRouter({ foods, catalog, foodSource, snapshotPlanner = nu
     if (!profile) return res.status(409).json({ error: 'Hãy hoàn tất hồ sơ trước khi tạo kế hoạch.', code: 'PROFILE_REQUIRED' });
 
     try {
-      const replay = await repository.replay({
-        db: req.userDatabase,
-        userId: req.auth.user.id,
-        requestKey,
-        input,
-        profileUpdatedAt: profile.updated_at || null,
-        catalogVersion: effectiveCatalogVersion,
-      });
-      if (replay) return res.json(savedResponse(replay.record));
+      const saved = await createSavedPlan(req, { input, requestKey, profile });
+      if (!saved.record) return res.json(saved.result);
+      return res.status(saved.replayed ? 200 : 201).json(savedResponse(saved.record));
     } catch (error) {
       if (error instanceof MealPlanRepositoryError) return res.status(error.status).json({ error: error.message, code: error.code });
-      return res.status(503).json({ error: 'Không thể xác minh lần lưu kế hoạch trước.', code: 'MEAL_PLAN_UNAVAILABLE' });
-    }
-
-    const result = await createSourcedMealPlan({ foods, catalog, profile, foodSource, snapshotPlanner, input });
-    if (result.status !== 'feasible' || result.planFeasible !== true) return res.json(result);
-    try {
-      const { record, replayed } = await repository.create({
-        db: req.userDatabase,
-        userId: req.auth.user.id,
-        requestKey,
-        input,
-        plan: result,
-        profileUpdatedAt: profile.updated_at || null,
-        catalogVersion: result.metadata.catalogVersion,
-      });
-      return res.status(replayed ? 200 : 201).json(savedResponse(record));
-    } catch (error) {
-      if (error instanceof MealPlanRepositoryError) return res.status(error.status).json({ error: error.message, code: error.code });
-      return res.status(503).json({ error: 'Không thể lưu kế hoạch lúc này.', code: 'MEAL_PLAN_UNAVAILABLE' });
+      return res.status(503).json({ error: 'Không thể tạo hoặc tải lại kế hoạch đã lưu.', code: 'MEAL_PLAN_UNAVAILABLE' });
     }
   });
   return router;
 }
 
-module.exports = { createMealPlanRouter, parsePlanInput, pageValue };
+function mealSignaturesFromPlan(plan) {
+  if (!Array.isArray(plan?.plan)) return [];
+  return plan.plan.flatMap(meal => {
+    const foodIds = [...new Set((Array.isArray(meal.portions) ? meal.portions : [])
+      .map(portion => portion?.foodId)
+      .filter(id => typeof id === 'string' && id.trim()))].sort();
+    return foodIds.length && MEAL_SLOTS.includes(meal.slot) ? [{ slot: meal.slot, foodIds }] : [];
+  });
+}
+
+module.exports = { createMealPlanRouter, parsePlanInput, parseWeekInput, pageValue };

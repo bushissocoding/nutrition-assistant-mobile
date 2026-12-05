@@ -1,7 +1,7 @@
 const { acceptedEvidence, assessFoodAllergens, canonicalizeAllergen } = require('./allergen-evidence');
 const loadHighs = require('highs');
 
-const ALGORITHM_VERSION = 'meal-planner-milp-v1';
+const ALGORITHM_VERSION = 'meal-planner-milp-v2';
 const MEAL_SLOTS = ['Bữa sáng', 'Bữa trưa', 'Bữa tối'];
 const MIN_PORTION_GRAMS = 20;
 const MAX_PORTION_GRAMS = 500;
@@ -32,7 +32,7 @@ const LIMITATIONS = [
   'Nguồn một số giá trị dinh dưỡng đối chiếu chưa giữ được mã bản ghi và phiên bản phát hành; xem provenance của từng thành phần.'
 ];
 const ALLOWED_REQUEST_FIELDS = new Set([
-  'contractVersion', 'budgetVnd', 'allergies', 'excludedFoodIds', 'preferences', 'dietaryVariety', 'targets', 'hardLimits'
+  'contractVersion', 'budgetVnd', 'allergies', 'excludedFoodIds', 'recentMealSignatures', 'recentDaySignatures', 'preferences', 'dietaryVariety', 'targets', 'hardLimits'
 ]);
 const DIETARY_VARIETY_VALUES = new Set(['simple', 'balanced', 'varied']);
 let highsPromise;
@@ -141,6 +141,63 @@ function validateStringList(value, path, issues, { maxItems, maxLength }) {
   return result;
 }
 
+function validateMealSignatureList(value, path, issues, maximum) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    issues.push({ path, code: 'INVALID_TYPE', message: 'Món gần đây phải là danh sách.' });
+    return [];
+  }
+  if (value.length > maximum) issues.push({ path, code: 'TOO_MANY_ITEMS', message: `Chỉ nhận tối đa ${maximum} món gần đây.` });
+  const signatures = [];
+  value.slice(0, maximum).forEach((signature, index) => {
+    const signaturePath = `${path}[${index}]`;
+    if (!isRecord(signature) || Object.keys(signature).some(key => !['slot', 'foodIds'].includes(key))) {
+      issues.push({ path: signaturePath, code: 'INVALID_SHAPE', message: 'Món gần đây cần có slot và foodIds.' });
+      return;
+    }
+    if (!MEAL_SLOTS.includes(signature.slot)) {
+      issues.push({ path: `${signaturePath}.slot`, code: 'INVALID_ENUM', message: 'Bữa ăn không được hỗ trợ.' });
+    }
+    if (!Array.isArray(signature.foodIds) || signature.foodIds.length < 1 || signature.foodIds.length > MAX_PORTIONS_PER_MEAL) {
+      issues.push({ path: `${signaturePath}.foodIds`, code: 'INVALID_LENGTH', message: 'Món gần đây phải có từ 1 đến 5 thực phẩm.' });
+      return;
+    }
+    const foodIds = [];
+    signature.foodIds.forEach((foodId, foodIndex) => {
+      if (typeof foodId !== 'string' || !foodId.trim() || foodId.length > 100) {
+        issues.push({ path: `${signaturePath}.foodIds[${foodIndex}]`, code: 'INVALID_VALUE', message: 'Mã thực phẩm không hợp lệ.' });
+      } else if (!foodIds.includes(foodId)) {
+        foodIds.push(foodId);
+      }
+    });
+    if (foodIds.length && MEAL_SLOTS.includes(signature.slot)) signatures.push({ slot: signature.slot, foodIds: foodIds.sort() });
+  });
+  return signatures;
+}
+
+function validateRecentDaySignatures(value, issues) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    issues.push({ path: 'recentDaySignatures', code: 'INVALID_TYPE', message: 'Thực đơn gần đây phải là danh sách.' });
+    return [];
+  }
+  if (value.length > 14) issues.push({ path: 'recentDaySignatures', code: 'TOO_MANY_ITEMS', message: 'Chỉ nhận tối đa 14 thực đơn gần đây.' });
+  const days = [];
+  value.slice(0, 14).forEach((day, dayIndex) => {
+    const path = `recentDaySignatures[${dayIndex}]`;
+    if (!isRecord(day) || Object.keys(day).some(key => key !== 'meals')) {
+      issues.push({ path, code: 'INVALID_SHAPE', message: 'Thực đơn gần đây cần có danh sách meals.' });
+      return;
+    }
+    const meals = validateMealSignatureList(day.meals, `${path}.meals`, issues, 3);
+    if (meals.length === 3 && new Set(meals.map(meal => meal.slot)).size === 3) days.push({ meals });
+    else if (Array.isArray(day.meals) && day.meals.length !== 0) {
+      issues.push({ path: `${path}.meals`, code: 'INCOMPLETE_DAY', message: 'Thực đơn gần đây phải có đủ ba bữa.' });
+    }
+  });
+  return days;
+}
+
 function validateMealPlanRequest(input, { foods } = {}) {
   const issues = [];
   if (!isRecord(input)) {
@@ -167,11 +224,19 @@ function validateMealPlanRequest(input, { foods } = {}) {
 
   const allergies = input.allergies === undefined ? [] : validateStringList(input.allergies, 'allergies', issues, { maxItems: 20, maxLength: 80 });
   const excludedFoodIds = input.excludedFoodIds === undefined ? [] : validateStringList(input.excludedFoodIds, 'excludedFoodIds', issues, { maxItems: 100, maxLength: 100 });
+  const recentMealSignatures = validateMealSignatureList(input.recentMealSignatures, 'recentMealSignatures', issues, 18);
+  const recentDaySignatures = validateRecentDaySignatures(input.recentDaySignatures, issues);
   if (Array.isArray(foods)) {
     const knownIds = new Set(foods.map(food => food?.id).filter(id => typeof id === 'string'));
     excludedFoodIds.forEach((foodId, index) => {
       if (!knownIds.has(foodId)) issues.push({ path: `excludedFoodIds[${index}]`, code: 'UNKNOWN_FOOD', message: 'Mã thực phẩm không có trong catalog.' });
     });
+    recentMealSignatures.forEach((signature, index) => signature.foodIds.forEach((foodId, foodIndex) => {
+      if (!knownIds.has(foodId)) issues.push({ path: `recentMealSignatures[${index}].foodIds[${foodIndex}]`, code: 'UNKNOWN_FOOD', message: 'Mã thực phẩm không có trong catalog.' });
+    }));
+    recentDaySignatures.forEach((day, dayIndex) => day.meals.forEach((signature, mealIndex) => signature.foodIds.forEach((foodId, foodIndex) => {
+      if (!knownIds.has(foodId)) issues.push({ path: `recentDaySignatures[${dayIndex}].meals[${mealIndex}].foodIds[${foodIndex}]`, code: 'UNKNOWN_FOOD', message: 'Mã thực phẩm không có trong catalog.' });
+    })));
   }
 
   let preferences = '';
@@ -189,7 +254,7 @@ function validateMealPlanRequest(input, { foods } = {}) {
   const targets = input.targets === undefined ? {} : validateRanges(input.targets, 'targets', issues);
   const hardLimits = input.hardLimits === undefined ? {} : validateRanges(input.hardLimits, 'hardLimits', issues);
   if (issues.length) throw new MealPlanValidationError(issues);
-  return { contractVersion: 1, ...(budgetVnd === undefined ? {} : { budgetVnd }), allergies, excludedFoodIds, preferences, dietaryVariety, targets, hardLimits };
+  return { contractVersion: 1, ...(budgetVnd === undefined ? {} : { budgetVnd }), allergies, excludedFoodIds, recentMealSignatures, recentDaySignatures, preferences, dietaryVariety, targets, hardLimits };
 }
 
 function registeredProvenance(provenance, sources) {
@@ -376,6 +441,27 @@ function buildMilp({ foods, request, goals, prices, includeHardLimits = true, in
     addConstraint(constraints, `meal_min_${mealIndex}`, selected, '>=', 1);
     addConstraint(constraints, `meal_max_${mealIndex}`, selected, '<=', MAX_PORTIONS_PER_MEAL);
   }
+
+  const foodIndexesById = new Map(foods.map((food, index) => [food.id, index]));
+  request.recentMealSignatures.forEach((signature, signatureIndex) => {
+    const foodIndexes = signature.foodIds.map(foodId => foodIndexesById.get(foodId));
+    if (!MEAL_SLOTS.includes(signature.slot) || foodIndexes.some(index => index === undefined)) return;
+    MEAL_SLOTS.forEach((_slot, mealIndex) => {
+      addConstraint(constraints, `recent_meal_${signatureIndex}_${mealIndex}`,
+        foodIndexes.map(foodIndex => ({ name: `y_${foodIndex}_${mealIndex}`, coefficient: 1 })),
+        '<=', foodIndexes.length - 1);
+    });
+  });
+  request.recentDaySignatures.forEach((day, dayIndex) => {
+    const foodIndexes = day.meals.map(signature => signature.foodIds.map(foodId => foodIndexesById.get(foodId)));
+    if (foodIndexes.some(indexes => indexes.some(index => index === undefined))) return;
+    const terms = day.meals.flatMap(signature => {
+      const mealIndex = MEAL_SLOTS.indexOf(signature.slot);
+      const indexes = signature.foodIds.map(foodId => foodIndexesById.get(foodId));
+      return indexes.map(foodIndex => ({ name: `y_${foodIndex}_${mealIndex}`, coefficient: 1 }));
+    });
+    if (terms.length) addConstraint(constraints, `recent_day_${dayIndex}`, terms, '<=', terms.length - 1);
+  });
   addConstraint(constraints, 'day_max_portions', binaryVariables.map(name => ({ name, coefficient: 1 })), '<=', MAX_PORTIONS_PER_DAY);
 
   for (const nutrient of NUTRIENT_KEYS) {
@@ -756,6 +842,22 @@ function selectionMeetsConstraints(selection, foods, request, prices) {
   if (!Array.isArray(selection) || selection.length !== MEAL_SLOTS.length) return false;
   if (selection.some(items => !Array.isArray(items) || items.length < 1 || items.length > MAX_PORTIONS_PER_MEAL)) return false;
   if (selection.reduce((count, items) => count + items.length, 0) > MAX_PORTIONS_PER_DAY) return false;
+  for (const signature of request.recentMealSignatures) {
+    if (!MEAL_SLOTS.includes(signature.slot)) return false;
+    const repeatsRecentDish = selection.some(items => {
+      const selectedIds = new Set(items.map(item => item.foodId));
+      return signature.foodIds.every(foodId => selectedIds.has(foodId));
+    });
+    if (repeatsRecentDish) return false;
+  }
+  for (const day of request.recentDaySignatures) {
+    const matchesEveryMeal = day.meals.every(signature => {
+      const mealIndex = MEAL_SLOTS.indexOf(signature.slot);
+      const selectedIds = new Set(selection[mealIndex].map(item => item.foodId));
+      return signature.foodIds.every(foodId => selectedIds.has(foodId));
+    });
+    if (matchesEveryMeal) return false;
+  }
 
   const foodById = new Map(foods.map(food => [food.id, food]));
   const totals = emptyTotals();

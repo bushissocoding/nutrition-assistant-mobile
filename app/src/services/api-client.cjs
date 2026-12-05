@@ -258,6 +258,13 @@ function createApiMethods(apiClient) {
       headers: { 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify(payload),
     }),
+    createMyMealPlanWeek: (payload, idempotencyKey) => request('/api/v1/me/meal-plans/week', {
+      method: 'POST',
+      authenticated: true,
+      timeoutMs: 180000,
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify(payload),
+    }),
     createMyMealEntry: (payload, idempotencyKey) => request('/api/v1/me/meal-entries', {
       method: 'POST',
       authenticated: true,

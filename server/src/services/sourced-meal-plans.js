@@ -24,7 +24,7 @@ function unavailable(code, message, catalogVersion = null) {
     warnings: [],
     unavailability: { code, message },
     disclaimer: 'Không tạo được kế hoạch từ dữ liệu có nguồn đầy đủ. Nội dung không phải tư vấn y khoa.',
-    metadata: { catalogVersion, algorithmVersion: 'meal-planner-milp-v1', nutrientUnits: {} },
+    metadata: { catalogVersion, algorithmVersion: 'meal-planner-milp-v2', nutrientUnits: {} },
   };
 }
 
@@ -80,10 +80,14 @@ async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snap
     return unavailable('FOOD_SOURCE_UNAVAILABLE', PENDING_DATASET_MESSAGE, currentCatalogVersion);
   }
   const allergies = Array.isArray(profile.allergies) ? profile.allergies : [];
+  const scheduledDate = input?.scheduledDate;
+  if (scheduledDate !== undefined && !validDateKey(scheduledDate)) {
+    return unavailable('INVALID_MEAL_PLAN_REQUEST', 'Ngày thực đơn phải theo định dạng YYYY-MM-DD.', currentCatalogVersion);
+  }
 
   let request;
   try {
-    const allowedFields = ['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd'];
+    const allowedFields = ['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'scheduledDate', 'recentMealSignatures', 'recentDaySignatures'];
     if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !allowedFields.includes(key))) {
       return unavailable('INVALID_MEAL_PLAN_REQUEST', 'Kế hoạch chỉ nhận sở thích, ngân sách theo ngày và phiên bản yêu cầu; dị ứng/giới hạn lấy từ hồ sơ tài khoản.', currentCatalogVersion);
     }
@@ -92,15 +96,20 @@ async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snap
       preferences: input.preferences,
       dietaryVariety: input.dietaryVariety,
       budgetVnd: input.budgetVnd,
+      recentMealSignatures: input.recentMealSignatures,
+      recentDaySignatures: input.recentDaySignatures,
       allergies,
       hardLimits: profile.mode === 'patient' ? profile.hard_limits : {},
-    }, { foods: [] });
+    });
   } catch (error) {
     if (error?.code === 'INVALID_MEAL_PLAN_REQUEST') return unavailable(error.code, error.message, currentCatalogVersion);
     throw error;
   }
 
   if (snapshotPlanner) {
+    const availableIds = new Set(snapshotPlanner.foods.map(food => food.id));
+    request.recentMealSignatures = request.recentMealSignatures.filter(signature => signature.foodIds.every(id => availableIds.has(id)));
+    request.recentDaySignatures = request.recentDaySignatures.filter(day => day.meals.every(signature => signature.foodIds.every(id => availableIds.has(id))));
     const result = await generatePlan({
       foods: snapshotPlanner.foods,
       catalog: snapshotPlanner.catalog,
@@ -114,6 +123,7 @@ async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snap
     result.metadata.profileUpdatedAt = profile.updated_at || null;
     result.metadata.environmentScope = 'development-and-test-only';
     result.metadata.allergenEvidenceMode = 'synthetic-demo';
+    if (scheduledDate) result.metadata.scheduledDate = scheduledDate;
     if (allergies.length) {
       result.warnings = [
         ...(result.warnings || []),
@@ -166,12 +176,22 @@ async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snap
   }
 
   const liveCatalog = { ...catalog, status: 'licensed' };
+  const availableIds = new Set(sourcedFoods.map(food => food.id));
+  request.recentMealSignatures = request.recentMealSignatures.filter(signature => signature.foodIds.every(id => availableIds.has(id)));
+  request.recentDaySignatures = request.recentDaySignatures.filter(day => day.meals.every(signature => signature.foodIds.every(id => availableIds.has(id))));
   const result = await generatePlan({ foods: sourcedFoods, catalog: liveCatalog, request });
   result.constraintsApplied.profileUpdatedAt = profile.updated_at || null;
   result.metadata.catalogVersion = currentCatalogVersion;
   result.metadata.profileUpdatedAt = profile.updated_at || null;
+  if (scheduledDate) result.metadata.scheduledDate = scheduledDate;
   result.limitations = [...(result.limitations || []), 'Nguồn dữ liệu không xác nhận nhiễm chéo dị ứng; không dùng kế hoạch này để điều trị bệnh.', 'Tổ hợp thực phẩm và khẩu phần do optimizer chọn chưa được chuyên gia dinh dưỡng thẩm định.'];
   return result;
+}
+
+function validDateKey(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }
 
 module.exports = { createSourcedMealPlan, foodSearchTerm, normalizeMatch, toPlannerFood, unavailable };

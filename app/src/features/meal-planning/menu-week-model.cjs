@@ -53,6 +53,44 @@ function getMenuItemId(meal, index) {
   return String(meal?.id || `${meal?.slot || 'meal'}:${meal?.name || 'Món ăn'}:${index}`);
 }
 
+function getMealSignatures(menu) {
+  if (!Array.isArray(menu?.plan)) return [];
+  return menu.plan.flatMap(meal => {
+    const foodIds = [...new Set((Array.isArray(meal?.portions) ? meal.portions : [])
+      .map(portion => portion?.foodId)
+      .filter(id => typeof id === 'string' && id.trim()))].sort();
+    return typeof meal?.slot === 'string' && foodIds.length
+      ? [{ slot: meal.slot, foodIds }]
+      : [];
+  });
+}
+
+function getRecentMealDays(menus, date, numberOfDays = 2) {
+  const day = asLocalDate(date);
+  if (!Number.isInteger(numberOfDays) || numberOfDays < 1 || numberOfDays > 13) {
+    throw new RangeError('Recent menu history must include between 1 and 13 days.');
+  }
+  return Array.from({ length: numberOfDays }, (_value, index) => index - numberOfDays).map(offset => {
+    const previousDate = new Date(day);
+    previousDate.setDate(day.getDate() + offset);
+    const dateKey = toDateKey(previousDate);
+    return { date: dateKey, meals: getMealSignatures(menus?.[dateKey]) };
+  });
+}
+
+function getRecentMealSignatures(menus, date) {
+  return getRecentMealDays(menus, date).flatMap(day => day.meals);
+}
+
+function getAdjacentMealSignatures(menus, date) {
+  const day = asLocalDate(date);
+  return [-2, -1, 1, 2].flatMap(offset => {
+    const adjacentDate = new Date(day);
+    adjacentDate.setDate(day.getDate() + offset);
+    return getMealSignatures(menus?.[toDateKey(adjacentDate)]);
+  });
+}
+
 function removeMenuItems(plan, selectedMealIds) {
   if (!plan || !Array.isArray(plan.plan)) return plan;
   const selected = new Set(selectedMealIds || []);
@@ -131,7 +169,11 @@ function replaceMenuItemsWithSuggestions(plan, selectedMealIds, excludedMeals = 
 module.exports = {
   dateInWeek,
   getMenuItemId,
+  getMealSignatures,
+  getAdjacentMealSignatures,
+  getRecentMealDays,
   getWeekDates,
+  getRecentMealSignatures,
   isDateEditable,
   removeMenuItems,
   replaceMenuItemsWithSuggestions,

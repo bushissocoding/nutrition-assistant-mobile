@@ -14,10 +14,107 @@ test('MILP planner builds three meals directly from foods without meal templates
   for (const meal of result.plan) {
     assert.equal(meal.name, meal.portions.map(portion => portion.food).join(' · '));
   }
-  assert.equal(result.metadata.algorithmVersion, 'meal-planner-milp-v1');
+  assert.equal(result.metadata.algorithmVersion, 'meal-planner-milp-v2');
   assert.equal(result.metadata.solver, 'HiGHS');
   assert.ok(result.plan.flatMap(meal => meal.portions).every(portion => Number.isInteger(portion.grams)));
   assert.ok(result.plan.flatMap(meal => meal.portions).some(portion => portion.grams !== 100));
+});
+
+test('MILP planner avoids previous meal signatures in their original meal slots', async () => {
+  const first = await generatePlan({ foods, catalog });
+  const recentMealSignatures = first.plan.map(meal => ({
+    slot: meal.slot,
+    foodIds: meal.portions.map(portion => portion.foodId),
+  }));
+  let model;
+  const second = await generatePlan({ foods, catalog, recentMealSignatures }, {
+    solve: async options => {
+      model = options;
+      const recentFoodIds = new Set(recentMealSignatures.flatMap(signature => signature.foodIds));
+      const otherFoodIndex = options.foods.findIndex(food => !recentFoodIds.has(food.id));
+      return {
+        status: 'Optimal',
+        result: { Columns: Object.fromEntries([0, 1, 2].map(mealIndex => [
+          `g_${otherFoodIndex}_${mealIndex}`,
+          { Primal: 100 },
+        ])) },
+      };
+    },
+  });
+
+  assert.equal(second.status, 'feasible');
+  assert.deepEqual(model.request.recentMealSignatures, recentMealSignatures);
+  assert.ok(model);
+  for (const signature of recentMealSignatures) {
+    const meal = second.plan.find(candidate => candidate.slot === signature.slot);
+    const selectedIds = new Set(meal.portions.map(portion => portion.foodId));
+    assert.equal(signature.foodIds.every(foodId => selectedIds.has(foodId)), false);
+  }
+});
+
+test('MILP planner prevents a dish from repeating in a different meal slot within two days', async () => {
+  const result = await generatePlan({
+    foods,
+    catalog,
+    recentMealSignatures: [{ slot: 'Bữa sáng', foodIds: [foods[0].id] }],
+  }, {
+    solve: async options => {
+      const repeatedFoodIndex = options.foods.findIndex(food => food.id === foods[0].id);
+      const alternativeFoodIndex = options.foods.findIndex(food => food.id !== foods[0].id);
+      return ({
+        status: 'Optimal',
+        result: { Columns: {
+          [`g_${alternativeFoodIndex}_0`]: { Primal: 100 },
+          [`g_${repeatedFoodIndex}_1`]: { Primal: 100 },
+          [`g_${alternativeFoodIndex}_2`]: { Primal: 100 },
+        } },
+      });
+    },
+  });
+
+  assert.notEqual(result.status, 'feasible');
+});
+
+test('MILP solver excludes a recent dish from every meal slot', async () => {
+  const repeatedFoodId = foods[0].id;
+  const result = await generatePlan({
+    foods,
+    catalog,
+    recentMealSignatures: [{ slot: 'Bữa sáng', foodIds: [repeatedFoodId] }],
+  });
+
+  assert.equal(result.status, 'feasible');
+  assert.ok(result.plan.every(meal => !meal.portions.some(portion => portion.foodId === repeatedFoodId)));
+});
+
+test('MILP planner prevents an identical full-day menu inside the two-week window', async () => {
+  const previous = await generatePlan({ foods, catalog });
+  const recentDaySignatures = [{ meals: previous.plan.map(meal => ({
+    slot: meal.slot,
+    foodIds: meal.portions.map(portion => portion.foodId),
+  })) }];
+  let model;
+  const second = await generatePlan({ foods, catalog, recentDaySignatures }, {
+    solve: async options => {
+      model = options;
+      const previousIds = new Set(recentDaySignatures[0].meals.flatMap(meal => meal.foodIds));
+      const otherFoodIndex = options.foods.findIndex(food => !previousIds.has(food.id));
+      return {
+        status: 'Optimal',
+        result: { Columns: Object.fromEntries([0, 1, 2].map(mealIndex => [
+          `g_${otherFoodIndex}_${mealIndex}`,
+          { Primal: 100 },
+        ])) },
+      };
+    },
+  });
+
+  assert.equal(second.status, 'feasible');
+  assert.deepEqual(model.request.recentDaySignatures, recentDaySignatures);
+  for (const signature of recentDaySignatures[0].meals) {
+    const selectedIds = new Set(second.plan.find(meal => meal.slot === signature.slot).portions.map(portion => portion.foodId));
+    assert.equal(signature.foodIds.every(foodId => selectedIds.has(foodId)), false);
+  }
 });
 
 test('MILP planner keeps hard nutrient limits strict and returns no partial meal plan', async () => {
