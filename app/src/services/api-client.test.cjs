@@ -113,7 +113,7 @@ test('account diary and report methods require bearer authentication without dem
     { path: '/api/v1/me/meal-entries/entry%2Fone', options: { authenticated: true } },
     { path: '/api/v1/me/meal-entries/entry%2Fone', options: { method: 'PATCH', authenticated: true, body: JSON.stringify(entry) } },
     { path: '/api/v1/me/meal-entries/entry%2Fone', options: { method: 'DELETE', authenticated: true } },
-    { path: '/api/v1/me/meal-entries/recognize-label', options: { method: 'POST', authenticated: true, timeoutMs: 25000, headers: { 'Content-Type': 'application/octet-stream', 'X-Record-Content-Type': 'image/jpeg' }, body: labelBytes } },
+    { path: '/api/v1/me/meal-entries/recognize-label', options: { method: 'POST', authenticated: true, timeoutMs: 60000, headers: { 'Content-Type': 'application/octet-stream', 'X-Record-Content-Type': 'image/jpeg' }, body: labelBytes } },
     { path: '/api/v1/me/nutrition-report?date=2026-11-24&timeZone=Asia%2FSaigon&days=7', options: { authenticated: true } },
     { path: '/api/v1/me/nutrition-report?month=2026-11&timeZone=Asia%2FSaigon', options: { authenticated: true } },
   ]);

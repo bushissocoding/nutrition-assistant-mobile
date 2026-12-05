@@ -258,7 +258,7 @@ function createApiMethods(apiClient) {
     getMyMealEntry: id => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { authenticated: true }),
     updateMyMealEntry: (id, payload) => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { method: 'PATCH', authenticated: true, body: JSON.stringify(payload) }),
     deleteMyMealEntry: id => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { method: 'DELETE', authenticated: true }),
-    recognizeMyNutritionLabelImage: (bytes, mimeType, timeoutMs = 25000) => request('/api/v1/me/meal-entries/recognize-label', {
+    recognizeMyNutritionLabelImage: (bytes, mimeType, timeoutMs = 60000) => request('/api/v1/me/meal-entries/recognize-label', {
       method: 'POST',
       authenticated: true,
       timeoutMs,

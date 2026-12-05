@@ -4,8 +4,10 @@ const { parseEnv } = require('node:util');
 const { OPENAI_RESPONSES_URL, buildGeminiGenerateUrl } = require('./assistant-provider');
 const { LabelOcrError, MAX_LABEL_IMAGE_BYTES, detectImageFormat } = require('./label-vision-ocr');
 
-const DEFAULT_GEMINI_LABEL_MODEL = 'gemini-3.5-flash-lite';
+const DEFAULT_GEMINI_LABEL_MODEL = 'gemini-4-hydrogen';
+const FALLBACK_GEMINI_LABEL_MODEL = 'gemini-3.5-flash-lite';
 const DEFAULT_OPENAI_LABEL_MODEL = 'gpt-4.1-mini';
+const RETRYABLE_FALLBACK_STATUSES = new Set([404, 429, 503]);
 const DEFAULT_ENV_FILE_PATH = path.resolve(__dirname, '../../.env');
 const MAX_VLM_JSON_LENGTH = 20_000;
 const NUTRIENT_KEYS = ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'];
@@ -247,7 +249,7 @@ function createLabelVlmExtractor({
   environment = process.env.NODE_ENV || 'development',
   envFilePath = DEFAULT_ENV_FILE_PATH,
   fetchImpl = globalThis.fetch,
-  timeoutMs = 20_000,
+  timeoutMs = 45_000,
   onFailure = environment === 'test'
     ? null
     : info => console.error(JSON.stringify({ event: 'label_vlm_failed', ...info })),
@@ -320,7 +322,8 @@ function createLabelVlmExtractor({
               }],
               generationConfig: {
                 temperature: 0,
-                maxOutputTokens: 2048,
+                maxOutputTokens: 4096,
+                ...(/^gemini-4(?:\b|-)/i.test(model) ? { thinkingConfig: { thinkingBudget: 512 } } : {}),
                 responseMimeType: 'application/json',
                 responseSchema: GEMINI_LABEL_SCHEMA,
               },
@@ -349,28 +352,31 @@ function createLabelVlmExtractor({
         return { url, payload };
       };
 
-      const candidateModels = isGemini && activeConfig.model !== DEFAULT_GEMINI_LABEL_MODEL
-        ? [activeConfig.model, DEFAULT_GEMINI_LABEL_MODEL]
+      const candidateModels = isGemini && activeConfig.model !== FALLBACK_GEMINI_LABEL_MODEL
+        ? [activeConfig.model, FALLBACK_GEMINI_LABEL_MODEL]
         : [activeConfig.model];
 
       let response;
       let usedModel = candidateModels[0];
       for (let index = 0; index < candidateModels.length; index += 1) {
         usedModel = candidateModels[index];
+        const hasFallbackNext = isGemini && index + 1 < candidateModels.length;
+        const attemptTimeoutMs = hasFallbackNext ? Math.min(timeoutMs, 30_000) : timeoutMs;
         const { url, payload } = buildRequest(usedModel);
         try {
           response = await fetchImpl(url, {
             method: 'POST',
             headers,
             body: JSON.stringify(payload),
-            signal: AbortSignal.timeout(timeoutMs),
+            signal: AbortSignal.timeout(attemptTimeoutMs),
           });
         } catch {
+          if (hasFallbackNext) continue;
           onFailure?.({ provider: activeConfig.provider, model: usedModel, upstreamStatus: 'network_error' });
           throw createVlmUnavailableError();
         }
         if (response?.ok) break;
-        const canRetryFallback = isGemini && response?.status === 404 && index + 1 < candidateModels.length;
+        const canRetryFallback = hasFallbackNext && RETRYABLE_FALLBACK_STATUSES.has(response?.status);
         if (!canRetryFallback) {
           onFailure?.({
             provider: activeConfig.provider,
@@ -395,6 +401,7 @@ function createLabelVlmExtractor({
 
 module.exports = {
   DEFAULT_GEMINI_LABEL_MODEL,
+  FALLBACK_GEMINI_LABEL_MODEL,
   DEFAULT_OPENAI_LABEL_MODEL,
   GEMINI_LABEL_SCHEMA,
   LABEL_EXTRACTION_INSTRUCTIONS,

@@ -7,6 +7,7 @@ const path = require('node:path');
 const express = require('express');
 const {
   DEFAULT_GEMINI_LABEL_MODEL,
+  FALLBACK_GEMINI_LABEL_MODEL,
   createLabelVlmExtractor,
   sanitizeExtractedLabel,
 } = require('../src/services/label-vlm-extractor');
@@ -292,17 +293,18 @@ test('POST /api/v1/me/meal-entries/recognize-label prefers configured labelVlm a
   });
 });
 
-test('retries automatically with default Gemini model when a configured Gemini model returns HTTP 404', async () => {
-  assert.equal(DEFAULT_GEMINI_LABEL_MODEL, 'gemini-3.5-flash-lite');
-  const calledUrls = [];
+test('uses bounded thinkingConfig on gemini-4-hydrogen and falls back to gemini-3.5-flash-lite on 404/429/503', async () => {
+  assert.equal(DEFAULT_GEMINI_LABEL_MODEL, 'gemini-4-hydrogen');
+  assert.equal(FALLBACK_GEMINI_LABEL_MODEL, 'gemini-3.5-flash-lite');
+  const calls = [];
   const failures = [];
   const extractor = createLabelVlmExtractor({
-    config: { provider: 'gemini', apiKey: 'synthetic-gemini-key', model: 'gemini-2.5-flash' },
+    config: { provider: 'gemini', apiKey: 'synthetic-gemini-key', model: 'gemini-4-hydrogen' },
     onFailure: info => failures.push(info),
-    fetchImpl: async url => {
-      calledUrls.push(url);
-      if (calledUrls.length === 1) {
-        return { ok: false, status: 404, json: async () => ({ error: { code: 404, status: 'NOT_FOUND' } }) };
+    fetchImpl: async (url, options) => {
+      calls.push({ url, body: JSON.parse(options.body) });
+      if (calls.length === 1) {
+        return { ok: false, status: 429, json: async () => ({ error: { code: 429, status: 'RESOURCE_EXHAUSTED' } }) };
       }
       return {
         ok: true,
@@ -326,10 +328,13 @@ test('retries automatically with default Gemini model when a configured Gemini m
   });
 
   const label = await extractor.extractLabel(FAKE_JPEG);
-  assert.deepEqual(calledUrls, [
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent',
+  assert.deepEqual(calls.map(c => c.url), [
+    'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent',
     'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
   ]);
+  assert.deepEqual(calls[0].body.generationConfig.thinkingConfig, { thinkingBudget: 512 });
+  assert.equal(calls[0].body.generationConfig.maxOutputTokens, 4096);
+  assert.equal(calls[1].body.generationConfig.thinkingConfig, undefined);
   assert.equal(failures.length, 0);
   assert.equal(label.name, 'Bánh quy bơ');
   assert.equal(label.nutrients.energyKcal, 480);
