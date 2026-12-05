@@ -102,9 +102,7 @@ export default function ChatInboxScreen({ account, onOpenAssistant, onOpenDoctor
 
   return <View style={styles.screen}>
     <View style={styles.header}>
-      <Text style={styles.eyebrow}>TIN NHẮN</Text>
-      <Text accessibilityRole="header" style={styles.title}>Trò chuyện</Text>
-      <Text style={styles.subtitle}>Các cuộc trò chuyện gần đây của bạn</Text>
+      <Text accessibilityRole="header" style={styles.title}>Tin nhắn</Text>
     </View>
     {loading && <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.helper}>Đang tải tin nhắn…</Text></View>}
     {!!error && <View style={styles.errorCard}>
@@ -145,11 +143,9 @@ export default function ChatInboxScreen({ account, onOpenAssistant, onOpenDoctor
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F8FAFF' },
-  header: { paddingHorizontal: 20, paddingTop: 15, paddingBottom: 16, backgroundColor: 'white', borderBottomWidth: 1, borderBottomColor: colors.border },
-  eyebrow: { color: colors.primary, fontSize: 10, letterSpacing: 1.2, fontWeight: '900' },
-  title: { color: colors.text, fontSize: 25, lineHeight: 31, fontWeight: '900', marginTop: 5 },
-  subtitle: { color: colors.muted, fontSize: 13, marginTop: 3 },
+  screen: { flex: 1, backgroundColor: colors.surface },
+  header: { minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
+  title: { color: colors.primary, fontSize: 22, fontWeight: '800', textAlign: 'center' },
   loading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingVertical: 18 },
   helper: { color: colors.muted, fontSize: 12, lineHeight: 18, textAlign: 'center' },
   errorCard: { marginHorizontal: 15, marginTop: 12, padding: 12, borderRadius: radius.md, backgroundColor: '#FFF0F0', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
