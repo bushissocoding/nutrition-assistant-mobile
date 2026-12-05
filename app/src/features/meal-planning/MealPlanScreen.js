@@ -516,7 +516,7 @@ export default function MealPlanScreen({
     try {
       const saved = await api.createMyMealPlan(intent.payload, intent.idempotencyKey);
       if (!isDisplayablePlan(saved) || typeof saved.savedPlan?.id !== 'string') {
-        setCreatePlanError(saved?.unavailability?.message || saved?.error || 'Máy chủ chưa tạo và lưu được thực đơn.');
+        setCreatePlanError(saved?.unavailability?.message || saved?.infeasibility?.message || saved?.error || 'Máy chủ chưa tạo và lưu được thực đơn.');
         return;
       }
       setWeeklyMenus(current => ({ ...current, [targetDateKey]: saved }));

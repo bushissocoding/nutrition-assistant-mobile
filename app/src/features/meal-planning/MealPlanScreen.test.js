@@ -403,3 +403,18 @@ test('keeps the example labeled when the server cannot produce a source-verified
   expect(screen.getByText(/Dữ liệu dị ứng của bản demo là dữ liệu tổng hợp/)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Xem công thức Trứng và bánh mì' })).toBeTruthy();
 });
+
+test('shows the planner reason when profile constraints leave no feasible plan', async () => {
+  api.createMyMealPlan.mockResolvedValue({
+    status: 'infeasible',
+    planFeasible: false,
+    plan: [],
+    infeasibility: { code: 'HARD_CONSTRAINTS_UNSATISFIABLE', message: 'Không có tổ hợp món phù hợp với các giới hạn đã khai báo.' },
+  });
+  const screen = render(<MealPlanScreen profile={profile} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo và lưu thực đơn' }).props.accessibilityState.disabled).toBe(false));
+  await pressButton(screen, 'Tạo và lưu thực đơn');
+
+  expect(screen.getByRole('alert')).toHaveTextContent('Không có tổ hợp món phù hợp với các giới hạn đã khai báo.');
+  expect(screen.getByText('Thực đơn đang xem chỉ là minh họa trên thiết bị; chưa được tạo hoặc lưu trên máy chủ.')).toBeTruthy();
+});
