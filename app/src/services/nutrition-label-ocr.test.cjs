@@ -54,6 +54,12 @@ test('reads Vietnamese headings, metric package weights, and kJ values', () => {
   assert.equal(result.nutrients.sodiumMg, 400);
 });
 
+test('keeps a three-decimal comma value as a decimal while reading grouped values', () => {
+  const result = parseNutritionLabel('Snack\nEnergy 80\nFat 0,250 g\nSodium 1,250 mg');
+  assert.equal(result.nutrients.fatG, 0.25);
+  assert.equal(result.nutrients.sodiumMg, 1250);
+});
+
 test('bounds OCR input and leaves unrecognized values available for manual entry', () => {
   assert.equal(MAX_LABEL_SOURCE_BYTES, 8 * 1024 * 1024);
   assert.deepEqual(parseNutritionLabel('Nutrition Facts\nIngredients:'), {

@@ -12,8 +12,11 @@ const LABELS = [
 
 function parseNumber(value) {
   let normalized = value.trim();
-  if (normalized.includes(',') && normalized.includes('.')) normalized = normalized.replace(/,/g, '');
-  else if (/^\d{1,3}(?:,\d{3})+$/.test(normalized)) normalized = normalized.replace(/,/g, '');
+  if (normalized.includes(',') && normalized.includes('.')) {
+    normalized = normalized.lastIndexOf(',') > normalized.lastIndexOf('.')
+      ? normalized.replace(/\./g, '').replace(',', '.')
+      : normalized.replace(/,/g, '');
+  } else if (/^[1-9]\d{0,2}(?:,\d{3})+$/.test(normalized)) normalized = normalized.replace(/,/g, '');
   else normalized = normalized.replace(',', '.');
   const number = Number(normalized);
   return Number.isFinite(number) && number >= 0 ? number : null;
