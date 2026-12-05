@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
+import BackButton from '../../shared/components/BackButton';
 import TextInput from '../../shared/components/ScalableTextInput';
 import { colors } from '../../theme/tokens';
 import { buildProfileDraft, calculateAdultBmi, createEmptyProfile, isValidProfileName, NUTRIENTS, validateProfile } from '../profile/profile-model.cjs';
@@ -9,6 +10,7 @@ import RulerPicker, { stepNumericValue } from './RulerPicker';
 import { api } from '../../services/api';
 import AgeWheelPicker from './AgeWheelPicker';
 import { cacheHospitalDiets, formatHospitalDietDisplayName } from '../profile/hospital-diet-display';
+import { classifyNormalHospitalDietCode, isAdultNormalHospitalDietCode } from '../../../../shared/domain/hospital-diet-scaling.cjs';
 
 const ALLERGY_OPTIONS = ['Cá', 'Hải sản', 'Đậu phộng', 'Trứng', 'Sữa', 'Đậu nành', 'Lúa mì', 'Mè'];
 const STEP_COUNT = 6;
@@ -89,19 +91,34 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
     };
   }, [step, hospitalDietsLoaded]);
 
-  const indexedHospitalDiets = useMemo(
-    () => hospitalDiets.map(record => {
+  const indexedHospitalDiets = useMemo(() => {
+    const entries = [];
+    let addedNormalAdult = false;
+    for (const record of hospitalDiets) {
+      if (record?.ageGroup !== 'pediatric' && isAdultNormalHospitalDietCode(record?.code)) {
+        if (addedNormalAdult) continue;
+        addedNormalAdult = true;
+        const label = 'Chế độ ăn thông thường';
+        entries.push({
+          key: '__normal_adult_diet__',
+          isNormalAdultDiet: true,
+          label,
+          searchName: normalizeSearchText(label),
+          searchCode: 'bt bt01-x bt02-x',
+        });
+        continue;
+      }
       const displayName = formatHospitalDietDisplayName(record);
-      return {
+      entries.push({
         record,
         key: record.id || record.code,
         label: displayName,
         searchName: normalizeSearchText(displayName),
         searchCode: normalizeSearchText(record?.code),
-      };
-    }),
-    [hospitalDiets],
-  );
+      });
+    }
+    return entries;
+  }, [hospitalDiets]);
 
   const normalizedDiseaseQuery = useMemo(() => normalizeSearchText(diseaseQuery), [diseaseQuery]);
   const filteredHospitalDiets = useMemo(() => {
@@ -142,6 +159,26 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
     }));
   }, []);
 
+  const selectNormalAdultDiet = useCallback(() => {
+    setProfile(current => {
+      const classified = classifyNormalHospitalDietCode(current);
+      return {
+        ...current,
+        hospitalDietCode: classified.code,
+        conditionType: 'other',
+      };
+    });
+  }, []);
+
+  function resolveFinalProfile(currentProfile) {
+    if (!isAdultNormalHospitalDietCode(currentProfile?.hospitalDietCode)) return currentProfile;
+    const classified = classifyNormalHospitalDietCode(currentProfile);
+    return {
+      ...currentProfile,
+      hospitalDietCode: classified.code,
+    };
+  }
+
   function toggleAllergy(option) {
     const current = allergyText.split(',').map(value => value.trim()).filter(Boolean);
     const exists = current.some(value => value.toLocaleLowerCase() === option.toLocaleLowerCase());
@@ -157,7 +194,7 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
     const requiredKey = ({ 1: 'weightKg', 2: 'heightCm', 3: 'age' })[step];
     if (requiredKey && errors[requiredKey]) return;
     if (step < STEP_COUNT - 1) { setAttempted(false); setStep(value => value + 1); return; }
-    const next = buildProfileDraft(profile, allergyText, limitInputs);
+    const next = buildProfileDraft(resolveFinalProfile(profile), allergyText, limitInputs);
     if (Object.keys(errors).length) return;
     onComplete(next);
   }
@@ -166,7 +203,7 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
     if (step === 0) setField('gender', 'unspecified');
     if (step === 4) clearDiseaseSelection();
     if (step === STEP_COUNT - 1) {
-      const next = buildProfileDraft(profile, allergyText, limitInputs);
+      const next = buildProfileDraft(resolveFinalProfile(profile), allergyText, limitInputs);
       if (Object.keys(errors).length) { setAttempted(true); return; }
       onComplete(next);
       return;
@@ -183,15 +220,19 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
     if (item.isUnspecified) {
       return <DiseaseOptionRow label={item.label} selected={unspecifiedSelected} onPress={clearDiseaseSelection} />;
     }
+    if (item.isNormalAdultDiet) {
+      const selected = isAdultNormalHospitalDietCode(profile.hospitalDietCode);
+      return <DiseaseOptionRow label={item.label} selected={selected} onPress={selectNormalAdultDiet} />;
+    }
     const selected = Boolean(item.record?.code) && profile.hospitalDietCode === item.record.code;
     return <DiseaseOptionRow label={item.label} selected={selected} onPress={() => selectHospitalDiet(item.record)} />;
-  }, [clearDiseaseSelection, profile.hospitalDietCode, selectHospitalDiet, unspecifiedSelected]);
+  }, [clearDiseaseSelection, profile.hospitalDietCode, selectHospitalDiet, selectNormalAdultDiet, unspecifiedSelected]);
 
   const diseaseKeyExtractor = useCallback(item => item.key, []);
 
   return <View style={styles.screen}>
     <View testID="profile-setup-top-bar" style={styles.topBar}>
-      {step > 0 || onBack ? <TouchableOpacity accessibilityRole="button" accessibilityLabel={step ? 'Quay lại bước trước' : 'Quay lại'} style={styles.topBack} onPress={() => step ? (setAttempted(false), setStep(value => value - 1)) : onBack?.()}><AppIcon name="chevron-left" size={22} /></TouchableOpacity> : <View style={styles.topBack} />}
+      {step > 0 || onBack ? <BackButton accessibilityLabel={step ? 'Quay lại bước trước' : 'Quay lại'} onPress={() => step ? (setAttempted(false), setStep(value => value - 1)) : onBack?.()} /> : <View style={styles.topBackSpace} />}
       <View style={styles.progressTrack} accessibilityRole="progressbar" accessibilityLabel={`Bước ${step + 1} trên ${STEP_COUNT}`} accessibilityValue={{ min: 0, max: STEP_COUNT, now: step + 1 }}><View style={[styles.progressFill, { width: `${((step + 1) / STEP_COUNT) * 100}%` }]} /></View>
       {step === 0 || step === 4 || step === STEP_COUNT - 1 ? <TouchableOpacity accessibilityRole="button" disabled={saving && step === STEP_COUNT - 1} style={styles.skipButton} onPress={skipStep}><Text style={styles.skipText}>Bỏ qua</Text></TouchableOpacity> : <View style={styles.skipSpace} />}
     </View>
@@ -376,8 +417,8 @@ function Field({ label, value, onChangeText, keyboardType = 'default', placehold
 
 const styles = StyleSheet.create({
   screen: { flex: 1, width: '100%', backgroundColor: colors.surface },
-  topBar: { height: 96, paddingTop: 12, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 15, gap: 12 },
-  topBack: { width: 48, height: 48, borderWidth: 1, borderColor: '#9AA8C3', borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  topBar: { height: 76, paddingTop: 12, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, gap: 12 },
+  topBackSpace: { width: 44, height: 44 },
 
   progressTrack: { flex: 1, height: 7, borderRadius: 4, backgroundColor: '#E6EAF1', overflow: 'hidden' },
   progressFill: { height: '100%', borderRadius: 4, backgroundColor: '#26314F' },

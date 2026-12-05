@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, AppState, Linking, ScrollView, StyleSheet, To
 import Text from '../../shared/components/ScalableText';
 import TextInput from '../../shared/components/ScalableTextInput';
 import AppIcon from '../../shared/components/AppIcon';
+import SharedScreenHeader from '../../shared/components/ScreenHeader';
 import { api } from '../../services/api';
 import { colors, radius } from '../../theme/tokens';
 
@@ -64,11 +65,12 @@ function getVisibleAppointments(items, tab) {
 }
 
 function ScreenHeader({ title, onBack, rightLabel, onRight }) {
-  return <View style={styles.header}>
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.backButton} onPress={onBack}><AppIcon name="chevron-left" size={22} /></TouchableOpacity>
-    <Text accessibilityRole="header" style={styles.title}>{title}</Text>
-    {rightLabel ? <TouchableOpacity accessibilityRole="button" style={styles.headerAction} onPress={onRight}><Text style={styles.headerActionText}>{rightLabel}</Text></TouchableOpacity> : <View style={styles.headerSpacer} />}
-  </View>;
+  return <SharedScreenHeader
+    title={title}
+    onBack={onBack}
+    style={styles.header}
+    right={rightLabel ? <TouchableOpacity accessibilityRole="button" style={styles.headerAction} onPress={onRight}><Text style={styles.headerActionText}>{rightLabel}</Text></TouchableOpacity> : null}
+  />;
 }
 
 function PrimaryButton({ title, onPress, disabled, loading, secondary = false, accessibilityLabel }) {
@@ -543,14 +545,14 @@ function AppointmentCard({ appointment, showPatient = false }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F8FAFF' }, content: { paddingHorizontal: 15, paddingBottom: 110 }, applicationPanel: { marginTop: 8 },
-  header: { minHeight: 60, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, backButton: { width: 42, minHeight: 48, justifyContent: 'center' }, title: { flex: 1, color: colors.primary, fontSize: 18, fontWeight: '900', textAlign: 'center' }, headerSpacer: { width: 72 }, headerAction: { minWidth: 72, minHeight: 48, justifyContent: 'center', alignItems: 'flex-end' }, headerActionText: { color: colors.primary, fontSize: 13, fontWeight: '800' },
+  screen: { flex: 1, backgroundColor: colors.surface }, content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 110 }, applicationPanel: { marginTop: 8 },
+  header: { marginBottom: 4 }, headerAction: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'flex-end' }, headerActionText: { color: colors.primary, fontSize: 13, fontWeight: '800' },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8 }, input: { minHeight: 52, borderRadius: 12, paddingHorizontal: 12, backgroundColor: 'white', borderWidth: 1, borderColor: colors.border, color: colors.text, fontSize: 15, marginTop: 7 }, searchRowInput: { flex: 1 },
   filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 }, chip: { minHeight: 42, justifyContent: 'center', paddingHorizontal: 13, borderRadius: radius.pill, backgroundColor: '#E8EDF8' }, chipOn: { backgroundColor: colors.primary }, chipText: { color: colors.primaryDark, fontSize: 13, fontWeight: '700' }, chipTextOn: { color: 'white' },
   notice: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 12, marginBottom: 8 }, card: { backgroundColor: 'white', borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 14, marginTop: 10 }, hero: { padding: 18, borderRadius: 16, backgroundColor: '#EAF0FF', marginTop: 8 }, providerName: { color: colors.text, fontSize: 16, fontWeight: '900', lineHeight: 21, marginTop: 4 }, body: { color: colors.muted, fontSize: 14, lineHeight: 19, marginTop: 5 }, verified: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 7 }, verifiedText: { color: colors.success, fontSize: 13, fontWeight: '800' }, fee: { color: colors.primaryDark, fontSize: 15, fontWeight: '900', marginTop: 9 }, sectionTitle: { color: colors.text, fontSize: 15, fontWeight: '900', marginTop: 15 }, buttonRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 8 },
   button: { minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: radius.pill, backgroundColor: colors.primary, paddingHorizontal: 15, marginTop: 10, flexGrow: 1 }, secondaryButton: { backgroundColor: '#EAF0FF' }, buttonDisabled: { opacity: 0.45 }, buttonText: { color: 'white', fontWeight: '800', fontSize: 14 }, secondaryButtonText: { color: colors.primaryDark },
-  state: { minHeight: 130, justifyContent: 'center', alignItems: 'center', padding: 22, borderRadius: 16, backgroundColor: 'white', marginTop: 14 }, emptyTitle: { color: colors.text, textAlign: 'center', fontSize: 16, fontWeight: '900' }, errorText: { color: colors.danger, fontSize: 14, lineHeight: 18, textAlign: 'center', marginTop: 8 }, successText: { color: colors.success, fontSize: 14, lineHeight: 18, marginTop: 9 },
+  state: { minHeight: 130, justifyContent: 'center', alignItems: 'center', padding: 22, borderRadius: 16, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, marginTop: 14 }, emptyTitle: { color: colors.text, textAlign: 'center', fontSize: 16, fontWeight: '900' }, errorText: { color: colors.danger, fontSize: 14, lineHeight: 18, textAlign: 'center', marginTop: 8 }, successText: { color: colors.success, fontSize: 14, lineHeight: 18, marginTop: 9 },
   dateRow: { gap: 8, paddingVertical: 12 }, dateChip: { width: 60, minHeight: 72, alignItems: 'center', justifyContent: 'center', backgroundColor: 'white', borderRadius: 13, borderWidth: 1, borderColor: colors.border }, dateChipOn: { backgroundColor: colors.primary, borderColor: colors.primary }, dateLabel: { color: colors.muted, fontSize: 11 }, dateNumber: { color: colors.text, fontSize: 18, fontWeight: '900', marginVertical: 2 }, dateLabelOn: { color: 'white' }, slotGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 8 }, slotChip: { minWidth: 78, minHeight: 46, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: 'white', borderWidth: 1, borderColor: colors.border, paddingHorizontal: 10 }, slotChipOn: { borderColor: colors.primary, backgroundColor: colors.primary }, slotText: { color: colors.primaryDark, fontSize: 14, fontWeight: '800' }, slotTextOn: { color: 'white' },
-  inputLabel: { color: colors.text, fontSize: 13, fontWeight: '800', marginTop: 11 }, multiline: { minHeight: 100, textAlignVertical: 'top', paddingTop: 12 }, consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 14, padding: 12, borderRadius: 12, backgroundColor: 'white' }, checkbox: { width: 22, height: 22, borderRadius: 5, borderWidth: 1.5, borderColor: colors.muted, backgroundColor: 'white', alignItems: 'center', justifyContent: 'center', marginTop: 4 }, checkboxChecked: { borderColor: colors.primary, backgroundColor: colors.primary },
+  inputLabel: { color: colors.text, fontSize: 13, fontWeight: '800', marginTop: 11 }, multiline: { minHeight: 100, textAlignVertical: 'top', paddingTop: 12 }, consentRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 14, padding: 12, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }, checkbox: { width: 22, height: 22, borderRadius: 5, borderWidth: 1.5, borderColor: colors.muted, backgroundColor: 'white', alignItems: 'center', justifyContent: 'center', marginTop: 4 }, checkboxChecked: { borderColor: colors.primary, backgroundColor: colors.primary },
   statusHero: { backgroundColor: '#FFF6E8', borderRadius: 15, padding: 15, marginTop: 10 }, statusTitle: { color: colors.warning, fontSize: 17, fontWeight: '900' }, status: { color: colors.primary, fontSize: 13, fontWeight: '900', marginTop: 8 }, patientDetails: { borderTopWidth: 1, borderTopColor: colors.border, marginTop: 10, paddingTop: 8 },
 });

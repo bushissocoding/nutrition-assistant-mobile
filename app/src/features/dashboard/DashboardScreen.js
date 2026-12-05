@@ -4,6 +4,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
 import MotionPressable from '../../shared/components/MotionPressable';
+import ScreenHeader from '../../shared/components/ScreenHeader';
 import { api } from '../../services/api';
 import { colors, radius, spacing } from '../../theme/tokens';
 import { motionCurves, motionDurations, useReducedMotion } from '../../theme/motion';
@@ -463,9 +464,7 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
 
   return <>
   <ScrollView testID="report-screen" style={styles.screen} contentContainerStyle={styles.content} scrollEnabled onTouchStart={resetChartSelections}>
-    <View style={styles.header}>
-      <Text accessibilityRole="header" style={styles.title}>Báo cáo</Text>
-    </View>
+    <ScreenHeader title="Báo cáo" style={styles.header} />
 
     <View style={styles.sectionHeading}>
       <Text accessibilityRole="header" style={styles.sectionTitle}>Ngân sách</Text>
@@ -660,8 +659,7 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
   content: { flexGrow: 1, paddingHorizontal: spacing.lg, paddingTop: 4, paddingBottom: 8 },
-  header: { minHeight: 36, alignItems: 'center', justifyContent: 'center', marginBottom: 3 },
-  title: { color: colors.primary, fontSize: 22, fontWeight: '800', textAlign: 'center' },
+  header: { marginBottom: 4 },
   sectionHeading: { minHeight: 43, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 },
   sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '600' },
   monthPicker: { minHeight: 38, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, backgroundColor: colors.surface },

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import Text from '../../shared/components/ScalableText';
+import TextInput from '../../shared/components/ScalableTextInput';
 import AppIcon from '../../shared/components/AppIcon';
+import ScreenHeader from '../../shared/components/ScreenHeader';
 import { api } from '../../services/api';
 import { colors, radius, spacing } from '../../theme/tokens';
 
@@ -263,10 +266,7 @@ export default function DatabaseBrowserScreen({ onBack, onOpenDiary }) {
   const dietGroups = Array.isArray(index?.hospitalDietGroups) ? index.hospitalDietGroups : [];
   const hospitalDietSnapshot = index?.sources?.find(source => source.id === 'hospital-diet-guidelines')?.snapshot;
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-    <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back} onPress={onBack}><AppIcon name="chevron-left" size={22} /></TouchableOpacity>
-      <Text accessibilityRole="header" style={styles.title}>Kho dữ liệu</Text>
-    </View>
+    <ScreenHeader title="Kho dữ liệu" onBack={onBack} style={styles.header} />
     <View style={styles.notice}>
       <Text style={styles.noticeTitle}>Dữ liệu minh họa trong prototype</Text>
       <Text style={styles.noticeText}>{index?.notice || 'Dữ liệu được giữ theo các tệp người dùng cung cấp; chỉ dùng để xem và tra cứu.'}</Text>
@@ -301,10 +301,8 @@ export default function DatabaseBrowserScreen({ onBack, onOpenDiary }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { padding: spacing.md, paddingBottom: 48 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, marginBottom: spacing.md },
-  back: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
-  title: { color: colors.text, fontSize: 23, fontWeight: '800' },
+  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 48 },
+  header: { marginBottom: spacing.md },
   notice: { borderRadius: radius.md, backgroundColor: '#FFF7E6', padding: spacing.md, marginBottom: spacing.md, gap: 6 },
   noticeTitle: { color: '#855900', fontWeight: '800', fontSize: 14 },
   noticeText: { color: '#6E5730', fontSize: 12, lineHeight: 18 },

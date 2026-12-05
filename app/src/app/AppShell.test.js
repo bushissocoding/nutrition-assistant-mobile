@@ -101,7 +101,11 @@ const choices = { profile_processing: true, nutrition_processing: true, data_lif
 
 test('top padding uses the surface color of the active screen', () => {
   expect(getTopPaddingSurface('home')).toBe(colors.surface);
+  expect(getTopPaddingSurface('diary')).toBe(colors.surface);
   expect(getTopPaddingSurface('settings-help')).toBe(colors.primary);
+  expect(getTopPaddingSurface('assistant-chat')).toBe(colors.primary);
+  expect(getTopPaddingSurface('doctor-chat')).toBe(colors.primary);
+  expect(getTopPaddingSurface('auth-login')).toBe(colors.primary);
 });
 
 test('uses no slide for bottom-tab switches and directional transitions for push/back flows', () => {
