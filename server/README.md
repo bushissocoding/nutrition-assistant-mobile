@@ -48,7 +48,7 @@ CI runs the Android bundle export and high/critical dependency audit after unit,
 - `DELETE /api/v1/me` — run registered module-owned record/object deletion handlers before deleting the Auth identity. Returns `204` only when all configured steps complete; `503` can be retried.
 - `POST /api/v1/me/meal-plans` — requires current consent and an `Idempotency-Key`; accepts bounded free-text preferences and optional `dietaryVariety` (`simple|balanced|varied`) as ranking hints, and reads allergies/hard limits from the caller's profile. A snapshot is saved only when exact food/source records and every hard constraint are available.
 - `GET /api/v1/me/meal-plans?limit=20&offset=0` — list the caller's saved plans under RLS.
-- `POST/GET /api/v1/me/meal-entries`, `GET/PATCH/DELETE /api/v1/me/meal-entries/:id` — account-owned diary with server-resolved food snapshots and local-day totals; historical entries preserve their original source metadata.
+- `POST/GET /api/v1/me/meal-entries`, `GET/PATCH/DELETE /api/v1/me/meal-entries/:id` — account-owned diary with server-resolved catalog or user-entered label snapshots and local-day totals; historical entries preserve their original source metadata.
 - `GET /api/v1/me/nutrition-report?date=YYYY-MM-DD&timeZone=Asia/Ho_Chi_Minh&days=7` — account report for 1–31 local dates; unknown values stay null.
 - `GET/POST/DELETE /api/v1/me/grocery/shopping-list` — read, create from an owned saved plan ID (`Idempotency-Key` required), or clear the current list.
 - `POST /api/v1/me/grocery/shopping-list/items`, `PATCH/DELETE /api/v1/me/grocery/shopping-list/items/:id` — add a source-resolved item or update amount/unit/purchased state and remove items. Source-based creation is unavailable until authorized data is integrated.
@@ -67,6 +67,12 @@ CI runs the Android bundle export and high/critical dependency audit after unit,
 - `DELETE /api/v1/shopping-lists/current/items/:itemId` — delete one item.
 - `DELETE /api/v1/shopping-lists/current` — remove the current list and retain minimal idempotency tombstones.
 - `DELETE /api/v1/shopping-lists` — purge the list and idempotency ledger in the current namespace.
+
+### Account meal diary contract
+
+Create and update accept either a catalog `foodId` or `nutritionLabel`, never both. A label contains `name` (1–160 characters), `ingredients` (up to 2000 characters), `netWeightG` and `basisAmountG` (positive values up to 5000 g), and a `nutrients` object with the six supported nutrient keys. Nutrient values are finite nonnegative numbers or `null`; energy in kcal is required. Values are interpreted on the submitted gram basis. The API validates the source values, converts them to a 100 g basis, and calculates nutrients for `portion.amount` on the server; clients cannot send precomputed portion totals.
+
+Label entries use the `user-entered-label` source, are stored as unverified user-provided information, and preserve the ingredients, net weight, and printed basis with the food snapshot. The app runs OCR on the device and does not upload or persist the source image. Responses continue to include server-calculated diary totals and a non-medical disclaimer.
 
 ### Meal diary contract (demo only)
 

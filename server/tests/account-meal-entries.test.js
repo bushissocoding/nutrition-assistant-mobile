@@ -4,6 +4,7 @@ const {
   aggregateMealEntries,
   buildNutritionReport,
   createAccountMealEntry,
+  createUserLabelFood,
   normalizeAccountMealEntryInput,
   updateAccountMealEntry,
 } = require('../src/services/account-meal-entries');
@@ -34,6 +35,10 @@ const input = {
   consumedAt: '2026-11-24T12:15:00+07:00',
   timeZone: 'Asia/Saigon',
   notes: '  synthetic note  ',
+};
+const nutritionLabel = {
+  name: 'Crispy Rice', ingredients: 'Rice flour, salt', netWeightG: 120, basisAmountG: 30,
+  nutrients: { energyKcal: 100, proteinG: 2, carbohydrateG: 20, fatG: 1, fiberG: 1, sodiumMg: 150 },
 };
 
 test('account diary input validates and normalizes fields without accepting client snapshots', () => {
@@ -72,6 +77,34 @@ test('account diary snapshots source attribution and computes portion nutrients 
   assert.equal(item.foodPriceVnd, 24000);
   assert.equal(item.mealSource, 'eat_out');
   assert.equal(item.createdAt, '2026-11-24T06:00:00.000Z');
+});
+
+test('user-confirmed label input is normalized, source-attributed, and calculated from its printed basis on the server', () => {
+  const { foodId, ...entryFields } = input;
+  const labelInput = normalizeAccountMealEntryInput({ ...entryFields, portion: { amount: 60, unit: 'g' }, nutritionLabel });
+  const labelFood = createUserLabelFood(labelInput.nutritionLabel);
+  const item = createAccountMealEntry(labelInput, labelFood, 'entry-label');
+
+  assert.match(item.foodId, /^user-label:[a-f0-9]{64}$/);
+  assert.equal(item.foodName, 'Crispy Rice');
+  assert.equal(item.nutrients.energyKcal, 200);
+  assert.equal(item.nutrients.proteinG, 4);
+  assert.equal(item.nutrients.sodiumMg, 300);
+  assert.equal(item.source.id, 'user-entered-label');
+  assert.equal(item.foodSnapshot.ingredients, 'Rice flour, salt');
+  assert.equal(item.foodSnapshot.netWeightG, 120);
+  assert.equal(item.foodSnapshot.labelNutrition.basis.amount, 30);
+  assert.equal(item.catalogVersion, 'user-entered-label-v1');
+});
+
+test('user-confirmed label input rejects invalid weights, unsupported nutrients, and client totals', () => {
+  const { foodId, ...entryFields } = input;
+  const candidate = { ...entryFields, nutritionLabel };
+  assert.throws(() => normalizeAccountMealEntryInput({ ...candidate, nutritionLabel: { ...nutritionLabel, netWeightG: 5001 } }), error => error.code === 'VALIDATION_ERROR');
+  assert.throws(() => normalizeAccountMealEntryInput({ ...candidate, nutritionLabel: { ...nutritionLabel, basisAmountG: 0 } }), error => error.code === 'VALIDATION_ERROR');
+  assert.throws(() => normalizeAccountMealEntryInput({ ...candidate, nutritionLabel: { ...nutritionLabel, nutrients: { ...nutritionLabel.nutrients, addedSugarG: 5 } } }), error => error.code === 'VALIDATION_ERROR');
+  assert.throws(() => normalizeAccountMealEntryInput({ ...candidate, nutritionLabel: { ...nutritionLabel, nutrients: { ...nutritionLabel.nutrients, energyKcal: null } } }), error => error.code === 'VALIDATION_ERROR');
+  assert.throws(() => normalizeAccountMealEntryInput({ ...candidate, nutrients: { energyKcal: 999 } }), error => error.code === 'VALIDATION_ERROR');
 });
 
 test('entry edits recalculate from the new server source record and ignore any supplied totals', () => {
