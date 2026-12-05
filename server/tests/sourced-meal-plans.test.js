@@ -9,7 +9,6 @@ test('does not query a provider or create a plan while the Institute catalog is 
   let calls = 0;
   const result = await createSourcedMealPlan({
     foods: [],
-    mealTemplates: [],
     catalog: { version: 'vietnam-nin-pending-v1', status: 'pending', sources: [] },
     profile,
     foodSource: {
@@ -33,7 +32,6 @@ test('development snapshot planner generates feasible Vietnamese plans while kee
 
   const balanced = await createSourcedMealPlan({
     foods: [],
-    mealTemplates: [],
     catalog: { version: 'vietnam-nin-pending-v1', status: 'pending', sources: [] },
     profile,
     snapshotPlanner,
@@ -47,6 +45,18 @@ test('development snapshot planner generates feasible Vietnamese plans while kee
   assert.equal(balanced.metadata.environmentScope, 'development-and-test-only');
   assert.ok(balanced.plan.every(meal => meal.portions.every(portion => portion.foodId.startsWith('vietnam-nin:'))));
   assert.ok(balanced.plan.every(meal => Number.isFinite(meal.preparationTimeMinutes) && meal.instructions.length > 0));
+  const foodById = new Map(snapshotPlanner.foods.map(food => [food.id, food]));
+  for (const meal of balanced.plan) {
+    assert.equal(meal.name, meal.portions.map(portion => portion.food).join(' · '));
+    for (const nutrient of ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg']) {
+      const expected = meal.portions.reduce((total, portion) =>
+        total + foodById.get(portion.foodId).per100g[nutrient] * portion.grams / 100, 0);
+      assert.equal(meal.nutrients[nutrient], Math.round(expected * 10) / 10);
+    }
+    const expectedCost = meal.portions.reduce((total, portion) =>
+      total + foodById.get(portion.foodId).price.valueVndPer100g * portion.grams / 100, 0);
+    assert.equal(meal.estimatedCostVnd, Math.round(expectedCost));
+  }
   assert.ok(balanced.plan.every(meal => meal.price?.status === 'estimated'
     && meal.price.budgetEligible === true
     && meal.priceEstimateType === 'category-range-midpoint'
@@ -111,7 +121,7 @@ test('development snapshot planner generates feasible Vietnamese plans while kee
   assert.ok(patientFeasible.dailyTotals.sodiumMg <= 1100);
 
   const patientImpossible = await createSourcedMealPlan({
-    profile: { ...profile, mode: 'patient', hard_limits: { energyKcal: { max: 200, unit: 'kcal' } } },
+    profile: { ...profile, mode: 'patient', hard_limits: { energyKcal: { max: 0, unit: 'kcal' } } },
     snapshotPlanner,
     input: { contractVersion: 1, preferences: '' },
   });

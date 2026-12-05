@@ -9,7 +9,6 @@ function writeCatalogFiles(t, catalog, sources) {
   const dataDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'food-catalog-serving-'));
   t.after(() => fs.rmSync(dataDirectory, { recursive: true, force: true }));
   fs.writeFileSync(path.join(dataDirectory, 'foods.json'), `${JSON.stringify(catalog)}\n`);
-  fs.writeFileSync(path.join(dataDirectory, 'meals.json'), '[]\n');
   fs.writeFileSync(path.join(dataDirectory, 'sources.json'), `${JSON.stringify(sources)}\n`);
   return dataDirectory;
 }

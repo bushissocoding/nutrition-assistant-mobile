@@ -63,7 +63,7 @@ test('exposes the existing API methods with their original v1 paths and payloads
     { path: '/api/v1/me/export', options: { authenticated: true } },
     { path: '/api/v1/me', options: { method: 'DELETE', authenticated: true } },
     { path: '/api/v1/me/meal-plans?limit=10&offset=20', options: { authenticated: true } },
-    { path: '/api/v1/me/meal-plans', options: { method: 'POST', authenticated: true, headers: { 'Idempotency-Key': 'plan-intent-0001' }, body: JSON.stringify({ contractVersion: 1, preferences: 'rice' }) } },
+    { path: '/api/v1/me/meal-plans', options: { method: 'POST', authenticated: true, timeoutMs: 60000, headers: { 'Idempotency-Key': 'plan-intent-0001' }, body: JSON.stringify({ contractVersion: 1, preferences: 'rice' }) } },
   ]);
 });
 

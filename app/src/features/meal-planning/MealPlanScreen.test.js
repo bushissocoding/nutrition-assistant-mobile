@@ -38,7 +38,7 @@ const generatedPlan = {
   ],
   dailyTotals: { energyKcal: 430, proteinG: 12.7, carbohydrateG: 73.2, fatG: 8.3, fiberG: 5.5 },
   limitations: ['Gợi ý demo; không phải tư vấn điều trị.'],
-  metadata: { catalogVersion: 'catalog-1', algorithmVersion: 'meal-planner-v3' },
+  metadata: { catalogVersion: 'catalog-1', algorithmVersion: 'meal-planner-milp-v1' },
 };
 const persistedPlan = {
   ...generatedPlan,
@@ -81,15 +81,15 @@ test('matches the meal reference and opens the food detail layout', async () => 
   expect(screen.getByRole('button', { name: 'Tuần này' }).props.accessibilityState.selected).toBe(true);
   expect(screen.getByText('Trứng và bánh mì')).toBeTruthy();
   expect(screen.getByText('Tô salad')).toBeTruthy();
-  expect(screen.getByText('Calories Tracker')).toBeTruthy();
-  expect(screen.getByText('Macronutrient tracking')).toBeTruthy();
-  expect(screen.getByText('Protein')).toBeTruthy();
+  expect(screen.getByText('Tổng quan dinh dưỡng')).toBeTruthy();
+  expect(screen.getByText('Dưỡng chất chính')).toBeTruthy();
+  expect(screen.getByText('Chất đạm')).toBeTruthy();
   expect(screen.getByText('43 g')).toBeTruthy();
-  expect(screen.getByText('Lipid')).toBeTruthy();
+  expect(screen.getByText('Chất béo')).toBeTruthy();
   expect(screen.getByText('41 g')).toBeTruthy();
   expect(screen.getByText('Chất xơ')).toBeTruthy();
   expect(screen.getByText('5 g')).toBeTruthy();
-  expect(screen.getByText('Glucid')).toBeTruthy();
+  expect(screen.getByText('Tinh bột')).toBeTruthy();
   expect(screen.getByText('115 g')).toBeTruthy();
   expect(screen.queryByText('Thực đơn mẫu minh họa')).toBeNull();
   expect(screen.queryByText(/Các thanh chỉ dùng mốc/)).toBeNull();
@@ -337,6 +337,29 @@ test('creates a plan through the API and replaces the local example only after i
   );
   const todayKey = toDateKey(new Date());
   await waitFor(() => expect(onWeeklyMenusChange.mock.calls.some(([menus]) => menus?.[todayKey]?.savedPlan?.id === 'saved-plan-1')).toBe(true));
+});
+
+test('uses API-provided nutrient goals for generated plan progress bars', async () => {
+  const planWithGoals = {
+    ...generatedPlan,
+    goals: {
+      energyKcal: { min: 1500, max: 2100 },
+      proteinG: { min: 50, max: 85 },
+      carbohydrateG: { min: 180, max: 260 },
+      fatG: { min: 40, max: 70 },
+      fiberG: { min: 25, max: 32 },
+    },
+  };
+  api.getMyMealPlans.mockResolvedValue({
+    items: [{ ...persistedPlan.savedPlan, plan: planWithGoals }],
+  });
+  const screen = render(<MealPlanScreen profile={profile} />);
+
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Xem công thức Cơm trứng và bắp cải' })).toBeTruthy());
+
+  expect(screen.getByLabelText('Tổng năng lượng, mốc từ API').props.accessibilityValue.max).toBe(2100);
+  expect(screen.getByLabelText('Chất đạm, mốc từ API').props.accessibilityValue.max).toBe(85);
+  expect(screen.queryByLabelText(/mốc minh họa/)).toBeNull();
 });
 
 test('converts the saved monthly budget to a daily plan cap', async () => {

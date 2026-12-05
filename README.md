@@ -8,7 +8,7 @@ Expo mobile app + Node.js/Express API. The `codex/app-100-percent` branch contai
 - `app/src/` — feature-first mobile app: app shell, Supabase identity, assessment/consent, nutrition, diary/grocery, care/payment, chat, notifications, settings, personalization and medical records.
 - `server/server.js` — Express API entry point.
 - `server/src/` — authenticated account APIs, repositories, request middleware, catalog validation, domain services and provider adapters.
-- `server/data/` — versioned demonstration catalog, source/license registry, meal templates and a synthetic import-only fixture.
+- `server/data/` — versioned demonstration catalog, source/license registry and a synthetic import-only fixture.
 - `server/scripts/import-food-catalog.js` — deterministic catalog validation/import and change-report CLI; it does not fetch or scrape sources.
 - `server/tests/` — deterministic unit tests for nutrition and meal-planning logic; `server/server.test.js` contains API smoke tests.
 - [`CAPABILITY-MAP.md`](CAPABILITY-MAP.md) — cross-issue module boundaries and implementation dependencies for GitHub issues #1–#5.

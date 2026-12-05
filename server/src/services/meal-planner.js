@@ -1,7 +1,12 @@
 const { acceptedEvidence, assessFoodAllergens, canonicalizeAllergen } = require('./allergen-evidence');
+const loadHighs = require('highs');
 
-const ALGORITHM_VERSION = 'meal-planner-v3';
-const PORTION_SCALES = [0.75, 1, 1.25];
+const ALGORITHM_VERSION = 'meal-planner-milp-v1';
+const MEAL_SLOTS = ['Bữa sáng', 'Bữa trưa', 'Bữa tối'];
+const MIN_PORTION_GRAMS = 20;
+const MAX_PORTION_GRAMS = 500;
+const MAX_PORTIONS_PER_MEAL = 5;
+const MAX_PORTIONS_PER_DAY = 12;
 const NUTRIENTS = {
   energyKcal: { unit: 'kcal', maximum: 100000 },
   proteinG: { unit: 'g', maximum: 10000 },
@@ -30,6 +35,12 @@ const ALLOWED_REQUEST_FIELDS = new Set([
   'contractVersion', 'budgetVnd', 'allergies', 'excludedFoodIds', 'preferences', 'dietaryVariety', 'targets', 'hardLimits'
 ]);
 const DIETARY_VARIETY_VALUES = new Set(['simple', 'balanced', 'varied']);
+let highsPromise;
+
+function getHighs() {
+  if (!highsPromise) highsPromise = loadHighs();
+  return highsPromise;
+}
 
 function round(value) {
   return Math.round((value + Number.EPSILON) * 10) / 10;
@@ -213,57 +224,46 @@ function nutritionProvenance(food, sources) {
   };
 }
 
-function templateProvenance(template, sources) {
-  const reference = registeredProvenance(template?.provenance, sources);
-  if (!reference || typeof template.version !== 'string' || !template.version.trim()) return null;
-  return { templateVersion: template.version, ...reference };
-}
-
-function templatePrice(template, sources, catalog) {
-  const price = template?.price;
+function foodPrice(food, sources, catalog) {
+  const price = food?.price;
   const provenance = registeredProvenance(price?.provenance, sources);
   const source = provenance && sources.find(item => item.id === provenance.sourceId);
-  const usableSource = (source?.kind === 'external' && source.rights?.redistributionStatus === 'permitted')
-    || (catalog.status === 'synthetic-fixture' && source?.kind === 'synthetic-fixture');
-  const traceableRecord = typeof provenance?.sourceRecordId === 'string' && provenance.sourceRecordId.trim() && !/unknown|not-recorded|uncaptured/i.test(provenance.edition);
-  if (price?.status === 'estimate') {
-    const isPrototypePrice = catalog.status === 'development-snapshot'
+  const traceableRecord = typeof provenance?.sourceRecordId === 'string'
+    && provenance.sourceRecordId.trim()
+    && !/unknown|not-recorded|uncaptured/i.test(provenance.edition);
+  const validShape = price?.unit === 'VND'
+    && price.basis === '100g'
+    && Number.isSafeInteger(price.valueVndPer100g)
+    && price.valueVndPer100g >= 0
+    && typeof price.version === 'string'
+    && price.version.trim()
+    && provenance
+    && traceableRecord;
+  if (price?.status === 'estimated') {
+    const demoEstimate = catalog?.status === 'development-snapshot'
       && catalog.environmentScope === 'development-and-test-only'
       && price.budgetEligible === true
       && price.estimateType === 'category-range-midpoint'
       && source?.kind === 'internal'
-      && source.id === 'project-price-estimates'
-      && Array.isArray(price.components)
-      && price.components.length === template.items?.length
-      && price.components.every(component => component
-        && typeof component.priceId === 'string' && component.priceId.startsWith('price-estimate-')
-        && template.items.some(item => item.foodId === component.foodId && item.grams === component.amount)
-        && component.packageAmount === 100 && component.packageBaseUnit === 'g' && component.unit === 'g'
-        && Number.isSafeInteger(component.lowVnd) && Number.isSafeInteger(component.midpointVnd)
-        && Number.isSafeInteger(component.highVnd) && component.highVnd >= component.lowVnd
-        && component.midpointVnd === Math.round((component.lowVnd + component.highVnd) / 2))
-      && Number.isSafeInteger(price.amountVnd)
-      && price.amountVnd === Math.round(price.components.reduce((total, component) => total + component.midpointVnd * component.amount / component.packageAmount, 0));
-    if (!isPrototypePrice || price.unit !== 'VND' || price.basis !== 'template-1x'
-      || typeof price.version !== 'string' || !price.version.trim() || !provenance || !traceableRecord) {
-      return { value: null, unit: 'VND', status: 'missing', reason: 'Giá midpoint chưa có nguồn, đơn vị hoặc phiên bản hợp lệ.' };
-    }
+      && source.id === 'project-price-estimates';
+    if (!validShape || !demoEstimate) return { value: null, unit: 'VND', status: 'missing', reason: 'Giá ước tính không có nguồn, đơn vị hoặc phiên bản hợp lệ.' };
     return {
-      value: price.amountVnd,
+      value: price.valueVndPer100g,
       unit: 'VND',
       status: 'estimated',
-      basis: price.basis,
+      basis: '100g',
       version: price.version,
       estimateType: price.estimateType,
       budgetEligible: true,
-      components: price.components,
       provenance,
     };
   }
-  if (!price || price.status !== 'reported' || !Number.isSafeInteger(price.amountVnd) || price.amountVnd < 0 || price.unit !== 'VND' || price.basis !== 'template-1x' || typeof price.version !== 'string' || !price.version.trim() || !provenance || !usableSource || !traceableRecord) {
+  const usableSource = (source?.kind === 'external' && source.rights?.redistributionStatus === 'permitted')
+    || (catalog?.status === 'synthetic-fixture' && source?.kind === 'synthetic-fixture');
+  if (!validShape || price.status !== 'reported' || !usableSource) {
     return { value: null, unit: 'VND', status: 'missing', reason: 'Chưa có giá có nguồn và phiên bản để đánh giá chi phí.' };
   }
-  return { value: price.amountVnd, unit: 'VND', status: 'reported', basis: price.basis, version: price.version, provenance };
+  return { value: price.valueVndPer100g, unit: 'VND', status: 'reported', basis: '100g', version: price.version, provenance };
 }
 
 function emptyTotals() {
@@ -300,7 +300,7 @@ function targetPenalty(totals, targets) {
     if (range.min !== undefined && totals[key] < range.min) score += ((range.min - totals[key]) / Math.max(range.min, 1)) ** 2;
     if (range.max !== undefined && totals[key] > range.max) score += ((totals[key] - range.max) / Math.max(range.max, 1)) ** 2;
   }
-  return round(score);
+  return Math.round(score * 1000000) / 1000000;
 }
 
 function preferenceMatches(meals, preferences) {
@@ -321,32 +321,156 @@ function dietaryVarietyPenalty(meals, dietaryVariety) {
   return Math.abs(diversity.unique - Math.ceil(diversity.total * 0.65));
 }
 
-function makeMeal(template, scale, foodById, sources, catalog) {
-  const templateSource = templateProvenance(template, sources);
-  if (!templateSource) return { unavailableCode: 'MEAL_TEMPLATE_PROVENANCE_UNAVAILABLE' };
+function lpNumber(value) {
+  return Number(value.toPrecision(12)).toString();
+}
+
+function lpExpression(terms) {
+  const nonzero = terms.filter(term => Number.isFinite(term.coefficient) && term.coefficient !== 0);
+  if (!nonzero.length) return '0';
+  return nonzero.map((term, index) => {
+    const sign = term.coefficient < 0 ? '-' : '+';
+    const coefficient = lpNumber(Math.abs(term.coefficient));
+    return `${index === 0 && sign === '+' ? '' : `${sign} `}${coefficient} ${term.name}`;
+  }).join(' ');
+}
+
+function addConstraint(lines, name, terms, operator, bound) {
+  lines.push(` ${name}: ${lpExpression(terms)} ${operator} ${lpNumber(bound)}`);
+}
+
+function buildMilp({ foods, request, goals, prices, includeHardLimits = true, includeBudget = true, objectiveMode = 'targets' }) {
+  const objective = [];
+  const constraints = [];
+  const integerVariables = [];
+  const binaryVariables = [];
+  const preferenceWords = normalizeLabel(request.preferences).split(/[\s,;.]+/).filter(word => word.length > 1);
+  const selectionPenalty = request.dietaryVariety === 'simple' ? 0.5 : request.dietaryVariety === 'varied' ? 0.02 : 0.1;
+
+  foods.forEach((food, foodIndex) => {
+    const normalizedFoodName = normalizeLabel([food.name, ...(food.aliases || [])].join(' '));
+    const matchedWords = preferenceWords.filter(word => normalizedFoodName.includes(word)).length;
+    const price = prices.get(food.id);
+    MEAL_SLOTS.forEach((_slot, mealIndex) => {
+      const portion = `g_${foodIndex}_${mealIndex}`;
+      const selected = `y_${foodIndex}_${mealIndex}`;
+      integerVariables.push(portion);
+      binaryVariables.push(selected);
+      objective.push({ name: selected, coefficient: objectiveMode === 'cost'
+        ? 0.000001
+        : objectiveMode === 'feasibility'
+          ? 0.000001 + foodIndex * 0.000000001
+          : selectionPenalty - matchedWords * 0.02 + foodIndex * 0.000001 });
+      if (objectiveMode === 'cost' && price) objective.push({ name: portion, coefficient: price.value / 100 });
+      addConstraint(constraints, `portion_min_${foodIndex}_${mealIndex}`, [
+        { name: portion, coefficient: 1 }, { name: selected, coefficient: -MIN_PORTION_GRAMS }
+      ], '>=', 0);
+      addConstraint(constraints, `portion_max_${foodIndex}_${mealIndex}`, [
+        { name: portion, coefficient: 1 }, { name: selected, coefficient: -MAX_PORTION_GRAMS }
+      ], '<=', 0);
+    });
+  });
+
+  for (let mealIndex = 0; mealIndex < MEAL_SLOTS.length; mealIndex += 1) {
+    const selected = foods.map((_food, foodIndex) => ({ name: `y_${foodIndex}_${mealIndex}`, coefficient: 1 }));
+    addConstraint(constraints, `meal_min_${mealIndex}`, selected, '>=', 1);
+    addConstraint(constraints, `meal_max_${mealIndex}`, selected, '<=', MAX_PORTIONS_PER_MEAL);
+  }
+  addConstraint(constraints, 'day_max_portions', binaryVariables.map(name => ({ name, coefficient: 1 })), '<=', MAX_PORTIONS_PER_DAY);
+
+  for (const nutrient of NUTRIENT_KEYS) {
+    const nutrientTerms = foods.flatMap((food, foodIndex) => MEAL_SLOTS.map((_slot, mealIndex) => ({
+      name: `g_${foodIndex}_${mealIndex}`,
+      coefficient: food.per100g[nutrient] / 100,
+    })));
+    if (includeHardLimits) {
+      const hardRange = request.hardLimits[nutrient];
+      if (hardRange?.min !== undefined) addConstraint(constraints, `hard_min_${nutrient}`, nutrientTerms, '>=', hardRange.min);
+      if (hardRange?.max !== undefined) addConstraint(constraints, `hard_max_${nutrient}`, nutrientTerms, '<=', hardRange.max);
+    }
+    if (objectiveMode !== 'targets' && objectiveMode !== 'feasibility') continue;
+    const target = goals[nutrient];
+    if (target.min !== undefined) {
+      const deviation = `target_under_${nutrient}`;
+      objective.push({ name: deviation, coefficient: 1000 / Math.max(target.min, 1) });
+      addConstraint(constraints, `target_min_${nutrient}`, [...nutrientTerms, { name: deviation, coefficient: 1 }], '>=', target.min);
+    }
+    if (target.max !== undefined) {
+      const deviation = `target_over_${nutrient}`;
+      objective.push({ name: deviation, coefficient: 1000 / Math.max(target.max, 1) });
+      addConstraint(constraints, `target_max_${nutrient}`, [...nutrientTerms, { name: deviation, coefficient: -1 }], '<=', target.max);
+    }
+  }
+
+  if (includeBudget && request.budgetVnd !== undefined) {
+    const budgetTerms = foods.flatMap((food, foodIndex) => MEAL_SLOTS.map((_slot, mealIndex) => ({
+      name: `g_${foodIndex}_${mealIndex}`,
+      coefficient: prices.get(food.id).value / 100,
+    })));
+    addConstraint(constraints, 'daily_budget', budgetTerms, '<=', request.budgetVnd);
+  }
+
+  const lines = [
+    'Minimize',
+    ` objective: ${lpExpression(objective)}`,
+    'Subject To',
+    ...constraints,
+    'Generals',
+    ...integerVariables.map(name => ` ${name}`),
+    'Binary',
+    ...binaryVariables.map(name => ` ${name}`),
+    'End',
+  ];
+  return lines.join('\n');
+}
+
+async function solveMilp(options) {
+  const highs = await getHighs();
+  const result = highs.solve(buildMilp(options), {
+    output_flag: false,
+    time_limit: 15,
+    mip_rel_gap: options.objectiveMode === 'feasibility' ? 0.05 : 0,
+  });
+  return { status: result.Status, result };
+}
+
+function makeMeal(slot, selectedFoods, foodById, prices, sources, catalog, optimizationMode) {
   const nutrientUnits = catalog.nutrientUnits || Object.fromEntries(Object.entries(NUTRIENTS).map(([key, value]) => [key, value.unit]));
   const portions = [];
-  for (const item of template.items) {
+  for (const item of selectedFoods) {
     const food = foodById.get(item.foodId);
-    if (!food || !Number.isFinite(item.grams) || item.grams <= 0 || item.grams > 5000) return { unavailableCode: 'MEAL_TEMPLATE_INVALID' };
+    if (!food || !Number.isSafeInteger(item.grams) || item.grams < MIN_PORTION_GRAMS || item.grams > MAX_PORTION_GRAMS) return { unavailableCode: 'PLANNER_SOLUTION_INVALID' };
     if (NUTRIENT_KEYS.some(key => !Number.isFinite(food.per100g?.[key]))) return { unavailableCode: 'NUTRIENT_DATA_UNAVAILABLE' };
-    if (!Array.isArray(food.allergens)) return { unavailableCode: 'ALLERGEN_DATA_UNAVAILABLE' };
     const provenance = nutritionProvenance(food, sources);
     if (!provenance) return { unavailableCode: 'NUTRIENT_PROVENANCE_UNAVAILABLE' };
     provenance.catalogVersion = catalog.version;
     portions.push({
       foodId: food.id,
       food: food.name,
-      grams: round(item.grams * scale),
+      grams: item.grams,
       unit: 'g',
       household: provenance.servingSource ? food.serving?.household || null : null,
       aliases: food.aliases || [],
-      allergens: food.allergens,
+      allergens: food.allergens || [],
       provenance
     });
   }
-  const price = templatePrice(template, sources, catalog);
-  const mealPrice = price.value === null ? { ...price } : { ...price, value: roundVnd(price.value * scale), basis: 'scaled-template-portion' };
+  const mealPriceItems = selectedFoods.map(item => ({ item, price: prices.get(item.foodId) }));
+  const hasCompletePrice = mealPriceItems.every(entry => entry.price?.value !== null && entry.price?.value !== undefined);
+  const estimated = mealPriceItems.some(entry => entry.price?.status === 'estimated');
+  const cost = hasCompletePrice
+    ? roundVnd(mealPriceItems.reduce((total, entry) => total + entry.price.value * entry.item.grams / 100, 0))
+    : null;
+  const mealPrice = hasCompletePrice
+    ? {
+      value: cost,
+      unit: 'VND',
+      status: estimated ? 'estimated' : 'reported',
+      basis: 'selected-portions',
+      ...(estimated ? { estimateType: 'category-range-midpoint', budgetEligible: true } : {}),
+      provenance: mealPriceItems.map(({ price }) => price.provenance),
+    }
+    : { value: null, unit: 'VND', status: 'missing', reason: 'Chưa có giá có nguồn và phiên bản cho tất cả thực phẩm trong bữa.' };
   const sourceRefs = portions.map(portion => ({ foodId: portion.foodId, ...portion.provenance }));
   const warnings = [];
   if (mealPrice.status === 'missing') warnings.push({ code: 'PRICE_DATA_UNAVAILABLE', message: mealPrice.reason });
@@ -359,28 +483,26 @@ function makeMeal(template, scale, foodById, sources, catalog) {
   }
   const provenanceWarnings = warnings.map(warning => warning.code);
   return {
-    meal: {
-      id: template.id,
-      slot: template.slot,
-      name: template.name,
-      instructions: Array.isArray(template.instructions) ? template.instructions : [],
-      portions: portions.map(({ aliases, allergens, ...portion }) => portion),
-      nutrients: totalsForPortions(portions, foodById),
-      nutrientUnits,
-      estimatedCostVnd: mealPrice.value,
-      ...(mealPrice.status === 'estimated' ? { priceEstimateType: mealPrice.estimateType } : {}),
-      price: mealPrice,
-      explanation: `Được chọn trong kế hoạch hoàn chỉnh có điểm lệch mục tiêu thấp nhất sau khi áp dụng dị ứng và giới hạn cứng; thành phần được tính theo khẩu phần gram đã hiển thị.`,
-      warnings,
-      provenance: { catalogVersion: catalog.version, template: templateSource, foods: sourceRefs },
-      selectionReasons: [
-        { code: 'COMPLETE_MEAL_SLOT', message: `Đáp ứng vị trí ${template.slot} trong kế hoạch hoàn chỉnh.` },
-        { code: 'HARD_CONSTRAINTS_APPLIED', message: 'Không vi phạm dị ứng, thực phẩm loại trừ hoặc hardLimits đã gửi.' },
-        ...(provenanceWarnings.length ? [{ code: 'SOURCE_LIMITATIONS', message: 'Xem cảnh báo nguồn và phiên bản của bữa ăn.' }] : [])
-      ]
-    },
+    id: `milp-${MEAL_SLOTS.indexOf(slot) + 1}`,
+    slot,
+    name: portions.map(portion => portion.food).join(' · '),
+    instructions: [],
+    portions: portions.map(({ aliases, allergens, ...portion }) => portion),
+    nutrients: totalsForPortions(portions, foodById),
+    nutrientUnits,
+    estimatedCostVnd: mealPrice.value,
+    ...(mealPrice.status === 'estimated' ? { priceEstimateType: mealPrice.estimateType } : {}),
     price: mealPrice,
-    scoreScale: scale
+    explanation: 'Thực phẩm và khẩu phần được chọn trực tiếp bằng tối ưu hóa MILP từ giá trị dinh dưỡng trong catalog; kết quả không phải hướng dẫn điều trị.',
+    warnings,
+    provenance: { catalogVersion: catalog.version, foods: sourceRefs },
+    selectionReasons: [
+      optimizationMode === 'targets'
+        ? { code: 'MILP_OPTIMAL_SELECTION', message: `Solver MILP đã tối ưu các khẩu phần gram cho ${slot}.` }
+        : { code: 'MILP_FEASIBLE_SELECTION', message: `Solver MILP đã tìm được khẩu phần khả thi cho ${slot}; chưa chứng minh tối ưu theo mục tiêu dinh dưỡng.` },
+      { code: 'HARD_CONSTRAINTS_APPLIED', message: 'Dị ứng, thực phẩm loại trừ và hardLimits được giữ như ràng buộc cứng.' },
+      ...(provenanceWarnings.length ? [{ code: 'SOURCE_LIMITATIONS', message: 'Xem cảnh báo nguồn và phiên bản của bữa ăn.' }] : [])
+    ]
   };
 }
 
@@ -419,13 +541,12 @@ function buildBaseResult(request, catalog, blockedFoodIds) {
   };
 }
 
-function generatePlan(input) {
+async function generatePlan(input, { solve = solveMilp } = {}) {
   const foods = Array.isArray(input?.foods) ? input.foods : undefined;
   const rawRequest = input?.request || Object.fromEntries(
     [...ALLOWED_REQUEST_FIELDS].filter(field => Object.hasOwn(input || {}, field)).map(field => [field, input[field]])
   );
   const request = validateMealPlanRequest(rawRequest, { foods });
-  const mealTemplates = input?.mealTemplates;
   const catalog = input?.catalog;
   const sources = Array.isArray(catalog?.sources) ? catalog.sources : [];
   const foodById = new Map((foods || []).filter(food => typeof food?.id === 'string').map(food => [food.id, food]));
@@ -442,113 +563,143 @@ function generatePlan(input) {
   const excludedByAllergenIds = [...new Set([...blockedFoodIds, ...allergenDataUnavailableFoodIds])].sort();
   const base = buildBaseResult(request, catalog, excludedByAllergenIds);
 
-  if (!foods?.length || !Array.isArray(mealTemplates) || mealTemplates.length === 0 || !sources.length || typeof catalog?.version !== 'string' || !catalog.version.trim()) {
-    return unavailableResult(base, 'CATALOG_DATA_UNAVAILABLE', 'Chưa có đầy đủ catalog, công thức hoặc registry nguồn để tạo thực đơn.');
+  if (!foods?.length || !sources.length || typeof catalog?.version !== 'string' || !catalog.version.trim()) {
+    return unavailableResult(base, 'CATALOG_DATA_UNAVAILABLE', 'Chưa có đủ thực phẩm, catalog hoặc registry nguồn để tạo thực đơn.');
   }
   const unsupportedAllergies = request.allergies.filter((allergy, index) => !normalizedAllergies[index]
     || !recognizedAllergens.has(normalizedAllergies[index]));
   if (unsupportedAllergies.length) {
     return unavailableResult(base, 'ALLERGEN_NOT_COVERED', 'Catalog không phân loại được một hoặc nhiều dị ứng đã khai báo; không tạo thực đơn.', unsupportedAllergies.map(allergen => ({ allergen })));
   }
-  const slots = [...new Set(mealTemplates.map(meal => meal?.slot).filter(slot => typeof slot === 'string' && slot.trim()))];
-  if (!slots.length) return unavailableResult(base, 'MEAL_SLOTS_UNAVAILABLE', 'Catalog chưa có vị trí bữa ăn hợp lệ.');
-
-  const diagnostics = [];
-  let optionsBySlot = slots.map(slot => {
-    const options = [];
-    for (const template of mealTemplates.filter(item => item?.slot === slot)) {
-      if (!template || !Array.isArray(template.items) || template.items.length === 0) {
-        diagnostics.push({ slot, code: 'MEAL_TEMPLATE_INVALID' });
-        continue;
-      }
-      if (template.items.some(item => request.excludedFoodIds.includes(item?.foodId) || blockedFoodIds.includes(item?.foodId))) continue;
-      if (request.allergies.length && template.items.some(item => allergenDataUnavailableFoodIds.includes(item?.foodId))) {
-        diagnostics.push({ slot, code: 'ALLERGEN_DATA_UNAVAILABLE' });
-        continue;
-      }
-      for (const scale of PORTION_SCALES) {
-        const candidate = makeMeal(template, scale, foodById, sources, catalog);
-        if (candidate.unavailableCode) diagnostics.push({ slot, code: candidate.unavailableCode });
-        else options.push(candidate);
-      }
-    }
-    return { slot, options };
-  });
-
-  const emptySlots = optionsBySlot.filter(item => item.options.length === 0);
-  if (emptySlots.length) {
-    const dataCodes = new Set(diagnostics.map(item => item.code));
-    const dataUnavailableCode = ['NUTRIENT_DATA_UNAVAILABLE', 'NUTRIENT_PROVENANCE_UNAVAILABLE', 'ALLERGEN_DATA_UNAVAILABLE', 'MEAL_TEMPLATE_PROVENANCE_UNAVAILABLE', 'MEAL_TEMPLATE_INVALID'].find(code => dataCodes.has(code));
-    if (dataUnavailableCode) {
-      const message = dataUnavailableCode === 'ALLERGEN_DATA_UNAVAILABLE'
-        ? 'Catalog chưa có đủ dữ liệu dị ứng hoặc nhiễm chéo cho một hay nhiều món; không tạo thực đơn.'
-        : 'Catalog thiếu dữ liệu thành phần, nguồn hoặc công thức để đánh giá đầy đủ.';
-      return unavailableResult(base, dataUnavailableCode, message, emptySlots.map(item => ({ slot: item.slot })));
-    }
-    return infeasibleResult(base, 'NO_SAFE_MEAL_FOR_SLOT', 'Không có lựa chọn an toàn cho một hoặc nhiều vị trí bữa ăn; không trả thực đơn một phần.', emptySlots.map(item => ({ slot: item.slot })));
+  const invalidNutrition = foods.filter(food => NUTRIENT_KEYS.some(key => !Number.isFinite(food?.per100g?.[key])));
+  const invalidProvenance = foods.filter(food => NUTRIENT_KEYS.every(key => Number.isFinite(food?.per100g?.[key])) && !nutritionProvenance(food, sources));
+  let candidates = foods.filter(food => NUTRIENT_KEYS.every(key => Number.isFinite(food?.per100g?.[key]))
+    && nutritionProvenance(food, sources)
+    && !request.excludedFoodIds.includes(food.id)
+    && !blockedFoodIds.includes(food.id)
+    && !allergenDataUnavailableFoodIds.includes(food.id))
+    .sort((left, right) => left.id.localeCompare(right.id));
+  if (!candidates.length) {
+    if (invalidProvenance.length && invalidProvenance.length === foods.length) return unavailableResult(base, 'NUTRIENT_PROVENANCE_UNAVAILABLE', 'Thực phẩm không có đủ nguồn và phiên bản dinh dưỡng có thể truy vết.');
+    if (invalidNutrition.length && invalidNutrition.length === foods.length) return unavailableResult(base, 'NUTRIENT_DATA_UNAVAILABLE', 'Thực phẩm không có đủ sáu dưỡng chất cần thiết để tối ưu.');
+    return infeasibleResult(base, 'NO_SAFE_MEAL_FOR_SLOT', 'Không còn thực phẩm đủ điều kiện để tạo ba bữa đầy đủ.', MEAL_SLOTS.map(slot => ({ slot })));
   }
 
+  let prices = new Map(candidates.map(food => [food.id, foodPrice(food, sources, catalog)]));
   if (request.budgetVnd !== undefined) {
-    optionsBySlot = optionsBySlot.map(({ slot, options }) => ({ slot, options: options.filter(option => option.price.value !== null) }));
-    const unpricedSlots = optionsBySlot.filter(item => item.options.length === 0);
-    if (unpricedSlots.length) {
-      return unavailableResult(base, 'PRICE_DATA_UNAVAILABLE', 'Chưa có giá có nguồn và phiên bản cho mọi bữa cần xét ngân sách.', unpricedSlots.map(item => ({ slot: item.slot })));
+    candidates = candidates.filter(food => prices.get(food.id)?.value !== null);
+    if (!candidates.length) return unavailableResult(base, 'PRICE_DATA_UNAVAILABLE', 'Chưa có giá có nguồn và phiên bản cho các thực phẩm cần xét ngân sách.');
+    prices = new Map(candidates.map(food => [food.id, prices.get(food.id)]));
+  }
+
+  const runModel = options => solve({
+    foods: candidates,
+    request,
+    goals: base.goals,
+    prices,
+    ...options,
+  });
+  let solved;
+  try {
+    solved = await runModel({ includeHardLimits: true, includeBudget: true });
+  } catch (error) {
+    return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể khởi chạy solver MILP để tạo thực đơn.', [{ reason: error?.message || 'Solver initialization failed.' }]);
+  }
+  let optimizationMode = 'targets';
+  if (solved.status !== 'Optimal' && solved.status !== 'Infeasible') {
+    const incumbent = extractSelection(solved.result, candidates);
+    if (selectionMeetsConstraints(incumbent, candidates, request, prices)) {
+      optimizationMode = 'feasible-incumbent';
+    } else {
+      let feasible;
+      try { feasible = await runModel({ includeHardLimits: true, includeBudget: true, objectiveMode: 'feasibility' }); }
+      catch (error) {
+        return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể tìm phương án khả thi cho thực đơn.', [{ reason: error?.message || 'Feasibility fallback failed.' }]);
+      }
+      const fallbackSelection = extractSelection(feasible.result, candidates);
+      if (feasible.status === 'Infeasible') {
+        solved = feasible;
+      } else if (selectionMeetsConstraints(fallbackSelection, candidates, request, prices)) {
+        solved = feasible;
+        optimizationMode = 'feasibility-fallback';
+      } else {
+        return unavailableResult(base, 'MILP_SOLVER_INCOMPLETE', 'Solver MILP chưa tìm được phương án đầy đủ đáp ứng các giới hạn bắt buộc trong thời hạn chạy.', [{ solverStatus: feasible.status }]);
+      }
     }
   }
 
-  const hardFeasiblePlans = [];
-  const budgetFeasiblePlans = [];
-  function enumerate(index, chosen) {
-    if (index === optionsBySlot.length) {
-      const meals = chosen.map(option => option.meal);
-      const dailyTotals = finishTotals(meals.reduce((totals, meal) => addTotals(totals, meal.nutrients), emptyTotals()));
-      if (!compareLimits(dailyTotals, request.hardLimits)) return;
-      const totalCost = meals.every(meal => Number.isFinite(meal.estimatedCostVnd))
-        ? meals.reduce((total, meal) => total + meal.estimatedCostVnd, 0)
+  if (solved.status === 'Infeasible' && request.budgetVnd !== undefined) {
+    let withoutBudget;
+    try { withoutBudget = await runModel({ includeHardLimits: true, includeBudget: false, objectiveMode: 'feasibility' }); }
+    catch (error) { return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể kiểm tra tính khả thi của ngân sách.', [{ reason: error?.message || 'Solver failed.' }]); }
+    if (withoutBudget.status === 'Optimal') {
+      let minimumCost;
+      try { minimumCost = await runModel({ includeHardLimits: true, includeBudget: false, objectiveMode: 'cost' }); }
+      catch (error) { return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể tính chi phí tối thiểu có nguồn.', [{ reason: error?.message || 'Solver failed.' }]); }
+      const minimumSelection = minimumCost.status === 'Optimal' ? extractSelection(minimumCost.result, candidates) : null;
+      const minimumCostVnd = minimumSelection
+        ? roundVnd(minimumSelection.flat().reduce((total, item) => total + prices.get(item.foodId).value * item.grams / 100, 0))
         : null;
-      const candidate = {
-        meals,
-        dailyTotals,
-        totalCost,
-        score: targetPenalty(dailyTotals, base.goals),
-        preference: preferenceMatches(meals, request.preferences),
-        varietyPenalty: dietaryVarietyPenalty(meals, request.dietaryVariety),
-        stableKey: chosen.map(option => `${option.meal.id}:${option.scoreScale}`).join('|')
-      };
-      hardFeasiblePlans.push(candidate);
-      if (request.budgetVnd === undefined || totalCost <= request.budgetVnd) budgetFeasiblePlans.push(candidate);
-      return;
+      return infeasibleResult(base, 'BUDGET_TOO_LOW', 'Không có tổ hợp đáp ứng đồng thời ngân sách và hardLimits.', [{ budgetVnd: request.budgetVnd, minimumSourcedCostVnd: minimumCostVnd, unit: 'VND' }]);
     }
-    for (const option of optionsBySlot[index].options) enumerate(index + 1, [...chosen, option]);
-  }
-  enumerate(0, []);
-
-  if (!hardFeasiblePlans.length) {
-    return infeasibleResult(base, 'HARD_LIMITS_UNSATISFIABLE', 'Không có tổ hợp đầy đủ nào đáp ứng mọi hardLimits đã gửi.', Object.entries(request.hardLimits).map(([nutrient, range]) => ({ nutrient, ...range })));
-  }
-  if (!budgetFeasiblePlans.length) {
-    const minimumSourcedCost = Math.min(...hardFeasiblePlans.map(plan => plan.totalCost));
-    return infeasibleResult(base, 'BUDGET_TOO_LOW', 'Không có tổ hợp đáp ứng đồng thời ngân sách và hardLimits.', [{ budgetVnd: request.budgetVnd, minimumSourcedCostVnd: minimumSourcedCost, unit: 'VND' }]);
+    if (withoutBudget.status !== 'Infeasible') {
+      return unavailableResult(base, 'MILP_SOLVER_INCOMPLETE', 'Solver MILP chưa xác minh được tính khả thi khi bỏ giới hạn ngân sách.', [{ solverStatus: withoutBudget.status }]);
+    }
   }
 
-  budgetFeasiblePlans.sort((left, right) =>
-    left.score - right.score ||
-    right.preference.matched.length - left.preference.matched.length ||
-    left.varietyPenalty - right.varietyPenalty ||
-    (left.totalCost ?? Number.MAX_SAFE_INTEGER) - (right.totalCost ?? Number.MAX_SAFE_INTEGER) ||
-    (left.stableKey < right.stableKey ? -1 : left.stableKey > right.stableKey ? 1 : 0));
-  const best = budgetFeasiblePlans[0];
+  if (solved.status === 'Infeasible') {
+    if (Object.keys(request.hardLimits).length) {
+      let withoutHardLimits;
+      try { withoutHardLimits = await runModel({ includeHardLimits: false, includeBudget: false, objectiveMode: 'feasibility' }); }
+      catch (error) { return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể xác minh tính khả thi của hardLimits.', [{ reason: error?.message || 'Solver failed.' }]); }
+      if (withoutHardLimits.status === 'Optimal') {
+        return infeasibleResult(base, 'HARD_LIMITS_UNSATISFIABLE', 'Không có tổ hợp thực phẩm và khẩu phần nào đáp ứng mọi hardLimits đã gửi.', Object.entries(request.hardLimits).map(([nutrient, range]) => ({ nutrient, ...range })));
+      }
+      if (withoutHardLimits.status !== 'Infeasible') {
+        return unavailableResult(base, 'MILP_SOLVER_INCOMPLETE', 'Solver MILP chưa xác minh được tính khả thi khi bỏ hardLimits.', [{ solverStatus: withoutHardLimits.status }]);
+      }
+    }
+    return infeasibleResult(base, 'NO_SAFE_MEAL_FOR_SLOT', 'Không có phương án MILP đầy đủ đáp ứng các điều kiện bắt buộc; không trả thực đơn một phần.', MEAL_SLOTS.map(slot => ({ slot })));
+  }
+  if (solved.status !== 'Optimal' && optimizationMode === 'targets') {
+    return unavailableResult(base, 'MILP_SOLVER_INCOMPLETE', 'Solver MILP chưa chứng minh được phương án tối ưu trong thời hạn chạy; chưa trả kế hoạch.', [{ solverStatus: solved.status }]);
+  }
+
+  const selectedByMeal = extractSelection(solved.result, candidates);
+  if (!selectionMeetsConstraints(selectedByMeal, candidates, request, prices)) {
+    return unavailableResult(base, 'MILP_SOLUTION_INVALID', 'Solver MILP trả về nghiệm không đầy đủ; không tạo kế hoạch một phần.');
+  }
+  const candidateById = new Map(candidates.map(food => [food.id, food]));
+  const meals = MEAL_SLOTS.map((slot, mealIndex) => makeMeal(slot, selectedByMeal[mealIndex], candidateById, prices, sources, catalog, optimizationMode));
+  if (meals.some(meal => meal.unavailableCode)) return unavailableResult(base, 'MILP_SOLUTION_INVALID', 'Nghiệm MILP có thực phẩm không đủ dữ liệu nguồn hoặc dinh dưỡng.');
+  const dailyTotals = finishTotals(meals.reduce((totals, meal) => addTotals(totals, meal.nutrients), emptyTotals()));
+  if (!compareLimits(dailyTotals, request.hardLimits)) return unavailableResult(base, 'MILP_SOLUTION_INVALID', 'Nghiệm MILP không vượt qua bước xác nhận lại hardLimits.');
+  const preference = preferenceMatches(meals, request.preferences);
+  const score = targetPenalty(dailyTotals, base.goals);
+  const allSelectedFoodsPriced = selectedByMeal.flat().every(item => Number.isFinite(prices.get(item.foodId)?.value));
+  const totalCost = allSelectedFoodsPriced
+    ? roundVnd(selectedByMeal.flat().reduce((total, item) => total + prices.get(item.foodId).value * item.grams / 100, 0))
+    : null;
+  if (request.budgetVnd !== undefined && (totalCost === null || totalCost > request.budgetVnd)) {
+    return unavailableResult(base, 'MILP_SOLUTION_INVALID', 'Nghiệm MILP không vượt qua bước xác nhận lại ngân sách.');
+  }
   const warnings = [];
-  const missingPrice = best.meals.some(meal => meal.estimatedCostVnd === null);
+  if (optimizationMode !== 'targets') {
+    warnings.push({
+      code: 'TARGET_OPTIMIZATION_INCOMPLETE',
+      message: 'Phương án đáp ứng các giới hạn bắt buộc nhưng solver chưa chứng minh tối ưu theo mục tiêu dinh dưỡng.',
+    });
+  }
+  const missingPrice = meals.some(meal => meal.estimatedCostVnd === null);
   if (missingPrice) warnings.push({ code: 'PRICE_DATA_UNAVAILABLE', message: 'Chi phí chưa thể ước tính do chưa có nguồn giá; không áp dụng ngân sách.' });
-  if (best.meals.some(meal => meal.warnings.some(warning => warning.code === 'NUTRIENT_SOURCE_LIMITATION'))) {
+  if (meals.some(meal => meal.warnings.some(warning => warning.code === 'NUTRIENT_SOURCE_LIMITATION'))) {
     warnings.push({ code: 'NUTRIENT_SOURCE_LIMITATION', message: 'Một số nguồn dinh dưỡng chưa có mã bản ghi/bản phát hành truy hồi được hoặc chưa được xác minh.' });
   }
-  if (best.meals.some(meal => meal.price.status === 'estimated')) {
+  if (meals.some(meal => meal.price.status === 'estimated')) {
     warnings.push({ code: 'BUDGET_USES_ESTIMATES', message: 'Chi phí và giới hạn ngân sách dùng midpoint của các khoảng giá ước tính theo từng thực phẩm; đây không phải báo giá hiện tại.' });
   }
   for (const [nutrient, range] of Object.entries(base.goals)) {
-    const actual = best.dailyTotals[nutrient];
+    const actual = dailyTotals[nutrient];
     if ((range.min !== undefined && actual < range.min) || (range.max !== undefined && actual > range.max)) {
       warnings.push({
         code: 'SOFT_TARGET_UNMET', nutrient, unit: range.unit,
@@ -557,30 +708,78 @@ function generatePlan(input) {
       });
     }
   }
-  if (best.preference.words.length && best.preference.matched.length < best.preference.words.length) {
-    const unmet = best.preference.words.filter(word => !best.preference.matched.includes(word));
+  if (preference.words.length && preference.matched.length < preference.words.length) {
+    const unmet = preference.words.filter(word => !preference.matched.includes(word));
     warnings.push({ code: 'PREFERENCE_UNMET', message: `Không thể áp dụng đầy đủ sở thích: ${unmet.join(', ')}.` });
   }
-  const plan = best.meals.map(meal => ({
+  const plan = meals.map(meal => ({
     ...meal,
     warnings: [...meal.warnings, ...warnings.filter(warning => ['SOFT_TARGET_UNMET', 'PREFERENCE_UNMET'].includes(warning.code))]
   }));
   const groceryTotals = new Map();
   for (const meal of plan) for (const portion of meal.portions) groceryTotals.set(portion.foodId, (groceryTotals.get(portion.foodId) || 0) + portion.grams);
-  const grocery = [...groceryTotals.entries()].map(([foodId, grams]) => ({ foodId, name: foodById.get(foodId).name, grams: round(grams), unit: 'g' }));
+  const grocery = [...groceryTotals.entries()].map(([foodId, grams]) => ({ foodId, name: candidateById.get(foodId).name, grams: round(grams), unit: 'g' }));
 
   return {
     ...base,
     status: 'feasible',
     planFeasible: true,
     plan,
-    dailyTotals: best.dailyTotals,
-    estimatedCostVnd: best.totalCost,
-    score: best.score,
+    dailyTotals,
+    estimatedCostVnd: totalCost,
+    score,
     grocery,
     warnings,
-    metadata: { ...base.metadata, templateVersions: [...new Set(plan.map(meal => meal.provenance.template.templateVersion))].sort() }
+    metadata: {
+      ...base.metadata,
+      solver: 'HiGHS',
+      solverStatus: solved.status,
+      optimizationMode,
+      candidateFoodCount: candidates.length,
+      integerPortionUnit: 'g',
+      portionBoundsGrams: { min: MIN_PORTION_GRAMS, max: MAX_PORTION_GRAMS },
+    }
   };
+}
+
+function extractSelection(result, foods) {
+  if (!result?.Columns) return null;
+  return MEAL_SLOTS.map((_slot, mealIndex) => foods.flatMap((food, foodIndex) => {
+    const rawGrams = result.Columns[`g_${foodIndex}_${mealIndex}`]?.Primal || 0;
+    const grams = Math.round(rawGrams);
+    if (grams < MIN_PORTION_GRAMS) return [];
+    return [{ foodId: food.id, grams: Math.abs(rawGrams - grams) <= 0.000001 ? grams : rawGrams }];
+  }));
+}
+
+function selectionMeetsConstraints(selection, foods, request, prices) {
+  if (!Array.isArray(selection) || selection.length !== MEAL_SLOTS.length) return false;
+  if (selection.some(items => !Array.isArray(items) || items.length < 1 || items.length > MAX_PORTIONS_PER_MEAL)) return false;
+  if (selection.reduce((count, items) => count + items.length, 0) > MAX_PORTIONS_PER_DAY) return false;
+
+  const foodById = new Map(foods.map(food => [food.id, food]));
+  const totals = emptyTotals();
+  let totalCost = 0;
+  for (const items of selection) {
+    for (const item of items) {
+      const food = foodById.get(item.foodId);
+      if (!food || !Number.isSafeInteger(item.grams) || item.grams < MIN_PORTION_GRAMS || item.grams > MAX_PORTION_GRAMS) return false;
+      for (const nutrient of NUTRIENT_KEYS) {
+        const value = food.per100g?.[nutrient];
+        if (!Number.isFinite(value)) return false;
+        totals[nutrient] += value * item.grams / 100;
+      }
+      if (request.budgetVnd !== undefined) {
+        const price = prices.get(item.foodId)?.value;
+        if (!Number.isFinite(price)) return false;
+        totalCost += price * item.grams / 100;
+      }
+    }
+  }
+
+  if (!compareLimits(finishTotals(totals), request.hardLimits)) return false;
+  if (request.budgetVnd !== undefined && totalCost > request.budgetVnd) return false;
+  return true;
 }
 
 module.exports = {

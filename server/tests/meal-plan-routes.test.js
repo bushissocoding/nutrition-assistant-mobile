@@ -5,7 +5,6 @@ const { createMealPlanRouter, parsePlanInput } = require('../src/routes/meal-pla
 
 const profile = { id: 'synthetic-user-a', username: 'patient_a', mode: 'healthy', allergies: [], red_flags: [], hard_limits: {}, updated_at: '2026-11-24T00:00:00.000Z' };
 const food = { id: 'rice-steamed', name: 'Cơm', category: 'Grain', tags: [], preparation: { description: 'Source query: rice, white, long-grain, regular, cooked.' } };
-const template = { id: 'meal-1', version: 'template-1', name: 'Bữa sáng', slot: 'Bữa sáng', provenance: { sourceId: 'recipe-source', sourceRecordId: 'meal-1', edition: 'sample-v1', method: 'Project sample.' }, price: { unit: 'VND', status: 'missing' }, items: [{ foodId: food.id, grams: 100 }] };
 const catalog = { version: 'synthetic-test-v1', status: 'licensed', sources: [{ id: 'recipe-source', kind: 'internal', name: 'Recipes', url: null }, { id: 'synthetic-test-source', kind: 'external', name: 'Synthetic test provider', url: null, rights: { redistributionStatus: 'permitted' } }], nutrientUnits: {} };
 const nutrients = { energyKcal: { value: 220, unit: 'kcal' }, proteinG: { value: 4, unit: 'g' }, carbohydrateG: { value: 45, unit: 'g' }, fatG: { value: 1, unit: 'g' }, fiberG: { value: 1, unit: 'g' }, sodiumMg: { value: 2, unit: 'mg' } };
 
@@ -45,7 +44,7 @@ test('meal-plan route stores only feasible account-owned sourced snapshots with 
     async replay() { return null; },
     async create(input) { stored = input; return { replayed: false, record: { id: 'saved-plan-1', plan: input.plan, createdAt: '2026-11-24T00:00:00.000Z', catalogVersion: input.catalogVersion, profileUpdatedAt: input.profileUpdatedAt } }; },
   };
-  const router = createMealPlanRouter({ foods: [food], mealTemplates: [template], catalog, foodSource, repository, requireCurrentConsent: testConsent(db) });
+  const router = createMealPlanRouter({ foods: [food], catalog, foodSource, repository, requireCurrentConsent: testConsent(db) });
   await withServer(router, async base => {
     const response = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'plan-intent-001' }, body: JSON.stringify({ contractVersion: 1, preferences: 'rice' }) });
     assert.equal(response.status, 201);
@@ -62,7 +61,7 @@ test('meal-plan API rejects client-provided allergies or hard limits and require
   const { db, foodSource } = requestContext();
   let createCalls = 0;
   const repository = { async replay() { return null; }, async create() { createCalls += 1; } };
-  const router = createMealPlanRouter({ foods: [food], mealTemplates: [template], catalog, foodSource, repository, requireCurrentConsent: testConsent(db) });
+  const router = createMealPlanRouter({ foods: [food], catalog, foodSource, repository, requireCurrentConsent: testConsent(db) });
   await withServer(router, async base => {
     const tampered = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'plan-intent-001' }, body: JSON.stringify({ contractVersion: 1, allergies: [], hardLimits: {} }) });
     assert.equal(tampered.status, 400);
@@ -77,7 +76,7 @@ test('meal-plan API rejects client-provided allergies or hard limits and require
 test('daily meal budget is evaluated only when the plan has sourced prices', async () => {
   const { db, foodSource } = requestContext();
   let createCalls = 0;
-  const router = createMealPlanRouter({ foods: [food], mealTemplates: [template], catalog, foodSource, repository: { async replay() { return null; }, async create() { createCalls += 1; } }, requireCurrentConsent: testConsent(db) });
+  const router = createMealPlanRouter({ foods: [food], catalog, foodSource, repository: { async replay() { return null; }, async create() { createCalls += 1; } }, requireCurrentConsent: testConsent(db) });
   await withServer(router, async base => {
     const response = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'plan-budget-001' }, body: JSON.stringify({ contractVersion: 1, budgetVnd: 100000 }) });
     assert.equal(response.status, 200);
@@ -96,7 +95,7 @@ test('saved plan retries replay before contacting the food provider', async () =
     async replay(input) { assert.equal(input.userId, profile.id); return { record: saved, replayed: true }; },
     async create() { assert.fail('a replay must not insert again'); },
   };
-  const router = createMealPlanRouter({ foods: [food], mealTemplates: [template], catalog, foodSource: { async search() { providerCalls += 1; throw new Error('offline'); } }, repository, requireCurrentConsent: testConsent(db) });
+  const router = createMealPlanRouter({ foods: [food], catalog, foodSource: { async search() { providerCalls += 1; throw new Error('offline'); } }, repository, requireCurrentConsent: testConsent(db) });
   await withServer(router, async base => {
     const response = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'plan-intent-001' }, body: JSON.stringify({ contractVersion: 1, preferences: 'rice' }) });
     assert.equal(response.status, 200);

@@ -106,10 +106,10 @@ const SUGGESTED_MEALS_BY_SLOT = {
 const EMPTY_WEEKLY_MENUS = Object.freeze({});
 const WEEKDAY_SHORT = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 const MACRONUTRIENTS = [
-  { key: 'proteinG', label: 'Protein', unit: 'g', displayMaximum: 60 },
-  { key: 'fatG', label: 'Lipid', unit: 'g', displayMaximum: 60 },
-  { key: 'fiberG', label: 'Chất xơ', unit: 'g', displayMaximum: 35 },
-  { key: 'carbohydrateG', label: 'Glucid', unit: 'g', displayMaximum: 220 },
+  { key: 'proteinG', label: 'Chất đạm', unit: 'g', sampleMaximum: 60 },
+  { key: 'fatG', label: 'Chất béo', unit: 'g', sampleMaximum: 60 },
+  { key: 'fiberG', label: 'Chất xơ', unit: 'g', sampleMaximum: 35 },
+  { key: 'carbohydrateG', label: 'Tinh bột', unit: 'g', sampleMaximum: 220 },
 ];
 function hasOwn(object, key) {
   return Object.prototype.hasOwnProperty.call(object, key);
@@ -216,7 +216,8 @@ function MealCard({ meal, onPress, editing, checked, onToggleSelection }) {
 
 function MetricBar({ label, value, unit, maximum, accessibilityLabel }) {
   const valid = Number.isFinite(value) && value >= 0;
-  const percent = valid ? Math.min(100, Math.round((value / maximum) * 100)) : 0;
+  const hasMaximum = Number.isFinite(maximum) && maximum > 0;
+  const percent = valid && hasMaximum ? Math.min(100, Math.round((value / maximum) * 100)) : 0;
   const formattedValue = valid ? value + ' ' + unit : 'Chưa có dữ liệu';
   return (
     <View style={styles.metricRow}>
@@ -224,33 +225,43 @@ function MetricBar({ label, value, unit, maximum, accessibilityLabel }) {
         <Text style={styles.metricLabel}>{label}</Text>
         <Text style={styles.metricValue}>{formattedValue}</Text>
       </View>
-      <View
-        accessibilityRole="progressbar"
-        accessibilityLabel={accessibilityLabel}
-        accessibilityValue={valid ? { min: 0, max: maximum, now: value } : { min: 0, max: maximum }}
-        style={styles.progressTrack}
-      >
-        <View style={[styles.progressFill, { width: percent + '%' }]} />
-      </View>
+      {hasMaximum ? (
+        <View
+          accessible
+          accessibilityRole="progressbar"
+          accessibilityLabel={accessibilityLabel}
+          accessibilityValue={valid ? { min: 0, max: maximum, now: value } : { min: 0, max: maximum }}
+          style={styles.progressTrack}
+        >
+          <View style={[styles.progressFill, { width: percent + '%' }]} />
+        </View>
+      ) : null}
     </View>
   );
 }
 
-function NutritionTracker({ plan }) {
+function NutritionTracker({ plan, isSample }) {
   const totals = plan.dailyTotals || {};
+  const energy = { key: 'energyKcal', label: 'Năng lượng', unit: 'kcal', sampleMaximum: 1400 };
   return (
     <View style={styles.trackerCard}>
-      <Text accessibilityRole="header" style={styles.trackerTitle}>Calories Tracker</Text>
-      <MetricBar label="Tổng Calories" value={totals.energyKcal} unit="kcal" maximum={1400} accessibilityLabel="Tổng Calories, mốc minh họa" />
-      <Text accessibilityRole="header" style={styles.macroTitle}>Macronutrient tracking</Text>
+      <Text accessibilityRole="header" style={styles.trackerTitle}>Tổng quan dinh dưỡng</Text>
+      <MetricBar
+        label={energy.label}
+        value={totals[energy.key]}
+        unit={energy.unit}
+        maximum={isSample ? energy.sampleMaximum : plan.goals?.[energy.key]?.max}
+        accessibilityLabel={'Tổng năng lượng, ' + (isSample ? 'mốc minh họa' : 'mốc từ API')}
+      />
+      <Text accessibilityRole="header" style={styles.macroTitle}>Dưỡng chất chính</Text>
       {MACRONUTRIENTS.map(item => (
         <MetricBar
           key={item.key}
           label={item.label}
           value={totals[item.key]}
           unit={item.unit}
-          maximum={item.displayMaximum}
-          accessibilityLabel={item.label + ', mốc minh họa'}
+          maximum={isSample ? item.sampleMaximum : plan.goals?.[item.key]?.max}
+          accessibilityLabel={item.label + ', ' + (isSample ? 'mốc minh họa' : 'mốc từ API')}
         />
       ))}
     </View>
@@ -717,7 +728,7 @@ export default function MealPlanScreen({
                 </TouchableOpacity>
               </View>
             )}
-            <NutritionTracker plan={activePlan} />
+            <NutritionTracker plan={activePlan} isSample={isSample} />
             {!isSample && activePlan?.limitations?.length > 0 && (
               <Text style={styles.disclaimer}>
                 {activePlan.limitations.join(' ')}

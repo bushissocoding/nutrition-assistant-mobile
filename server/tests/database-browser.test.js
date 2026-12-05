@@ -246,7 +246,7 @@ test('dataset API pages the three supplied data tables and rejects malformed que
   assert.equal((await invalid.json()).code, 'INVALID_DATASET_QUERY');
 });
 
-test('database browser exposes cross-linked references, browse listing, and validated 6-nutrient meal planning context', async () => {
+test('database browser exposes cross-linked references and eligible foods for direct MILP planning', async () => {
   const browser = loadDatabaseBrowser();
   const source = browser.createNutritionFoodSource();
   const browsePage = await source.list({ page: 1 });
@@ -268,7 +268,8 @@ test('database browser exposes cross-linked references, browse listing, and vali
 
   const plannerContext = browser.createMealPlanningContext();
   assert.equal(plannerContext.catalog.status, 'development-snapshot');
-  assert.equal(plannerContext.mealTemplates.length, 12);
+  assert.ok(plannerContext.foods.length > 22);
+  assert.equal(Object.hasOwn(plannerContext, 'mealTemplates'), false);
   assert.equal(plannerContext.catalog.environmentScope, 'development-and-test-only');
   const eggFood = plannerContext.foods.find(food => food.id.endsWith('VPF-000309-124'));
   assert.ok(eggFood.allergenEvidence.coveredAllergens.includes('eggs'));
@@ -277,11 +278,15 @@ test('database browser exposes cross-linked references, browse listing, and vali
   assert.equal(plannerContext.catalog.sources.find(source => source.id === 'project-synthetic-allergen-fixture').kind, 'synthetic-fixture');
   assert.ok(plannerContext.foods.every(food =>
     ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'].every(key => Number.isFinite(food.per100g[key]))));
-  assert.ok(plannerContext.mealTemplates.every(template => template.price.status === 'estimate'
-    && template.price.budgetEligible === true
-    && template.price.estimateType === 'category-range-midpoint'
-    && template.instructions.length > 0));
-  assert.ok(plannerContext.mealTemplates.flatMap(template => template.price.components).every(component => component.priceId.startsWith('price-estimate-')));
+  const pricedPlannerFoods = plannerContext.foods.filter(food => food.price);
+  assert.ok(pricedPlannerFoods.length > 0);
+  assert.ok(pricedPlannerFoods.every(food => food.price.status === 'estimated'
+    && food.price.budgetEligible === true
+    && food.price.estimateType === 'category-range-midpoint'
+    && Number.isSafeInteger(food.price.valueVndPer100g)
+    && food.price.provenance.sourceRecordId));
+  assert.ok(plannerContext.foods.every(food =>
+    ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'].every(key => Number.isFinite(food.per100g[key]))));
 
   const rice = browser.searchIngredients('Bánh gạo')[0];
   assert.equal(rice.name, 'Bánh gạo');

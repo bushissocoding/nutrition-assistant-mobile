@@ -21,125 +21,6 @@ const CORE_NUTRIENTS = Object.freeze({
 const CORE_NUTRIENT_KEYS = Object.freeze(Object.values(CORE_NUTRIENTS).map(spec => spec.key));
 const NUTRIENT_UNITS = Object.freeze(Object.fromEntries(Object.values(CORE_NUTRIENTS).map(spec => [spec.key, spec.unit])));
 const FOOD_PAGE_SIZE = 30;
-const SNAPSHOT_MEAL_TEMPLATES = Object.freeze([
-  {
-    id: 'vn-breakfast-xoi-ngo-tao',
-    slot: 'Bữa sáng',
-    name: 'Xôi ngô và táo ta',
-    items: [
-      { recordId: 'VPF-000362-71', grams: 140 },
-      { recordId: 'VPF-000422-11', grams: 140 },
-    ],
-  },
-  {
-    id: 'vn-breakfast-banh-canh-ga-dao',
-    slot: 'Bữa sáng',
-    name: 'Bánh canh thịt gà và đào',
-    items: [
-      { recordId: 'VPF-000215-218', grams: 170 },
-      { recordId: 'VPF-000406-27', grams: 150 },
-    ],
-  },
-  {
-    id: 'vn-breakfast-banh-my-op-la-rau',
-    slot: 'Bữa sáng',
-    name: 'Bánh mỳ ốp la, cà chua và chuối tiêu',
-    items: [
-      { recordId: 'VPF-000309-124', grams: 120 },
-      { recordId: 'VPF-000198-235', grams: 100 },
-      { recordId: 'VPF-000401-32', grams: 140 },
-    ],
-  },
-  {
-    id: 'vn-breakfast-chao-do-xanh-chay',
-    slot: 'Bữa sáng',
-    name: 'Cháo đỗ xanh, đậu phụ rán và chuối tiêu (ăn chay)',
-    items: [
-      { recordId: 'VPF-000242-191', grams: 220 },
-      { recordId: 'VPF-000124-309', grams: 80 },
-      { recordId: 'VPF-000401-32', grams: 140 },
-    ],
-  },
-  {
-    id: 'vn-lunch-com-suon-cai-chip-nam',
-    slot: 'Bữa trưa',
-    name: 'Cơm sườn và rau cải chíp xào nấm',
-    items: [
-      { recordId: 'VPF-000013-420', grams: 120 },
-      { recordId: 'VPF-000174-259', grams: 140 },
-    ],
-  },
-  {
-    id: 'vn-lunch-bo-cuon-cai-dau-dua',
-    slot: 'Bữa trưa',
-    name: 'Bò cuốn lá cải, đậu đũa luộc và táo ta',
-    items: [
-      { recordId: 'VPF-000196-237', grams: 150 },
-      { recordId: 'VPF-000070-363', grams: 130 },
-      { recordId: 'VPF-000422-11', grams: 140 },
-    ],
-  },
-  {
-    id: 'vn-lunch-chay-dau-nam-dau-dua',
-    slot: 'Bữa trưa',
-    name: 'Đậu phụ kho nấm, đậu đũa luộc và táo ta (ăn chay)',
-    items: [
-      { recordId: 'VPF-000048-385', grams: 120 },
-      { recordId: 'VPF-000070-363', grams: 140 },
-      { recordId: 'VPF-000422-11', grams: 150 },
-    ],
-  },
-  {
-    id: 'vn-lunch-com-hen-cai-ngong',
-    slot: 'Bữa trưa',
-    name: 'Cơm hến và rau cải ngồng xào tỏi',
-    items: [
-      { recordId: 'VPF-000008-425', grams: 200 },
-      { recordId: 'VPF-000176-257', grams: 150 },
-    ],
-  },
-  {
-    id: 'vn-dinner-muc-hap-dau-dua-salad',
-    slot: 'Bữa tối',
-    name: 'Mực hấp, đậu đũa luộc và salad rau củ',
-    items: [
-      { recordId: 'VPF-000080-353', grams: 110 },
-      { recordId: 'VPF-000070-363', grams: 130 },
-      { recordId: 'VPF-000213-220', grams: 130 },
-    ],
-  },
-  {
-    id: 'vn-dinner-bo-xao-nam-canh-bi-do',
-    slot: 'Bữa tối',
-    name: 'Thịt bò xào nấm, canh bí đỏ và đậu đũa luộc',
-    items: [
-      { recordId: 'VPF-000189-244', grams: 80 },
-      { recordId: 'VPF-000020-413', grams: 130 },
-      { recordId: 'VPF-000070-363', grams: 120 },
-    ],
-  },
-  {
-    id: 'vn-dinner-chay-cai-chip-dau-phu-tao',
-    slot: 'Bữa tối',
-    name: 'Rau cải chíp xào nấm, đậu phụ rán và đào (ăn chay)',
-    items: [
-      { recordId: 'VPF-000174-259', grams: 140 },
-      { recordId: 'VPF-000124-309', grams: 90 },
-      { recordId: 'VPF-000406-27', grams: 150 },
-    ],
-  },
-  {
-    id: 'vn-dinner-tom-nuong-sup-ngo-cai-ngong',
-    slot: 'Bữa tối',
-    name: 'Tôm nướng, súp ngô cua và rau cải ngồng xào tỏi',
-    items: [
-      { recordId: 'VPF-000110-323', grams: 100 },
-      { recordId: 'VPF-000254-179', grams: 180 },
-      { recordId: 'VPF-000176-257', grams: 150 },
-    ],
-  },
-]);
-
 function sha256(bytes) {
   const text = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes);
   return createHash('sha256').update(text.replace(/\r\n/g, '\n'), 'utf8').digest('hex');
@@ -518,7 +399,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
       count: hospitalDiets.filter(item => item.diseaseGroup === record.diseaseGroup).length,
     }])).values()].sort((left, right) => left.key.localeCompare(right.key)),
     sources,
-    notice: `Trong môi trường phát triển/kiểm thử, snapshot dinh dưỡng NIN hỗ trợ tra cứu, tính nhật ký theo gram và các mẫu thực đơn minh họa đủ 6 dưỡng chất. Danh mục có ${ingredientDocument.counts.groceryAvailable.toLocaleString('vi-VN')} mục mua sắm với đơn vị được ghi nhận rõ; nhãn ghép hoặc lựa chọn tùy ý cần rà soát trước khi dùng. Ngân sách dùng midpoint của từng khoảng giá theo nhóm, chỉ là giá prototype và không phải báo giá tại cửa hàng; hai quan sát WinMart chưa rõ ngày chụp không được dùng để tính.`,
+    notice: `Trong môi trường phát triển/kiểm thử, snapshot dinh dưỡng NIN hỗ trợ tra cứu, tính nhật ký theo gram và tối ưu hóa MILP từ các bản ghi đủ 6 dưỡng chất. Danh mục có ${ingredientDocument.counts.groceryAvailable.toLocaleString('vi-VN')} mục mua sắm với đơn vị được ghi nhận rõ; nhãn ghép hoặc lựa chọn tùy ý cần rà soát trước khi dùng. Ngân sách dùng midpoint của từng khoảng giá theo nhóm, chỉ là giá prototype và không phải báo giá tại cửa hàng; hai quan sát WinMart chưa rõ ngày chụp không được dùng để tính.`,
   });
   const nutritionBySourceRecordId = new Map();
   const completeRecordIds = [];
@@ -606,22 +487,13 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
   }
   const orderedBrowseRecordIds = [...completeRecordIds, ...incompleteRecordIds];
 
-  const referencedTemplateRecordIds = [...new Set(SNAPSHOT_MEAL_TEMPLATES.flatMap(template => template.items.map(item => item.recordId)))];
-  for (const recordId of referencedTemplateRecordIds) {
-    if (!allergenEvidenceByRecordId.has(recordId)) throw new Error(`Synthetic allergen fixture is missing planner food ${recordId}.`);
-    const food = nutritionBySourceRecordId.get(recordId);
-    if (!food) throw new Error(`Snapshot meal template references unknown nutrition record ${recordId}.`);
-    const missingKey = CORE_NUTRIENT_KEYS.find(key => food.nutrition.values[key]?.status !== 'reported' || !Number.isFinite(food.nutrition.values[key].value));
-    if (missingKey) throw new Error(`Snapshot meal template record ${recordId} is missing core nutrient ${missingKey}.`);
-  }
-
-  const snapshotPlannerFoods = referencedTemplateRecordIds.map(recordId => {
+  const snapshotPlannerFoods = completeRecordIds.map(recordId => {
     const detail = nutritionBySourceRecordId.get(recordId);
     const values = detail.nutrition.values;
     const per100g = Object.fromEntries(CORE_NUTRIENT_KEYS.map(key => [key, values[key].value]));
     const cookingMinutes = detail.recipeDraft?.cookingTimeMinutes;
     const demoAllergenRecord = allergenEvidenceByRecordId.get(recordId);
-    const allergenEvidence = {
+    const allergenEvidence = demoAllergenRecord ? {
       status: 'synthetic-demo',
       crossContactStatus: 'synthetic-demo',
       coveredAllergens: supportedAllergens,
@@ -632,26 +504,60 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
         edition: allergenEvidenceDocument.version,
         method: 'Synthetic school-project classification; not based on labels, manufacturer records, or testing.',
       },
+    } : {
+      status: 'unknown',
+      crossContactStatus: 'unknown',
+      coveredAllergens: [],
+      contains: [],
+      mayContain: [],
+      crossContactRisks: [],
     };
-    const aliases = [
-      'món Việt',
-      ...(Number.isFinite(cookingMinutes) && cookingMinutes <= 15 ? ['dễ nấu'] : []),
-      ...(per100g.sodiumMg <= 250 ? ['ít muối'] : []),
-    ];
+    const price = detail.priceReference;
+    const estimatedPrice = price?.budgetEligible
+      && price.packageBaseUnit === 'g'
+      && price.packageAmount === 100
+      && Number.isSafeInteger(price.budgetPriceVnd)
+      && price.priceKind === 'category-estimate'
+      ? {
+        valueVndPer100g: price.budgetPriceVnd,
+        unit: 'VND',
+        basis: '100g',
+        status: 'estimated',
+        version: `price-midpoint-v1:${index.version}`,
+        estimateType: 'category-range-midpoint',
+        budgetEligible: true,
+        provenance: {
+          sourceId: 'project-price-estimates',
+          sourceRecordId: price.id,
+          edition: priceSource.snapshot,
+          method: 'Midpoint of the registered category price range per 100 g; excludes undated WinMart observations.',
+        },
+      }
+      : null;
     return {
       id: detail.id,
       version: `${recordId}-${detail.source.edition}`,
       name: detail.name,
-      aliases,
+      aliases: [
+        'món Việt',
+        ...(Number.isFinite(cookingMinutes) && cookingMinutes <= 15 ? ['dễ nấu'] : []),
+        ...(per100g.sodiumMg <= 250 ? ['ít muối'] : []),
+      ],
       category: detail.category || 'Món ăn',
-      allergens: allergenEvidence.contains,
-      mayContainAllergens: allergenEvidence.mayContain,
-      crossContactAllergens: allergenEvidence.crossContactRisks,
+      allergens: allergenEvidence.contains || [],
+      mayContainAllergens: allergenEvidence.mayContain || [],
+      crossContactAllergens: allergenEvidence.crossContactRisks || [],
       allergenEvidence,
       tags: [],
+      preparation: {
+        minutes: Number.isFinite(cookingMinutes) ? cookingMinutes : null,
+        method: detail.recipeDraft?.cookingMethod || '',
+      },
       serving: { amount: 100, unit: 'g', household: '', conversions: [] },
       nutrition: { basis: detail.basis, values },
       per100g,
+      price: estimatedPrice,
+      priceReference: price,
       provenance: {
         groups: {
           nutrition: {
@@ -680,12 +586,6 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
         url: NIN_LOOKUP_URL,
       },
       {
-        id: 'project-snapshot-meal-templates',
-        kind: 'internal',
-        name: 'Mẫu bữa ăn minh họa từ kho dữ liệu cục bộ',
-        url: null,
-      },
-      {
         id: 'project-price-estimates',
         kind: 'internal',
         name: 'Midpoint ước tính giá theo nhóm, chỉ cho prototype phát triển/kiểm thử',
@@ -701,83 +601,18 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
     nutrientUnits: { ...NUTRIENT_UNITS },
   };
 
-  const templateMetaById = new Map();
-  const snapshotMealTemplates = SNAPSHOT_MEAL_TEMPLATES.map(template => {
-    const instructions = [];
-    const priceInputs = [];
-    let maxCookingMinutes = 0;
-    for (const item of template.items) {
-      const detail = nutritionBySourceRecordId.get(item.recordId);
-      const method = detail?.recipeDraft?.cookingMethod;
-      if (typeof method === 'string' && method.trim()) {
-        instructions.push(`${detail.name}: ${method.trim()}`);
-      }
-      const minutes = detail?.recipeDraft?.cookingTimeMinutes;
-      if (Number.isFinite(minutes) && minutes > maxCookingMinutes) maxCookingMinutes = minutes;
-      const price = detail?.priceReference;
-      const estimate = price?.priceEstimateRangeVnd;
-      if (!price?.budgetEligible || price.packageBaseUnit !== 'g' || price.packageAmount !== 100
-        || !Number.isSafeInteger(price.budgetPriceVnd) || !estimate) {
-        priceInputs.push(null);
-      } else {
-        priceInputs.push({
-          priceId: price.id,
-          foodId: detail.id,
-          amount: item.grams,
-          unit: 'g',
-          packageAmount: price.packageAmount,
-          packageBaseUnit: price.packageBaseUnit,
-          lowVnd: estimate.lowVnd,
-          midpointVnd: price.budgetPriceVnd,
-          highVnd: estimate.highVnd,
-        });
-      }
-    }
-    const preparationTimeMinutes = maxCookingMinutes || 15;
-    const hasCompletePrice = priceInputs.length === template.items.length && priceInputs.every(Boolean);
-    const midpointCost = hasCompletePrice
-      ? priceInputs.reduce((sum, item) => sum + item.midpointVnd * item.amount / item.packageAmount, 0)
-      : null;
-    templateMetaById.set(template.id, { preparationTimeMinutes });
-    return {
-      id: template.id,
-      version: `snapshot-${index.version}`,
-      slot: template.slot,
-      name: template.name,
-      instructions,
-      provenance: {
-        sourceId: 'project-snapshot-meal-templates',
-        sourceRecordId: template.id,
-        edition: index.version,
-        method: 'Mẫu bữa ăn minh họa ghép từ các bản ghi đủ 6 dưỡng chất cốt lõi trong snapshot cục bộ.',
-      },
-      price: hasCompletePrice ? {
-        unit: 'VND',
-        status: 'estimate',
-        amountVnd: Math.round(midpointCost),
-        basis: 'template-1x',
-        version: `price-midpoint-v1:${index.version}`,
-        estimateType: 'category-range-midpoint',
-        budgetEligible: true,
-        components: priceInputs,
-        provenance: {
-          sourceId: 'project-price-estimates',
-          sourceRecordId: `${template.id}-midpoint-estimate`,
-          edition: priceSource.snapshot,
-          method: 'Tính tổng midpoint (lowVnd + highVnd) / 2 cho từng giá ước tính theo nhóm, theo lượng gram của mỗi phần; không dùng hai quan sát WinMart chưa rõ ngày chụp.',
-        },
-      } : { unit: 'VND', status: 'missing' },
-      items: template.items.map(item => ({ foodId: `vietnam-nin:${item.recordId}`, grams: item.grams })),
-    };
-  });
-
   function enrichPlannedMeal(meal) {
-    const meta = templateMetaById.get(meal.id);
+    const portions = Array.isArray(meal.portions) ? meal.portions : [];
+    const selectedFoods = portions.map(portion => {
+      const recordId = String(portion.foodId || '').startsWith('vietnam-nin:')
+        ? String(portion.foodId).slice('vietnam-nin:'.length)
+        : '';
+      return recordId ? nutritionBySourceRecordId.get(recordId) : null;
+    }).filter(Boolean);
     let low = 0;
     let midpoint = 0;
     let high = 0;
     let pricedPortions = 0;
-    const portions = Array.isArray(meal.portions) ? meal.portions : [];
     for (const portion of portions) {
       const recordId = String(portion.foodId || '').startsWith('vietnam-nin:')
         ? String(portion.foodId).slice('vietnam-nin:'.length)
@@ -802,13 +637,18 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
       estimateType: 'category-range-midpoint',
       note: 'Ước tính prototype từ midpoint từng khoảng giá theo nhóm; không phải báo giá cửa hàng.',
     } : null;
+    const cookingMinutes = selectedFoods.map(food => food.recipeDraft?.cookingTimeMinutes).filter(Number.isFinite);
+    const instructions = selectedFoods.map(food => {
+      const method = food.recipeDraft?.cookingMethod;
+      return typeof method === 'string' && method.trim() ? `${food.name}: ${method.trim()}` : null;
+    }).filter(Boolean);
     return {
       ...meal,
-      preparationTimeMinutes: meta?.preparationTimeMinutes ?? 15,
+      instructions,
+      preparationTimeMinutes: cookingMinutes.length ? Math.max(...cookingMinutes) : 15,
       ...(referencePriceSummary ? { referencePriceSummary } : {}),
     };
   }
-
   function getFoodReference(foodId) {
     const recordId = String(foodId || '').startsWith('vietnam-nin:')
       ? String(foodId).slice('vietnam-nin:'.length)
@@ -876,7 +716,6 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
       return Object.freeze({
         catalog: snapshotPlannerCatalog,
         foods: snapshotPlannerFoods,
-        mealTemplates: snapshotMealTemplates,
         enrichMeal: enrichPlannedMeal,
       });
     },
@@ -888,7 +727,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
         && (!conditionType || item.conditionTypes.includes(conditionType)));
     },
     createNutritionFoodSource() {
-      const snapshotLimitations = ['Khẩu phần mặc định là 100 g phần ăn được theo cổng tra cứu của Viện; edition sách trong snapshot chưa xác định.', 'Dưỡng chất thiếu hoặc ngoài phạm vi kiểm tra hiển thị là chưa có dữ liệu; không được xem là 0.', 'Dữ liệu không xác nhận dị ứng hoặc thay thế tư vấn y tế; chỉ các mẫu cố định trong môi trường phát triển/kiểm thử mới dùng snapshot này để minh họa kế hoạch.'];
+      const snapshotLimitations = ['Khẩu phần mặc định là 100 g phần ăn được theo cổng tra cứu của Viện; edition sách trong snapshot chưa xác định.', 'Dưỡng chất thiếu hoặc ngoài phạm vi kiểm tra hiển thị là chưa có dữ liệu; không được xem là 0.', 'Dữ liệu không xác nhận dị ứng hoặc thay thế tư vấn y tế; bộ tối ưu MILP từ snapshot chỉ là prototype trong môi trường phát triển/kiểm thử.'];
       return Object.freeze({
         async search(query, { page = 1 } = {}) {
           const matches = search(nutrition, query);
@@ -962,4 +801,4 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY } = {}) {
   });
 }
 
-module.exports = { DEFAULT_DATA_DIRECTORY, SNAPSHOT_MEAL_TEMPLATES, loadDatabaseBrowser, mapSnapshotNutrition, normalizeSearch, numberOrNull, parseCsv, readGeneratedDataset, readNutritionLinkedDataset, safeNinImageUrl, sha256, validateAlignedRecords };
+module.exports = { DEFAULT_DATA_DIRECTORY, loadDatabaseBrowser, mapSnapshotNutrition, normalizeSearch, numberOrNull, parseCsv, readGeneratedDataset, readNutritionLinkedDataset, safeNinImageUrl, sha256, validateAlignedRecords };

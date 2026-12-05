@@ -24,11 +24,11 @@ function unavailable(code, message, catalogVersion = null) {
     warnings: [],
     unavailability: { code, message },
     disclaimer: 'Không tạo được kế hoạch từ dữ liệu có nguồn đầy đủ. Nội dung không phải tư vấn y khoa.',
-    metadata: { catalogVersion, algorithmVersion: 'meal-planner-v3', nutrientUnits: {} },
+    metadata: { catalogVersion, algorithmVersion: 'meal-planner-milp-v1', nutrientUnits: {} },
   };
 }
 
-function toPlannerFood(templateFood, sourcedFood) {
+function toPlannerFood(foodRecord, sourcedFood) {
   const values = sourcedFood?.nutrition?.values;
   const source = sourcedFood?.source;
   const sourceRecordId = source?.recordId;
@@ -39,7 +39,7 @@ function toPlannerFood(templateFood, sourcedFood) {
     version: `${sourceRecordId}-${source.edition}`,
     name: sourcedFood.name,
     aliases: [],
-    category: templateFood.category,
+    category: foodRecord.category,
     allergens: Array.isArray(sourcedFood.allergens) ? sourcedFood.allergens : [],
     mayContainAllergens: Array.isArray(sourcedFood.mayContainAllergens) ? sourcedFood.mayContainAllergens : [],
     crossContactAllergens: Array.isArray(sourcedFood.crossContactAllergens) ? sourcedFood.crossContactAllergens : [],
@@ -52,8 +52,8 @@ function toPlannerFood(templateFood, sourcedFood) {
       crossContactRisks: [],
       note: 'Nguồn thực phẩm chưa cung cấp đánh giá dị ứng hoặc nhiễm chéo.',
     },
-    tags: templateFood.tags || [],
-    preparation: templateFood.preparation,
+    tags: foodRecord.tags || [],
+    preparation: foodRecord.preparation,
     serving: { amount: 100, unit: 'g', household: '', conversions: [] },
     nutrition: { basis: { amount: 100, unit: 'g', ediblePortion: true }, values },
     per100g,
@@ -68,10 +68,11 @@ function toPlannerFood(templateFood, sourcedFood) {
     } },
     source,
     review: { status: 'needs-source-verification' },
+    price: foodRecord.price || null,
   };
 }
 
-async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, foodSource, snapshotPlanner, input } = {}) {
+async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snapshotPlanner, input } = {}) {
   const currentCatalogVersion = snapshotPlanner?.catalog?.version || catalog?.version || null;
   if (!profile) return unavailable('PROFILE_REQUIRED', 'Hãy hoàn tất hồ sơ trước khi tạo kế hoạch.', currentCatalogVersion);
   if (Array.isArray(profile.red_flags) && profile.red_flags.length) return unavailable('HEALTH_REVIEW_REQUIRED', 'Hồ sơ có dấu hiệu cần được nhân viên y tế đánh giá; chưa tạo kế hoạch.', currentCatalogVersion);
@@ -100,9 +101,8 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
   }
 
   if (snapshotPlanner) {
-    const result = generatePlan({
+    const result = await generatePlan({
       foods: snapshotPlanner.foods,
-      mealTemplates: snapshotPlanner.mealTemplates,
       catalog: snapshotPlanner.catalog,
       request,
     });
@@ -122,39 +122,39 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
     }
     result.limitations = [
       ...(result.limitations || []),
-      'Thực đơn minh họa được tạo từ các bản ghi đủ 6 dưỡng chất cốt lõi trong snapshot cục bộ (chỉ bật trong môi trường phát triển/kiểm thử).',
+      'Thực đơn prototype được tối ưu trực tiếp từ các bản ghi đủ 6 dưỡng chất cốt lõi trong snapshot cục bộ (chỉ bật trong môi trường phát triển/kiểm thử).',
       'Lọc dị ứng dùng fixture tổng hợp để minh họa luồng phần mềm; không dựa trên nhãn, hồ sơ nhà sản xuất, xét nghiệm hoặc thẩm định y tế, và không xác nhận an toàn khi ăn.',
-      'Hướng dẫn nấu là bản nháp minh họa và khoảng giá chỉ để tham khảo theo nhóm, không dùng để tính dưỡng chất hoặc xét ngân sách.',
+      'Hướng dẫn nấu là bản nháp; giá nhóm chỉ dùng cho ngân sách minh họa trong môi trường phát triển/kiểm thử, không phải báo giá cửa hàng.',
     ];
     return result;
   }
 
-  const templateFoodById = new Map((foods || []).map(food => [food.id, food]));
-  const referencedIds = [...new Set((mealTemplates || []).flatMap(template => (template.items || []).map(item => item.foodId)))].sort();
-  if (!referencedIds.length || referencedIds.some(id => !templateFoodById.has(id))) return unavailable('MEAL_TEMPLATE_INVALID', 'Không có đủ thành phần để tạo kế hoạch.', currentCatalogVersion);
+  const candidateFoods = [...(foods || [])].filter(food => typeof food?.id === 'string').sort((left, right) => left.id.localeCompare(right.id));
+  if (!candidateFoods.length) return unavailable('NUTRIENT_DATA_UNAVAILABLE', 'Catalog chưa có thực phẩm để tạo kế hoạch.', currentCatalogVersion);
 
   const sourcedFoods = [];
-  const mappedIds = new Map();
-  for (const templateFoodId of referencedIds) {
-    const templateFood = templateFoodById.get(templateFoodId);
-    const query = foodSearchTerm(templateFood);
-    if (!query) return unavailable('FOOD_MATCH_UNVERIFIED', 'Thành phần mẫu chưa được ánh xạ tới một bản ghi của Viện Dinh dưỡng.', currentCatalogVersion);
+  for (const candidateFood of candidateFoods) {
+    const query = foodSearchTerm(candidateFood);
+    const recordId = candidateFood.source?.recordId || candidateFood.provenance?.groups?.nutrition?.sourceRecordId;
     let search;
-    try { search = await foodSource.search(query, { page: 1 }); }
-    catch { return unavailable('FOOD_SOURCE_UNAVAILABLE', PENDING_DATASET_MESSAGE, currentCatalogVersion); }
-    const searchItems = Array.isArray(search?.items) ? search.items : [];
-    const exact = searchItems.filter(item => item && typeof item === 'object' && normalizeMatch(item.name) === normalizeMatch(query));
-    if (exact.length !== 1) return unavailable('FOOD_MATCH_UNVERIFIED', 'Không tìm thấy một bản ghi duy nhất khớp với thành phần mẫu.', currentCatalogVersion);
-    const recordId = exact[0].recordId || exact[0].source?.recordId || parseFoodId(exact[0].id)?.recordId;
-    if (typeof recordId !== 'string' || !recordId.trim()) return unavailable('FOOD_MATCH_UNVERIFIED', 'Bản ghi tìm thấy không có mã tra cứu hợp lệ.', currentCatalogVersion);
+    let verifiedRecordId = recordId;
+    if (!verifiedRecordId) {
+      if (!query) return unavailable('FOOD_MATCH_UNVERIFIED', 'Thực phẩm chưa được ánh xạ tới một bản ghi nguồn duy nhất.', currentCatalogVersion);
+      try { search = await foodSource.search(query, { page: 1 }); }
+      catch { return unavailable('FOOD_SOURCE_UNAVAILABLE', PENDING_DATASET_MESSAGE, currentCatalogVersion); }
+      const searchItems = Array.isArray(search?.items) ? search.items : [];
+      const exact = searchItems.filter(item => item && typeof item === 'object' && normalizeMatch(item.name) === normalizeMatch(query));
+      if (exact.length !== 1) return unavailable('FOOD_MATCH_UNVERIFIED', 'Không tìm thấy một bản ghi duy nhất khớp với thực phẩm trong catalog.', currentCatalogVersion);
+      verifiedRecordId = exact[0].recordId || exact[0].source?.recordId || parseFoodId(exact[0].id)?.recordId;
+    }
+    if (typeof verifiedRecordId !== 'string' || !verifiedRecordId.trim()) return unavailable('FOOD_MATCH_UNVERIFIED', 'Bản ghi nguồn không có mã tra cứu hợp lệ.', currentCatalogVersion);
     let detail;
-    try { detail = await foodSource.getFood(recordId); }
+    try { detail = await foodSource.getFood(verifiedRecordId); }
     catch { return unavailable('FOOD_SOURCE_UNAVAILABLE', PENDING_DATASET_MESSAGE, currentCatalogVersion); }
-    if (!detail || detail.id !== exact[0].id || detail.catalogVersion !== currentCatalogVersion) return unavailable('FOOD_SOURCE_UNAVAILABLE', 'Chi tiết thực phẩm không khớp với bản ghi đã tìm thấy.', currentCatalogVersion);
-    const food = toPlannerFood(templateFood, detail);
+    if (!detail || detail.catalogVersion !== currentCatalogVersion || detail.source?.recordId !== verifiedRecordId) return unavailable('FOOD_SOURCE_UNAVAILABLE', 'Chi tiết thực phẩm không khớp với mã nguồn đã kiểm tra.', currentCatalogVersion);
+    const food = toPlannerFood(candidateFood, detail);
     if (!food) return unavailable('NUTRIENT_DATA_UNAVAILABLE', 'Bản ghi nguồn chưa có bảng dưỡng chất hợp lệ.', currentCatalogVersion);
     sourcedFoods.push(food);
-    mappedIds.set(templateFoodId, detail.id);
   }
 
   const sourceIds = new Set(sourcedFoods.map(food => food.source.id));
@@ -165,16 +165,12 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
     return unavailable('FOOD_SOURCE_UNAVAILABLE', PENDING_DATASET_MESSAGE, currentCatalogVersion);
   }
 
-  const remappedTemplates = mealTemplates.map(template => ({
-    ...template,
-    items: (template.items || []).map(item => ({ ...item, foodId: mappedIds.get(item.foodId) })),
-  }));
   const liveCatalog = { ...catalog, status: 'licensed' };
-  const result = generatePlan({ foods: sourcedFoods, mealTemplates: remappedTemplates, catalog: liveCatalog, request });
+  const result = await generatePlan({ foods: sourcedFoods, catalog: liveCatalog, request });
   result.constraintsApplied.profileUpdatedAt = profile.updated_at || null;
   result.metadata.catalogVersion = currentCatalogVersion;
   result.metadata.profileUpdatedAt = profile.updated_at || null;
-  result.limitations = [...(result.limitations || []), 'Nguồn dữ liệu không xác nhận nhiễm chéo dị ứng; không dùng kế hoạch này để điều trị bệnh.', 'Mẫu bữa do dự án biên soạn; khẩu phần và mô tả chưa được chuyên gia dinh dưỡng thẩm định.'];
+  result.limitations = [...(result.limitations || []), 'Nguồn dữ liệu không xác nhận nhiễm chéo dị ứng; không dùng kế hoạch này để điều trị bệnh.', 'Tổ hợp thực phẩm và khẩu phần do optimizer chọn chưa được chuyên gia dinh dưỡng thẩm định.'];
   return result;
 }
 

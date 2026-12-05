@@ -55,17 +55,6 @@
       "scope": "Reserved for future reviewed catalog entries."
     },
     {
-      "id": "project-curated-meal-templates",
-      "kind": "internal",
-      "name": "Project-curated demonstration meal templates",
-      "publisher": "Nutrition Assistant prototype maintainers",
-      "url": null,
-      "edition": "prototype-meal-templates-1",
-      "verifiedOn": "2026-11-17",
-      "rights": {"license": null, "redistributionStatus": "internal-project-data", "verifiedOn": "2026-11-17", "attribution": "Project-authored templates; not professionally reviewed.", "attributionRequested": false},
-      "scope": "Templates are inactive until reviewed food records are available."
-    },
-    {
       "id": "synthetic-fixture",
       "kind": "synthetic-fixture",
       "name": "Synthetic import test fixture",

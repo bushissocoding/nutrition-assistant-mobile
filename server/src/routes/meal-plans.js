@@ -22,7 +22,7 @@ function pageValue(value, fallback, maximum) {
   return parsed <= maximum ? parsed : null;
 }
 
-function createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, snapshotPlanner = null, repository = createMealPlanRepository(), requireCurrentConsent = createCurrentConsentMiddleware() } = {}) {
+function createMealPlanRouter({ foods, catalog, foodSource, snapshotPlanner = null, repository = createMealPlanRepository(), requireCurrentConsent = createCurrentConsentMiddleware() } = {}) {
   const router = express.Router();
   router.use(requireCurrentConsent);
   const effectiveCatalogVersion = snapshotPlanner?.catalog?.version || catalog?.version || 'catalog-pending';
@@ -68,7 +68,7 @@ function createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, snaps
       return res.status(503).json({ error: 'Không thể xác minh lần lưu kế hoạch trước.', code: 'MEAL_PLAN_UNAVAILABLE' });
     }
 
-    const result = await createSourcedMealPlan({ foods, mealTemplates, catalog, profile, foodSource, snapshotPlanner, input });
+    const result = await createSourcedMealPlan({ foods, catalog, profile, foodSource, snapshotPlanner, input });
     if (result.status !== 'feasible' || result.planFeasible !== true) return res.json(result);
     try {
       const { record, replayed } = await repository.create({
