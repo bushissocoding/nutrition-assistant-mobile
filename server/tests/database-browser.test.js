@@ -34,6 +34,8 @@ test('local browser indexes aligned datasets and every recipe/price points to an
   const browser = loadDatabaseBrowser();
   assert.deepEqual(browser.index.counts, {
     nutrition: 1024, recipes: 1024, prices: 1024, exactPriceMatches: 2, priceEstimates: 1022, priceCategories: 13,
+    ingredientRecords: 877, groceryIngredients: 793, ingredientUnitReviewRequired: 0,
+    ingredientCompositionReviewRequired: 84, ingredientReviewRequired: 84,
     hospitalDiets: 104, hospitalDietExpectedTotal: 104,
   });
   assert.ok(browser.index.hospitalDietGroups.length >= 10);
@@ -123,7 +125,8 @@ test('local browser indexes aligned datasets and every recipe/price points to an
   const estimate = browser.searchPrices('Chuối khô')[0];
   assert.equal(estimate.priceKind, 'category-estimate');
   assert.equal(estimate.effectivePriceVnd, null);
-  assert.equal(estimate.budgetEligible, false);
+  assert.equal(estimate.budgetEligible, true);
+  assert.equal(estimate.budgetPriceVnd, Math.round((estimate.priceEstimateRangeVnd.lowVnd + estimate.priceEstimateRangeVnd.highVnd) / 2));
   assert.ok(browser.index.sources.every(source => /^[a-f0-9]{64}$/.test(source.snapshot)));
 });
 
@@ -251,20 +254,55 @@ test('database browser exposes cross-linked references, browse listing, and vali
   assert.equal(browsePage.count, 1024);
   assert.ok(browsePage.items[0].recipeDraft);
   assert.ok(browsePage.items[0].priceReference);
-  assert.equal(browsePage.items[0].priceReference.budgetEligible, false);
+  assert.equal(browsePage.items[0].priceReference.budgetEligible, true);
 
   const ref = browser.getFoodReference('vietnam-nin:VPF-000428-5');
   assert.equal(ref.nutritionFoodId, 'vietnam-nin:VPF-000428-5');
   assert.equal(ref.priceReference.priceKind, 'category-estimate');
   assert.equal(ref.recipeDraft.status, 'draft');
   assert.equal(browser.getFoodReference('custom:unknown'), null);
+  const exactWinMartRows = browser.searchPrices('').filter(price => price.priceKind === 'observed-exact-name-match');
+  assert.equal(exactWinMartRows.length, 2);
+  assert.ok(exactWinMartRows.every(price => price.budgetEligible === false && price.budgetPriceVnd === null));
 
   const plannerContext = browser.createMealPlanningContext();
   assert.equal(plannerContext.catalog.status, 'development-snapshot');
   assert.equal(plannerContext.mealTemplates.length, 12);
   assert.ok(plannerContext.foods.every(food =>
     ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'].every(key => Number.isFinite(food.per100g[key]))));
-  assert.ok(plannerContext.mealTemplates.every(template => template.price.status === 'missing' && template.instructions.length > 0));
+  assert.ok(plannerContext.mealTemplates.every(template => template.price.status === 'estimate'
+    && template.price.budgetEligible === true
+    && template.price.estimateType === 'category-range-midpoint'
+    && template.instructions.length > 0));
+  assert.ok(plannerContext.mealTemplates.flatMap(template => template.price.components).every(component => component.priceId.startsWith('price-estimate-')));
+
+  const rice = browser.searchIngredients('Bánh gạo')[0];
+  assert.equal(rice.name, 'Bánh gạo');
+  assert.equal(rice.id.startsWith('ingredient:'), true);
+  assert.deepEqual(rice.measurement.allowedUnits, ['g', 'kg']);
+  assert.equal(rice.provenance.license, 'CC-BY-4.0');
+  assert.equal(browser.searchIngredients('Gạo').some(record => record.name === 'Gạo'), false);
+  const riceBroth = browser.searchIngredients('Nước dùng ninh gạo').find(record => record.name === 'Nước dùng ninh gạo');
+  assert.ok(riceBroth);
+  assert.deepEqual(riceBroth.measurement.allowedUnits, ['ml', 'l']);
+  assert.equal(riceBroth.measurement.group, 'liquid_ingredient');
+  assert.equal(browser.searchIngredients('Hành lá tiêu xay').some(record => record.name === 'Hành lá, tiêu xay'), false);
+  assert.equal(browser.index.counts.ingredientRecords, require('../../database/data/ingredients/ingredients.json').records.length);
+});
+
+test('ingredient dataset API returns paged grocery ingredients with safe unit metadata', async t => {
+  const browser = loadDatabaseBrowser();
+  const base = await withServer(t, browser);
+  const response = await fetch(`${base}/ingredients?q=B%C3%A1nh%20g%E1%BA%A1o&limit=5&offset=0`);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.items[0].name, 'Bánh gạo');
+  assert.deepEqual(body.items[0].measurement.allowedUnits, ['g', 'kg']);
+  assert.equal(body.items[0].source.id, 'project-recipe-drafts');
+  assert.equal(body.items[0].provenance.reviewStatus, 'draft-reference');
+  assert.equal(body.totalCatalogCount, 793);
+  assert.match(body.sourceNotice, /chưa được thẩm định/);
+  assert.match(body.sourceNotice, /không có lượng riêng/);
 });
 
 test('hospital diet search filters disease groups and non-unspecified condition types', () => {

@@ -1,0 +1,167 @@
+const { createHash } = require('node:crypto');
+const { classifyFoodMeasurement } = require('./food-measurement');
+
+const UNIT_DIMENSIONS = Object.freeze({
+  g: 'mass', kg: 'mass',
+  ml: 'volume', l: 'volume',
+  piece: 'count', bunch: 'count', pack: 'count',
+});
+const DIMENSION_UNITS = Object.freeze({ mass: ['g', 'kg'], volume: ['ml', 'l'] });
+const UNIT_ORDER = ['g', 'kg', 'ml', 'l', 'piece', 'bunch', 'pack'];
+const OPTIONAL_OR_ALTERNATIVE_PATTERN = /\b(?:hoac|tuy chon)\b/;
+
+function normalizeIngredientName(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLocaleLowerCase('vi')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function ingredientId(normalizedName) {
+  const slug = normalizedName.replace(/ /g, '-').slice(0, 48).replace(/-+$/g, '') || 'unknown';
+  const digest = createHash('sha256').update(normalizedName, 'utf8').digest('hex').slice(0, 12);
+  return `ingredient:${slug}-${digest}`;
+}
+
+function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
+  if (!Array.isArray(records) || typeof recipeSnapshot !== 'string' || !recipeSnapshot.trim()) {
+    throw new TypeError('A recipe records array and its source snapshot are required.');
+  }
+  const ingredients = new Map();
+  let recipeOccurrences = 0;
+
+  for (const recipe of records) {
+    if (typeof recipe?.id !== 'string' || !recipe.id.trim() || !Array.isArray(recipe.ingredients)) continue;
+    for (const entry of recipe.ingredients) {
+      const name = typeof entry?.name === 'string' ? entry.name.normalize('NFC').trim().replace(/\s+/g, ' ') : '';
+      const normalizedName = normalizeIngredientName(name);
+      if (!normalizedName) continue;
+      const unit = typeof entry.unit === 'string' ? entry.unit.trim().toLocaleLowerCase('en') : '';
+      const amount = Number(entry.amount);
+      const dimension = UNIT_DIMENSIONS[unit] || 'unsupported';
+      recipeOccurrences += 1;
+      let row = ingredients.get(normalizedName);
+      if (!row) {
+        row = {
+          id: ingredientId(normalizedName),
+          name,
+          normalizedName,
+          category: classifyFoodMeasurement({ name }),
+          occurrences: [],
+          recipeIds: new Set(),
+          linkedNutritionFoodIds: new Set(),
+          dimensions: new Set(),
+          observedUnits: new Set(),
+          unsupportedUnits: new Set(),
+          requiresReview: false,
+        };
+        ingredients.set(normalizedName, row);
+      }
+      if (/[,;]/.test(name) || OPTIONAL_OR_ALTERNATIVE_PATTERN.test(normalizedName)) row.requiresReview = true;
+      row.recipeIds.add(recipe.id);
+      if (typeof entry.nutritionFoodId === 'string' && entry.nutritionFoodId.trim()) {
+        row.linkedNutritionFoodIds.add(entry.nutritionFoodId.trim());
+      }
+      row.occurrences.push({
+        recipeId: recipe.id,
+        ...(Number.isFinite(amount) && amount > 0 ? { amount } : {}),
+        ...(unit ? { unit } : {}),
+        ...(typeof entry.role === 'string' && entry.role.trim() ? { role: entry.role.trim() } : {}),
+        ...(typeof entry.nutritionFoodCode === 'string' && entry.nutritionFoodCode.trim() ? { nutritionFoodCode: entry.nutritionFoodCode.trim() } : {}),
+        ...(typeof entry.nutritionFoodId === 'string' && entry.nutritionFoodId.trim() ? { nutritionFoodId: entry.nutritionFoodId.trim() } : {}),
+      });
+      if (dimension === 'unsupported') row.unsupportedUnits.add(unit || 'missing');
+      else {
+        row.dimensions.add(dimension);
+        row.observedUnits.add(unit);
+      }
+    }
+  }
+
+  const catalogRecords = [...ingredients.values()].map(row => {
+    const dimensions = [...row.dimensions];
+    const hasDryGrainVolumeConflict = row.category.group === 'grain_dry'
+      && [...row.observedUnits].some(unit => unit === 'ml' || unit === 'l');
+    const dimension = dimensions.length === 1 && row.unsupportedUnits.size === 0 && !hasDryGrainVolumeConflict
+      ? dimensions[0]
+      : 'ambiguous';
+    const requiresCompositionReview = row.requiresReview;
+    const requiresUnitReview = dimension === 'ambiguous';
+    const requiresReview = requiresCompositionReview || requiresUnitReview;
+    const observedUnits = [...row.observedUnits].sort((a, b) => UNIT_ORDER.indexOf(a) - UNIT_ORDER.indexOf(b));
+    const allowedUnits = dimension === 'mass' || dimension === 'volume'
+      ? [...DIMENSION_UNITS[dimension]]
+      : dimension === 'count' ? observedUnits : [];
+    const defaultUnit = dimension === 'mass' ? 'g'
+      : dimension === 'volume' ? 'ml'
+        : dimension === 'count' ? observedUnits[0] || null
+          : null;
+    const sourceRecipeIds = [...row.recipeIds].sort((a, b) => a.localeCompare(b));
+    const measurement = {
+      group: row.category.group,
+      categoryLabel: row.category.categoryLabel,
+      dimension,
+      defaultUnit,
+      allowedUnits,
+      observedUnits,
+      unitHint: allowedUnits.length
+        ? `Đơn vị được ghi nhận: ${allowedUnits.join(', ')}`
+        : 'Đơn vị trong các bản nháp chưa thống nhất; chưa thể thêm vào danh sách.',
+    };
+    return {
+      id: row.id,
+      name: row.name,
+      category: row.category.categoryLabel,
+      measurement,
+      availableForGrocery: allowedUnits.length > 0 && !requiresReview,
+      requiresReview,
+      compositionReviewRequired: requiresCompositionReview,
+      ...(requiresCompositionReview ? { reviewReason: 'source-label-combines-multiple-or-optional-items' }
+        : hasDryGrainVolumeConflict ? { reviewReason: 'dry-grain-volume-conflict' }
+          : requiresUnitReview ? { reviewReason: 'unit-dimension-unresolved' } : {}),
+      recipeOccurrenceCount: row.occurrences.length,
+      recipeOccurrences: row.occurrences.sort((a, b) => a.recipeId.localeCompare(b.recipeId)),
+      provenance: {
+        sourceId: 'project-recipe-drafts',
+        sourceFile: 'database/data/recipe/food_recipes.json',
+        recipeSnapshot,
+        recipeIds: sourceRecipeIds,
+        linkedNutritionFoodIds: [...row.linkedNutritionFoodIds].sort((a, b) => a.localeCompare(b)),
+        license: 'CC-BY-4.0',
+        attribution: 'Nutrition Assistant dataset contributor, recipe drafts in database/data/recipe/food_recipes.json, CC BY 4.0.',
+        method: 'Deduplicated by normalized ingredient name; measurement units are inherited from recipe draft entries and only metric conversions within the same dimension are supported.',
+        reuseScope: 'development-and-test-only',
+        reviewStatus: requiresCompositionReview ? 'composition-review-required'
+          : requiresUnitReview ? 'unit-review-required' : 'draft-reference',
+      },
+    };
+  }).sort((a, b) => a.id.localeCompare(b.id));
+
+  return {
+    schemaVersion: 1,
+    source: {
+      id: 'project-recipe-drafts',
+      file: 'database/data/recipe/food_recipes.json',
+      snapshot: recipeSnapshot,
+      license: 'CC-BY-4.0',
+      attribution: 'Nutrition Assistant dataset contributor, recipe drafts in database/data/recipe/food_recipes.json, CC BY 4.0.',
+    },
+    counts: {
+      sourceRecipes: records.length,
+      recipeOccurrences,
+      uniqueIngredients: catalogRecords.length,
+      groceryAvailable: catalogRecords.filter(item => item.availableForGrocery).length,
+      groceryReviewRequired: catalogRecords.filter(item => !item.availableForGrocery).length,
+      unitReviewRequired: catalogRecords.filter(item => item.measurement.dimension === 'ambiguous').length,
+      compositionReviewRequired: catalogRecords.filter(item => item.compositionReviewRequired).length,
+    },
+    records: catalogRecords,
+  };
+}
+
+module.exports = { UNIT_DIMENSIONS, buildIngredientCatalog, ingredientId, normalizeIngredientName };

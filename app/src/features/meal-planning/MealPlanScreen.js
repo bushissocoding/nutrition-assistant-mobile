@@ -151,7 +151,10 @@ function referencePriceText(summary) {
   if (!summary || !Number.isFinite(summary.lowVnd) || !Number.isFinite(summary.highVnd)) return '';
   const low = Math.round(summary.lowVnd).toLocaleString('vi-VN');
   const high = Math.round(summary.highVnd).toLocaleString('vi-VN');
-  return `Ước tính tham khảo: ${low}–${high} ₫ · không phải báo giá, không tính ngân sách`;
+  const budgetLabel = summary.budgetEligible
+    ? 'midpoint dùng để xét ngân sách prototype'
+    : 'không dùng để xét ngân sách';
+  return `Ước tính theo nhóm: ${low}–${high} ₫ · ${budgetLabel}, không phải báo giá cửa hàng`;
 }
 
 function mealIllustration(meal) {

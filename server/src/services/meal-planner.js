@@ -20,7 +20,7 @@ const DEFAULT_TARGETS = {
 const DISCLAIMER = 'Ước tính minh họa từ dữ liệu mẫu có ghi nguồn; không chẩn đoán, điều trị hoặc thay thế chỉ định của chuyên gia y tế.';
 const LIMITATIONS = [
   'Đây là gợi ý prototype, không phải thực đơn điều trị hay tư vấn dinh dưỡng cá nhân.',
-  'Danh mục hiện không có giá thực phẩm được gắn nguồn; không dùng các giá minh họa cũ để đánh giá ngân sách.',
+  'Giá ngân sách là midpoint của khoảng ước tính độ tin cậy thấp theo từng thực phẩm, chỉ bật trong prototype phát triển/kiểm thử; không phải báo giá cửa hàng.',
   'Danh sách dị ứng chỉ phản ánh nhãn trong catalog và không bảo đảm loại trừ nhiễm chéo.',
   'Nguồn một số giá trị dinh dưỡng đối chiếu chưa giữ được mã bản ghi và phiên bản phát hành; xem provenance của từng thành phần.'
 ];
@@ -217,12 +217,47 @@ function templateProvenance(template, sources) {
   return { templateVersion: template.version, ...reference };
 }
 
-function templatePrice(template, sources, catalogStatus) {
+function templatePrice(template, sources, catalog) {
   const price = template?.price;
   const provenance = registeredProvenance(price?.provenance, sources);
   const source = provenance && sources.find(item => item.id === provenance.sourceId);
-  const usableSource = (source?.kind === 'external' && source.rights?.redistributionStatus === 'permitted') || (catalogStatus === 'synthetic-fixture' && source?.kind === 'synthetic-fixture');
+  const usableSource = (source?.kind === 'external' && source.rights?.redistributionStatus === 'permitted')
+    || (catalog.status === 'synthetic-fixture' && source?.kind === 'synthetic-fixture');
   const traceableRecord = typeof provenance?.sourceRecordId === 'string' && provenance.sourceRecordId.trim() && !/unknown|not-recorded|uncaptured/i.test(provenance.edition);
+  if (price?.status === 'estimate') {
+    const isPrototypePrice = catalog.status === 'development-snapshot'
+      && catalog.environmentScope === 'development-and-test-only'
+      && price.budgetEligible === true
+      && price.estimateType === 'category-range-midpoint'
+      && source?.kind === 'internal'
+      && source.id === 'project-price-estimates'
+      && Array.isArray(price.components)
+      && price.components.length === template.items?.length
+      && price.components.every(component => component
+        && typeof component.priceId === 'string' && component.priceId.startsWith('price-estimate-')
+        && template.items.some(item => item.foodId === component.foodId && item.grams === component.amount)
+        && component.packageAmount === 100 && component.packageBaseUnit === 'g' && component.unit === 'g'
+        && Number.isSafeInteger(component.lowVnd) && Number.isSafeInteger(component.midpointVnd)
+        && Number.isSafeInteger(component.highVnd) && component.highVnd >= component.lowVnd
+        && component.midpointVnd === Math.round((component.lowVnd + component.highVnd) / 2))
+      && Number.isSafeInteger(price.amountVnd)
+      && price.amountVnd === Math.round(price.components.reduce((total, component) => total + component.midpointVnd * component.amount / component.packageAmount, 0));
+    if (!isPrototypePrice || price.unit !== 'VND' || price.basis !== 'template-1x'
+      || typeof price.version !== 'string' || !price.version.trim() || !provenance || !traceableRecord) {
+      return { value: null, unit: 'VND', status: 'missing', reason: 'Giá midpoint chưa có nguồn, đơn vị hoặc phiên bản hợp lệ.' };
+    }
+    return {
+      value: price.amountVnd,
+      unit: 'VND',
+      status: 'estimated',
+      basis: price.basis,
+      version: price.version,
+      estimateType: price.estimateType,
+      budgetEligible: true,
+      components: price.components,
+      provenance,
+    };
+  }
   if (!price || price.status !== 'reported' || !Number.isSafeInteger(price.amountVnd) || price.amountVnd < 0 || price.unit !== 'VND' || price.basis !== 'template-1x' || typeof price.version !== 'string' || !price.version.trim() || !provenance || !usableSource || !traceableRecord) {
     return { value: null, unit: 'VND', status: 'missing', reason: 'Chưa có giá có nguồn và phiên bản để đánh giá chi phí.' };
   }
@@ -308,11 +343,12 @@ function makeMeal(template, scale, foodById, sources, catalog) {
       provenance
     });
   }
-  const price = templatePrice(template, sources, catalog.status);
+  const price = templatePrice(template, sources, catalog);
   const mealPrice = price.value === null ? { ...price } : { ...price, value: roundVnd(price.value * scale), basis: 'scaled-template-portion' };
   const sourceRefs = portions.map(portion => ({ foodId: portion.foodId, ...portion.provenance }));
   const warnings = [];
   if (mealPrice.status === 'missing') warnings.push({ code: 'PRICE_DATA_UNAVAILABLE', message: mealPrice.reason });
+  if (mealPrice.status === 'estimated') warnings.push({ code: 'PRICE_IS_ESTIMATE', message: 'Chi phí là midpoint ước tính theo nhóm trong prototype, không phải báo giá tại cửa hàng.' });
   if (sourceRefs.some(source => source.sourceRecordId === null || /unknown|not-recorded|uncaptured/i.test(source.edition) || source.reviewStatus === 'needs-source-verification')) {
     warnings.push({ code: 'NUTRIENT_SOURCE_LIMITATION', message: 'Một số giá trị đối chiếu chưa có mã nguồn/bản phát hành truy hồi được hoặc chưa được xác minh.' });
   }
@@ -330,6 +366,7 @@ function makeMeal(template, scale, foodById, sources, catalog) {
       nutrients: totalsForPortions(portions, foodById),
       nutrientUnits,
       estimatedCostVnd: mealPrice.value,
+      ...(mealPrice.status === 'estimated' ? { priceEstimateType: mealPrice.estimateType } : {}),
       price: mealPrice,
       explanation: `Được chọn trong kế hoạch hoàn chỉnh có điểm lệch mục tiêu thấp nhất sau khi áp dụng dị ứng và giới hạn cứng; thành phần được tính theo khẩu phần gram đã hiển thị.`,
       warnings,
@@ -495,6 +532,9 @@ function generatePlan(input) {
   if (missingPrice) warnings.push({ code: 'PRICE_DATA_UNAVAILABLE', message: 'Chi phí chưa thể ước tính do chưa có nguồn giá; không áp dụng ngân sách.' });
   if (best.meals.some(meal => meal.warnings.some(warning => warning.code === 'NUTRIENT_SOURCE_LIMITATION'))) {
     warnings.push({ code: 'NUTRIENT_SOURCE_LIMITATION', message: 'Một số nguồn dinh dưỡng chưa có mã bản ghi/bản phát hành truy hồi được hoặc chưa được xác minh.' });
+  }
+  if (best.meals.some(meal => meal.price.status === 'estimated')) {
+    warnings.push({ code: 'BUDGET_USES_ESTIMATES', message: 'Chi phí và giới hạn ngân sách dùng midpoint của các khoảng giá ước tính theo từng thực phẩm; đây không phải báo giá hiện tại.' });
   }
   for (const [nutrient, range] of Object.entries(base.goals)) {
     const actual = best.dailyTotals[nutrient];

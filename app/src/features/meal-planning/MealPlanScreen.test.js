@@ -371,7 +371,7 @@ test('shows sourced reference prices on generated meals and their recipe details
     plan: [{
       ...persistedPlan.plan[0],
       preparationTimeMinutes: 25,
-      referencePriceSummary: { lowVnd: 15000, highVnd: 26000, unit: 'VND', budgetEligible: false },
+      referencePriceSummary: { lowVnd: 15000, midpointVnd: 20500, highVnd: 26000, unit: 'VND', budgetEligible: true },
     }],
   };
   api.createMyMealPlan.mockResolvedValue(planWithReferencePrice);
@@ -380,11 +380,11 @@ test('shows sourced reference prices on generated meals and their recipe details
   await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo và lưu thực đơn' }).props.accessibilityState.disabled).toBe(false));
   await pressButton(screen, 'Tạo và lưu thực đơn');
   await screen.findByText('Thực đơn đã được lưu trên máy chủ.');
-  await waitFor(() => expect(screen.getAllByText(/Ước tính tham khảo: 15\.000–26\.000 ₫/).length).toBeGreaterThan(0));
+  await waitFor(() => expect(screen.getAllByText(/Ước tính theo nhóm: 15\.000–26\.000 ₫ · midpoint dùng để xét ngân sách prototype/).length).toBeGreaterThan(0));
 
   const mealName = planWithReferencePrice.plan[0].name;
   fireEvent.press(screen.getByRole('button', { name: `Xem công thức ${mealName}` }));
-  expect(screen.getByText(/Ước tính tham khảo: 15\.000–26\.000 ₫/)).toBeTruthy();
+  expect(screen.getByText(/Ước tính theo nhóm: 15\.000–26\.000 ₫ · midpoint dùng để xét ngân sách prototype/)).toBeTruthy();
 });
 
 test('keeps the example labeled when the server cannot produce a source-verified plan', async () => {

@@ -42,12 +42,34 @@ test('development snapshot planner generates feasible Vietnamese plans while kee
   assert.equal(balanced.status, 'feasible');
   assert.equal(balanced.planFeasible, true);
   assert.equal(balanced.plan.length, 3);
-  assert.equal(balanced.estimatedCostVnd, null);
+  assert.ok(Number.isSafeInteger(balanced.estimatedCostVnd) && balanced.estimatedCostVnd > 0);
   assert.equal(balanced.metadata.catalogVersion, browser.index.version);
   assert.equal(balanced.metadata.environmentScope, 'development-and-test-only');
   assert.ok(balanced.plan.every(meal => meal.portions.every(portion => portion.foodId.startsWith('vietnam-nin:'))));
   assert.ok(balanced.plan.every(meal => Number.isFinite(meal.preparationTimeMinutes) && meal.instructions.length > 0));
-  assert.ok(balanced.plan.every(meal => meal.referencePriceSummary?.budgetEligible === false && Number.isFinite(meal.referencePriceSummary?.lowVnd)));
+  assert.ok(balanced.plan.every(meal => meal.price?.status === 'estimated'
+    && meal.price.budgetEligible === true
+    && meal.priceEstimateType === 'category-range-midpoint'
+    && meal.referencePriceSummary?.budgetEligible === true
+    && Number.isFinite(meal.referencePriceSummary?.midpointVnd)));
+  assert.ok(balanced.warnings.some(warning => warning.code === 'BUDGET_USES_ESTIMATES'));
+
+  const budgetFeasible = await createSourcedMealPlan({
+    snapshotPlanner,
+    profile,
+    input: { contractVersion: 1, budgetVnd: 100000, preferences: '' },
+  });
+  assert.equal(budgetFeasible.status, 'feasible');
+  assert.ok(budgetFeasible.estimatedCostVnd <= 100000);
+
+  const budgetTooLow = await createSourcedMealPlan({
+    snapshotPlanner,
+    profile,
+    input: { contractVersion: 1, budgetVnd: 0, preferences: '' },
+  });
+  assert.equal(budgetTooLow.status, 'infeasible');
+  assert.equal(budgetTooLow.infeasibility.code, 'BUDGET_TOO_LOW');
+  assert.ok(budgetTooLow.infeasibility.details[0].minimumSourcedCostVnd > 0);
 
   const withAllergy = await createSourcedMealPlan({
     profile: { ...profile, allergies: ['hải sản'] },

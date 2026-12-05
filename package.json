@@ -25,6 +25,7 @@
     "catalog:import": "node server/scripts/import-food-catalog.js",
     "database:audit": "python3 server/scripts/audit-database.py",
     "hospital-diets:validate": "node server/scripts/validate-hospital-diets.js",
+    "ingredients:build": "node server/scripts/build-ingredient-catalog.js",
     "catalog:database:audit": "node server/scripts/prepare-database-catalog.js --input database/data/Nutrition/vdd_mon_an.json",
     "catalog:database:prepare": "node server/scripts/prepare-database-catalog.js"
   },

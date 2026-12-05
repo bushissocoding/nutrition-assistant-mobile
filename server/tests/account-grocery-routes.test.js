@@ -82,6 +82,56 @@ test('custom free-text pantry names are rejected in favor of catalog foods', asy
   assert.equal(providerCalls, 0);
 });
 
+test('recipe ingredient catalog items use their own source metadata and reject units from another measurement family', async () => {
+  const { loadDatabaseBrowser } = require('../src/services/database-browser');
+  const databaseBrowser = loadDatabaseBrowser();
+  const rice = databaseBrowser.searchIngredients('Bánh gạo')[0];
+  const saved = [];
+  const repository = {
+    async createPantryItem(input) {
+      saved.push(input.item);
+      return { replayed: false, item: { id: 'pantry-rice', ...input.item } };
+    },
+    async addShoppingItem(input) {
+      saved.push(input.item);
+      return { id: 'shopping-rice', ...input.item, purchased: false };
+    },
+  };
+  let nutritionCalls = 0;
+  await withServer(createAccountGroceryRouter({
+    repository,
+    databaseBrowser,
+    foodSource: { async getFood() { nutritionCalls += 1; throw new Error('ingredient IDs must not use the nutrition lookup'); } },
+    requireCurrentConsent: consent,
+  }), async base => {
+    const invalid = await fetch(`${base}/pantry`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ foodId: rice.id, amount: 1, unit: 'l' }),
+    });
+    assert.equal(invalid.status, 400);
+
+    const pantry = await fetch(`${base}/pantry`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ foodId: rice.id, amount: 1, unit: 'kg' }),
+    });
+    assert.equal(pantry.status, 201);
+    const pantryItem = (await pantry.json()).item;
+    assert.equal(pantryItem.source.id, 'project-recipe-drafts');
+    assert.deepEqual(pantryItem.measurement.allowedUnits, ['g', 'kg']);
+    assert.equal(pantryItem.ingredientDraft, true);
+
+    const shopping = await fetch(`${base}/shopping-list/items`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ foodId: rice.id, amount: 250, unit: 'g' }),
+    });
+    assert.equal(shopping.status, 201);
+    assert.equal((await shopping.json()).item.source.id, 'project-recipe-drafts');
+  });
+  assert.equal(nutritionCalls, 0);
+  assert.equal(saved.length, 2);
+  assert.ok(saved.every(item => item.source.measurement.allowedUnits.includes(item.unit)));
+});
+
 test('shopping mutations constrain owner and parent identifiers and allow only supported patch fields', async () => {
   const calls = [];
   const repository = {
@@ -141,7 +191,8 @@ test('grocery routes attach reference price metadata when databaseBrowser is sup
   await withServer(createAccountGroceryRouter({ repository, foodSource: databaseBrowser.createNutritionFoodSource(), databaseBrowser, requireCurrentConsent: consent }), async base => {
     const listBody = await (await fetch(`${base}/shopping-list`)).json();
     assert.equal(listBody.list.items[0].priceReference.priceKind, 'category-estimate');
-    assert.equal(listBody.list.items[0].priceReference.budgetEligible, false);
+    assert.equal(listBody.list.items[0].priceReference.budgetEligible, true);
+    assert.ok(Number.isSafeInteger(listBody.list.items[0].priceReference.budgetPriceVnd));
     const pantryBody = await (await fetch(`${base}/pantry`)).json();
     assert.equal(pantryBody.items[0].priceReference.priceKind, 'category-estimate');
     assert.ok(pantryBody.items[0].category);
