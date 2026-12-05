@@ -4,6 +4,7 @@ import { fireEvent, render, waitFor, within } from '@testing-library/react-nativ
 import DashboardScreen from './DashboardScreen';
 import { api } from '../../services/api';
 import { formatLocalDateKey, getRecentLocalDays } from '../diary/diary-history.cjs';
+import { colors } from '../../theme/tokens';
 
 jest.mock('../../services/api', () => ({ api: { getMyNutritionReport: jest.fn(), getMyPersonalization: jest.fn() } }));
 
@@ -46,12 +47,22 @@ test('shows monthly budget and spending comparison, and limits month choices to 
   const screen = render(<DashboardScreen accountCreatedAt={accountCreatedAt} />);
 
   expect(screen.getByRole('header', { name: 'Báo cáo' })).toBeTruthy();
+  const budgetHeading = screen.getByRole('header', { name: 'Ngân sách' });
+  const chartHeading = screen.getByRole('header', { name: 'Biểu đồ dinh dưỡng 7 ngày gần nhất' });
+  expect(StyleSheet.flatten(chartHeading.props.style).fontSize).toBe(StyleSheet.flatten(budgetHeading.props.style).fontSize);
+  const monthPickerStyle = StyleSheet.flatten(screen.getByRole('button', { name: `Tháng ${now.getMonth() + 1}/${now.getFullYear()}` }).props.style);
+  const metricPickerStyle = StyleSheet.flatten(screen.getByRole('button', { name: 'Chỉ số đang xem: Protein' }).props.style);
+  expect(metricPickerStyle.minHeight).toBe(monthPickerStyle.minHeight);
+  expect(metricPickerStyle.paddingHorizontal).toBe(monthPickerStyle.paddingHorizontal);
   expect(await screen.findByText(/Ngân sách 3\.000\.000 đồng/)).toBeTruthy();
   expect(screen.getByText('150.000 đồng')).toBeTruthy();
   expect(screen.getByText('Tăng 50.000 đồng so với tháng trước')).toBeTruthy();
   expect(screen.getByText('Tăng 50% so với tháng trước')).toBeTruthy();
   expect(screen.getByText('tăng 80%')).toBeTruthy();
   expect(screen.getByText('tăng 20%')).toBeTruthy();
+  const upwardIndicators = screen.getAllByTestId('spending-trend-up');
+  expect(upwardIndicators).toHaveLength(4);
+  expect(upwardIndicators[0].props.children.props.color).toBe(colors.danger);
   expect(api.getMyNutritionReport).toHaveBeenCalledWith(expect.objectContaining({ month: currentMonth, timeZone: expect.any(String) }));
   expect(api.getMyNutritionReport).toHaveBeenCalledWith(expect.objectContaining({ month: previousMonth, timeZone: expect.any(String) }));
 
@@ -63,6 +74,26 @@ test('shows monthly budget and spending comparison, and limits month choices to 
   expect(await screen.findByText('100.000 đồng')).toBeTruthy();
   expect(screen.getByRole('button', { name: `Tháng ${previous.getMonth() + 1}/${previous.getFullYear()}` })).toBeTruthy();
   expect(api.getMyNutritionReport).not.toHaveBeenCalledWith(expect.objectContaining({ month: unavailableMonth, timeZone: expect.any(String) }));
+});
+
+test('shows green downward arrows when monthly spending decreases', async () => {
+  const now = new Date();
+  const previous = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const accountCreatedAt = new Date(previous.getFullYear(), previous.getMonth(), 1, 12).toISOString();
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const previousMonth = `${previous.getFullYear()}-${String(previous.getMonth() + 1).padStart(2, '0')}`;
+  api.getMyNutritionReport.mockImplementation(async query => query.month === currentMonth
+    ? reportForMonth(currentMonth, spending(100000, 40000, 60000))
+    : query.month === previousMonth ? reportForMonth(previousMonth, spending(200000, 80000, 120000)) : { days: [] });
+
+  const screen = render(<DashboardScreen accountCreatedAt={accountCreatedAt} />);
+
+  expect(await screen.findByText('Giảm 100.000 đồng so với tháng trước')).toBeTruthy();
+  expect(await screen.findByText(/Ngân sách 3\.000\.000 đồng/)).toBeTruthy();
+  const downwardIndicators = screen.getAllByTestId('spending-trend-down');
+  expect(downwardIndicators).toHaveLength(4);
+  expect(downwardIndicators[0].props.children.props.color).toBe(colors.success);
+  expect(screen.queryByTestId('spending-trend-up')).toBeNull();
 });
 
 test('uses a bounded adaptive scale, two-line dates, and selects a chart column with its value label', async () => {

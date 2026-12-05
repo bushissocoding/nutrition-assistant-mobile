@@ -92,6 +92,12 @@ function valueOutsideRange(value, range) {
     && ((range.min !== undefined && value < range.min) || (range.max !== undefined && value > range.max));
 }
 
+function getSpendingTrend(current, previous) {
+  const change = compareAmounts(current, previous);
+  if (!change || change.difference === 0) return null;
+  return change.difference > 0 ? 'up' : 'down';
+}
+
 function sectorPath(cx, cy, radiusValue, startAngle, endAngle) {
   const toPoint = angle => {
     const radians = (angle * Math.PI) / 180;
@@ -166,10 +172,15 @@ function summarizeChange(current, previous, hasPrevious, previousError, includeC
   };
 }
 
-function SummaryRow({ label, value, emphasized = false }) {
+function SummaryRow({ label, value, emphasized = false, trend = null }) {
   return <View style={styles.summaryRow}>
     <Text style={styles.summaryLabel}>{label}</Text>
-    <Text style={[styles.summaryValue, emphasized && styles.summaryValueEmphasized]} numberOfLines={2}>{value}</Text>
+    <View style={styles.summaryValueCell}>
+      <Text style={[styles.summaryValue, emphasized && styles.summaryValueEmphasized]} numberOfLines={2}>{value}</Text>
+      {trend && <View testID={`spending-trend-${trend}`} style={styles.trendIcon}>
+        <AppIcon name={trend === 'up' ? 'arrow-up' : 'arrow-down'} size={15} color={trend === 'up' ? colors.danger : colors.success} />
+      </View>}
+    </View>
   </View>;
 }
 
@@ -295,6 +306,10 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
     : summarizeChange(spending?.totalVnd || 0, previousSpending?.totalVnd || 0, monthReport.hasPrevious, monthReport.previousError, true);
   const eatOutChange = summarizeChange(spending?.eatOutVnd || 0, previousSpending?.eatOutVnd || 0, monthReport.hasPrevious, monthReport.previousError);
   const homeCookedChange = summarizeChange(spending?.homeCookedVnd || 0, previousSpending?.homeCookedVnd || 0, monthReport.hasPrevious, monthReport.previousError);
+  const canCompareSpending = Boolean(spending && previousSpending && monthReport.hasPrevious && !monthReport.previousError);
+  const totalTrend = canCompareSpending ? getSpendingTrend(spending.totalVnd, previousSpending.totalVnd) : null;
+  const eatOutTrend = canCompareSpending ? getSpendingTrend(spending.eatOutVnd, previousSpending.eatOutVnd) : null;
+  const homeCookedTrend = canCompareSpending ? getSpendingTrend(spending.homeCookedVnd, previousSpending.homeCookedVnd) : null;
   const budgetRemaining = spending && personalization.monthlyBudgetVnd !== null ? personalization.monthlyBudgetVnd - spending.totalVnd : null;
 
   function retryReports() {
@@ -324,10 +339,10 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
               : personalization.monthlyBudgetVnd === null ? 'Chưa đặt ngân sách tháng'
                 : `Ngân sách ${formatMoney(personalization.monthlyBudgetVnd)}${budgetRemaining === null ? '' : budgetRemaining >= 0 ? ` · còn ${formatMoney(budgetRemaining)}` : ` · vượt ${formatMoney(Math.abs(budgetRemaining))}`}`}
         </Text>
-        <SummaryRow label="So với tháng trước" value={spending ? totalChange.amount : monthReport.loading ? 'Đang tải…' : '—'} />
-        <SummaryRow label="Thay đổi" value={spending ? totalChange.percent : '—'} />
-        <SummaryRow label="Ăn ngoài" value={spending ? eatOutChange.category : '—'} />
-        <SummaryRow label="Tự nấu" value={spending ? homeCookedChange.category : '—'} />
+        <SummaryRow label="So với tháng trước" value={spending ? totalChange.amount : monthReport.loading ? 'Đang tải…' : '—'} trend={totalTrend} />
+        <SummaryRow label="Thay đổi" value={spending ? totalChange.percent : '—'} trend={totalTrend} />
+        <SummaryRow label="Ăn ngoài" value={spending ? eatOutChange.category : '—'} trend={eatOutTrend} />
+        <SummaryRow label="Tự nấu" value={spending ? homeCookedChange.category : '—'} trend={homeCookedTrend} />
       </View>
     </View>
     {selectedExpenseSource === null && spending && <View style={styles.pieHint}>
@@ -341,7 +356,7 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
     </View>}
 
     <View style={styles.chartHeading}>
-      <Text accessibilityRole="header" style={styles.chartTitle}>Biểu đồ 7 ngày gần nhất</Text>
+      <Text accessibilityRole="header" style={styles.chartTitle}>Biểu đồ dinh dưỡng 7 ngày gần nhất</Text>
       <MotionPressable ref={metricPickerRef} accessibilityRole="button" accessibilityLabel={`Chỉ số đang xem: ${activeMetric.label}`} haptic="selection" pressScale={0.96} style={styles.metricPicker} onPress={() => setMetricPickerVisible(true)}>
         <Text style={styles.metricPickerLabel}>{activeMetric.label}</Text><AppIcon name="chevron-down" size={14} color={colors.muted} />
       </MotionPressable>
@@ -446,7 +461,9 @@ const styles = StyleSheet.create({
   spendingSummary: { flex: 1, justifyContent: 'center', minWidth: 0 },
   summaryRow: { minHeight: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
   summaryLabel: { flex: 1, color: colors.muted, fontSize: 11, lineHeight: 15 },
-  summaryValue: { flex: 1.25, color: colors.text, fontSize: 11, lineHeight: 15, fontWeight: '700', textAlign: 'right' },
+  summaryValueCell: { flex: 1.25, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
+  trendIcon: { width: 15, alignItems: 'center', justifyContent: 'center' },
+  summaryValue: { flex: 1, minWidth: 0, color: colors.text, fontSize: 11, lineHeight: 15, fontWeight: '700', textAlign: 'right' },
   summaryValueEmphasized: { color: colors.primaryDark, fontSize: 13, fontWeight: '900' },
   budgetNote: { color: colors.muted, fontSize: 10, lineHeight: 14, textAlign: 'right', marginBottom: 2 },
   pieHint: { alignItems: 'center', marginTop: 3 },
@@ -456,9 +473,9 @@ const styles = StyleSheet.create({
   retryButton: { minHeight: 36, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 7 },
   retryText: { color: colors.primary, fontSize: 11, fontWeight: '800' },
   chartHeading: { minHeight: 43, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 5, gap: 8 },
-  chartTitle: { color: colors.text, fontSize: 15, fontWeight: '800', flex: 1 },
-  metricPicker: { minHeight: 38, paddingHorizontal: 9, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill },
-  metricPickerLabel: { color: colors.text, fontSize: 12, fontWeight: '700' },
+  chartTitle: { color: colors.text, fontSize: 18, fontWeight: '800', flex: 1 },
+  metricPicker: { minHeight: 38, paddingHorizontal: 11, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderColor: colors.border, borderRadius: radius.pill, backgroundColor: colors.surface },
+  metricPickerLabel: { color: colors.text, fontSize: 13, fontWeight: '700' },
   chartCard: { paddingHorizontal: 8, paddingTop: 8, paddingBottom: 8, borderRadius: 16, borderWidth: 1, borderColor: '#EDF0F5', backgroundColor: 'white' },
   chartLayout: { flexDirection: 'row', alignItems: 'flex-start' },
   chartAxis: { width: 36, position: 'relative' },
