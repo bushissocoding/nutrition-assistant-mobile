@@ -18,6 +18,7 @@ export const colors = {
   successSoft: '#E7F6EF',
   warning: '#9A6700',
   warningSoft: '#FFF3E0',
+  warningChart: '#FDBE0F',
   danger: '#B42318',
   dangerSoft: '#FDF1F0',
 };

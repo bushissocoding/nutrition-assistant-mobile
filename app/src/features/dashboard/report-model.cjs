@@ -52,13 +52,25 @@ function getNiceChartScale(values) {
   return { maximum, ticks: Array.from({ length: 5 }, (_, index) => maximum - step * index) };
 }
 
+function getBudgetAllocation(monthlyBudgetVnd, month) {
+  const parsed = parseMonth(month);
+  if (!parsed || !/^\d{4}-\d{2}$/.test(String(month)) || !Number.isSafeInteger(monthlyBudgetVnd) || monthlyBudgetVnd <= 0) return null;
+  const daysInMonth = new Date(parsed.year, parsed.month, 0).getDate();
+  const dailyVnd = Math.floor(monthlyBudgetVnd / daysInMonth);
+  return { dailyVnd, perMealVnd: Math.floor(dailyVnd / 3), daysInMonth };
+}
+
 function aggregateMonthlySpending(days) {
-  const totals = { totalVnd: 0, eatOutVnd: 0, homeCookedVnd: 0, pricedEntries: 0 };
+  const totals = { totalVnd: 0, eatOutVnd: 0, homeCookedVnd: 0, pricedEntries: 0, maxDailyVnd: 0, spendingDays: 0 };
   for (const day of Array.isArray(days) ? days : []) {
     const spending = day?.spending;
     if (!['totalVnd', 'eatOutVnd', 'homeCookedVnd', 'pricedEntries'].every(key => Number.isSafeInteger(spending?.[key]) && spending[key] >= 0)
       || spending.totalVnd !== spending.eatOutVnd + spending.homeCookedVnd) continue;
     for (const key of ['totalVnd', 'eatOutVnd', 'homeCookedVnd', 'pricedEntries']) totals[key] += spending[key];
+    if (spending.totalVnd > 0) {
+      totals.maxDailyVnd = Math.max(totals.maxDailyVnd, spending.totalVnd);
+      totals.spendingDays += 1;
+    }
   }
   return totals;
 }
@@ -85,4 +97,4 @@ function compareAmounts(current, previous) {
   return { difference, percent };
 }
 
-module.exports = { aggregateMonthlySpending, compareAmounts, getMonthOptions, getNiceChartScale, getPreviousMonth, validateMonthlyReport };
+module.exports = { aggregateMonthlySpending, compareAmounts, getBudgetAllocation, getMonthOptions, getNiceChartScale, getPreviousMonth, validateMonthlyReport };
