@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import TextInput from '../../shared/components/ScalableTextInput';
 import AppIcon from '../../shared/components/AppIcon';
+import ScreenHeader from '../../shared/components/ScreenHeader';
 import { colors, radius } from '../../theme/tokens';
 
 const emptyCard = { holder: '', number: '', expiry: '', cvv: '' };
@@ -66,13 +67,7 @@ export default function PaymentMethodsScreen({ onBack }) {
   }
 
   if (showAddCard) return <ScrollView style={styles.screen} contentContainerStyle={styles.addContent} keyboardShouldPersistTaps="handled">
-    <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back} onPress={leaveCardForm}>
-        <AppIcon name="chevron-left" size={22} />
-      </TouchableOpacity>
-      <Text accessibilityRole="header" style={styles.title}>Thêm Thẻ</Text>
-      <View style={styles.headerSpace} />
-    </View>
+    <ScreenHeader title="Thêm Thẻ" onBack={leaveCardForm} style={styles.header} />
 
     <View accessibilityLabel="Xem trước thẻ" style={styles.cardPreview}>
       <View pointerEvents="none" style={styles.cardFacetLight} />
@@ -112,13 +107,7 @@ export default function PaymentMethodsScreen({ onBack }) {
   </ScrollView>;
 
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-    <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back} onPress={onBack}>
-        <AppIcon name="chevron-left" size={22} />
-      </TouchableOpacity>
-      <Text accessibilityRole="header" style={styles.title}>Thanh Toán</Text>
-      <View style={styles.headerSpace} />
-    </View>
+    <ScreenHeader title="Thanh Toán" onBack={onBack} style={styles.header} />
 
     <Text style={styles.sectionTitle}>Thẻ Tín Dụng/Ghi Nợ</Text>
     {savedCard && <PaymentOption
@@ -148,12 +137,9 @@ export default function PaymentMethodsScreen({ onBack }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { paddingHorizontal: 30, paddingTop: 0, paddingBottom: 32 },
-  addContent: { paddingHorizontal: 30, paddingTop: 0, paddingBottom: 28 },
-  header: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 26 },
-  back: { width: 34, height: 44, justifyContent: 'center' },
-  title: { color: colors.primary, fontSize: 22, fontWeight: '800', textAlign: 'center' },
-  headerSpace: { width: 34 },
+  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 32 },
+  addContent: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 28 },
+  header: { marginBottom: 20 },
   sectionTitle: { color: '#141820', fontSize: 16, marginBottom: 12 },
   otherTitle: { marginTop: 26 },
   option: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, marginBottom: 8, borderRadius: radius.pill, backgroundColor: '#EAF0FF' },

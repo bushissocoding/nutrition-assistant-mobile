@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
+import ScreenHeader from '../../shared/components/ScreenHeader';
 import { api } from '../../services/api';
 import { colors, radius } from '../../theme/tokens';
 
@@ -101,9 +102,7 @@ export default function ChatInboxScreen({ account, onOpenAssistant, onOpenDoctor
   }, [userId, loadVersion]);
 
   return <View style={styles.screen}>
-    <View style={styles.header}>
-      <Text accessibilityRole="header" style={styles.title}>Tin nhắn</Text>
-    </View>
+    <ScreenHeader title="Tin nhắn" style={styles.header} />
     {loading && <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.helper}>Đang tải tin nhắn…</Text></View>}
     {!!error && <View style={styles.errorCard}>
       <Text accessibilityRole="alert" style={styles.errorText}>Không tải được một số hội thoại.</Text>
@@ -144,8 +143,7 @@ export default function ChatInboxScreen({ account, onOpenAssistant, onOpenDoctor
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  header: { minHeight: 56, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, paddingVertical: 10, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
-  title: { color: colors.primary, fontSize: 22, fontWeight: '800', textAlign: 'center' },
+  header: { paddingHorizontal: 16, paddingVertical: 4, backgroundColor: colors.surface, borderBottomWidth: 1, borderBottomColor: colors.border },
   loading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, paddingVertical: 18 },
   helper: { color: colors.muted, fontSize: 12, lineHeight: 18, textAlign: 'center' },
   errorCard: { marginHorizontal: 15, marginTop: 12, padding: 12, borderRadius: radius.md, backgroundColor: '#FFF0F0', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },

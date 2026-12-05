@@ -14,9 +14,13 @@ export const CONDITION_LABELS = {
   other: 'Tình trạng khác',
 };
 
-const hospitalDietNames = new Map();
+const hospitalDietRecords = new Map();
 
 export function formatHospitalDietDisplayName(record) {
+  if (record?.ageGroup !== 'pediatric') {
+    if (record?.code === 'BT01-X') return 'Chế độ ăn thông thường (Mức năng lượng chuẩn)';
+    if (record?.code === 'BT02-X') return 'Chế độ ăn thông thường (Mức năng lượng cao)';
+  }
   const name = String(record?.name || '').trim();
   return record?.ageGroup === 'pediatric' ? `${name} (Trẻ em)` : name;
 }
@@ -25,27 +29,37 @@ export function cacheHospitalDiets(records) {
   for (const record of Array.isArray(records) ? records : []) {
     if (typeof record?.code !== 'string' || !record.code) continue;
     const name = formatHospitalDietDisplayName(record);
-    if (name) hospitalDietNames.set(record.code, name);
+    if (!name) continue;
+    const existing = hospitalDietRecords.get(record.code);
+    hospitalDietRecords.set(record.code, {
+      ...(existing || {}),
+      ...record,
+      displayName: name,
+    });
   }
 }
 
+export function getCachedHospitalDietRecord(code) {
+  return typeof code === 'string' ? hospitalDietRecords.get(code) || null : null;
+}
+
 export function getCachedHospitalDietName(code) {
-  return typeof code === 'string' ? hospitalDietNames.get(code) || null : null;
+  const record = getCachedHospitalDietRecord(code);
+  return record?.displayName || null;
 }
 
 export function clearHospitalDietCache() {
-  hospitalDietNames.clear();
+  hospitalDietRecords.clear();
 }
 
-export function useConditionDisplayLabel(profile) {
+export function useHospitalDietRecord(profile) {
   const code = profile?.hospitalDietCode || null;
-  const fallback = CONDITION_LABELS[profile?.conditionType] || 'Chưa khai báo';
-  const [resolved, setResolved] = useState(() => getCachedHospitalDietName(code));
+  const [resolved, setResolved] = useState(() => getCachedHospitalDietRecord(code));
 
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    const cached = getCachedHospitalDietName(code);
+    const cached = getCachedHospitalDietRecord(code);
     if (!code || cached) {
       setResolved(cached);
       return () => { active = false; controller.abort(); };
@@ -61,12 +75,18 @@ export function useConditionDisplayLabel(profile) {
         if (!active) return;
         const match = (Array.isArray(result?.items) ? result.items : []).find(item => item?.code === code);
         if (match) cacheHospitalDiets([match]);
-        setResolved(match ? getCachedHospitalDietName(code) : null);
+        setResolved(match ? getCachedHospitalDietRecord(code) : null);
       })
       .catch(() => { if (active) setResolved(null); });
 
     return () => { active = false; controller.abort(); };
   }, [code]);
 
-  return getCachedHospitalDietName(code) || resolved || fallback;
+  return getCachedHospitalDietRecord(code) || resolved;
+}
+
+export function useConditionDisplayLabel(profile) {
+  const record = useHospitalDietRecord(profile);
+  const fallback = CONDITION_LABELS[profile?.conditionType] || 'Chưa khai báo';
+  return record?.displayName || fallback;
 }

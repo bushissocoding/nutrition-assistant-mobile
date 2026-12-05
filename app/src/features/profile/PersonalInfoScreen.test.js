@@ -60,3 +60,32 @@ test('rejects an invalid date of birth without saving', () => {
   expect(screen.getByText(/ngày sinh hợp lệ/i)).toBeTruthy();
   expect(onSave).not.toHaveBeenCalled();
 });
+
+test('re-classifies adult normal hospitalDietCode via TDEE when date of birth changes age', async () => {
+  const onSave = jest.fn().mockResolvedValue(undefined);
+  const normalDietProfile = {
+    username: 'Gia Khang',
+    gender: 'male',
+    age: 25,
+    dateOfBirth: null,
+    heightCm: 170,
+    weightKg: 60,
+    activityLevel: 'moderate',
+    mode: 'healthy',
+    conditionType: 'other',
+    hospitalDietCode: 'BT02-X',
+    allergies: [],
+  };
+  const screen = render(<PersonalInfoScreen profile={normalDietProfile} account={account} onSave={onSave} />);
+  const today = new Date();
+  const olderBirthDateInput = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear() - 75}`;
+
+  fireEvent.press(screen.getByRole('button', { name: 'Cập nhật' }));
+  fireEvent.changeText(screen.getByLabelText('Ngày sinh'), olderBirthDateInput);
+  fireEvent.press(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+
+  await waitFor(() => expect(onSave).toHaveBeenCalledWith(expect.objectContaining({
+    age: 75,
+    hospitalDietCode: 'BT01-X',
+  })));
+});
