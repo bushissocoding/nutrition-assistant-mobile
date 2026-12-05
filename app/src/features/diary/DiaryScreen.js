@@ -290,6 +290,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   const priceLookupSequence = useRef(0);
   const priceManuallyEdited = useRef(false);
   const createIntent = useRef(null);
+  const labelImageMetaRef = useRef(null);
   const weekPagerRef = useRef(null);
   const weekPagerResettingRef = useRef(false);
   const weekDates = getMondayWeek(dateFromKey(selectedDate));
@@ -443,6 +444,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     setNotes('');
     setLabelDraft(null);
     setLabelImageUri(null);
+    labelImageMetaRef.current = null;
     setLabelError('');
     setEditingId(null);
     if (clearFeedback) {
@@ -451,10 +453,15 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     }
   }
 
-  async function processNutritionLabelImage(uri, { preserveMeta = false } = {}) {
+  async function processNutritionLabelImage(uri, { preserveMeta = false, base64, mimeType } = {}) {
     setLabelError('');
     try {
-      const result = await recognizeNutritionLabelImage(uri);
+      const ocrOptions = base64 || mimeType
+        ? { ...(base64 ? { base64 } : {}), ...(mimeType ? { mimeType } : {}) }
+        : null;
+      const result = ocrOptions
+        ? await recognizeNutritionLabelImage(uri, ocrOptions)
+        : await recognizeNutritionLabelImage(uri);
       const netWeightG = Number.isFinite(result?.netWeightG) ? String(result.netWeightG) : '';
       setLabelDraft({
         name: typeof result?.name === 'string' ? result.name : '',
@@ -497,10 +504,10 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
           reportError('Bạn chưa cấp quyền camera. Hãy cấp quyền trong Cài đặt thiết bị hoặc chọn ảnh có sẵn.');
           return;
         }
-        result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: false, exif: false });
+        result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: false, exif: false, base64: true });
       } else {
         result = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ['images'], allowsMultipleSelection: false, quality: 0.85, exif: false,
+          mediaTypes: ['images'], allowsMultipleSelection: false, quality: 0.85, exif: false, base64: true,
           preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode?.Compatible,
         });
       }
@@ -520,7 +527,10 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         setShowAddFood(true);
       }
       setLabelImageUri(asset.uri);
-      await processNutritionLabelImage(asset.uri, { preserveMeta });
+      labelImageMetaRef.current = asset.base64 || asset.mimeType
+        ? { base64: asset.base64 || null, mimeType: asset.mimeType || '' }
+        : null;
+      await processNutritionLabelImage(asset.uri, { preserveMeta, base64: asset.base64, mimeType: asset.mimeType });
     } catch (error) {
       reportError(error?.message || 'Không thể mở ảnh trên thiết bị. Hãy thử lại.');
     } finally {
@@ -536,6 +546,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       setShowAddFood(true);
     }
     setLabelImageUri(null);
+    labelImageMetaRef.current = null;
     setLabelDraft(createEmptyNutritionLabel());
     setLabelError('');
     setGrams('100');
@@ -555,7 +566,13 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   async function retryNutritionLabelRecognition() {
     if (!labelImageUri) return;
     setLabelBusy(true);
-    try { await processNutritionLabelImage(labelImageUri, { preserveMeta: Boolean(editingId) }); }
+    try {
+      await processNutritionLabelImage(labelImageUri, {
+        preserveMeta: Boolean(editingId),
+        base64: labelImageMetaRef.current?.base64,
+        mimeType: labelImageMetaRef.current?.mimeType,
+      });
+    }
     finally { setLabelBusy(false); }
   }
 
@@ -600,6 +617,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     if (labelSnapshot) {
       setSelectedFood(null);
       setLabelImageUri(null);
+      labelImageMetaRef.current = null;
       setLabelError('');
       setLabelDraft({
         name: entry.foodName,

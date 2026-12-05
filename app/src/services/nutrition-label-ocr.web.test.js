@@ -27,3 +27,26 @@ test('web nutrition label OCR delegates to server OCR fallback when configured',
   expect(result.nutrients.energyKcal).toBe(380);
   expect(result.nutrients.proteinG).toBe(7.5);
 });
+
+test('web nutrition label OCR decodes base64 directly into Uint8Array without fetching the URI', async () => {
+  const fetchImpl = jest.fn();
+  const requestLabelOcr = jest.fn(async () => ({
+    text: 'SỮA HẠT\nNăng lượng 110 kcal',
+    blocks: [],
+    extractedAt: '2026-12-06T01:15:00.000Z',
+  }));
+
+  const result = await recognizeNutritionLabelImage('blob:synthetic-label', {
+    base64: '/9j/4AAQSkZJRgABAQ==',
+    mimeType: 'image/jpeg',
+    fetchImpl,
+    requestLabelOcr,
+  });
+
+  expect(fetchImpl).not.toHaveBeenCalled();
+  const [sentBytes, sentMime] = requestLabelOcr.mock.calls[0];
+  expect(sentBytes).toBeInstanceOf(Uint8Array);
+  expect(sentMime).toBe('image/jpeg');
+  expect(result.name).toBe('SỮA HẠT');
+  expect(result.nutrients.energyKcal).toBe(110);
+});

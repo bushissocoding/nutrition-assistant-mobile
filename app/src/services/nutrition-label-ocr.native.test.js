@@ -132,3 +132,30 @@ test('falls back to server OCR in Expo Go when ExpoAiKit is absent and parses re
   expect(result.nutrients.energyKcal).toBe(62);
   expect(result.nutrients.proteinG).toBe(3.1);
 });
+
+test('uploads decoded Uint8Array from ImagePicker base64 directly without calling fetch on Expo Go file URIs', async () => {
+  jest.resetModules();
+  jest.doMock('expo-modules-core', () => ({ requireOptionalNativeModule: jest.fn(() => null) }));
+  const fetchImpl = jest.fn(async () => ({ ok: false, status: 404 }));
+  const requestLabelOcr = jest.fn(async () => ({
+    text: 'BÁNH GẠO LỨT\nNăng lượng 420 kcal\nChất đạm 7,5 g',
+    blocks: [],
+    extractedAt: '2026-12-06T01:15:00.000Z',
+  }));
+
+  const { recognizeNutritionLabelImage } = require('./nutrition-label-ocr');
+  const result = await recognizeNutritionLabelImage(
+    'file:///data/user/0/host.exp.exponent/cache/ExperienceData/%2540anonymous%252Fapp/ImagePicker/label.jpeg',
+    { base64: '/9j/4AAQSkZJRgABAQ==', mimeType: 'image/jpeg', fetchImpl, requestLabelOcr },
+  );
+
+  expect(fetchImpl).not.toHaveBeenCalled();
+  expect(requestLabelOcr).toHaveBeenCalledTimes(1);
+  const [sentBytes, sentMime] = requestLabelOcr.mock.calls[0];
+  expect(sentBytes).toBeInstanceOf(Uint8Array);
+  expect(Array.from(sentBytes.slice(0, 3))).toEqual([0xff, 0xd8, 0xff]);
+  expect(sentMime).toBe('image/jpeg');
+  expect(result.name).toBe('BÁNH GẠO LỨT');
+  expect(result.nutrients.energyKcal).toBe(420);
+  expect(result.nutrients.proteinG).toBe(7.5);
+});

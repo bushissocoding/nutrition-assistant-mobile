@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const {
   MAX_LABEL_SOURCE_BYTES,
   calculateLabelPortionPreview,
+  decodeBase64ToBytes,
   parseNutritionLabel,
 } = require('./nutrition-label-ocr.cjs');
 
@@ -244,4 +245,62 @@ test('matches unaccented Vietnamese OCR headings while keeping diacritics in acc
   assert.equal(accented.name, 'Đậm vị trà gạo lứt');
   assert.equal(accented.ingredients, 'gạo lứt rang, trà xanh, đường phèn');
   assert.equal(accented.nutrients.energyKcal, 120);
+});
+
+test('decodes base64 and data-URI images into Uint8Array and enforces the 8 MB limit', () => {
+  const raw = decodeBase64ToBytes('SGVs bG8=');
+  assert.deepEqual(Array.from(raw.bytes), [72, 101, 108, 108, 111]);
+  assert.equal(raw.mimeType, '');
+
+  const dataUri = decodeBase64ToBytes('data:image/jpeg;base64,/9j/4AAQ');
+  assert.deepEqual(Array.from(dataUri.bytes), [0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+  assert.equal(dataUri.mimeType, 'image/jpeg');
+
+  assert.equal(decodeBase64ToBytes('not valid***base64!'), null);
+  const oversized = 'A'.repeat(Math.ceil((MAX_LABEL_SOURCE_BYTES + 3) / 3) * 4);
+  assert.throws(() => decodeBase64ToBytes(oversized), /8 MB/);
+});
+
+test('parses Apple Vision fast-mode Vietnamese OCR misreads, garbled bilingual prefixes, and ignores 2000 kcal footnotes', () => {
+  const fastOcr = parseNutritionLabel([
+    'BANH GAO LLIT RONG BIÉN',
+    'Thong tin dinh dU(Jng (Trén 100 g)',
+    'Khoi IUOng tinh: 200 g',
+    'Nang IUOng: 420 kcal',
+    'Chat dam: 7,5 g',
+    'Ch6t béo: 12,4 g',
+    'Carbohydrate',
+    '22 9',
+    'Chat XO: 3,8 g',
+    'Natri: 280 mg',
+    'Thanh phan: Gao lut, muoi',
+  ].join('\n'));
+
+  assert.equal(fastOcr.name, 'BANH GAO LLIT RONG BIÉN');
+  assert.equal(fastOcr.basisAmountG, 100);
+  assert.equal(fastOcr.netWeightG, 200);
+  assert.equal(fastOcr.ingredients, 'Gao lut, muoi');
+  assert.deepEqual(fastOcr.nutrients, {
+    energyKcal: 420,
+    proteinG: 7.5,
+    carbohydrateG: 22,
+    fatG: 12.4,
+    fiberG: 3.8,
+    sodiumMg: 280,
+  });
+
+  const garbledBilingual = parseNutritionLabel([
+    'Sữa yến mạch',
+    'tkm (Protein): 6,5 g',
+    '195 kcal',
+    '* Percent Daily Values are based on a 2,000 kcal diet.',
+  ].join('\n'));
+  assert.equal(garbledBilingual.nutrients.proteinG, 6.5);
+  assert.equal(garbledBilingual.nutrients.energyKcal, 195);
+
+  const footnoteOnly = parseNutritionLabel([
+    'Sản phẩm mẫu',
+    'Percent Daily Values are based on a 2,000 kcal daily diet.',
+  ].join('\n'));
+  assert.equal(footnoteOnly.nutrients.energyKcal, null);
 });

@@ -3,6 +3,7 @@ import {
   NUTRIENT_KEYS,
   NUTRIENT_MAX_PER_100G,
   calculateLabelPortionPreview,
+  decodeBase64ToBytes,
   parseLabelDecimalInput,
   parseNutritionLabel,
 } from './nutrition-label-ocr.cjs';
@@ -22,21 +23,62 @@ function shouldFallbackToUnavailableError(error) {
   return error.status === 503;
 }
 
-export async function recognizeNutritionLabelImage(uri, { fetchImpl = globalThis.fetch, requestLabelOcr } = {}) {
-  if (typeof uri !== 'string' || !uri.trim()) throw new Error('Không đọc được đường dẫn ảnh trên thiết bị.');
-  const fallbackError = createWebOcrUnavailableError();
+function inferMimeTypeFromUri(uri) {
+  if (typeof uri !== 'string') return '';
+  if (/\.png(?:$|\?)/i.test(uri)) return 'image/png';
+  if (/\.webp(?:$|\?)/i.test(uri)) return 'image/webp';
+  if (/\.jpe?g(?:$|\?)/i.test(uri)) return 'image/jpeg';
+  return '';
+}
+
+async function resolveWebImagePayload(uri, { base64, mimeType, fetchImpl, fallbackError }) {
+  const inlineSource = typeof base64 === 'string' && base64.trim()
+    ? base64
+    : (/^data:/i.test(uri) ? uri : '');
+  if (inlineSource) {
+    const decoded = decodeBase64ToBytes(inlineSource);
+    if (decoded?.bytes?.byteLength) {
+      return {
+        payload: decoded.bytes,
+        size: decoded.bytes.byteLength,
+        contentType: mimeType || decoded.mimeType || inferMimeTypeFromUri(uri) || 'image/jpeg',
+      };
+    }
+  }
   if (typeof fetchImpl !== 'function') throw fallbackError;
-  let blob;
   try {
     const response = await fetchImpl(uri);
     if (response?.ok === false) throw fallbackError;
-    blob = await response.blob();
+    if (typeof response?.arrayBuffer === 'function') {
+      const buffer = await response.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      return {
+        payload: bytes,
+        size: bytes.byteLength,
+        contentType: mimeType || response.headers?.get?.('content-type') || inferMimeTypeFromUri(uri),
+      };
+    }
+    if (typeof response?.blob === 'function') {
+      const blob = await response.blob();
+      return {
+        payload: blob,
+        size: blob?.size || 0,
+        contentType: mimeType || blob?.type || inferMimeTypeFromUri(uri),
+      };
+    }
+    throw fallbackError;
   } catch (cause) {
     if (cause?.code === 'OCR_UNAVAILABLE') throw cause;
     throw fallbackError;
   }
-  if (!blob || !blob.size) throw fallbackError;
-  if (blob.size > MAX_LABEL_SOURCE_BYTES) {
+}
+
+export async function recognizeNutritionLabelImage(uri, { base64, mimeType, fetchImpl = globalThis.fetch, requestLabelOcr } = {}) {
+  if (typeof uri !== 'string' || !uri.trim()) throw new Error('Không đọc được đường dẫn ảnh trên thiết bị.');
+  const fallbackError = createWebOcrUnavailableError();
+  const { payload, size, contentType } = await resolveWebImagePayload(uri, { base64, mimeType, fetchImpl, fallbackError });
+  if (!payload || !size) throw fallbackError;
+  if (size > MAX_LABEL_SOURCE_BYTES) {
     throw new Error('Ảnh vượt quá giới hạn 8 MB. Hãy chọn ảnh nhỏ hơn.');
   }
   let recognizeFn = requestLabelOcr;
@@ -50,7 +92,7 @@ export async function recognizeNutritionLabelImage(uri, { fetchImpl = globalThis
   if (typeof recognizeFn !== 'function') throw fallbackError;
   let remote;
   try {
-    remote = await recognizeFn(blob, blob.type || '');
+    remote = await recognizeFn(payload, contentType || '');
   } catch (cause) {
     if (shouldFallbackToUnavailableError(cause)) throw fallbackError;
     throw cause;

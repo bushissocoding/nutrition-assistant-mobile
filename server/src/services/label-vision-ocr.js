@@ -66,6 +66,7 @@ var targetImage: CGImage = cgImage
 
 let request = VNRecognizeTextRequest()
 request.usesLanguageCorrection = true
+request.minimumTextHeight = 0.008
 request.customWords = [
   "kcal", "kJ", "Protein", "Glucid", "Lipid", "Carbohydrate",
   "Calories", "Total Fat", "Dietary Fiber", "Sodium", "Natri",
@@ -87,8 +88,14 @@ if mode == "accurate" {
   }
 } else {
   request.recognitionLevel = .fast
-  if cgImage.width < 1600 {
-    let scale = min(3.0, max(1.5, 1600.0 / Double(max(1, cgImage.width))))
+  let maxDim = Double(max(cgImage.width, cgImage.height))
+  var scale: Double? = nil
+  if maxDim < 1800.0 {
+    scale = min(3.0, 1800.0 / max(1.0, maxDim))
+  } else if maxDim > 3000.0 {
+    scale = 2600.0 / maxDim
+  }
+  if let scale = scale {
     let ciImage = CIImage(cgImage: cgImage)
       .applyingFilter("CILanczosScaleTransform", parameters: [
         kCIInputScaleKey: scale,

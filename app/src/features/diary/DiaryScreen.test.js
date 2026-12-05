@@ -697,3 +697,45 @@ test('allows adding another meal when entries already exist and shows linked rec
     delete api.browseSourcedFoods;
   }
 });
+
+test('forwards ImagePicker base64 and mimeType to OCR on initial scan and retry', async () => {
+  ImagePicker.launchImageLibraryAsync.mockResolvedValueOnce({
+    canceled: false,
+    assets: [{
+      uri: 'file:///cache/%2540anonymous%252Fapp/ImagePicker/label.jpeg',
+      fileSize: 2048,
+      base64: '/9j/4AAQSkZJRgABAQ==',
+      mimeType: 'image/jpeg',
+    }],
+  });
+  recognizeNutritionLabelImage
+    .mockRejectedValueOnce(new Error('Tạm thời chưa kết nối được máy chủ OCR.'))
+    .mockResolvedValueOnce({
+      name: 'Bánh gạo lứt',
+      ingredients: 'Gạo lứt, muối',
+      netWeightG: 200,
+      basisAmountG: 100,
+      nutrients: { energyKcal: 420, proteinG: 7.5, carbohydrateG: 68, fatG: 12, fiberG: 3.8, sodiumMg: 280 },
+      extractedAt: '2026-12-06T01:15:00.000Z',
+    });
+
+  const screen = renderDiary();
+  await openAddFood(screen);
+  await pressLabel(screen, 'Chọn ảnh nhãn dinh dưỡng');
+
+  expect(await screen.findByText('Tạm thời chưa kết nối được máy chủ OCR.')).toBeTruthy();
+  expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith(expect.objectContaining({ base64: true }));
+  expect(recognizeNutritionLabelImage).toHaveBeenNthCalledWith(
+    1,
+    'file:///cache/%2540anonymous%252Fapp/ImagePicker/label.jpeg',
+    { base64: '/9j/4AAQSkZJRgABAQ==', mimeType: 'image/jpeg' },
+  );
+
+  await press(screen, 'Thử nhận diện lại ảnh');
+  await waitFor(() => expect(screen.getByLabelText('Tên món từ nhãn').props.value).toBe('Bánh gạo lứt'));
+  expect(recognizeNutritionLabelImage).toHaveBeenNthCalledWith(
+    2,
+    'file:///cache/%2540anonymous%252Fapp/ImagePicker/label.jpeg',
+    { base64: '/9j/4AAQSkZJRgABAQ==', mimeType: 'image/jpeg' },
+  );
+});
