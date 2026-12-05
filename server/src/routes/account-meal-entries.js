@@ -23,12 +23,30 @@ const MAX_REPORT_DAYS = 31;
 const MAX_REPORT_ROWS = 2000;
 
 function parseReportQuery(query) {
-  if (Object.keys(query).some(key => !['date', 'timeZone', 'days'].includes(key))) {
+  if (Object.keys(query).some(key => !['date', 'month', 'timeZone', 'days'].includes(key))) {
     const error = new Error('Truy vấn báo cáo có tham số không được hỗ trợ.');
     error.status = 400; error.code = 'VALIDATION_ERROR'; throw error;
   }
-  if (typeof query.date !== 'string' || typeof query.timeZone !== 'string') {
-    const error = new Error('Cần cung cấp date và timeZone để xem báo cáo.');
+  if (typeof query.timeZone !== 'string' || !query.timeZone.trim()) {
+    const error = new Error('Cần cung cấp timeZone để xem báo cáo.');
+    error.status = 400; error.code = 'VALIDATION_ERROR'; throw error;
+  }
+  if (query.month !== undefined) {
+    if (query.date !== undefined || query.days !== undefined || typeof query.month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(query.month)) {
+      const error = new Error('month phải có dạng YYYY-MM và không được kết hợp với date hoặc days.');
+      error.status = 400; error.code = 'VALIDATION_ERROR'; throw error;
+    }
+    const [year, month] = query.month.split('-').map(Number);
+    const lastDay = new Date(0);
+    lastDay.setUTCHours(0, 0, 0, 0);
+    lastDay.setUTCFullYear(year, month, 0);
+    const dates = Array.from({ length: lastDay.getUTCDate() }, (_, index) => `${query.month}-${String(index + 1).padStart(2, '0')}`);
+    const firstRange = getLocalDateRange(dates[0], query.timeZone);
+    const lastRange = getLocalDateRange(dates.at(-1), query.timeZone);
+    return { month: query.month, timeZone: query.timeZone, dates, start: firstRange.start, end: lastRange.end };
+  }
+  if (typeof query.date !== 'string') {
+    const error = new Error('Cần cung cấp date hoặc month để xem báo cáo.');
     error.status = 400; error.code = 'VALIDATION_ERROR'; throw error;
   }
   let days = 7;

@@ -15,3 +15,19 @@ test('personalization migration keeps settings owner-scoped and writes through a
   assert.match(sql, /allergy_reminder boolean not null default true/i);
   assert.match(sql, /jsonb_typeof\(choice\.value\) is distinct from 'string'/i);
 });
+
+test('monthly budget migration validates and persists an optional positive VND amount', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '../../supabase/migrations/202612050002_personalization_monthly_budget.sql'), 'utf8');
+  assert.match(sql, /monthly_budget_vnd integer check \(monthly_budget_vnd is null or monthly_budget_vnd between 100000 and 280000000\)/i);
+  assert.match(sql, /p_preferences \? 'monthlyBudgetVnd'/i);
+  assert.match(sql, /monthly_budget_vnd = case when p_preferences \? 'monthlyBudgetVnd'/i);
+  assert.match(sql, /'monthlyBudgetVnd', v_preferences.monthly_budget_vnd/i);
+  assert.match(sql, /auth.uid()/i);
+});
+
+test('current personalization RPC counts JSON object keys with PostgreSQL-supported functions', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '../../supabase/migrations/202612050003_fix_personalization_jsonb_key_count.sql'), 'utf8');
+  assert.match(sql, /select count\(\*\) into v_key_count from jsonb_object_keys\(p_preferences\)/i);
+  assert.match(sql, /v_key_count not in \(4, 5\)/i);
+  assert.doesNotMatch(sql, /jsonb_object_length/i);
+});

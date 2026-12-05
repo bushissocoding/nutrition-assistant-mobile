@@ -156,7 +156,7 @@ async function exportAccount({ db, user }) {
     .eq('user_id', user.id).maybeSingle();
   if (notificationPreferenceError) throw notificationPreferenceError;
   const { data: nutritionPreferences, error: nutritionPreferenceError } = await db.from('nutrition_preferences')
-    .select('dietary_variety,food_preferences,allergy_reminder,track_confirmed_targets,updated_at')
+    .select('dietary_variety,food_preferences,allergy_reminder,track_confirmed_targets,monthly_budget_vnd,updated_at')
     .eq('user_id', user.id).maybeSingle();
   if (nutritionPreferenceError) throw nutritionPreferenceError;
   const notifications = await fetchAllPages(db.from('notifications')
@@ -168,7 +168,7 @@ async function exportAccount({ db, user }) {
     .order('created_at', { ascending: false })
     .order('id', { ascending: false }));
   const mealEntries = await fetchAllPages(db.from('meal_entries')
-    .select('id,food_id,food_name,portion_grams,meal_type,consumed_at,time_zone,notes,nutrients,source,food_snapshot,catalog_version,created_at,updated_at')
+    .select('id,food_id,food_name,portion_grams,meal_type,food_price_vnd,meal_source,consumed_at,time_zone,notes,nutrients,source,food_snapshot,catalog_version,created_at,updated_at')
     .eq('user_id', user.id)
     .is('deleted_at', null)
     .order('consumed_at', { ascending: true })
@@ -243,6 +243,7 @@ async function exportAccount({ db, user }) {
       foodPreferences: nutritionPreferences.food_preferences,
       allergyReminder: nutritionPreferences.allergy_reminder,
       trackConfirmedTargets: nutritionPreferences.track_confirmed_targets,
+      monthlyBudgetVnd: nutritionPreferences.monthly_budget_vnd ?? null,
       updatedAt: nutritionPreferences.updated_at,
     } : null,
     notifications: (notifications || []).map(item => ({ id: item.id, kind: item.kind, referenceId: item.reference_id, title: item.title, body: item.body, readAt: item.read_at, createdAt: item.created_at })),
@@ -254,6 +255,8 @@ async function exportAccount({ db, user }) {
       foodName: record.food_name,
       portion: { amount: Number(record.portion_grams), unit: 'g' },
       mealType: record.meal_type,
+      foodPriceVnd: record.food_price_vnd ?? null,
+      mealSource: record.meal_source ?? null,
       consumedAt: record.consumed_at,
       timeZone: record.time_zone,
       notes: record.notes,

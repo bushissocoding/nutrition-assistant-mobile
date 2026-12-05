@@ -13,9 +13,11 @@ async function withServer(t, repository) {
 }
 
 const preferences = { dietaryVariety: 'varied', foodPreferences: ['Vietnamese', 'easy_cook'], allergyReminder: true, trackConfirmedTargets: false };
+const preferencesWithBudget = { ...preferences, monthlyBudgetVnd: 5200000 };
 
 test('accepts only finite, unique personalization options', () => {
   assert.deepEqual(normalizePersonalization(preferences), preferences);
+  assert.deepEqual(normalizePersonalization(preferencesWithBudget), preferencesWithBudget);
   for (const invalid of [
     { ...preferences, unknown: true },
     { ...preferences, dietaryVariety: 'medical' },
@@ -23,21 +25,28 @@ test('accepts only finite, unique personalization options', () => {
     { ...preferences, foodPreferences: ['unverified'] },
     { ...preferences, allergyReminder: 'yes' },
     { ...preferences, trackConfirmedTargets: undefined },
+    { ...preferencesWithBudget, monthlyBudgetVnd: 99999 },
+    { ...preferencesWithBudget, monthlyBudgetVnd: 280000001 },
+    { ...preferencesWithBudget, monthlyBudgetVnd: 5200000.5 },
   ]) assert.throws(() => normalizePersonalization(invalid), error => error.code === 'INVALID_PERSONALIZATION');
+});
+
+test('accepts an omitted monthly budget from existing API clients', () => {
+  assert.deepEqual(normalizePersonalization(preferences), preferences);
 });
 
 test('loads and saves choices only through the authenticated owner repository', async t => {
   const calls = [];
   const repository = {
-    async get(input) { calls.push(['get', input]); return preferences; },
+    async get(input) { calls.push(['get', input]); return { ...preferencesWithBudget, updatedAt: null }; },
     async save(input) { calls.push(['save', input]); return input.preferences; },
   };
   const base = await withServer(t, repository);
   const loaded = await fetch(base);
-  assert.deepEqual(await loaded.json(), { preferences });
-  const saved = await fetch(base, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(preferences) });
-  assert.deepEqual(await saved.json(), { preferences });
+  assert.deepEqual(await loaded.json(), { preferences: { ...preferencesWithBudget, updatedAt: null } });
+  const saved = await fetch(base, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(preferencesWithBudget) });
+  assert.deepEqual(await saved.json(), { preferences: preferencesWithBudget });
   assert.equal(calls[0][1].userId, 'account-1');
-  assert.deepEqual(calls[1][1], { db: {}, preferences });
+  assert.deepEqual(calls[1][1], { db: {}, preferences: preferencesWithBudget });
   assert.equal((await fetch(base, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...preferences, allergies: [] }) })).status, 400);
 });

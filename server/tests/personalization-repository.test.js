@@ -21,12 +21,12 @@ test('returns account-owned default preferences when no saved row exists', async
 test('maps structured profile settings and sends changes through the owner RPC', async () => {
   const calls = [];
   const db = {
-    from() { return query({ data: { dietary_variety: 'varied', food_preferences: ['Vietnamese'], allergy_reminder: true, track_confirmed_targets: false, updated_at: '2026-11-24T00:00:00Z' }, error: null }, calls); },
+    from() { return query({ data: { dietary_variety: 'varied', food_preferences: ['Vietnamese'], allergy_reminder: true, track_confirmed_targets: false, monthly_budget_vnd: 5200000, updated_at: '2026-11-24T00:00:00Z' }, error: null }, calls); },
     async rpc(name, args) { calls.push([name, args]); return { data: args.p_preferences, error: null }; },
   };
   const repository = createPersonalizationRepository();
-  assert.deepEqual(await repository.get({ db, userId: 'owner-a' }), { dietaryVariety: 'varied', foodPreferences: ['Vietnamese'], allergyReminder: true, trackConfirmedTargets: false, updatedAt: '2026-11-24T00:00:00Z' });
-  const preferences = { dietaryVariety: 'simple', foodPreferences: ['vegetarian'], allergyReminder: false, trackConfirmedTargets: true };
+  assert.deepEqual(await repository.get({ db, userId: 'owner-a' }), { dietaryVariety: 'varied', foodPreferences: ['Vietnamese'], allergyReminder: true, trackConfirmedTargets: false, monthlyBudgetVnd: 5200000, updatedAt: '2026-11-24T00:00:00Z' });
+  const preferences = { dietaryVariety: 'simple', foodPreferences: ['vegetarian'], allergyReminder: false, trackConfirmedTargets: true, monthlyBudgetVnd: 2800000 };
   assert.deepEqual(await repository.save({ db, preferences }), preferences);
   assert.deepEqual(calls.at(-1), ['save_nutrition_preferences', { p_preferences: preferences }]);
 });

@@ -29,6 +29,8 @@ const input = {
   foodId: food.id,
   portion: { amount: 150, unit: 'g' },
   mealType: 'LUNCH',
+  foodPriceVnd: 24000,
+  mealSource: 'eat_out',
   consumedAt: '2026-11-24T12:15:00+07:00',
   timeZone: 'Asia/Saigon',
   notes: '  synthetic note  ',
@@ -37,10 +39,17 @@ const input = {
 test('account diary input validates and normalizes fields without accepting client snapshots', () => {
   const normalized = normalizeAccountMealEntryInput(input);
   assert.deepEqual(normalized, { ...input, consumedAt: '2026-11-24T05:15:00.000Z', notes: 'synthetic note' });
+  assert.equal(normalizeAccountMealEntryInput({ ...input, foodPriceVnd: '24000' }).foodPriceVnd, 24000);
+  assert.equal(normalizeAccountMealEntryInput({ ...input, foodPriceVnd: null }).foodPriceVnd, null);
+  assert.equal(normalizeAccountMealEntryInput({ ...input, mealSource: 'home_cooked' }).mealSource, 'home_cooked');
   assert.throws(() => normalizeAccountMealEntryInput({ ...input, nutrients: { energyKcal: 1 } }), error => error.code === 'VALIDATION_ERROR');
   assert.throws(() => normalizeAccountMealEntryInput({ ...input, portion: { amount: 1, unit: 'cup' } }), error => error.code === 'VALIDATION_ERROR');
   assert.throws(() => normalizeAccountMealEntryInput({ ...input, timeZone: 'Not/AZone' }), error => error.code === 'VALIDATION_ERROR');
   assert.throws(() => normalizeAccountMealEntryInput({ ...input, consumedAt: '2026-11-24T23:30:00-08:00' }), error => error.code === 'VALIDATION_ERROR');
+  for (const foodPriceVnd of [-1, 100000001, '24.50']) {
+    assert.throws(() => normalizeAccountMealEntryInput({ ...input, foodPriceVnd }), error => error.code === 'VALIDATION_ERROR');
+  }
+  assert.throws(() => normalizeAccountMealEntryInput({ ...input, mealSource: 'restaurant' }), error => error.code === 'VALIDATION_ERROR');
 });
 
 test('rejects diary dates after today in the entry timezone', () => {
@@ -60,6 +69,8 @@ test('account diary snapshots source attribution and computes portion nutrients 
   assert.equal(item.nutrients.fiberG, null);
   assert.equal(item.source.recordId, '12345');
   assert.equal(item.catalogVersion, 'synthetic-test-v1');
+  assert.equal(item.foodPriceVnd, 24000);
+  assert.equal(item.mealSource, 'eat_out');
   assert.equal(item.createdAt, '2026-11-24T06:00:00.000Z');
 });
 
@@ -93,4 +104,15 @@ test('nutrition report groups only requested local days and retains empty versus
   assert.equal(report.days[1].hasEntries, true);
   assert.equal(report.days[1].totals.energyKcal, 190.5);
   assert.deepEqual(report.sources.map(source => source.catalogVersion), ['synthetic-test-v1']);
+  assert.deepEqual(report.days[1].spending, { totalVnd: 24000, eatOutVnd: 24000, homeCookedVnd: 0, pricedEntries: 1 });
+});
+
+test('monthly spending ignores diary rows without a recorded price or source', () => {
+  const first = createAccountMealEntry(normalizeAccountMealEntryInput(input), food, 'entry-1');
+  const homeCooked = createAccountMealEntry(normalizeAccountMealEntryInput({ ...input, foodPriceVnd: 12000, mealSource: 'home_cooked' }), food, 'entry-2');
+  const unpriced = createAccountMealEntry(normalizeAccountMealEntryInput({ ...input, foodPriceVnd: null, mealSource: 'eat_out' }), food, 'entry-3');
+  const { foodPriceVnd, mealSource, ...legacyInput } = input;
+  const legacy = createAccountMealEntry(normalizeAccountMealEntryInput(legacyInput), food, 'entry-4');
+  const report = buildNutritionReport({ entries: [first, homeCooked, unpriced, legacy], dates: ['2026-11-24'], timeZone: 'Asia/Saigon' });
+  assert.deepEqual(report.days[0].spending, { totalVnd: 36000, eatOutVnd: 24000, homeCookedVnd: 12000, pricedEntries: 2 });
 });

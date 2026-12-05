@@ -257,7 +257,10 @@ function createApiMethods(apiClient) {
     getMyMealEntry: id => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { authenticated: true }),
     updateMyMealEntry: (id, payload) => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { method: 'PATCH', authenticated: true, body: JSON.stringify(payload) }),
     deleteMyMealEntry: id => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { method: 'DELETE', authenticated: true }),
-    getMyNutritionReport: ({ date, timeZone, days = 7 }) => request(`/api/v1/me/nutrition-report?${new URLSearchParams({ date, timeZone, days: String(days) })}`, { authenticated: true }),
+    getMyNutritionReport: ({ date, month, timeZone, days = 7 }) => {
+      const query = month ? { month, timeZone } : { date, timeZone, days: String(days) };
+      return request(`/api/v1/me/nutrition-report?${new URLSearchParams(query)}`, { authenticated: true });
+    },
     getMyShoppingList: () => request('/api/v1/me/grocery/shopping-list', { authenticated: true }),
     createMyShoppingList: (savedPlanId, idempotencyKey) => request('/api/v1/me/grocery/shopping-list', {
       method: 'POST',

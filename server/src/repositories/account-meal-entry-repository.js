@@ -1,6 +1,6 @@
 const { fingerprint, validIdempotencyKey } = require('./meal-plan-repository');
 
-const COLUMNS = 'id,user_id,request_key,intent_hash,food_id,food_name,portion_grams,meal_type,consumed_at,time_zone,notes,nutrients,source,food_snapshot,catalog_version,created_at,updated_at,deleted_at';
+const COLUMNS = 'id,user_id,request_key,intent_hash,food_id,food_name,portion_grams,meal_type,food_price_vnd,meal_source,consumed_at,time_zone,notes,nutrients,source,food_snapshot,catalog_version,created_at,updated_at,deleted_at';
 const MAX_RANGE_ROWS = 2000;
 
 class AccountMealEntryRepositoryError extends Error {
@@ -19,6 +19,8 @@ function toMealEntryDto(row) {
     foodName: row.food_name,
     portion: { amount: Number(row.portion_grams), unit: 'g' },
     mealType: row.meal_type,
+    foodPriceVnd: Number.isSafeInteger(row.food_price_vnd) ? row.food_price_vnd : row.food_price_vnd == null ? null : Number(row.food_price_vnd),
+    mealSource: row.meal_source || null,
     consumedAt: row.consumed_at,
     timeZone: row.time_zone,
     notes: row.notes,
@@ -37,6 +39,8 @@ function entryValues(entry) {
     food_name: entry.foodName,
     portion_grams: entry.portion.amount,
     meal_type: entry.mealType,
+    food_price_vnd: entry.foodPriceVnd ?? null,
+    meal_source: entry.mealSource ?? null,
     consumed_at: entry.consumedAt,
     time_zone: entry.timeZone,
     notes: entry.notes,
