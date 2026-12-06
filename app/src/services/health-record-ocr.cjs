@@ -25,14 +25,20 @@ const KNOWN_LAB_ANALYTE_HINT = /\b(?:glucose|đường\s*huyết|hba1c|wbc|bạc
 
 const UNIT_SOURCE = '(?:x?10(?:\\^|\\*)?\\d+\\/[A-Za-zµμ]+|10[⁰¹²³⁴⁵⁶⁷⁸⁹]+\\/[A-Za-zµμ]+|[A-Za-zµμ%][A-Za-z0-9µμ/%^.*-]{0,24})';
 const NUMBER_SOURCE = '[-+]?\\d+(?:[.,]\\d+)?';
+const OCR_RANGE_NUMBER_SOURCE = '[-+]?(?:\\d|[Oo])+(?:[.,](?:\\d|[SsOo]))?';
 const FLAG_SOURCE = '(?:\\s*(?:\\*+|↑|↓|\\b(?:H|L|HIGH|LOW|CAO|THẤP|THAP)\\b))?';
-const INTERVAL_RANGE_SOURCE = `(${NUMBER_SOURCE})\\s*(?:-|–|—|~|to|đến)\\s*(${NUMBER_SOURCE})`;
-const COMPARATOR_RANGE_SOURCE = `(<=|>=|<|>|≤|≥)\\s*(${NUMBER_SOURCE})`;
+const INTERVAL_RANGE_SOURCE = `(${OCR_RANGE_NUMBER_SOURCE})\\s*(?:-|–|—|~|to|đến)\\s*(${OCR_RANGE_NUMBER_SOURCE})`;
+const COMPARATOR_RANGE_SOURCE = `(<=|>=|<|>|≤|≥)\\s*(${OCR_RANGE_NUMBER_SOURCE})`;
 const ANY_RANGE_SOURCE = `(?:${INTERVAL_RANGE_SOURCE}|${COMPARATOR_RANGE_SOURCE})`;
 const WRAPPED_OR_PLAIN_RANGE_SOURCE = `(?:\\(\\s*${ANY_RANGE_SOURCE}\\s*\\)|\\[\\s*${ANY_RANGE_SOURCE}\\s*\\]|${ANY_RANGE_SOURCE})`;
 
 const PATTERN_VALUE_UNIT_RANGE = new RegExp(
   `^(.{2,80}?)(?:\\s*[:=]\\s*|\\s+)(${NUMBER_SOURCE})${FLAG_SOURCE}(?:\\s+(${UNIT_SOURCE}))?(?:\\s+${WRAPPED_OR_PLAIN_RANGE_SOURCE})?$`,
+  'i',
+);
+
+const PATTERN_VALUE_UNIT_WITH_TRAILING_GARBAGE = new RegExp(
+  `^(.{2,80}?)(?:\\s*[:=]\\s*|\\s+)(${NUMBER_SOURCE})${FLAG_SOURCE}\\s+(${UNIT_SOURCE})\\s+\\S{1,24}$`,
   'i',
 );
 
@@ -55,6 +61,15 @@ function normalizeNumericToken(token) {
   return String(token || '').trim().replace(',', '.');
 }
 
+function normalizeOcrRangeNumber(token) {
+  const repaired = String(token || '')
+    .trim()
+    .replace(/,/g, '.')
+    .replace(/[Oo]/g, '0')
+    .replace(/[Ss]/g, '5');
+  return /^[-+]?\d+(?:\.\d+)?$/.test(repaired) ? repaired : null;
+}
+
 function formatMatchedRange(groups) {
   for (let offset = 0; offset < groups.length; offset += 4) {
     const low = groups[offset];
@@ -62,11 +77,18 @@ function formatMatchedRange(groups) {
     const comparator = groups[offset + 2];
     const threshold = groups[offset + 3];
     if (low !== undefined && high !== undefined) {
-      return `${low.trim()}–${high.trim()}`;
+      const normalizedLow = normalizeOcrRangeNumber(low);
+      const normalizedHigh = normalizeOcrRangeNumber(high);
+      if (normalizedLow && normalizedHigh) {
+        return `${normalizedLow}–${normalizedHigh}`;
+      }
     }
     if (comparator !== undefined && threshold !== undefined) {
-      const normalizedComp = comparator === '≤' ? '<=' : comparator === '≥' ? '>=' : comparator;
-      return `${normalizedComp} ${threshold.trim()}`;
+      const normalizedThreshold = normalizeOcrRangeNumber(threshold);
+      if (normalizedThreshold) {
+        const normalizedComp = comparator === '≤' ? '<=' : comparator === '≥' ? '>=' : comparator;
+        return `${normalizedComp} ${normalizedThreshold}`;
+      }
     }
   }
   return '';
@@ -77,6 +99,8 @@ function cleanCandidateName(rawName) {
     .trim()
     .replace(/^\d{1,2}\s*[.)\-]\s*/, '')
     .replace(/^[-•*]\s*/, '')
+    .replace(/[|]+/g, ' ')
+    .replace(/\s+/g, ' ')
     .replace(/[:=\s]+$/, '')
     .trim();
   return withoutRowIndex;
@@ -96,7 +120,10 @@ function isLikelyNoiseCandidate(name, value, unit, referenceRange) {
   return false;
 }
 
-function parseSingleLabLine(line) {
+function parseSingleLabLine(rawLine) {
+  const line = String(rawLine || '').replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!line) return null;
+
   const rangeBeforeUnit = PATTERN_VALUE_RANGE_UNIT.exec(line);
   if (rangeBeforeUnit) {
     const name = cleanCandidateName(rangeBeforeUnit[1]);
@@ -121,6 +148,16 @@ function parseSingleLabLine(line) {
     }
   }
 
+  const trailingGarbage = PATTERN_VALUE_UNIT_WITH_TRAILING_GARBAGE.exec(line);
+  if (trailingGarbage) {
+    const name = cleanCandidateName(trailingGarbage[1]);
+    const value = normalizeNumericToken(trailingGarbage[2]);
+    const unit = (trailingGarbage[3] || '').trim();
+    if (KNOWN_LAB_ANALYTE_HINT.test(name) && unit.includes('/') && !isLikelyNoiseCandidate(name, value, unit, '')) {
+      return { name, value, unit, referenceRange: '' };
+    }
+  }
+
   return null;
 }
 
@@ -129,7 +166,8 @@ function parseSplitContinuation(nameLine, valueLine) {
   if (!candidateName || candidateName.length > 70 || /\d+\s*[.,]\d+/.test(candidateName)) return null;
   if (METADATA_NAME_PREFIX.test(candidateName) || !KNOWN_LAB_ANALYTE_HINT.test(candidateName)) return null;
 
-  const rangeFirst = VALUE_RANGE_UNIT_CONTINUATION.exec(valueLine);
+  const cleanValueLine = String(valueLine || '').replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim();
+  const rangeFirst = VALUE_RANGE_UNIT_CONTINUATION.exec(cleanValueLine);
   if (rangeFirst) {
     const value = normalizeNumericToken(rangeFirst[1]);
     const referenceRange = formatMatchedRange(rangeFirst.slice(2, 14));
@@ -137,7 +175,7 @@ function parseSplitContinuation(nameLine, valueLine) {
     if (unit || referenceRange) return { name: candidateName, value, unit, referenceRange };
   }
 
-  const unitFirst = VALUE_ONLY_CONTINUATION.exec(valueLine);
+  const unitFirst = VALUE_ONLY_CONTINUATION.exec(cleanValueLine);
   if (unitFirst) {
     const value = normalizeNumericToken(unitFirst[1]);
     const unit = (unitFirst[2] || '').trim();
@@ -146,6 +184,76 @@ function parseSplitContinuation(nameLine, valueLine) {
   }
 
   return null;
+}
+
+function median(values) {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
+}
+
+function reconstructLinesFromBlocks(blocks) {
+  if (!Array.isArray(blocks) || blocks.length === 0) return [];
+  const positionedLines = [];
+  const slopes = [];
+
+  for (const block of blocks) {
+    const blockLines = Array.isArray(block?.lines) && block.lines.length > 0 ? block.lines : [block];
+    for (const entry of blockLines) {
+      const text = typeof entry?.text === 'string' ? entry.text.replace(/\s+/g, ' ').trim() : '';
+      const bounds = entry?.bounds;
+      if (!text || !bounds || !Number.isFinite(bounds.x) || !Number.isFinite(bounds.y)) continue;
+      const width = Number.isFinite(bounds.width) && bounds.width > 0 ? bounds.width : 1;
+      const height = Number.isFinite(bounds.height) && bounds.height > 0 ? bounds.height : 12;
+      if (Array.isArray(entry.cornerPoints) && entry.cornerPoints.length >= 2) {
+        const p0 = entry.cornerPoints[0];
+        const p1 = entry.cornerPoints[1];
+        const dx = Number(p1?.x) - Number(p0?.x);
+        const dy = Number(p1?.y) - Number(p0?.y);
+        if (Number.isFinite(dx) && Number.isFinite(dy) && dx > 8) {
+          const slope = dy / dx;
+          if (Math.abs(slope) <= 0.35) slopes.push(slope);
+        }
+      }
+      positionedLines.push({
+        text,
+        x: bounds.x,
+        centerX: bounds.x + width / 2,
+        centerY: bounds.y + height / 2,
+        height,
+      });
+    }
+  }
+
+  if (positionedLines.length === 0) return [];
+  const baselineSlope = slopes.length >= 2 ? median(slopes) : 0;
+  const medianHeight = Math.max(6, median(positionedLines.map(item => item.height)));
+  const rowTolerance = medianHeight * 0.62;
+
+  const projected = positionedLines
+    .map(item => ({ ...item, rowY: item.centerY - baselineSlope * item.centerX }))
+    .sort((a, b) => a.rowY - b.rowY);
+
+  const rowClusters = [];
+  for (const item of projected) {
+    const current = rowClusters[rowClusters.length - 1];
+    if (current && Math.abs(item.rowY - current.meanRowY) <= rowTolerance) {
+      current.items.push(item);
+      current.meanRowY = current.items.reduce((sum, cell) => sum + cell.rowY, 0) / current.items.length;
+    } else {
+      rowClusters.push({ meanRowY: item.rowY, items: [item] });
+    }
+  }
+
+  return rowClusters
+    .map(cluster => cluster.items
+      .sort((a, b) => a.x - b.x)
+      .map(cell => cell.text)
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim())
+    .filter(Boolean);
 }
 
 function isValidCalendarDate(year, month, day) {
@@ -181,10 +289,11 @@ function extractReportDate(lines) {
 }
 
 function extractReportTitle(lines) {
-  for (const line of lines.slice(0, 20)) {
+  for (const line of lines.slice(0, 25)) {
     if (/tổng\s*phân\s*tích\s*tế\s*bào\s*máu/i.test(line)) return 'Tổng phân tích tế bào máu';
     if (/sinh\s*hóa\s*máu|hóa\s*sinh\s*máu/i.test(line)) return 'Phiếu xét nghiệm sinh hóa máu';
     if (/xét\s*nghiệm\s*huyết\s*học/i.test(line)) return 'Phiếu xét nghiệm huyết học';
+    if (/phiếu\s*kết\s*quả\s*xét\s*nghiệm\s*máu/i.test(line)) return 'Phiếu kết quả xét nghiệm máu';
     if (/xét\s*nghiệm\s*máu|blood\s*test|complete\s*blood\s*count/i.test(line)) return 'Hồ sơ xét nghiệm máu';
   }
   return null;
@@ -194,7 +303,7 @@ function cleanRecordTitleFromFileName(fileName, fallback = 'Hồ sơ xét nghi�
   if (typeof fileName !== 'string' || !fileName.trim()) return fallback;
   const stem = fileName.trim().replace(/\.[^.]+$/, '').trim();
   if (!stem) return fallback;
-  if (/^(?:img|dsc|pxl|screenshot|image|photo|pic|cam|temp|rn_image_picker|document)[_\-\s\d]/i.test(stem)
+  if (/^(?:img|dsc|pxl|screenshot|image|photo|pic|cam|temp|rn_image_picker|document|media)[_\-\s\d]/i.test(stem)
     || /^[0-9a-f-]{16,}$/i.test(stem)
     || /^\d{6,}$/.test(stem)) {
     return fallback;
@@ -202,57 +311,75 @@ function cleanRecordTitleFromFileName(fileName, fallback = 'Hồ sơ xét nghi�
   return stem.slice(0, 120);
 }
 
-function parseLabReport(text) {
-  if (typeof text !== 'string' || text.length > MAX_OCR_TEXT_LENGTH) {
-    return { candidates: [], suggestedTitle: null, suggestedDate: null };
-  }
-  const lines = text
-    .split(/\r?\n/)
-    .slice(0, 500)
-    .map(rawLine => rawLine.trim().replace(/\s+/g, ' '))
-    .filter(Boolean);
-
-  const candidates = [];
-  const seen = new Set();
-
-  function pushCandidate(parsed) {
-    const key = parsed.name.toLocaleLowerCase('vi');
-    if (seen.has(key)) return;
-    seen.add(key);
-    candidates.push({
-      id: `ocr-${candidates.length + 1}`,
-      name: parsed.name.slice(0, 100),
-      value: parsed.value.slice(0, 100),
-      unit: parsed.unit.slice(0, 40),
-      referenceRange: parsed.referenceRange.slice(0, 80),
-      confirmed: false,
-    });
-  }
-
-  for (let index = 0; index < lines.length && candidates.length < 50; index += 1) {
+function extractCandidatesFromLineSequence(lines, targetCandidates, seen) {
+  for (let index = 0; index < lines.length && targetCandidates.length < 50; index += 1) {
     const direct = parseSingleLabLine(lines[index]);
     if (direct) {
-      pushCandidate(direct);
+      const key = direct.name.toLocaleLowerCase('vi');
+      if (!seen.has(key)) {
+        seen.add(key);
+        targetCandidates.push({
+          id: `ocr-${targetCandidates.length + 1}`,
+          name: direct.name.slice(0, 100),
+          value: direct.value.slice(0, 100),
+          unit: direct.unit.slice(0, 40),
+          referenceRange: direct.referenceRange.slice(0, 80),
+          confirmed: false,
+        });
+      }
       continue;
     }
     if (index + 1 < lines.length) {
       const split = parseSplitContinuation(lines[index], lines[index + 1]);
       if (split) {
-        pushCandidate(split);
+        const key = split.name.toLocaleLowerCase('vi');
+        if (!seen.has(key)) {
+          seen.add(key);
+          targetCandidates.push({
+            id: `ocr-${targetCandidates.length + 1}`,
+            name: split.name.slice(0, 100),
+            value: split.value.slice(0, 100),
+            unit: split.unit.slice(0, 40),
+            referenceRange: split.referenceRange.slice(0, 80),
+            confirmed: false,
+          });
+        }
         index += 1;
       }
     }
   }
+}
+
+function parseLabReport(text, options = {}) {
+  if (typeof text !== 'string' || text.length > MAX_OCR_TEXT_LENGTH) {
+    return { candidates: [], suggestedTitle: null, suggestedDate: null };
+  }
+  const rawLines = text
+    .split(/\r?\n/)
+    .slice(0, 500)
+    .map(rawLine => rawLine.trim().replace(/\s+/g, ' '))
+    .filter(Boolean);
+
+  const spatialLines = reconstructLinesFromBlocks(options?.blocks).slice(0, 500);
+  const candidates = [];
+  const seen = new Set();
+
+  if (spatialLines.length > 0) {
+    extractCandidatesFromLineSequence(spatialLines, candidates, seen);
+  }
+  extractCandidatesFromLineSequence(rawLines, candidates, seen);
+
+  const metadataLines = spatialLines.length > 0 ? [...spatialLines, ...rawLines] : rawLines;
 
   return {
     candidates,
-    suggestedTitle: extractReportTitle(lines),
-    suggestedDate: extractReportDate(lines),
+    suggestedTitle: extractReportTitle(metadataLines),
+    suggestedDate: extractReportDate(metadataLines),
   };
 }
 
-function parseLabCandidates(text) {
-  return parseLabReport(text).candidates;
+function parseLabCandidates(text, options) {
+  return parseLabReport(text, options).candidates;
 }
 
 function validateHealthRecordCandidates(candidates) {
@@ -270,5 +397,6 @@ module.exports = {
   cleanRecordTitleFromFileName,
   parseLabCandidates,
   parseLabReport,
+  reconstructLinesFromBlocks,
   validateHealthRecordCandidates,
 };

@@ -64,3 +64,72 @@ test('bounds untrusted OCR input and requires user confirmation for persistence'
   assert.equal(validateHealthRecordCandidates([{ ...candidate, name: '', confirmed: true }]), false);
   assert.equal(MAX_RECORD_SOURCE_BYTES, 8 * 1024 * 1024);
 });
+
+test('reconstructs horizontal rows from 4-column tilted table blocks and repairs common range OCR typos', () => {
+  const slope = -0.05;
+  const makeCell = (text, x, baseRowY) => ({
+    text,
+    bounds: { x, y: baseRowY + slope * x, width: 60, height: 18 },
+    cornerPoints: [{ x, y: baseRowY + slope * x }, { x: x + 60, y: baseRowY + slope * (x + 60) }],
+  });
+
+  const blocks = [
+    {
+      text: 'PHIẾU KẾT QUẢ XÉT NGHIỆM MÁU\nNgày lấy mẫu: 20/10/2023',
+      lines: [
+        makeCell('PHIẾU KẾT QUẢ XÉT NGHIỆM MÁU', 120, 40),
+        makeCell('Ngày lấy mẫu: 20/10/2023', 80, 90),
+      ],
+    },
+    {
+      text: 'WBC\nRBC\nCholesterol\nCreatinine',
+      lines: [
+        makeCell('WBC', 60, 160),
+        makeCell('RBC', 60, 195),
+        makeCell('Cholesterol', 60, 230),
+        makeCell('Creatinine', 60, 265),
+      ],
+    },
+    {
+      text: '6.8\n4.8\n180\n1.9',
+      lines: [
+        makeCell('6.8', 220, 161),
+        makeCell('4.8', 220, 196),
+        makeCell('180', 220, 231),
+        makeCell('1.9', 220, 266),
+      ],
+    },
+    {
+      text: 'K/µL\nM/µL\nmg/dL\nU/L',
+      lines: [
+        makeCell('K/µL', 340, 160),
+        makeCell('M/µL', 340, 195),
+        makeCell('mg/dL', 340, 230),
+        makeCell('U/L', 340, 265),
+      ],
+    },
+    {
+      text: '[4.0-10.0]\n[4.5-5.S]\n[<200]\n@4',
+      lines: [
+        makeCell('[4.0-10.0]', 470, 160),
+        makeCell('[4.5-5.S]', 470, 195),
+        makeCell('[<200]', 470, 230),
+        makeCell('@4', 470, 265),
+      ],
+    },
+  ];
+
+  const columnMajorText = blocks.map(block => block.text).join('\n');
+  const report = parseLabReport(columnMajorText, { blocks });
+  assert.equal(report.suggestedTitle, 'Phiếu kết quả xét nghiệm máu');
+  assert.equal(report.suggestedDate, '2023-10-20');
+  assert.deepEqual(
+    report.candidates.map(({ name, value, unit, referenceRange, confirmed }) => ({ name, value, unit, referenceRange, confirmed })),
+    [
+      { name: 'WBC', value: '6.8', unit: 'K/µL', referenceRange: '4.0–10.0', confirmed: false },
+      { name: 'RBC', value: '4.8', unit: 'M/µL', referenceRange: '4.5–5.5', confirmed: false },
+      { name: 'Cholesterol', value: '180', unit: 'mg/dL', referenceRange: '< 200', confirmed: false },
+      { name: 'Creatinine', value: '1.9', unit: 'U/L', referenceRange: '', confirmed: false },
+    ],
+  );
+});

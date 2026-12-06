@@ -4,12 +4,13 @@ import {
   cleanRecordTitleFromFileName,
   parseLabCandidates,
   parseLabReport,
+  reconstructLinesFromBlocks,
   validateHealthRecordCandidates,
 } from './health-record-ocr.cjs';
 
 export async function recognizeLabImage(uri) {
   if (typeof uri !== 'string' || !uri) throw new Error('Không đọc được đường dẫn ảnh trên thiết bị.');
-  const error = new Error('Trình duyệt chưa hỗ trợ nhận diện chữ trên ảnh. Bạn có thể dán văn bản phiếu xét nghiệm hoặc nhập thủ công các chỉ số đã xem lại.');
+  const error = new Error('Trình duyệt chưa hỗ trợ nhận diện chữ ngoại tuyến. Bạn có thể dùng quét ảnh qua máy chủ, dán văn bản hoặc nhập thủ công.');
   error.code = 'OCR_UNAVAILABLE';
   throw error;
 }
@@ -20,5 +21,6 @@ export {
   cleanRecordTitleFromFileName,
   parseLabCandidates,
   parseLabReport,
+  reconstructLinesFromBlocks,
   validateHealthRecordCandidates,
 };

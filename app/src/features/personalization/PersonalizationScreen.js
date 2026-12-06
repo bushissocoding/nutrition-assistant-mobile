@@ -34,7 +34,10 @@ function resolveImageMimeType(rawMimeType, uri) {
   const normalized = String(rawMimeType || '').trim().toLowerCase();
   if (normalized === 'image/jpg' || normalized === 'image/jpeg') return 'image/jpeg';
   if (normalized === 'image/png') return 'image/png';
-  const cleanUri = String(uri || '').split('?')[0].toLowerCase();
+  const rawUri = String(uri || '').trim().toLowerCase();
+  if (rawUri.startsWith('data:image/jpeg') || rawUri.startsWith('data:image/jpg')) return 'image/jpeg';
+  if (rawUri.startsWith('data:image/png')) return 'image/png';
+  const cleanUri = rawUri.split('?')[0];
   if (cleanUri.endsWith('.png')) return 'image/png';
   if (cleanUri.endsWith('.jpg') || cleanUri.endsWith('.jpeg')) return 'image/jpeg';
   return normalized;
@@ -139,21 +142,82 @@ export default function PersonalizationScreen({
   }
   function updateCandidate(id, key, value) { setCandidates(current => current.map(item => item.id === id ? { ...item, [key]: value } : item)); }
 
-  async function processImage(uri) {
+  function toggleConfirmAllCandidates() {
+    setCandidates(current => {
+      const validRows = current.filter(item => item.name.trim() && item.value.trim());
+      const shouldConfirm = validRows.length === 0 || validRows.some(item => !item.confirmed);
+      return current.map(item => (item.name.trim() && item.value.trim() ? { ...item, confirmed: shouldConfirm } : item));
+    });
+  }
+
+  async function readLocalImage(targetAsset = photo) {
+    if (!targetAsset?.uri) throw new Error('Không đọc được đường dẫn ảnh đã chọn.');
+    const response = await fetch(targetAsset.uri);
+    const blob = await response.blob();
+    const mimeType = resolveImageMimeType(targetAsset.mimeType || blob.type, targetAsset.uri);
+    if (!blob.size || blob.size > MAX_RECORD_SOURCE_BYTES) throw new Error('Ảnh phải có kích thước tối đa 8 MB. Hãy chọn ảnh nhỏ hơn.');
+    if (!['image/jpeg', 'image/png'].includes(mimeType)) throw new Error('Chỉ hỗ trợ ảnh JPEG hoặc PNG. Hãy chọn ảnh tương thích.');
+    return { blob, mimeType };
+  }
+
+  function applyExtractedReport(result) {
+    const nextCandidates = (result?.candidates || []).map((item, index) => ({
+      id: 'candidate-' + (index + 1),
+      name: String(item?.name || ''),
+      value: String(item?.value || ''),
+      unit: String(item?.unit || ''),
+      referenceRange: String(item?.referenceRange || ''),
+      confirmed: false,
+    }));
+    setCandidates(nextCandidates);
+    if (result?.suggestedTitle) setRecordTitle(result.suggestedTitle);
+    if (result?.suggestedDate) setRecordDate(result.suggestedDate);
+    setShowTextExtractor(nextCandidates.length === 0);
+  }
+
+  async function processImage(uri, assetOverride) {
+    const targetAsset = assetOverride || photo || (uri ? { uri } : null);
     setOcrBusy(true); setOcrError(''); setTextExtractFeedback('');
+    let deviceError = null;
+    let deviceReport = null;
     try {
-      const result = await recognizeLabImage(uri);
-      const nextCandidates = (result?.candidates || []).map((item, index) => ({ ...item, id: 'candidate-' + (index + 1) }));
-      setCandidates(nextCandidates);
-      if (result?.suggestedTitle) setRecordTitle(result.suggestedTitle);
-      if (result?.suggestedDate) setRecordDate(result.suggestedDate);
-      setShowTextExtractor(nextCandidates.length === 0);
+      deviceReport = await recognizeLabImage(uri);
     } catch (error) {
-      setOcrError(error?.message || 'Không nhận diện được ảnh trên thiết bị. Ảnh vẫn còn để thử lại.');
-      setShowTextExtractor(true);
-    } finally {
-      setOcrBusy(false);
+      deviceError = error;
     }
+
+    if (deviceReport && Array.isArray(deviceReport.candidates) && deviceReport.candidates.length > 0) {
+      applyExtractedReport(deviceReport);
+      setOcrBusy(false);
+      return;
+    }
+
+    if (typeof api.extractMyHealthRecordImage === 'function' && targetAsset?.uri) {
+      try {
+        const source = await readLocalImage(targetAsset);
+        const serverReport = await api.extractMyHealthRecordImage(source.blob, source.mimeType);
+        if (serverReport && Array.isArray(serverReport.candidates)) {
+          applyExtractedReport(serverReport);
+          setOcrBusy(false);
+          return;
+        }
+      } catch (serverError) {
+        if (!deviceReport) {
+          setOcrError(serverError?.message || deviceError?.message || 'Không nhận diện được ảnh phiếu xét nghiệm. Ảnh vẫn còn để thử lại.');
+          setShowTextExtractor(true);
+          setOcrBusy(false);
+          return;
+        }
+      }
+    }
+
+    if (deviceReport) {
+      applyExtractedReport(deviceReport);
+    } else {
+      setOcrError(deviceError?.message || 'Không nhận diện được ảnh trên thiết bị. Ảnh vẫn còn để thử lại.');
+      setShowTextExtractor(true);
+    }
+    setOcrBusy(false);
   }
 
   async function chooseImage(useCamera) {
@@ -178,7 +242,7 @@ export default function PersonalizationScreen({
       setRecordTitle(cleanRecordTitleFromFileName(asset.fileName, 'Hồ sơ xét nghiệm máu'));
       setRecordDate(localDate()); setRecordNote('');
       setScreen('result');
-      await processImage(asset.uri);
+      await processImage(asset.uri, asset);
     } catch (error) { setOcrError(error?.message || 'Không thể mở ảnh trên thiết bị. Hãy thử lại.'); }
   }
 
@@ -251,15 +315,6 @@ export default function PersonalizationScreen({
       : 'Các chỉ số trong văn bản đã có sẵn trong danh sách rà soát bên dưới.');
   }
 
-  async function readLocalImage() {
-    const response = await fetch(photo.uri);
-    const blob = await response.blob();
-    const mimeType = resolveImageMimeType(photo.mimeType || blob.type, photo.uri);
-    if (!blob.size || blob.size > MAX_RECORD_SOURCE_BYTES) throw new Error('Ảnh phải có kích thước tối đa 8 MB. Hãy chọn ảnh nhỏ hơn.');
-    if (!['image/jpeg', 'image/png'].includes(mimeType)) throw new Error('Chỉ hỗ trợ ảnh JPEG hoặc PNG. Hãy chọn ảnh tương thích.');
-    return { blob, mimeType };
-  }
-
   async function saveReviewedRecord() {
     if (recordSaving || !healthRecordConsent || !photo || !validateHealthRecordCandidates(candidates)) return;
     setRecordSaving(true); setRecordError('');
@@ -328,7 +383,7 @@ export default function PersonalizationScreen({
       <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={onOpenMedicalRecord}><Text style={[styles.link, styles.secondaryLink]}>Xem hồ sơ y tế đã lưu</Text><AppIcon name="chevron-right" size={16} style={styles.secondaryChevron} /></TouchableOpacity>
     </>}
     {screen === 'scan' && <>
-      <View style={styles.resultCard}><Text style={styles.resultTitle}>Ảnh và hồ sơ sức khỏe là dữ liệu nhạy cảm</Text><Text style={styles.copy}>OCR chạy hoàn toàn trên thiết bị để đọc các chỉ số xét nghiệm máu (Glucose, HbA1c, mỡ máu, công thức máu, chức năng gan thận…). Ảnh và số liệu chỉ được lưu vào kho riêng tư của bạn sau khi bạn kiểm tra và xác nhận.</Text></View>
+      <View style={styles.resultCard}><Text style={styles.resultTitle}>Ảnh và hồ sơ sức khỏe là dữ liệu nhạy cảm</Text><Text style={styles.copy}>Ứng dụng ưu tiên quét chữ trên thiết bị và tự động dùng dịch vụ đọc ảnh phiếu xét nghiệm tạm thời trên máy chủ (không lưu trữ) khi thiết bị hoặc bảng nhiều cột chưa đọc được trực tiếp. Ảnh và số liệu chỉ được lưu vào kho riêng tư của bạn sau khi bạn kiểm tra và xác nhận.</Text></View>
       {!healthRecordConsent ? <TouchableOpacity accessibilityRole="button" style={styles.primary} onPress={enableRecordStorage} disabled={consentBusy}>{consentBusy ? <ActivityIndicator color="white" /> : <Text style={styles.primaryText}>Đồng ý lưu hồ sơ xét nghiệm</Text>}</TouchableOpacity> : <>
         <View style={styles.scanStage}><View style={styles.scanFrame}><View style={styles.cornerTL} /><View style={styles.cornerTR} /><View style={styles.paper}><Text style={styles.paperTitle}>PHIẾU XÉT NGHIỆM MÁU</Text><View style={styles.paperLine} /><View style={styles.paperLine} /><View style={styles.paperLineShort} /><View style={styles.paperLine} /><Text style={styles.paperBlank}>Đặt thẳng tờ kết quả, rõ cột Tên chỉ số · Kết quả · Đơn vị</Text></View><View style={styles.cornerBL} /><View style={styles.cornerBR} /></View></View>
         <View style={styles.scanControls}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Chọn ảnh kết quả xét nghiệm" style={styles.scanSmall} onPress={() => chooseImage(false)}><AppIcon name="image" size={20} /><Text style={styles.scanControlLabel}>Chọn ảnh</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="Chụp ảnh kết quả xét nghiệm" style={styles.capture} onPress={() => chooseImage(true)}><AppIcon name="camera" size={23} /></TouchableOpacity><TouchableOpacity accessibilityRole="button" style={styles.scanSmall} onPress={onOpenMedicalRecord}><AppIcon name="file-heart" size={20} /><Text style={styles.scanControlLabel}>Hồ sơ</Text></TouchableOpacity></View>
@@ -339,8 +394,8 @@ export default function PersonalizationScreen({
     {screen === 'result' && <>
       <View style={styles.resultCard}><Text style={styles.resultTitle}>{recordSaved ? 'Hồ sơ đã được lưu vào tài khoản' : 'Rà soát nội dung trước khi lưu'}</Text><Text style={styles.copy}>Chỉ xác nhận từng giá trị sau khi đã đối chiếu với ảnh gốc. Các giá trị không được diễn giải y tế.</Text></View>
       {photo?.uri && <Image accessibilityLabel="Ảnh xét nghiệm đang được rà soát trên thiết bị" source={{ uri: photo.uri }} style={styles.sourcePreview} resizeMode="contain" />}
-      {ocrBusy && <View style={styles.loadingRow}><ActivityIndicator color={colors.primary} /><Text style={styles.copy}>Đang nhận diện chữ trên thiết bị…</Text></View>}
-      {!!ocrError && <View accessibilityRole="alert" style={styles.notice}><Text style={styles.copy}>{ocrError}</Text>{photo?.uri && <TouchableOpacity accessibilityRole="button" onPress={() => processImage(photo.uri)}><Text style={styles.link}>Thử nhận diện lại</Text></TouchableOpacity>}</View>}
+      {ocrBusy && <View style={styles.loadingRow}><ActivityIndicator color={colors.primary} /><Text style={styles.copy}>Đang quét ảnh phiếu xét nghiệm…</Text></View>}
+      {!!ocrError && <View accessibilityRole="alert" style={styles.notice}><Text style={styles.copy}>{ocrError}</Text>{photo?.uri && <TouchableOpacity accessibilityRole="button" onPress={() => processImage(photo.uri, photo)}><Text style={styles.link}>Thử nhận diện lại</Text></TouchableOpacity>}</View>}
       {!ocrBusy && candidates.length === 0 && <View style={styles.notice}><Text style={styles.copy}>Chưa trích xuất tự động được dòng kết quả từ ảnh. Bạn có thể dán chữ từ phiếu xét nghiệm để tách tự động, chọn nhanh chỉ số máu bên dưới hoặc nhập thủ công.</Text></View>}
 
       <View style={styles.helperCard}>
@@ -388,6 +443,9 @@ export default function PersonalizationScreen({
         <Text style={[styles.sectionTitle, styles.candidatesTitle]}>Giá trị đã nhận diện · xác nhận từng dòng</Text>
         {candidates.length > 0 && <Text style={styles.progressBadge}>Đã đối chiếu {confirmedCount}/{candidates.length}</Text>}
       </View>
+      {candidates.length > 1 && <TouchableOpacity accessibilityRole="button" style={styles.confirmAllButton} onPress={toggleConfirmAllCandidates}>
+        <Text style={styles.extractButtonText}>{confirmedCount === candidates.length ? 'Bỏ xác nhận tất cả' : 'Đã đối chiếu tất cả dòng với ảnh gốc'}</Text>
+      </TouchableOpacity>}
       {candidates.map((item, index) => <View key={item.id} style={styles.candidateCard}>
         <TextInput accessibilityLabel={'Tên chỉ số ' + (index + 1)} value={item.name} onChangeText={value => updateCandidate(item.id, 'name', value)} placeholder="Tên chỉ số (VD: Glucose máu)" maxLength={100} style={styles.input} />
         <View style={styles.candidateFields}><TextInput accessibilityLabel={'Giá trị chỉ số ' + (index + 1)} value={item.value} onChangeText={value => updateCandidate(item.id, 'value', value)} placeholder="Giá trị" maxLength={100} style={[styles.input, styles.candidateInput]} /><TextInput accessibilityLabel={'Đơn vị chỉ số ' + (index + 1)} value={item.unit} onChangeText={value => updateCandidate(item.id, 'unit', value)} placeholder="Đơn vị" maxLength={40} style={[styles.input, styles.candidateInput]} /></View>
@@ -420,6 +478,6 @@ const styles = StyleSheet.create({
   scanControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginTop: 12 }, scanSmall: { minHeight: 54, alignItems: 'center', minWidth: 72 }, scanControlLabel: { color: colors.muted, fontSize: 12, marginTop: 3 }, capture: { width: 64, height: 64, borderRadius: 32, borderWidth: 4, borderColor: colors.primary, backgroundColor: 'white', alignItems: 'center', justifyContent: 'center' }, scanHelp: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 12 }, notice: { padding: 12, backgroundColor: '#FFF7E6', borderRadius: 10, marginTop: 10 }, sourcePreview: { width: '100%', height: 210, marginTop: 10, backgroundColor: '#EDF1FA' }, loadingRow: { minHeight: 48, flexDirection: 'row', gap: 9, alignItems: 'center' },
   helperCard: { padding: 13, marginTop: 12, borderRadius: 13, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }, helperHeader: { flexDirection: 'row', alignItems: 'center', gap: 10 }, extractorBody: { marginTop: 10, gap: 9 }, extractorInput: { minHeight: 96, paddingTop: 10, textAlignVertical: 'top' }, extractButton: { minHeight: 44, borderRadius: radius.pill, backgroundColor: '#E8F0FF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14 }, extractButtonText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
   presetStrip: { gap: 8, paddingVertical: 4 }, presetChip: { minHeight: 38, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: '#E9F0FF', justifyContent: 'center' }, presetChipText: { color: colors.primaryDark, fontSize: 12, fontWeight: '700' },
-  candidatesHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 17, marginBottom: 8 }, candidatesTitle: { flex: 1, marginTop: 0, marginBottom: 0 }, progressBadge: { color: colors.primaryDark, backgroundColor: '#E7F0FF', paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, fontSize: 12, fontWeight: '800' },
+  candidatesHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 17, marginBottom: 8 }, candidatesTitle: { flex: 1, marginTop: 0, marginBottom: 0 }, progressBadge: { color: colors.primaryDark, backgroundColor: '#E7F0FF', paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, fontSize: 12, fontWeight: '800' }, confirmAllButton: { minHeight: 40, borderRadius: radius.pill, backgroundColor: '#E8F0FF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, marginBottom: 4 },
   candidateCard: { padding: 11, marginTop: 9, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, gap: 8 }, candidateFields: { flexDirection: 'row', gap: 8 }, candidateInput: { flex: 1 }, confirmRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }, confirmBox: { width: 24, height: 24, borderRadius: 5, borderWidth: 1, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center' }, confirmedBox: { backgroundColor: colors.primary },
 });

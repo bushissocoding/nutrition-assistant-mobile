@@ -46,7 +46,7 @@ export async function recognizeLabImage(uri, { loadVision = loadDefaultVisionMod
   await prepareVision({ features: ['text-recognition'] });
   const recognized = await recognizeText({ uri }, { recognitionLevel: 'accurate', minTextHeight: 0.008 });
   if (typeof recognized?.text !== 'string') throw new Error('Thiết bị không trích xuất được nội dung ảnh.');
-  const report = parseLabReport(recognized.text);
+  const report = parseLabReport(recognized.text, { blocks: recognized.blocks });
   return {
     ...report,
     extractedAt: new Date().toISOString(),
