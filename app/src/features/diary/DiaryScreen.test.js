@@ -159,6 +159,8 @@ test('reopens saved label details and updates the edited label through the accou
   const labelEntry = {
     ...savedEntry,
     foodName: 'Bánh gạo',
+    foodPriceVnd: 32000,
+    mealSource: null,
     source: { id: 'user-entered-label' },
     foodSnapshot: {
       ingredients: 'Gạo, muối',
@@ -178,6 +180,7 @@ test('reopens saved label details and updates the edited label through the accou
 
   await screen.findByText('Bánh gạo');
   expect(screen.getByText('Nhãn do người dùng nhập · chưa xác minh')).toBeTruthy();
+  expect(screen.queryByText(/Ăn ngoài|Tự nấu/)).toBeNull();
   await press(screen, 'Sửa');
   expect(screen.getByLabelText('Tên món từ nhãn').props.value).toBe('Bánh gạo');
   expect(screen.getByLabelText('Giá trị dinh dưỡng theo (g)').props.value).toBe('30');
@@ -188,6 +191,7 @@ test('reopens saved label details and updates the edited label through the accou
   const [entryId, payload] = api.updateMyMealEntry.mock.calls[0];
   expect(entryId).toBe(labelEntry.id);
   expect(payload.nutritionLabel).toEqual(expect.objectContaining({ ingredients: 'Gạo, muối, mè', basisAmountG: 30 }));
+  expect(payload.mealSource).toBeNull();
   expect(payload).not.toHaveProperty('foodId');
 });
 
@@ -229,7 +233,8 @@ test('opens scan options from the search-bar scan icon, updates live preview, re
   expect(screen.getByText('Ước tính cho 60 g đã ăn')).toBeTruthy();
   expect(screen.getByText(/200\s*kcal/)).toBeTruthy();
 
-  fireEvent.press(screen.getByRole('button', { name: 'Ăn ngoài' }));
+  expect(screen.queryByRole('button', { name: 'Ăn ngoài' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Tự nấu' })).toBeNull();
   fireEvent.changeText(screen.getByLabelText('Giá món ăn (đồng)'), '32000');
   fireEvent.changeText(screen.getByLabelText('Ghi chú'), 'Bánh ăn nhẹ buổi chiều');
 
@@ -244,7 +249,7 @@ test('opens scan options from the search-bar scan icon, updates live preview, re
   const [payload] = api.createMyMealEntry.mock.calls[0];
   expect(payload.portion).toEqual({ amount: 60, unit: 'g' });
   expect(payload.foodPriceVnd).toBe(32000);
-  expect(payload.mealSource).toBe('eat_out');
+  expect(payload.mealSource).toBeNull();
   expect(payload.notes).toBe('Bánh ăn nhẹ buổi chiều');
   expect(payload).not.toHaveProperty('nutrients');
   expect(payload).not.toHaveProperty('foodId');

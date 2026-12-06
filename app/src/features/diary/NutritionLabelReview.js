@@ -40,8 +40,6 @@ export default function NutritionLabelReview({
   mealType,
   mealTypes,
   onChangeMealType,
-  mealSource,
-  onChangeMealSource,
   foodPriceVnd = '',
   onChangeFoodPriceVnd,
   date,
@@ -210,11 +208,6 @@ export default function NutritionLabelReview({
         <Text style={[styles.chipText, mealType === meal.value && styles.chipTextSelected]}>{meal.label}</Text>
       </TouchableOpacity>)}
     </View>
-    <View style={styles.chipRow}>
-      {[{ value: 'eat_out', label: 'Ăn ngoài' }, { value: 'home_cooked', label: 'Tự nấu' }].map(option => <TouchableOpacity key={option.value} accessibilityRole="button" accessibilityLabel={option.label} accessibilityState={{ selected: mealSource === option.value }} onPress={() => onChangeMealSource(option.value)} style={[styles.chip, mealSource === option.value && styles.chipSelected]}>
-        <Text style={[styles.chipText, mealSource === option.value && styles.chipTextSelected]}>{option.label}</Text>
-      </TouchableOpacity>)}
-    </View>
     <Text style={styles.formLabel}>Giá món ăn (đồng, tùy chọn)</Text>
     <TextInput
       accessibilityLabel="Giá món ăn (đồng)"
@@ -225,7 +218,7 @@ export default function NutritionLabelReview({
       style={styles.input}
       placeholder="Nhập số tiền đã chi"
     />
-    <Text style={styles.helper}>Nếu nhập giá, khoản chi sẽ được tính vào báo cáo ngân sách theo nguồn Ăn ngoài hoặc Tự nấu.</Text>
+    <Text style={styles.helper}>Để trống nếu bạn không muốn ghi giá cho món này.</Text>
     <View style={styles.twoColumns}>
       <View style={styles.fieldColumn}>
         <Text style={styles.formLabel}>Ngày dùng</Text>

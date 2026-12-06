@@ -649,7 +649,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     setPortionIndex(0);
     setGrams(String(entry.portion.amount));
     setFoodPriceVnd(entry.foodPriceVnd == null ? '' : String(entry.foodPriceVnd));
-    setMealSource(entry.mealSource || 'home_cooked');
+    setMealSource(labelSnapshot ? 'home_cooked' : (entry.mealSource || 'home_cooked'));
     setPriceSuggested(false);
     setPriceLookupState('idle');
     priceManuallyEdited.current = true;
@@ -696,7 +696,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       portion: { amount, unit: 'g' },
       mealType,
       foodPriceVnd: normalizedPrice,
-      mealSource,
+      mealSource: nutritionLabel ? null : mealSource,
       consumedAt,
       timeZone,
       notes: notes.trim() || null,
@@ -947,8 +947,6 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         mealType={mealType}
         mealTypes={MEAL_TYPES}
         onChangeMealType={setMealType}
-        mealSource={mealSource}
-        onChangeMealSource={setMealSource}
         foodPriceVnd={foodPriceVnd}
         onChangeFoodPriceVnd={value => { setFoodPriceVnd(value); setMutationError(''); }}
         date={dateDraft}
@@ -1085,7 +1083,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       return <View key={meal.value} style={[styles.timelineCard, { borderLeftColor: meal.value === 'BREAKFAST' ? '#21B7E8' : meal.value === 'LUNCH' ? colors.primary : '#9373F7' }]}>
         <View style={styles.timelineCardHeader}><View style={styles.timelineIcon}><AppIcon name={meal.value === 'BREAKFAST' ? 'sunrise' : meal.value === 'LUNCH' ? 'sun' : meal.value === 'DINNER' ? 'moon' : 'sparkles'} size={16} /></View><View style={styles.timelineMealCopy}><Text style={styles.timelineMealName}>Bữa {meal.label}</Text><Text style={styles.timelineTime}>{items[0] ? formatEntryTime(items[0]) : ''}</Text></View><View style={styles.timelineEnergy}><Text style={styles.timelineCalories}>{displayValue(calories)} kcal</Text><Text style={styles.small}>Tổng: {items.length} món</Text></View></View>
         {items.map(entry => <View key={entry.id} style={styles.timelineEntry}>
-          <View style={styles.entryCopy}><Text style={styles.entryFoodName}>{entry.foodName}</Text><Text style={styles.entryMeta}>{entry.portion.amount} {entry.portion.unit || 'g'} · {displayValue(entry.nutrients.energyKcal)} kcal</Text>{entry.source?.id === 'user-entered-label' && <Text style={styles.entryMacros}>Nhãn do người dùng nhập · chưa xác minh</Text>}<Text style={styles.entryMacros}>Đạm {displayValue(entry.nutrients.proteinG)} g · Carb {displayValue(entry.nutrients.carbohydrateG)} g · Béo {displayValue(entry.nutrients.fatG)} g</Text>{Number.isSafeInteger(entry.foodPriceVnd) && <Text style={styles.entryMacros}>{formatMoney(entry.foodPriceVnd)} · {entry.mealSource === 'eat_out' ? 'Ăn ngoài' : 'Tự nấu'}</Text>}{!!entry.notes && <Text style={styles.entryMacros}>{entry.notes}</Text>}</View>
+          <View style={styles.entryCopy}><Text style={styles.entryFoodName}>{entry.foodName}</Text><Text style={styles.entryMeta}>{entry.portion.amount} {entry.portion.unit || 'g'} · {displayValue(entry.nutrients.energyKcal)} kcal</Text>{entry.source?.id === 'user-entered-label' && <Text style={styles.entryMacros}>Nhãn do người dùng nhập · chưa xác minh</Text>}<Text style={styles.entryMacros}>Đạm {displayValue(entry.nutrients.proteinG)} g · Carb {displayValue(entry.nutrients.carbohydrateG)} g · Béo {displayValue(entry.nutrients.fatG)} g</Text>{Number.isSafeInteger(entry.foodPriceVnd) && <Text style={styles.entryMacros}>{formatMoney(entry.foodPriceVnd)}{entry.mealSource === 'eat_out' ? ' · Ăn ngoài' : entry.mealSource === 'home_cooked' ? ' · Tự nấu' : ''}</Text>}{!!entry.notes && <Text style={styles.entryMacros}>{entry.notes}</Text>}</View>
           <View style={styles.entryActions}><TouchableOpacity accessibilityRole="button" style={styles.textButton} onPress={() => startEditing(entry)} disabled={mutationLoading}><Text style={styles.link}>Sửa</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" style={styles.textButton} onPress={() => deleteEntry(entry)} disabled={mutationLoading}><Text style={styles.deleteText}>Xóa</Text></TouchableOpacity></View>
         </View>)}
       </View>;
