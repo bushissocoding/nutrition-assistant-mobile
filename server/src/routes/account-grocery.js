@@ -166,7 +166,11 @@ function createAccountGroceryRouter({ foodSource, databaseBrowser = null, reposi
       mergeExisting: batch.mergeExisting,
       replaceIncompatible: batch.replaceIncompatible,
     });
-    return res.json(result);
+    return res.json({
+      ...result,
+      items: Array.isArray(result?.items) ? result.items.map(enrichGroceryItem) : [],
+      list: enrichShoppingList(result?.list),
+    });
   }));
 
   router.post('/shopping-list/mark-all', asyncRoute(async (req, res) => {
@@ -177,7 +181,7 @@ function createAccountGroceryRouter({ foodSource, databaseBrowser = null, reposi
       purchased: patch.purchased,
     });
     if (!result) return res.status(409).json({ error: 'Chưa có danh sách đi chợ hiện tại.', code: 'SHOPPING_LIST_REQUIRED' });
-    return res.json(result);
+    return res.json({ ...result, list: enrichShoppingList(result.list) });
   }));
 
   router.post('/shopping-list/sync-purchased', asyncRoute(async (req, res) => {
@@ -187,7 +191,14 @@ function createAccountGroceryRouter({ foodSource, databaseBrowser = null, reposi
       userId: req.auth.user.id,
       overwriteIncompatible: input.overwriteIncompatible,
     });
-    return res.json(result);
+    return res.json({
+      ...result,
+      list: enrichShoppingList(result?.list),
+      pantry: result?.pantry ? {
+        ...result.pantry,
+        items: Array.isArray(result.pantry.items) ? result.pantry.items.map(enrichGroceryItem) : [],
+      } : result?.pantry,
+    });
   }));
 
   router.patch('/shopping-list/items/:id', asyncRoute(async (req, res) => {
@@ -233,7 +244,7 @@ function createAccountGroceryRouter({ foodSource, databaseBrowser = null, reposi
   }));
 
   router.post('/pantry', asyncRoute(async (req, res) => {
-    const input = normalizePantryMutation(req.body);
+    const input = normalizePantryMutation(req.body, { allowCustom: false });
     const item = await buildGroceryItemRecord(foodSource, input);
     const result = await repository.createPantryItem({
       db: req.userDatabase,

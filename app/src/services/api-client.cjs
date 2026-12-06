@@ -258,6 +258,16 @@ function createApiMethods(apiClient) {
     getMyMealEntry: id => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { authenticated: true }),
     updateMyMealEntry: (id, payload) => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { method: 'PATCH', authenticated: true, body: JSON.stringify(payload) }),
     deleteMyMealEntry: id => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { method: 'DELETE', authenticated: true }),
+    recognizeMyNutritionLabelImage: (bytes, mimeType, timeoutMs = 60000) => request('/api/v1/me/meal-entries/recognize-label', {
+      method: 'POST',
+      authenticated: true,
+      timeoutMs,
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        ...(mimeType ? { 'X-Record-Content-Type': mimeType } : {}),
+      },
+      body: bytes,
+    }),
     getMyNutritionReport: ({ date, month, timeZone, days = 7 }) => {
       const query = month ? { month, timeZone } : { date, timeZone, days: String(days) };
       return request(`/api/v1/me/nutrition-report?${new URLSearchParams(query)}`, { authenticated: true });

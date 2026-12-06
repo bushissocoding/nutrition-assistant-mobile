@@ -9,7 +9,8 @@ import ModalTransitionView from '../../shared/components/ModalTransitionView';
 import ScreenHeader from '../../shared/components/ScreenHeader';
 import NutritionLabelReview from './NutritionLabelReview';
 import { api } from '../../services/api';
-import { MAX_LABEL_SOURCE_BYTES, recognizeNutritionLabelImage } from '../../services/nutrition-label-ocr';
+import { recognizeNutritionLabelImage } from '../../services/nutrition-label-ocr';
+import { MAX_LABEL_SOURCE_BYTES, NUTRIENT_MAX_PER_100G, parseLabelDecimalInput } from '../../services/nutrition-label-ocr.cjs';
 import CroppedReferenceImage from '../../shared/components/CroppedReferenceImage';
 import { suggestMealType } from './diary-meal-type.cjs';
 import { MAX_FOOD_PRICE_VND, suggestObservedPriceVnd } from './diary-cost.cjs';
@@ -159,27 +160,30 @@ function createEmptyNutritionLabel() {
   };
 }
 
-function parseDecimalInput(value) {
-  const normalized = `${value ?? ''}`.trim().replace(',', '.');
-  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalized)) return null;
-  const number = Number(normalized);
-  return Number.isFinite(number) ? number : null;
-}
-
 function normalizeNutritionLabelDraft(draft) {
   const name = draft.name.trim();
   const ingredients = draft.ingredients.trim();
-  const netWeightG = parseDecimalInput(draft.netWeightG);
-  const basisAmountG = parseDecimalInput(draft.basisAmountG);
+  const round3 = value => Math.round((value + Number.EPSILON) * 1000) / 1000;
+  const rawNetWeightG = parseLabelDecimalInput(draft.netWeightG);
+  const rawBasisAmountG = parseLabelDecimalInput(draft.basisAmountG);
   if (!name || name.length > 160) return { error: 'Hãy nhập tên món từ 1 đến 160 ký tự.' };
   if (ingredients.length > 2000) return { error: 'Thành phần không được dài quá 2000 ký tự.' };
-  if (netWeightG === null || netWeightG <= 0 || netWeightG > 5000) return { error: 'Khối lượng tịnh cần lớn hơn 0 và không quá 5000 g.' };
-  if (basisAmountG === null || basisAmountG <= 0 || basisAmountG > 5000) return { error: 'Cơ sở dinh dưỡng cần lớn hơn 0 và không quá 5000 g.' };
+  if (rawNetWeightG === null || rawNetWeightG < 0.001 || rawNetWeightG > 5000) return { error: 'Khối lượng tịnh cần từ 0,001 đến 5000 g.' };
+  if (rawBasisAmountG === null || rawBasisAmountG < 0.001 || rawBasisAmountG > 5000) return { error: 'Cơ sở dinh dưỡng cần từ 0,001 đến 5000 g.' };
+  const netWeightG = round3(rawNetWeightG);
+  const basisAmountG = round3(rawBasisAmountG);
   const nutrients = {};
   for (const nutrient of NUTRIENTS) {
     const raw = draft.nutrients[nutrient.key].trim();
-    const value = raw === '' ? null : parseDecimalInput(raw);
-    if (raw !== '' && value === null) return { error: `Giá trị ${nutrient.label} cần là số không âm.` };
+    const parsed = raw === '' ? null : parseLabelDecimalInput(raw);
+    if (raw !== '' && parsed === null) return { error: `Giá trị ${nutrient.label} cần là số không âm.` };
+    const value = parsed === null ? null : round3(parsed);
+    if (value !== null) {
+      const per100g = round3((value * 100) / basisAmountG);
+      if (per100g > NUTRIENT_MAX_PER_100G[nutrient.key]) {
+        return { error: `Giá trị ${nutrient.label} vượt giới hạn hợp lệ trên 100 g. Hãy kiểm tra lại đơn vị và cơ sở khối lượng.` };
+      }
+    }
     nutrients[nutrient.key] = value;
   }
   if (nutrients.energyKcal === null) return { error: 'Hãy nhập năng lượng trên nhãn theo kcal hoặc kJ đã quy đổi.' };
@@ -277,6 +281,8 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   const [labelImageUri, setLabelImageUri] = useState(null);
   const [labelBusy, setLabelBusy] = useState(false);
   const [labelError, setLabelError] = useState('');
+  const [scanSheetVisible, setScanSheetVisible] = useState(false);
+  const [openedDirectlyToLabel, setOpenedDirectlyToLabel] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [mutationLoading, setMutationLoading] = useState(false);
   const [mutationError, setMutationError] = useState('');
@@ -288,6 +294,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   const priceLookupSequence = useRef(0);
   const priceManuallyEdited = useRef(false);
   const createIntent = useRef(null);
+  const labelImageMetaRef = useRef(null);
   const weekPagerRef = useRef(null);
   const weekPagerResettingRef = useRef(false);
   const weekDates = getMondayWeek(dateFromKey(selectedDate));
@@ -425,91 +432,8 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     }
   }
 
-  async function processNutritionLabelImage(uri) {
-    setLabelError('');
-    try {
-      const result = await recognizeNutritionLabelImage(uri);
-      const netWeightG = Number.isFinite(result?.netWeightG) ? String(result.netWeightG) : '';
-      setLabelDraft({
-        name: typeof result?.name === 'string' ? result.name : '',
-        ingredients: typeof result?.ingredients === 'string' ? result.ingredients : '',
-        netWeightG,
-        basisAmountG: Number.isFinite(result?.basisAmountG) ? String(result.basisAmountG) : '100',
-        nutrients: Object.fromEntries(NUTRIENTS.map(nutrient => [
-          nutrient.key,
-          Number.isFinite(result?.nutrients?.[nutrient.key]) ? String(result.nutrients[nutrient.key]) : '',
-        ])),
-      });
-      setGrams(netWeightG || '100');
-      setAddStep('labelReview');
-    } catch (error) {
-      setLabelDraft(createEmptyNutritionLabel());
-      setGrams('100');
-      setLabelError(error?.message || 'Chưa nhận diện được nhãn. Bạn có thể nhập thông tin thủ công.');
-      setAddStep('labelReview');
-    }
-  }
-
-  async function chooseNutritionLabel(useCamera) {
-    setLabelBusy(true);
-    setLabelError('');
-    try {
-      let result;
-      if (useCamera) {
-        const permission = await ImagePicker.requestCameraPermissionsAsync();
-        if (!permission.granted) {
-          setLabelError('Bạn chưa cấp quyền camera. Hãy cấp quyền trong Cài đặt thiết bị hoặc chọn ảnh có sẵn.');
-          return;
-        }
-        result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: false, exif: false });
-      } else {
-        result = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ['images'], allowsMultipleSelection: false, quality: 0.85, exif: false,
-          preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode?.Compatible,
-        });
-      }
-      if (result?.canceled) return;
-      const asset = result?.assets?.[0];
-      if (!asset?.uri) {
-        setLabelError('Không nhận được ảnh. Hãy thử chụp hoặc chọn lại.');
-        return;
-      }
-      if (asset.fileSize && asset.fileSize > MAX_LABEL_SOURCE_BYTES) {
-        setLabelError('Ảnh vượt quá giới hạn 8 MB. Hãy chụp gần hơn hoặc chọn ảnh nhỏ hơn.');
-        return;
-      }
-      setLabelImageUri(asset.uri);
-      await processNutritionLabelImage(asset.uri);
-    } catch (error) {
-      setLabelError(error?.message || 'Không thể mở ảnh trên thiết bị. Hãy thử lại.');
-    } finally {
-      setLabelBusy(false);
-    }
-  }
-
-  function enterManualNutritionLabel() {
-    setLabelImageUri(null);
-    setLabelDraft(createEmptyNutritionLabel());
-    setLabelError('');
-    setGrams('100');
-    setAddStep('labelReview');
-  }
-
-  async function retryNutritionLabelRecognition() {
-    if (!labelImageUri) return;
-    setLabelBusy(true);
-    try { await processNutritionLabelImage(labelImageUri); }
-    finally { setLabelBusy(false); }
-  }
-
-  function openAddFood() {
-    if (!canAddEntry) {
-      setMutationError('Không thể ghi nhật ký cho ngày chưa đến.');
-      return;
-    }
-    setShowAddFood(true);
+  function prepareAddDraftState({ clearFeedback = true } = {}) {
     setDateDraft(selectedDate);
-    setAddStep('search');
     setFoodCategory('all');
     setSelectedFood(null);
     setSelectedFoods([]);
@@ -524,31 +448,156 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     setNotes('');
     setLabelDraft(null);
     setLabelImageUri(null);
+    labelImageMetaRef.current = null;
     setLabelError('');
+    setEditingId(null);
+    if (clearFeedback) {
+      setMutationError('');
+      setSuccessMessage('');
+    }
+  }
+
+  async function processNutritionLabelImage(uri, { preserveMeta = false, base64, mimeType } = {}) {
+    setLabelError('');
+    try {
+      const ocrOptions = base64 || mimeType
+        ? { ...(base64 ? { base64 } : {}), ...(mimeType ? { mimeType } : {}) }
+        : null;
+      const result = ocrOptions
+        ? await recognizeNutritionLabelImage(uri, ocrOptions)
+        : await recognizeNutritionLabelImage(uri);
+      const netWeightG = Number.isFinite(result?.netWeightG) ? String(result.netWeightG) : '';
+      setLabelDraft({
+        name: typeof result?.name === 'string' ? result.name : '',
+        ingredients: typeof result?.ingredients === 'string' ? result.ingredients : '',
+        netWeightG,
+        basisAmountG: Number.isFinite(result?.basisAmountG) ? String(result.basisAmountG) : '100',
+        nutrients: Object.fromEntries(NUTRIENTS.map(nutrient => [
+          nutrient.key,
+          Number.isFinite(result?.nutrients?.[nutrient.key]) ? String(result.nutrients[nutrient.key]) : '',
+        ])),
+      });
+      if (!preserveMeta) setGrams(netWeightG || '100');
+      setAddStep('labelReview');
+    } catch (error) {
+      if (!preserveMeta) {
+        setLabelDraft(createEmptyNutritionLabel());
+        setGrams('100');
+      } else {
+        setLabelDraft(current => current || createEmptyNutritionLabel());
+      }
+      setLabelError(error?.message || 'Chưa nhận diện được nhãn. Bạn có thể nhập thông tin thủ công.');
+      setAddStep('labelReview');
+    }
+  }
+
+  async function chooseNutritionLabel(useCamera, { fromOverview = false, preserveMeta = false } = {}) {
+    setScanSheetVisible(false);
+    setLabelBusy(true);
+    setLabelError('');
+    if (fromOverview) setMutationError('');
+    const reportError = message => {
+      if (fromOverview && !showAddFood) setMutationError(message);
+      else setLabelError(message);
+    };
+    try {
+      let result;
+      if (useCamera) {
+        const permission = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permission.granted) {
+          reportError('Bạn chưa cấp quyền camera. Hãy cấp quyền trong Cài đặt thiết bị hoặc chọn ảnh có sẵn.');
+          return;
+        }
+        result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: false, exif: false, base64: true });
+      } else {
+        result = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'], allowsMultipleSelection: false, quality: 0.85, exif: false, base64: true,
+          preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode?.Compatible,
+        });
+      }
+      if (result?.canceled) return;
+      const asset = result?.assets?.[0];
+      if (!asset?.uri) {
+        reportError('Không nhận được ảnh. Hãy thử chụp hoặc chọn lại.');
+        return;
+      }
+      if (asset.fileSize && asset.fileSize > MAX_LABEL_SOURCE_BYTES) {
+        reportError('Ảnh vượt quá giới hạn 8 MB. Hãy chụp gần hơn hoặc chọn ảnh nhỏ hơn.');
+        return;
+      }
+      if (fromOverview && !showAddFood) {
+        prepareAddDraftState();
+        setOpenedDirectlyToLabel(true);
+        setShowAddFood(true);
+      }
+      setLabelImageUri(asset.uri);
+      labelImageMetaRef.current = asset.base64 || asset.mimeType
+        ? { base64: asset.base64 || null, mimeType: asset.mimeType || '' }
+        : null;
+      await processNutritionLabelImage(asset.uri, { preserveMeta, base64: asset.base64, mimeType: asset.mimeType });
+    } catch (error) {
+      reportError(error?.message || 'Không thể mở ảnh trên thiết bị. Hãy thử lại.');
+    } finally {
+      setLabelBusy(false);
+    }
+  }
+
+  function enterManualNutritionLabel({ fromOverview = false } = {}) {
+    setScanSheetVisible(false);
+    if (fromOverview && !showAddFood) {
+      prepareAddDraftState();
+      setOpenedDirectlyToLabel(true);
+      setShowAddFood(true);
+    }
+    setLabelImageUri(null);
+    labelImageMetaRef.current = null;
+    setLabelDraft(createEmptyNutritionLabel());
+    setLabelError('');
+    setGrams('100');
+    setAddStep('labelReview');
+  }
+
+  function openScanSheetFromOverview() {
+    if (!canAddEntry) {
+      setMutationError('Không thể ghi nhật ký cho ngày chưa đến.');
+      return;
+    }
     setMutationError('');
     setSuccessMessage('');
+    setScanSheetVisible(true);
+  }
+
+  async function retryNutritionLabelRecognition() {
+    if (!labelImageUri) return;
+    setLabelBusy(true);
+    try {
+      await processNutritionLabelImage(labelImageUri, {
+        preserveMeta: Boolean(editingId),
+        base64: labelImageMetaRef.current?.base64,
+        mimeType: labelImageMetaRef.current?.mimeType,
+      });
+    }
+    finally { setLabelBusy(false); }
+  }
+
+  function openAddFood() {
+    if (!canAddEntry) {
+      setMutationError('Không thể ghi nhật ký cho ngày chưa đến.');
+      return;
+    }
+    prepareAddDraftState();
+    setOpenedDirectlyToLabel(false);
+    setShowAddFood(true);
+    setAddStep('search');
     if (!foods.length && !query.trim() && typeof api.browseSourcedFoods === 'function') {
       loadInitialFoods();
     }
   }
 
   function resetForm() {
-    setSelectedFood(null);
-    setSelectedFoods([]);
-    setPortionIndex(0);
-    setGrams('100');
-    setFoodPriceVnd('');
-    setMealSource('home_cooked');
-    setPriceSuggested(false);
-    setPriceLookupState('idle');
-    priceManuallyEdited.current = false;
-    setMealType(suggestMealType(Number(time.slice(0, 2))));
-    setNotes('');
-    setLabelDraft(null);
-    setLabelImageUri(null);
-    setLabelError('');
-    setDateDraft(selectedDate);
-    setEditingId(null);
+    prepareAddDraftState({ clearFeedback: false });
+    setOpenedDirectlyToLabel(false);
+    setScanSheetVisible(false);
     setShowAddFood(false);
     setAddStep('search');
   }
@@ -572,6 +621,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     if (labelSnapshot) {
       setSelectedFood(null);
       setLabelImageUri(null);
+      labelImageMetaRef.current = null;
       setLabelError('');
       setLabelDraft({
         name: entry.foodName,
@@ -599,7 +649,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     setPortionIndex(0);
     setGrams(String(entry.portion.amount));
     setFoodPriceVnd(entry.foodPriceVnd == null ? '' : String(entry.foodPriceVnd));
-    setMealSource(entry.mealSource || 'home_cooked');
+    setMealSource(labelSnapshot ? 'home_cooked' : (entry.mealSource || 'home_cooked'));
     setPriceSuggested(false);
     setPriceLookupState('idle');
     priceManuallyEdited.current = true;
@@ -625,7 +675,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       return;
     }
     const nutritionLabel = normalizedLabel?.value || null;
-    const amount = nutritionLabel ? parseDecimalInput(grams) : Number(grams);
+    const amount = nutritionLabel ? parseLabelDecimalInput(grams) : Number(grams);
     const consumedAt = localTimestamp(dateDraft, time);
     if ((!selectedFood && !nutritionLabel) || !Number.isFinite(amount) || amount <= 0 || amount > 5000 || !consumedAt) {
       setMutationError(!consumedAt
@@ -646,7 +696,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       portion: { amount, unit: 'g' },
       mealType,
       foodPriceVnd: normalizedPrice,
-      mealSource,
+      mealSource: nutritionLabel ? null : mealSource,
       consumedAt,
       timeZone,
       notes: notes.trim() || null,
@@ -756,10 +806,58 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
 
   const mealGroups = MEAL_TYPES.map(meal => ({ meal, items: entries.filter(entry => entry.mealType === meal.value) })).filter(group => group.items.length > 0);
 
+  function renderScanSheet() {
+    return <Modal visible={scanSheetVisible} transparent animationType="fade" onRequestClose={() => setScanSheetVisible(false)}>
+      <View style={styles.datePickerBackdrop}>
+        <View style={StyleSheet.absoluteFill} />
+        <ModalTransitionView visible={scanSheetVisible} variant="sheet" style={styles.datePickerSheet}>
+          <View style={styles.datePickerTitleRow}>
+            <Text accessibilityRole="header" style={styles.datePickerTitle}>Quét nhãn dinh dưỡng</Text>
+            <MotionPressable accessibilityRole="button" accessibilityLabel="Đóng tùy chọn quét nhãn" haptic="selection" pressScale={0.92} style={styles.datePickerClose} onPress={() => setScanSheetVisible(false)}>
+              <AppIcon name="x" size={17} />
+            </MotionPressable>
+          </View>
+          <Text style={styles.small}>Ảnh chỉ dùng tức thời để nhận diện chữ trên nhãn và không được lưu trữ. Bạn luôn kiểm tra lại trước khi lưu.</Text>
+          <View style={styles.scanSheetActions}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Chụp ảnh nhãn từ máy ảnh"
+              style={[styles.scanSheetPrimary, labelBusy && styles.buttonDisabled]}
+              disabled={labelBusy}
+              onPress={() => chooseNutritionLabel(true, { fromOverview: !showAddFood })}
+            >
+              <AppIcon name="camera" size={18} color="white" />
+              <Text style={styles.scanSheetPrimaryText}>Chụp ảnh nhãn</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Chọn ảnh nhãn từ thư viện"
+              style={[styles.scanSheetSecondary, labelBusy && styles.buttonDisabled]}
+              disabled={labelBusy}
+              onPress={() => chooseNutritionLabel(false, { fromOverview: !showAddFood })}
+            >
+              <AppIcon name="image" size={18} color={colors.primary} />
+              <Text style={styles.scanSheetSecondaryText}>Chọn ảnh từ thư viện</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Mở biểu mẫu nhập nhãn thủ công"
+              style={styles.scanSheetTertiary}
+              disabled={labelBusy}
+              onPress={() => enterManualNutritionLabel({ fromOverview: !showAddFood })}
+            >
+              <Text style={styles.link}>Nhập nhãn thủ công</Text>
+            </TouchableOpacity>
+          </View>
+        </ModalTransitionView>
+      </View>
+    </Modal>;
+  }
+
   if (showAddFood) {
     const back = () => {
       if (addStep === 'portion' && !editingId) setAddStep('search');
-      else if (addStep === 'labelReview' && !editingId) setAddStep('search');
+      else if (addStep === 'labelReview' && !editingId && !openedDirectlyToLabel) setAddStep('search');
       else resetForm();
     };
     const sourceAmount = selectedFood?.basis?.unit === 'g' && Number.isFinite(selectedFood.basis.amount) ? selectedFood.basis.amount : 100;
@@ -768,7 +866,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       <ScreenHeader
         title={addStep === 'portion' ? 'Chi tiết món ăn' : addStep === 'labelReview' ? 'Xem lại nhãn dinh dưỡng' : 'Ghi nhận bữa ăn'}
         onBack={back}
-        backAccessibilityLabel={addStep === 'portion' ? 'Quay lại kết quả tìm kiếm' : addStep === 'labelReview' ? 'Quay lại bước thêm món' : 'Quay lại nhật ký'}
+        backAccessibilityLabel={addStep === 'portion' ? 'Quay lại kết quả tìm kiếm' : addStep === 'labelReview' && !editingId && !openedDirectlyToLabel ? 'Quay lại bước thêm món' : 'Quay lại nhật ký'}
         style={styles.pageHeader}
       />
       <View style={styles.mealContext}>
@@ -780,6 +878,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         <View style={styles.searchRow}>
           <TextInput accessibilityLabel="Tên thực phẩm" value={query} onChangeText={setQuery} placeholder="Tìm món ăn, cơm, thịt, canh…" style={[styles.searchInput, { flex: 1 }]} onSubmitEditing={searchFoods} returnKeyType="search" />
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Tìm thực phẩm" style={styles.searchIconButton} onPress={searchFoods} disabled={searchLoading}><AppIcon name="search" size={20} /></TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Mở quét nhãn dinh dưỡng" style={styles.scanShortcutButton} onPress={() => setScanSheetVisible(true)} disabled={labelBusy}><AppIcon name="scan-barcode" size={20} color={colors.primary} /></TouchableOpacity>
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
           {FOOD_CATEGORIES.map(category => <TouchableOpacity key={category.key} accessibilityRole="button" accessibilityState={{ selected: foodCategory === category.key }} onPress={() => setFoodCategory(category.key)} style={[styles.categoryChip, foodCategory === category.key && styles.categoryChipActive]}><Text style={[styles.categoryText, foodCategory === category.key && styles.categoryTextActive]}>{category.label}</Text></TouchableOpacity>)}
@@ -848,16 +947,22 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         mealType={mealType}
         mealTypes={MEAL_TYPES}
         onChangeMealType={setMealType}
-        mealSource={mealSource}
-        onChangeMealSource={setMealSource}
+        foodPriceVnd={foodPriceVnd}
+        onChangeFoodPriceVnd={value => { setFoodPriceVnd(value); setMutationError(''); }}
         date={dateDraft}
         onChangeDate={setDateDraft}
         time={time}
         onChangeTime={setTime}
+        notes={notes}
+        onChangeNotes={setNotes}
         photoUri={labelImageUri}
         ocrBusy={labelBusy}
         ocrError={labelError}
         onRetryOcr={retryNutritionLabelRecognition}
+        onRetakePhoto={() => chooseNutritionLabel(true, { preserveMeta: true })}
+        onReselectPhoto={() => chooseNutritionLabel(false, { preserveMeta: true })}
+        isEditing={Boolean(editingId)}
+        onCancelEdit={resetForm}
         saveError={mutationError}
         saving={mutationLoading}
         onSave={saveEntry}
@@ -905,8 +1010,9 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={editingId ? 'Lưu thay đổi' : mutationError ? 'Thử lưu lại' : 'Lưu bữa ăn'} style={[styles.confirmButton, mutationLoading && styles.buttonDisabled]} onPress={saveEntry} disabled={mutationLoading}><View style={styles.confirmButtonContent}>{!editingId && !mutationError && <AppIcon name="circle-plus" size={18} color="white" />}<Text style={styles.confirmButtonText}>{mutationLoading ? 'Đang lưu…' : editingId ? 'Lưu thay đổi' : mutationError ? 'Thử lưu lại' : 'Xác nhận thêm vào bữa'}</Text></View></TouchableOpacity>
         {editingId && <TouchableOpacity style={styles.cancelButton} onPress={resetForm}><Text style={styles.link}>Hủy sửa</Text></TouchableOpacity>}
       </>}
-      {!!mutationError && <Text accessibilityRole="alert" style={styles.error}>{mutationError}</Text>}
+      {!!mutationError && addStep !== 'labelReview' && <Text accessibilityRole="alert" style={styles.error}>{mutationError}</Text>}
       {!!successMessage && <Text accessibilityLiveRegion="polite" style={styles.success}>{successMessage}</Text>}
+      {renderScanSheet()}
     </ScrollView>;
   }
 
@@ -977,13 +1083,29 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       return <View key={meal.value} style={[styles.timelineCard, { borderLeftColor: meal.value === 'BREAKFAST' ? '#21B7E8' : meal.value === 'LUNCH' ? colors.primary : '#9373F7' }]}>
         <View style={styles.timelineCardHeader}><View style={styles.timelineIcon}><AppIcon name={meal.value === 'BREAKFAST' ? 'sunrise' : meal.value === 'LUNCH' ? 'sun' : meal.value === 'DINNER' ? 'moon' : 'sparkles'} size={16} /></View><View style={styles.timelineMealCopy}><Text style={styles.timelineMealName}>Bữa {meal.label}</Text><Text style={styles.timelineTime}>{items[0] ? formatEntryTime(items[0]) : ''}</Text></View><View style={styles.timelineEnergy}><Text style={styles.timelineCalories}>{displayValue(calories)} kcal</Text><Text style={styles.small}>Tổng: {items.length} món</Text></View></View>
         {items.map(entry => <View key={entry.id} style={styles.timelineEntry}>
-          <View style={styles.entryCopy}><Text style={styles.entryFoodName}>{entry.foodName}</Text><Text style={styles.entryMeta}>{entry.portion.amount} {entry.portion.unit || 'g'} · {displayValue(entry.nutrients.energyKcal)} kcal</Text>{entry.source?.id === 'user-entered-label' && <Text style={styles.entryMacros}>Nhãn do người dùng nhập · chưa xác minh</Text>}<Text style={styles.entryMacros}>Đạm {displayValue(entry.nutrients.proteinG)} g · Carb {displayValue(entry.nutrients.carbohydrateG)} g · Béo {displayValue(entry.nutrients.fatG)} g</Text>{Number.isSafeInteger(entry.foodPriceVnd) && <Text style={styles.entryMacros}>{formatMoney(entry.foodPriceVnd)} · {entry.mealSource === 'eat_out' ? 'Ăn ngoài' : 'Tự nấu'}</Text>}{!!entry.notes && <Text style={styles.entryMacros}>{entry.notes}</Text>}</View>
+          <View style={styles.entryCopy}><Text style={styles.entryFoodName}>{entry.foodName}</Text><Text style={styles.entryMeta}>{entry.portion.amount} {entry.portion.unit || 'g'} · {displayValue(entry.nutrients.energyKcal)} kcal</Text>{entry.source?.id === 'user-entered-label' && <Text style={styles.entryMacros}>Nhãn do người dùng nhập · chưa xác minh</Text>}<Text style={styles.entryMacros}>Đạm {displayValue(entry.nutrients.proteinG)} g · Carb {displayValue(entry.nutrients.carbohydrateG)} g · Béo {displayValue(entry.nutrients.fatG)} g</Text>{Number.isSafeInteger(entry.foodPriceVnd) && <Text style={styles.entryMacros}>{formatMoney(entry.foodPriceVnd)}{entry.mealSource === 'eat_out' ? ' · Ăn ngoài' : entry.mealSource === 'home_cooked' ? ' · Tự nấu' : ''}</Text>}{!!entry.notes && <Text style={styles.entryMacros}>{entry.notes}</Text>}</View>
           <View style={styles.entryActions}><TouchableOpacity accessibilityRole="button" style={styles.textButton} onPress={() => startEditing(entry)} disabled={mutationLoading}><Text style={styles.link}>Sửa</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" style={styles.textButton} onPress={() => deleteEntry(entry)} disabled={mutationLoading}><Text style={styles.deleteText}>Xóa</Text></TouchableOpacity></View>
         </View>)}
       </View>;
     })}
-    {!listLoading && !listError && entries.length > 0 && canAddEntry && <TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={openAddFood}><Text style={styles.primaryButtonText}>Thêm món ăn</Text></TouchableOpacity>}
-    {!listLoading && !listError && entries.length === 0 && <View style={styles.emptyDiary}><Text style={styles.emptyDiaryTitle}>Chưa có món nào trong ngày này.</Text><Text style={styles.small}>Tìm một thực phẩm có nguồn và ghi lại khẩu phần của bạn.</Text>{canAddEntry && <TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={openAddFood}><Text style={styles.primaryButtonText}>Thêm món ăn</Text></TouchableOpacity>}</View>}
+    {!listLoading && !listError && entries.length > 0 && canAddEntry && <View style={styles.overviewActionRow}>
+      <TouchableOpacity accessibilityRole="button" style={[styles.primaryButton, styles.overviewActionPrimary]} onPress={openAddFood}><Text style={styles.primaryButtonText}>Thêm món ăn</Text></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quét nhãn dinh dưỡng" style={[styles.overviewScanButton, labelBusy && styles.buttonDisabled]} onPress={openScanSheetFromOverview} disabled={labelBusy}>
+        <AppIcon name="scan-line" size={17} color={colors.primary} />
+        <Text style={styles.overviewScanButtonText}>Quét nhãn</Text>
+      </TouchableOpacity>
+    </View>}
+    {!listLoading && !listError && entries.length === 0 && <View style={styles.emptyDiary}>
+      <Text style={styles.emptyDiaryTitle}>Chưa có món nào trong ngày này.</Text>
+      <Text style={styles.small}>Tìm một thực phẩm có nguồn hoặc quét nhãn dinh dưỡng trên bao bì để ghi nhận.</Text>
+      {canAddEntry && <View style={styles.emptyActionRow}>
+        <TouchableOpacity accessibilityRole="button" style={[styles.primaryButton, styles.overviewActionPrimary]} onPress={openAddFood}><Text style={styles.primaryButtonText}>Thêm món ăn</Text></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quét nhãn dinh dưỡng" style={[styles.overviewScanButton, labelBusy && styles.buttonDisabled]} onPress={openScanSheetFromOverview} disabled={labelBusy}>
+          <AppIcon name="scan-line" size={17} color={colors.primary} />
+          <Text style={styles.overviewScanButtonText}>Quét nhãn</Text>
+        </TouchableOpacity>
+      </View>}
+    </View>}
     {!!successMessage && <Text accessibilityLiveRegion="polite" style={styles.success}>{successMessage}</Text>}
     {!!mutationError && <Text accessibilityRole="alert" style={styles.error}>{mutationError}</Text>}
     <Modal visible={datePickerVisible} transparent animationType="fade" onRequestClose={() => setDatePickerVisible(false)}>
@@ -1012,6 +1134,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         </ModalTransitionView>
       </View>
     </Modal>
+    {renderScanSheet()}
   </ScrollView>;
 }
 
@@ -1097,6 +1220,11 @@ const styles = StyleSheet.create({
   retryButton: { minHeight: 44, alignSelf: 'flex-start', backgroundColor: colors.primary, paddingHorizontal: 14, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, marginTop: 8 },
   emptyDiary: { alignItems: 'center', backgroundColor: colors.surface, borderRadius: 18, padding: 18, marginTop: 12, borderWidth: 1, borderColor: colors.border },
   emptyDiaryTitle: { color: colors.text, fontSize: 14, fontWeight: '800', marginTop: 9 },
+  overviewActionRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 12 },
+  emptyActionRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginTop: 12, alignSelf: 'stretch' },
+  overviewActionPrimary: { flex: 1, marginTop: 0 },
+  overviewScanButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: colors.softBlue, borderRadius: radius.pill, paddingHorizontal: 15, borderWidth: 1, borderColor: '#CFE0FF' },
+  overviewScanButtonText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
   primaryButton: { minHeight: 48, backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center', marginTop: 12, shadowColor: colors.primary, shadowOpacity: 0.2, shadowRadius: 5, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
   primaryButtonContent: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
   primaryButtonText: { color: 'white', fontSize: 13, fontWeight: '800' },
@@ -1112,6 +1240,13 @@ const styles = StyleSheet.create({
   searchRow: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 2 },
   searchInput: { minHeight: 50, borderRadius: radius.pill, paddingHorizontal: 15, backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, color: colors.text, fontSize: 13 },
   searchIconButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#EEF1F6' },
+  scanShortcutButton: { width: 48, height: 48, borderRadius: 16, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#CFE0FF' },
+  scanSheetActions: { gap: 9, marginTop: 14 },
+  scanSheetPrimary: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.primary, borderRadius: radius.pill, paddingHorizontal: 16 },
+  scanSheetPrimaryText: { color: 'white', fontSize: 13, fontWeight: '800' },
+  scanSheetSecondary: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.softBlue, borderRadius: radius.pill, paddingHorizontal: 16 },
+  scanSheetSecondaryText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
+  scanSheetTertiary: { minHeight: 42, alignItems: 'center', justifyContent: 'center' },
   labelScanCard: { backgroundColor: colors.surface, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: '#E7EDF6', marginBottom: 8 },
   scanCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   scanCardIcon: { width: 36, height: 36, borderRadius: 12, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
