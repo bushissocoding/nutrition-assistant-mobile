@@ -6,7 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { recognizeLabImage } from '../../services/health-record-ocr';
 import { clearHospitalDietCache } from '../profile/hospital-diet-display';
 
-jest.mock('../../services/api', () => ({ api: { getMyPersonalization: jest.fn(), saveMyPersonalization: jest.fn(), saveMyHealthRecord: jest.fn(), uploadMyHealthRecordSource: jest.fn(), searchDatasetHospitalDiets: jest.fn() } }));
+jest.mock('../../services/api', () => ({ api: { getMyPersonalization: jest.fn(), saveMyPersonalization: jest.fn(), extractMyHealthRecordImage: jest.fn(), saveMyHealthRecord: jest.fn(), uploadMyHealthRecordSource: jest.fn(), searchDatasetHospitalDiets: jest.fn() } }));
 jest.mock('expo-image-picker', () => ({
   requestCameraPermissionsAsync: jest.fn(), launchCameraAsync: jest.fn(), launchImageLibraryAsync: jest.fn(),
   UIImagePickerPreferredAssetRepresentationMode: { Compatible: 'compatible' },
@@ -126,4 +126,93 @@ test('keeps the selected image and allows OCR retry when on-device recognition i
   expect(screen.getByLabelText('Ảnh xét nghiệm đang được rà soát trên thiết bị')).toBeTruthy();
   expect(screen.getByText('Thử nhận diện lại')).toBeTruthy();
   expect(api.saveMyHealthRecord).not.toHaveBeenCalled();
+});
+
+test('opens blood test scan directly from Hồ sơ sức khỏe and supports pasted lab text extraction plus blood test presets when OCR is unavailable', async () => {
+  recognizeLabImage.mockRejectedValueOnce(new Error('Bản cài đặt chưa bật OCR ảnh.'));
+  const screen = render(<ConsentWrapper />);
+  fireEvent.press(screen.getByLabelText('Quét hồ sơ xét nghiệm máu'));
+  fireEvent.press(screen.getByText('Đồng ý lưu hồ sơ xét nghiệm'));
+  await waitFor(() => expect(screen.getByLabelText('Chọn ảnh kết quả xét nghiệm')).toBeTruthy());
+
+  ImagePicker.launchImageLibraryAsync.mockResolvedValueOnce({
+    canceled: false,
+    assets: [{ uri: 'file:///IMG_20261206_010203.jpg', fileName: 'IMG_20261206_010203.jpg', fileSize: 2048, mimeType: 'image/jpg' }],
+  });
+  fireEvent.press(screen.getByLabelText('Chọn ảnh kết quả xét nghiệm'));
+  await waitFor(() => expect(screen.getByLabelText('Nội dung văn bản phiếu xét nghiệm')).toBeTruthy());
+  expect(screen.getByLabelText('Tên hồ sơ xét nghiệm').props.value).toBe('Hồ sơ xét nghiệm máu');
+
+  fireEvent.changeText(
+    screen.getByLabelText('Nội dung văn bản phiếu xét nghiệm'),
+    'TỔNG PHÂN TÍCH TẾ BÀO MÁU\nNgày xét nghiệm: 05/12/2026\nWBC (Bạch cầu) 7.1 10^9/L 4.0 - 10.0',
+  );
+  fireEvent.press(screen.getByText('Tách chỉ số từ văn bản'));
+
+  expect(screen.getByLabelText('Tên hồ sơ xét nghiệm').props.value).toBe('Tổng phân tích tế bào máu');
+  expect(screen.getByLabelText('Ngày xét nghiệm').props.value).toBe('2026-12-05');
+  expect(screen.getByLabelText('Tên chỉ số 1').props.value).toBe('WBC (Bạch cầu)');
+  expect(screen.getByLabelText('Giá trị chỉ số 1').props.value).toBe('7.1');
+  expect(screen.getByLabelText('Đơn vị chỉ số 1').props.value).toBe('10^9/L');
+
+  fireEvent.press(screen.getByLabelText('Thêm chỉ số HbA1c'));
+  expect(screen.getByLabelText('Tên chỉ số 2').props.value).toBe('HbA1c');
+  fireEvent.changeText(screen.getByLabelText('Giá trị chỉ số 2'), '5.4');
+
+  fireEvent.press(screen.getByLabelText('Xác nhận chỉ số 1'));
+  fireEvent.press(screen.getByLabelText('Xác nhận chỉ số 2'));
+  expect(screen.getByText('Đã đối chiếu 2/2')).toBeTruthy();
+
+  fireEvent.press(screen.getByText('Xác nhận và lưu hồ sơ'));
+  await waitFor(() => expect(api.uploadMyHealthRecordSource).toHaveBeenCalledWith('record-1', expect.any(Blob), 'image/jpeg'));
+  expect(api.saveMyHealthRecord).toHaveBeenCalledWith(expect.objectContaining({
+    title: 'Tổng phân tích tế bào máu',
+    sourceDate: '2026-12-05',
+    results: [
+      { name: 'WBC (Bạch cầu)', value: '7.1', unit: '10^9/L', referenceRange: '4.0–10.0', confirmed: true },
+      { name: 'HbA1c', value: '5.4', unit: '%', referenceRange: '4.0–5.6', confirmed: true },
+    ],
+  }), null, expect.any(String));
+});
+
+test('scans blood test sheet image via stateless server OCR when on-device OCR is unavailable or returns empty', async () => {
+  const unavailableError = new Error('Bản cài đặt chưa bật OCR ngoại tuyến.');
+  unavailableError.code = 'OCR_UNAVAILABLE';
+  recognizeLabImage.mockRejectedValueOnce(unavailableError);
+  api.extractMyHealthRecordImage.mockResolvedValueOnce({
+    suggestedTitle: 'PHIẾU KẾT QUẢ XÉT NGHIỆM MÁU',
+    suggestedDate: '2023-10-20',
+    candidates: [
+      { id: 'ocr-1', name: 'WBC', value: '6.8', unit: 'K/µL', referenceRange: '4.0–10.0', confirmed: false },
+      { id: 'ocr-2', name: 'Glucose', value: '95', unit: 'mg/dL', referenceRange: '70–110', confirmed: false },
+    ],
+  });
+
+  const screen = render(<ConsentWrapper />);
+  fireEvent.press(screen.getByLabelText('Quét hồ sơ xét nghiệm máu'));
+  fireEvent.press(screen.getByText('Đồng ý lưu hồ sơ xét nghiệm'));
+  await waitFor(() => expect(screen.getByLabelText('Chọn ảnh kết quả xét nghiệm')).toBeTruthy());
+
+  fireEvent.press(screen.getByLabelText('Chọn ảnh kết quả xét nghiệm'));
+  await waitFor(() => expect(screen.getByLabelText('Tên chỉ số 1').props.value).toBe('WBC'));
+  expect(api.extractMyHealthRecordImage).toHaveBeenCalledWith(expect.any(Blob), 'image/jpeg');
+  expect(screen.getByLabelText('Tên hồ sơ xét nghiệm').props.value).toBe('PHIẾU KẾT QUẢ XÉT NGHIỆM MÁU');
+  expect(screen.getByLabelText('Ngày xét nghiệm').props.value).toBe('2023-10-20');
+  expect(screen.getByLabelText('Giá trị chỉ số 2').props.value).toBe('95');
+  expect(screen.queryByLabelText('Nội dung văn bản phiếu xét nghiệm')).toBeNull();
+  expect(api.saveMyHealthRecord).not.toHaveBeenCalled();
+
+  fireEvent.press(screen.getByText('Đã đối chiếu tất cả dòng với ảnh gốc'));
+  expect(screen.getByText('Đã đối chiếu 2/2')).toBeTruthy();
+
+  fireEvent.press(screen.getByText('Xác nhận và lưu hồ sơ'));
+  await waitFor(() => expect(api.uploadMyHealthRecordSource).toHaveBeenCalledWith('record-1', expect.any(Blob), 'image/jpeg'));
+  expect(api.saveMyHealthRecord).toHaveBeenCalledWith(expect.objectContaining({
+    title: 'PHIẾU KẾT QUẢ XÉT NGHIỆM MÁU',
+    sourceDate: '2023-10-20',
+    results: [
+      { name: 'WBC', value: '6.8', unit: 'K/µL', referenceRange: '4.0–10.0', confirmed: true },
+      { name: 'Glucose', value: '95', unit: 'mg/dL', referenceRange: '70–110', confirmed: true },
+    ],
+  }), null, expect.any(String));
 });
