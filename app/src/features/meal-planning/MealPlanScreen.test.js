@@ -39,7 +39,7 @@ const generatedPlan = {
   ],
   dailyTotals: { energyKcal: 430, proteinG: 12.7, carbohydrateG: 73.2, fatG: 8.3, fiberG: 5.5 },
   limitations: ['Gợi ý demo; không phải tư vấn điều trị.'],
-  metadata: { catalogVersion: 'catalog-1', algorithmVersion: 'meal-planner-milp-v1' },
+  metadata: { catalogVersion: 'catalog-1', algorithmVersion: 'meal-planner-milp-v3' },
 };
 const persistedPlan = {
   ...generatedPlan,
@@ -246,6 +246,27 @@ test('switches between generated weeks while preserving the weekday', async () =
   expect(screen.getByText(savedPlanForDate(toDateKey(dateInWeek(today, 'current', weekdayIndex(today)))).plan[0].name)).toBeTruthy();
   await pressButton(screen, 'Tuần sau');
   expect(api.createMyMealPlanWeek).toHaveBeenCalledTimes(getMaximumVisibleWeekOffset(today) + 1);
+});
+
+test('replaces cached week plans created by an older meal-planner algorithm version', async () => {
+  const today = new Date();
+  const currentWeekDates = getWeekDates(today, 0).map(toDateKey);
+  const visibleMenus = Object.fromEntries(Array.from(
+    { length: getMaximumVisibleWeekOffset(today) + 1 },
+    (_value, offset) => getWeekDates(today, offset).map(date => {
+      const dateKey = toDateKey(date);
+      const plan = savedPlanForDate(dateKey);
+      return [dateKey, offset === 0
+        ? { ...plan, metadata: { ...plan.metadata, algorithmVersion: 'meal-planner-milp-v2' } }
+        : plan];
+    }),
+  ).flat());
+
+  render(<MealPlanScreen weeklyMenus={visibleMenus} />);
+
+  await waitFor(() => expect(api.createMyMealPlanWeek).toHaveBeenCalledTimes(1));
+  expect(api.createMyMealPlanWeek.mock.calls[0][0].weekStart).toBe(currentWeekDates[0]);
+  expect(api.createMyMealPlanWeek.mock.calls[0][1]).toContain('meal-planner-milp-v3');
 });
 
 test('prepares a week as soon as it becomes visible 24 days in advance', async () => {
@@ -469,6 +490,26 @@ test('applies the saved monthly budget to each automatically generated week', as
   ));
 });
 
+test('forwards saved dietary modes and avoided ingredients when automatically generating weeks', async () => {
+  api.getMyPersonalization.mockResolvedValueOnce({
+    preferences: {
+      dietaryVariety: 'varied',
+      monthlyBudgetVnd: null,
+      specialDiets: ['vegetarian'],
+      avoidedIngredients: ['beef', 'mushroom'],
+    },
+  });
+  api.createMyMealPlanWeek.mockImplementation(async payload => savedWeekResponseStartingAt(payload.weekStart));
+  render(<MealPlanScreen profile={profile} />);
+
+  await waitFor(() => expect(api.createMyMealPlanWeek).toHaveBeenCalled());
+  expect(api.createMyMealPlanWeek.mock.calls[0][0]).toMatchObject({
+    dietaryVariety: 'varied',
+    specialDiets: ['vegetarian'],
+    avoidedIngredients: ['beef', 'mushroom'],
+  });
+});
+
 test('retries the first incomplete week with the same payload and idempotency key after a network error', async () => {
   api.createMyMealPlanWeek.mockRejectedValueOnce(new Error('Mạng bị ngắt.'))
     .mockImplementation(async () => savedWeekResponse(api.createMyMealPlanWeek.mock.calls.length - 2));
@@ -489,6 +530,17 @@ test('shows sourced reference prices on generated meals and their recipe details
       ...persistedPlan.plan[0],
       preparationTimeMinutes: 25,
       referencePriceSummary: { lowVnd: 15000, midpointVnd: 20500, highVnd: 26000, unit: 'VND', budgetEligible: true },
+      portions: [{
+        foodId: 'vietnam-nin:recipe-with-16-ingredients',
+        food: 'Món có 16 nguyên liệu',
+        grams: 320,
+        recipeIngredients: Array.from({ length: 16 }, (_item, index) => ({
+          foodId: `ingredient:nguyen-lieu-${index + 1}-a1b2c3d4e5f6`,
+          name: `Nguyên liệu ${index + 1}`,
+          amount: index + 1,
+          unit: index === 15 ? 'ml' : 'g',
+        })),
+      }],
     }],
   };
   const todayKey = toDateKey(new Date());
@@ -501,6 +553,10 @@ test('shows sourced reference prices on generated meals and their recipe details
   const mealName = planWithReferencePrice.plan[0].name;
   fireEvent.press(screen.getByRole('button', { name: `Xem công thức ${mealName}` }));
   expect(screen.getByText(/Ước tính theo nhóm: 15\.000–26\.000 ₫ · midpoint dùng để xét ngân sách prototype/)).toBeTruthy();
+  for (let index = 1; index <= 16; index += 1) {
+    expect(screen.getByText(`Nguyên liệu ${index}`)).toBeTruthy();
+  }
+  expect(screen.getByText('16 ml')).toBeTruthy();
 });
 
 test('keeps the sample labeled when a weekly proposal is unavailable', async () => {

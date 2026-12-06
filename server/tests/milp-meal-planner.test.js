@@ -14,10 +14,33 @@ test('MILP planner builds three meals directly from foods without meal templates
   for (const meal of result.plan) {
     assert.equal(meal.name, meal.portions.map(portion => portion.food).join(' · '));
   }
-  assert.equal(result.metadata.algorithmVersion, 'meal-planner-milp-v2');
+  assert.equal(result.metadata.algorithmVersion, 'meal-planner-milp-v3');
   assert.equal(result.metadata.solver, 'HiGHS');
   assert.ok(result.plan.flatMap(meal => meal.portions).every(portion => Number.isInteger(portion.grams)));
   assert.ok(result.plan.flatMap(meal => meal.portions).some(portion => portion.grams !== 100));
+});
+
+test('does not repeat one dish under duplicate catalog IDs to fill multiple core meals', async () => {
+  const template = foods[0];
+  const duplicateNameFoods = ['rice-combo-copy-a', 'rice-combo-copy-b'].map(id => ({
+    ...template,
+    id,
+    name: 'Cơm gà đủ món',
+    aliases: [],
+    mealRoles: {
+      staple: true,
+      protein: true,
+      vegetable: true,
+      soup: false,
+      completeMeal: true,
+      dessert: false,
+      snack: false,
+    },
+  }));
+
+  const result = await generatePlan({ foods: duplicateNameFoods, catalog });
+
+  assert.equal(result.status, 'infeasible');
 });
 
 test('MILP planner preserves the selected meal and its saved gram portions', async () => {
@@ -76,11 +99,14 @@ test('MILP planner avoids previous meal signatures in their original meal slots'
     solve: async options => {
       model = options;
       const recentFoodIds = new Set(recentMealSignatures.flatMap(signature => signature.foodIds));
-      const otherFoodIndex = options.foods.findIndex(food => !recentFoodIds.has(food.id));
+      const otherFoodIndexes = options.foods.map((food, index) => ({ food, index }))
+        .filter(({ food }) => !recentFoodIds.has(food.id))
+        .slice(0, 3)
+        .map(({ index }) => index);
       return {
         status: 'Optimal',
-        result: { Columns: Object.fromEntries([0, 1, 2].map(mealIndex => [
-          `g_${otherFoodIndex}_${mealIndex}`,
+        result: { Columns: Object.fromEntries(otherFoodIndexes.map((foodIndex, mealIndex) => [
+          `g_${foodIndex}_${mealIndex}`,
           { Primal: 100 },
         ])) },
       };
@@ -132,6 +158,19 @@ test('MILP solver excludes a recent dish from every meal slot', async () => {
   assert.ok(result.plan.every(meal => !meal.portions.some(portion => portion.foodId === repeatedFoodId)));
 });
 
+test('a recently served dish also blocks duplicate catalog records with the same name', async () => {
+  const repeatedFood = foods[0];
+  const duplicateRecord = { ...foods[1], id: 'duplicate-rice-record', name: repeatedFood.name, aliases: [] };
+  const result = await generatePlan({
+    foods: [...foods, duplicateRecord],
+    catalog,
+    recentMealSignatures: [{ slot: 'Bữa trưa', foodIds: [repeatedFood.id] }],
+  });
+
+  assert.equal(result.status, 'feasible');
+  assert.ok(result.plan.flatMap(meal => meal.portions).every(portion => portion.food !== repeatedFood.name));
+});
+
 test('MILP planner prevents an identical full-day menu inside the two-week window', async () => {
   const previous = await generatePlan({ foods, catalog });
   const recentDaySignatures = [{ meals: previous.plan.map(meal => ({
@@ -143,11 +182,14 @@ test('MILP planner prevents an identical full-day menu inside the two-week windo
     solve: async options => {
       model = options;
       const previousIds = new Set(recentDaySignatures[0].meals.flatMap(meal => meal.foodIds));
-      const otherFoodIndex = options.foods.findIndex(food => !previousIds.has(food.id));
+      const otherFoodIndexes = options.foods.map((food, index) => ({ food, index }))
+        .filter(({ food }) => !previousIds.has(food.id))
+        .slice(0, 3)
+        .map(({ index }) => index);
       return {
         status: 'Optimal',
-        result: { Columns: Object.fromEntries([0, 1, 2].map(mealIndex => [
-          `g_${otherFoodIndex}_${mealIndex}`,
+        result: { Columns: Object.fromEntries(otherFoodIndexes.map((foodIndex, mealIndex) => [
+          `g_${foodIndex}_${mealIndex}`,
           { Primal: 100 },
         ])) },
       };
@@ -177,11 +219,10 @@ test('MILP planner retries with a feasibility objective when target optimization
     if (calls.length === 1) return { status: 'Time limit reached', result: { Columns: {} } };
     return {
       status: 'Optimal',
-      result: { Columns: {
-        'g_0_0': { Primal: 100 },
-        'g_0_1': { Primal: 100 },
-        'g_0_2': { Primal: 100 },
-      } },
+      result: { Columns: Object.fromEntries([0, 1, 2].map(mealIndex => [
+        `g_${mealIndex}_${mealIndex}`,
+        { Primal: 100 },
+      ])) },
     };
   };
 
@@ -201,11 +242,10 @@ test('MILP planner accepts a timed-out incumbent only after rechecking complete 
     calls += 1;
     return {
       status: 'Time limit reached',
-      result: { Columns: {
-        'g_0_0': { Primal: 100 },
-        'g_0_1': { Primal: 100 },
-        'g_0_2': { Primal: 100 },
-      } },
+      result: { Columns: Object.fromEntries([0, 1, 2].map(mealIndex => [
+        `g_${mealIndex}_${mealIndex}`,
+        { Primal: 100 },
+      ])) },
     };
   };
 

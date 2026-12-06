@@ -119,3 +119,30 @@ test('deduplicates user bubble on replayed turn and keeps retry active while a t
   await waitFor(() => expect(screen.getByText('Đã phản hồi thành công.')).toBeTruthy());
   expect(screen.getAllByText('Câu hỏi đang chờ')).toHaveLength(1);
 });
+
+test('strips raw Markdown in assistant bubbles and removes abandoned optimistic bubble when sending a new message', async () => {
+  api.getMyAssistantThread.mockResolvedValue({
+    threadId: 'thread-1',
+    aiConsent: true,
+    turns: [{ id: 'turn-md', userMessage: 'Bánh canh thịt heo?', assistantMessage: 'Xem mục **Kho dữ liệu**.\n* **Năng lượng**: 547 kcal', status: 'completed' }],
+  });
+  api.sendMyAssistantTurn
+    .mockRejectedValueOnce(new Error('Tạm thời gián đoạn.'))
+    .mockResolvedValueOnce({
+      turn: { id: 'turn-next', userMessage: 'Câu hỏi thay thế', assistantMessage: '*Lưu ý tham khảo.*', status: 'completed' },
+    });
+
+  const screen = render(<ChatScreen account={{ id: 'patient-1' }} />);
+  await waitFor(() => expect(screen.getByText(/Xem mục Kho dữ liệu\./)).toBeTruthy());
+  expect(screen.queryByText(/\*\*Kho dữ liệu\*\*/)).toBeNull();
+
+  fireEvent.changeText(screen.getByLabelText('Tin nhắn'), 'Tin nhắn bị lỗi mạng');
+  fireEvent.press(screen.getByLabelText('Gửi tin nhắn'));
+  await waitFor(() => expect(screen.getByText('Thử gửi lại')).toBeTruthy());
+  expect(screen.getByText('Tin nhắn bị lỗi mạng')).toBeTruthy();
+
+  fireEvent.changeText(screen.getByLabelText('Tin nhắn'), 'Câu hỏi thay thế');
+  fireEvent.press(screen.getByLabelText('Gửi tin nhắn'));
+  await waitFor(() => expect(screen.getByText('Lưu ý tham khảo.')).toBeTruthy());
+  expect(screen.queryByText('Tin nhắn bị lỗi mạng')).toBeNull();
+});

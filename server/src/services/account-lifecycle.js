@@ -156,7 +156,7 @@ async function exportAccount({ db, user }) {
     .eq('user_id', user.id).maybeSingle();
   if (notificationPreferenceError) throw notificationPreferenceError;
   const { data: nutritionPreferences, error: nutritionPreferenceError } = await db.from('nutrition_preferences')
-    .select('dietary_variety,food_preferences,allergy_reminder,track_confirmed_targets,monthly_budget_vnd,updated_at')
+    .select('dietary_variety,food_preferences,allergy_reminder,track_confirmed_targets,monthly_budget_vnd,special_diets,avoided_ingredients,updated_at')
     .eq('user_id', user.id).maybeSingle();
   if (nutritionPreferenceError) throw nutritionPreferenceError;
   const notifications = await fetchAllPages(db.from('notifications')

@@ -2,6 +2,7 @@ const { fingerprint, validIdempotencyKey } = require('./meal-plan-repository');
 
 const COLUMNS = 'id,user_id,request_key,intent_hash,food_id,food_name,portion_grams,meal_type,food_price_vnd,meal_source,consumed_at,time_zone,notes,nutrients,source,food_snapshot,catalog_version,created_at,updated_at,deleted_at';
 const MAX_RANGE_ROWS = 2000;
+const REPORT_PAGE_SIZE = 500;
 
 class AccountMealEntryRepositoryError extends Error {
   constructor(message, status = 503, code = 'MEAL_DIARY_UNAVAILABLE') {
@@ -107,14 +108,29 @@ function createAccountMealEntryRepository() {
     },
 
     async listForReport({ db, userId, start, end, maximumRows = MAX_RANGE_ROWS }) {
-      const { data, error, count } = await db.from('meal_entries').select(COLUMNS, { count: 'exact' })
-        .eq('user_id', userId).is('deleted_at', null)
-        .gte('consumed_at', start.toISOString()).lt('consumed_at', end.toISOString())
-        .order('consumed_at', { ascending: true }).order('id', { ascending: true })
-        .range(0, maximumRows);
-      if (error) throw error;
-      if (Number.isSafeInteger(count) && count > maximumRows) throw new AccountMealEntryRepositoryError('Khoảng báo cáo có quá nhiều bản ghi; hãy chọn ít ngày hơn.', 422, 'REPORT_RANGE_TOO_LARGE');
-      return (data || []).map(toMealEntryDto);
+      const rows = [];
+      for (let offset = 0; ; ) {
+        const remaining = maximumRows - rows.length;
+        const pageSize = Math.min(REPORT_PAGE_SIZE, remaining + 1);
+        const query = db.from('meal_entries').select(COLUMNS, offset === 0 ? { count: 'exact' } : undefined)
+          .eq('user_id', userId).is('deleted_at', null)
+          .gte('consumed_at', start.toISOString()).lt('consumed_at', end.toISOString())
+          .order('consumed_at', { ascending: true }).order('id', { ascending: true })
+          .range(offset, offset + pageSize - 1);
+        const { data, error, count } = await query;
+        if (error) throw error;
+        if (offset === 0 && Number.isSafeInteger(count) && count > maximumRows) {
+          throw new AccountMealEntryRepositoryError('Khoảng báo cáo có quá nhiều bản ghi; hãy chọn ít ngày hơn.', 422, 'REPORT_RANGE_TOO_LARGE');
+        }
+        const batch = Array.isArray(data) ? data : [];
+        rows.push(...batch);
+        if (rows.length > maximumRows) {
+          throw new AccountMealEntryRepositoryError('Khoảng báo cáo có quá nhiều bản ghi; hãy chọn ít ngày hơn.', 422, 'REPORT_RANGE_TOO_LARGE');
+        }
+        if (batch.length < pageSize) break;
+        offset += batch.length;
+      }
+      return rows.map(toMealEntryDto);
     },
 
     async get({ db, userId, id }) {

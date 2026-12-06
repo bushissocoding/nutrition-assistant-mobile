@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { classifyFoodMeasurement } = require('./food-measurement');
-const { buildIngredientCatalog } = require('./ingredient-catalog');
+const { buildIngredientCatalog, ingredientId, isLiquidMilk, normalizeIngredientName } = require('./ingredient-catalog');
 const { canonicalizeList } = require('./allergen-evidence');
 const {
   isEstimatedBasis,
@@ -11,7 +11,8 @@ const {
   normalizeNutrientsToPer100gForDemo,
 } = require('./nutrition-basis');
 const { validateNutritionEvidenceDataset } = require('./nutrition-evidence');
-const { estimateRecipeMass } = require('./recipe-mass-estimator');
+const { estimateRecipeMass, liquidDensityEstimate } = require('./recipe-mass-estimator');
+const { classifyRecipeRoles } = require('../../../shared/domain/meal-roles.cjs');
 
 const DEFAULT_DATA_DIRECTORY = path.resolve(__dirname, '../../..', 'database/data');
 const NUTRITION_EVIDENCE_PATH = 'Nutrition/vdd_recipe_image_evidence.json';
@@ -619,6 +620,8 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
     const per100g = plannerProjection(values, detail.nutrition.basis);
     if (!per100g) return null;
     const cookingMinutes = detail.recipeDraft?.cookingTimeMinutes;
+    const recipeRoles = classifyRecipeRoles(detail.recipeDraft || { name: detail.name });
+    const ingredientAliases = (detail.recipeDraft?.ingredients || []).map(item => item?.name).filter(name => typeof name === 'string' && name.trim());
     const demoAllergenRecord = allergenEvidenceByRecordId.get(recordId);
     const allergenEvidence = demoAllergenRecord ? {
       status: 'synthetic-demo',
@@ -667,6 +670,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       name: detail.name,
       aliases: [
         'món Việt',
+        ...ingredientAliases,
         ...(Number.isFinite(cookingMinutes) && cookingMinutes <= 15 ? ['dễ nấu'] : []),
         ...(per100g.sodiumMg <= 250 ? ['ít muối'] : []),
       ],
@@ -675,7 +679,8 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       mayContainAllergens: allergenEvidence.mayContain || [],
       crossContactAllergens: allergenEvidence.crossContactRisks || [],
       allergenEvidence,
-      tags: [],
+      tags: recipeRoles.roles,
+      mealRoles: recipeRoles,
       preparation: {
         minutes: Number.isFinite(cookingMinutes) ? cookingMinutes : null,
         method: detail.recipeDraft?.cookingMethod || '',
@@ -740,6 +745,52 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
 
   function enrichPlannedMeal(meal) {
     const portions = Array.isArray(meal.portions) ? meal.portions : [];
+    const enrichedPortions = portions.map(portion => {
+      const recordId = String(portion.foodId || '').startsWith('vietnam-nin:')
+        ? String(portion.foodId).slice('vietnam-nin:'.length)
+        : '';
+      const detail = recordId ? nutritionBySourceRecordId.get(recordId) : null;
+      const recipe = detail?.recipeDraft;
+      const recipeMass = recipe?.massAccounting?.estimatedPreparedMassGrams;
+      const scale = Number.isFinite(recipeMass) && recipeMass > 0 ? portion.grams / recipeMass : 1;
+      const recipeIngredients = (recipe?.ingredients || []).map(item => {
+        const catalogId = ingredientId(normalizeIngredientName(item.name));
+        const catalogIngredient = ingredientById.get(catalogId);
+        const rawAmount = Number.isFinite(item.amount) ? item.amount * scale : null;
+        let shoppingAmount = rawAmount;
+        let shoppingUnit = item.unit || null;
+        if (isLiquidMilk(item.name) && item.unit === 'g' && Number.isFinite(rawAmount)) {
+          shoppingAmount = rawAmount / liquidDensityEstimate(item.name).gramsPerMl;
+          shoppingUnit = 'ml';
+        } else if (Number.isFinite(rawAmount) && catalogIngredient?.shopping?.purchaseUnit) {
+          shoppingUnit = catalogIngredient.shopping.purchaseUnit;
+          const conversion = {
+            'g:kg': value => value / 1000,
+            'kg:g': value => value * 1000,
+            'ml:l': value => value / 1000,
+            'l:ml': value => value * 1000,
+          }[`${item.unit}:${shoppingUnit}`];
+          if (conversion) shoppingAmount = conversion(rawAmount);
+        }
+        return {
+          foodId: catalogId,
+          name: catalogIngredient?.name || item.name,
+          amount: rawAmount === null ? null : Math.round(rawAmount * 1000) / 1000,
+          unit: item.unit || null,
+          shoppingAmount: shoppingAmount === null ? null : Math.round(shoppingAmount * 1000) / 1000,
+          shoppingUnit: catalogIngredient?.shopping?.purchaseUnit || shoppingUnit,
+          stockPolicy: catalogIngredient?.shopping?.stockPolicy || 'tracked',
+          groceryEligible: catalogIngredient?.availableForGrocery === true,
+          source: {
+            id: catalogIngredient?.provenance?.sourceId || 'project-recipe-drafts',
+            recordId: catalogIngredient?.provenance?.recipeIds?.[0] || catalogId,
+            edition: recipeSource.snapshot,
+            catalogVersion: index.version,
+          },
+        };
+      });
+      return { ...portion, recipeIngredients };
+    });
     const selectedFoods = portions.map(portion => {
       const recordId = String(portion.foodId || '').startsWith('vietnam-nin:')
         ? String(portion.foodId).slice('vietnam-nin:'.length)
@@ -781,6 +832,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
     }).filter(Boolean);
     return {
       ...meal,
+      portions: enrichedPortions,
       instructions,
       preparationTimeMinutes: cookingMinutes.length ? Math.max(...cookingMinutes) : 15,
       ...(referencePriceSummary ? { referencePriceSummary } : {}),
@@ -933,7 +985,14 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
             error.code = 'INVALID_FOOD_ID';
             throw error;
           }
-          return food;
+          return {
+            ...food,
+            priceReference: food.priceReference ? {
+              ...food.priceReference,
+              budgetPriceVnd: null,
+              budgetEligible: false,
+            } : null,
+          };
         },
       });
     },

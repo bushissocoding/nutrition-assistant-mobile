@@ -69,9 +69,12 @@ function getMenuItemId(meal, index) {
   return String(meal?.id || `${meal?.slot || 'meal'}:${meal?.name || 'Món ăn'}:${index}`);
 }
 
-function getMealSignatures(menu) {
+const CORE_MEAL_SLOTS = Object.freeze(['Bữa sáng', 'Bữa trưa', 'Bữa tối']);
+
+function getMealSignatures(menu, slots = null) {
   if (!Array.isArray(menu?.plan)) return [];
   return menu.plan.flatMap(meal => {
+    if (Array.isArray(slots) && !slots.includes(meal?.slot)) return [];
     const foodIds = [...new Set((Array.isArray(meal?.portions) ? meal.portions : [])
       .map(portion => portion?.foodId)
       .filter(id => typeof id === 'string' && id.trim()))].sort();
@@ -79,6 +82,10 @@ function getMealSignatures(menu) {
       ? [{ slot: meal.slot, foodIds }]
       : [];
   });
+}
+
+function getCoreMealSignatures(menu) {
+  return getMealSignatures(menu, CORE_MEAL_SLOTS);
 }
 
 function getRecentMealDays(menus, date, numberOfDays = 2) {
@@ -90,7 +97,7 @@ function getRecentMealDays(menus, date, numberOfDays = 2) {
     const previousDate = new Date(day);
     previousDate.setDate(day.getDate() + offset);
     const dateKey = toDateKey(previousDate);
-    return { date: dateKey, meals: getMealSignatures(menus?.[dateKey]) };
+    return { date: dateKey, meals: getCoreMealSignatures(menus?.[dateKey]) };
   });
 }
 
@@ -105,12 +112,17 @@ function getMealDaysAroundDate(menus, date, numberOfDays = 13) {
       const nearbyDate = new Date(day);
       nearbyDate.setDate(day.getDate() + offset);
       const dateKey = toDateKey(nearbyDate);
-      return { date: dateKey, meals: getMealSignatures(menus?.[dateKey]) };
+      return { date: dateKey, meals: getCoreMealSignatures(menus?.[dateKey]) };
     });
 }
 
 function getRecentMealSignatures(menus, date) {
-  return getRecentMealDays(menus, date).flatMap(day => day.meals);
+  const day = asLocalDate(date);
+  return [-2, -1].flatMap(offset => {
+    const previousDate = new Date(day);
+    previousDate.setDate(day.getDate() + offset);
+    return getMealSignatures(menus?.[toDateKey(previousDate)]);
+  });
 }
 
 function getAdjacentMealSignatures(menus, date) {
@@ -198,9 +210,11 @@ function replaceMenuItemsWithSuggestions(plan, selectedMealIds, excludedMeals = 
 }
 
 module.exports = {
+  CORE_MEAL_SLOTS,
   dateInWeek,
   getMenuItemId,
   getMealSignatures,
+  getCoreMealSignatures,
   getMealDaysAroundDate,
   getMaximumVisibleWeekOffset,
   getAdjacentMealSignatures,

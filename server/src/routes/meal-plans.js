@@ -1,11 +1,14 @@
 const express = require('express');
 const { createHash } = require('node:crypto');
+const { AVOIDED_INGREDIENT_SET, MAX_SPECIAL_DIETS, SPECIAL_DIET_SET } = require('../../../shared/domain/personalization.cjs');
 const { getProfile } = require('../repositories/profile-repository');
 const { createMealPlanRepository, MealPlanRepositoryError, validIdempotencyKey } = require('../repositories/meal-plan-repository');
 const { createCurrentConsentMiddleware } = require('../middleware/current-consent');
 const { createSourcedMealPlan } = require('../services/sourced-meal-plans');
 
-const MEAL_SLOTS = ['Bữa sáng', 'Bữa trưa', 'Bữa tối'];
+const CORE_MEAL_SLOTS = ['Bữa sáng', 'Bữa trưa', 'Bữa tối'];
+const SNACK_MEAL_SLOTS = ['Bữa phụ sáng', 'Bữa phụ chiều'];
+const MEAL_SLOTS = [...CORE_MEAL_SLOTS, ...SNACK_MEAL_SLOTS];
 const MAX_MEAL_SIGNATURES = 128;
 
 function isDateKey(value) {
@@ -62,16 +65,24 @@ function parseRecentDaySignatures(value) {
   for (const day of value) {
     if (!day || typeof day !== 'object' || Array.isArray(day)
       || Object.keys(day).some(key => key !== 'meals')) return null;
-    const meals = parseMealSignatures(day.meals, 3);
-    if (!meals || meals.length !== 3 || new Set(meals.map(meal => meal.slot)).size !== 3) return null;
+    const meals = parseMealSignatures(day.meals, CORE_MEAL_SLOTS.length);
+    if (!meals || meals.length !== CORE_MEAL_SLOTS.length
+      || !CORE_MEAL_SLOTS.every(slot => meals.some(meal => meal.slot === slot))) return null;
     days.push({ meals });
   }
   return days;
 }
 
+function isValidUniqueList(value, allowedSet, maxLength = allowedSet.size) {
+  return Array.isArray(value)
+    && value.length <= maxLength
+    && value.every(item => typeof item === 'string' && allowedSet.has(item))
+    && new Set(value).size === value.length;
+}
+
 function parsePlanInput(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  if (Object.keys(input).some(key => !['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'scheduledDate', 'recentMealSignatures', 'recentDaySignatures', 'fixedMeals', 'excludedMealSignatures'].includes(key))) return null;
+  if (Object.keys(input).some(key => !['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'scheduledDate', 'recentMealSignatures', 'recentDaySignatures', 'fixedMeals', 'excludedMealSignatures', 'specialDiets', 'avoidedIngredients'].includes(key))) return null;
   if (input.contractVersion !== undefined && input.contractVersion !== 1) return null;
   if (input.preferences !== undefined && (typeof input.preferences !== 'string' || input.preferences.length > 200)) return null;
   if (input.budgetVnd !== undefined && (!Number.isSafeInteger(input.budgetVnd) || input.budgetVnd < 0 || input.budgetVnd > 10000000)) return null;
@@ -81,6 +92,8 @@ function parsePlanInput(input) {
   const fixedMeals = input.fixedMeals === undefined ? [] : parseFixedMeals(input.fixedMeals);
   const excludedMealSignatures = input.excludedMealSignatures === undefined ? [] : parseMealSignatures(input.excludedMealSignatures, 100);
   if (!recentMealSignatures || !recentDaySignatures || !fixedMeals || !excludedMealSignatures) return null;
+  if (input.specialDiets !== undefined && !isValidUniqueList(input.specialDiets, SPECIAL_DIET_SET, MAX_SPECIAL_DIETS)) return null;
+  if (input.avoidedIngredients !== undefined && !isValidUniqueList(input.avoidedIngredients, AVOIDED_INGREDIENT_SET)) return null;
   const dietaryVariety = input.dietaryVariety === undefined ? 'balanced' : input.dietaryVariety;
   if (!['simple', 'balanced', 'varied'].includes(dietaryVariety)) return null;
   return {
@@ -93,12 +106,14 @@ function parsePlanInput(input) {
     ...(input.recentDaySignatures === undefined ? {} : { recentDaySignatures }),
     ...(input.fixedMeals === undefined ? {} : { fixedMeals }),
     ...(input.excludedMealSignatures === undefined ? {} : { excludedMealSignatures }),
+    ...(input.specialDiets === undefined ? {} : { specialDiets: [...input.specialDiets] }),
+    ...(input.avoidedIngredients === undefined ? {} : { avoidedIngredients: [...input.avoidedIngredients] }),
   };
 }
 
 function parseWeekInput(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)
-    || Object.keys(input).some(key => !['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'weekStart', 'recentDays'].includes(key))
+    || Object.keys(input).some(key => !['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'weekStart', 'recentDays', 'specialDiets', 'avoidedIngredients'].includes(key))
     || !isDateKey(input.weekStart)) return null;
   const weekStart = new Date(`${input.weekStart}T00:00:00.000Z`);
   if (weekStart.getUTCDay() !== 1) return null;
@@ -132,7 +147,7 @@ function pageValue(value, fallback, maximum) {
   return parsed <= maximum ? parsed : null;
 }
 
-function createMealPlanRouter({ foods, catalog, foodSource, snapshotPlanner = null, repository = createMealPlanRepository(), planGenerator = createSourcedMealPlan, requireCurrentConsent = createCurrentConsentMiddleware() } = {}) {
+function createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, snapshotPlanner = null, repository = createMealPlanRepository(), planGenerator = createSourcedMealPlan, requireCurrentConsent = createCurrentConsentMiddleware() } = {}) {
   const router = express.Router();
   router.use(requireCurrentConsent);
   const effectiveCatalogVersion = snapshotPlanner?.catalog?.version || catalog?.version || 'catalog-pending';
@@ -155,7 +170,7 @@ function createMealPlanRouter({ foods, catalog, foodSource, snapshotPlanner = nu
     });
     if (replay) return { record: replay.record, replayed: true };
 
-    const result = await planGenerator({ foods, catalog, profile, foodSource, snapshotPlanner, input });
+    const result = await planGenerator({ foods, mealTemplates, catalog, profile, foodSource, snapshotPlanner, input });
     if (result.status !== 'feasible' || result.planFeasible !== true) return { result };
     if (Array.isArray(input.excludedMealSignatures) && input.excludedMealSignatures.length) {
       result.metadata = { ...result.metadata, excludedMealSignatures: input.excludedMealSignatures };
@@ -218,7 +233,9 @@ function createMealPlanRouter({ foods, catalog, foodSource, snapshotPlanner = nu
         ];
         const recentDaySignatures = Array.from({ length: 13 }, (_value, historyIndex) => dateKeyOffset(date, historyIndex - 13))
           .map(historyDate => recentByDate.get(historyDate))
-          .filter(meals => Array.isArray(meals) && meals.length === 3)
+          .filter(meals => Array.isArray(meals)
+            && meals.filter(meal => CORE_MEAL_SLOTS.includes(meal.slot)).length === CORE_MEAL_SLOTS.length)
+          .map(meals => meals.filter(meal => CORE_MEAL_SLOTS.includes(meal.slot)))
           .map(meals => ({ meals }));
         const dailyInput = { ...input, scheduledDate: date, recentMealSignatures, recentDaySignatures };
         delete dailyInput.weekStart;
@@ -248,7 +265,7 @@ function createMealPlanRouter({ foods, catalog, foodSource, snapshotPlanner = nu
 
   router.post('/', async (req, res) => {
     const input = parsePlanInput(req.body);
-    if (!input) return res.status(400).json({ error: 'Chỉ nhận contractVersion và sở thích; dị ứng/giới hạn lấy từ hồ sơ.', code: 'INVALID_MEAL_PLAN_REQUEST' });
+    if (!input) return res.status(400).json({ error: 'Yêu cầu có trường không hợp lệ; dị ứng/giới hạn lấy từ hồ sơ.', code: 'INVALID_MEAL_PLAN_REQUEST' });
     const requestKey = req.get('Idempotency-Key');
     if (!validIdempotencyKey(requestKey)) return res.status(400).json({ error: 'Cần Idempotency-Key dài 8–128 ký tự ASCII.', code: 'INVALID_IDEMPOTENCY_KEY' });
 

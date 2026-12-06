@@ -78,6 +78,14 @@ test('custom free-text pantry names are rejected in favor of catalog foods', asy
     });
     assert.equal(rejected.status, 400);
     assert.equal((await rejected.json()).code, 'VALIDATION_ERROR');
+
+    const rejectedGrams = await fetch(`${base}/pantry`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ customName: 'Hành lá', amount: 50, unit: 'g' }),
+    });
+    assert.equal(rejectedGrams.status, 400);
+    assert.equal((await rejectedGrams.json()).code, 'VALIDATION_ERROR');
   });
   assert.equal(providerCalls, 0);
 });
@@ -187,6 +195,16 @@ test('grocery routes attach reference price metadata when databaseBrowser is sup
   const repository = {
     async getCurrent() { return { id: 'list-1', items: [shoppingItem] }; },
     async listPantry() { return { items: [shoppingItem], total: 1, limit: 100, offset: 0 }; },
+    async upsertShoppingItems() { return { items: [shoppingItem], conflicts: [], list: { id: 'list-1', items: [shoppingItem] } }; },
+    async markAllShoppingItems() { return { list: { id: 'list-1', items: [{ ...shoppingItem, purchased: true }] } }; },
+    async syncPurchasedToPantry() {
+      return {
+        syncedCount: 1,
+        skippedConflicts: [],
+        list: { id: 'list-1', items: [shoppingItem] },
+        pantry: { items: [shoppingItem], total: 1, limit: 100, offset: 0 },
+      };
+    },
   };
   await withServer(createAccountGroceryRouter({ repository, foodSource: databaseBrowser.createNutritionFoodSource(), databaseBrowser, requireCurrentConsent: consent }), async base => {
     const listBody = await (await fetch(`${base}/shopping-list`)).json();
@@ -196,6 +214,29 @@ test('grocery routes attach reference price metadata when databaseBrowser is sup
     const pantryBody = await (await fetch(`${base}/pantry`)).json();
     assert.equal(pantryBody.items[0].priceReference.priceKind, 'category-estimate');
     assert.ok(pantryBody.items[0].category);
+
+    const batchBody = await (await fetch(`${base}/shopping-list/items/batch`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ items: [{ foodId: shoppingItem.foodId, amount: 200, unit: 'g' }] }),
+    })).json();
+    assert.equal(batchBody.items[0].priceReference.priceKind, 'category-estimate');
+    assert.equal(batchBody.list.items[0].priceReference.priceKind, 'category-estimate');
+
+    const markAllBody = await (await fetch(`${base}/shopping-list/mark-all`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ purchased: true }),
+    })).json();
+    assert.equal(markAllBody.list.items[0].priceReference.priceKind, 'category-estimate');
+
+    const syncBody = await (await fetch(`${base}/shopping-list/sync-purchased`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    })).json();
+    assert.equal(syncBody.list.items[0].priceReference.priceKind, 'category-estimate');
+    assert.equal(syncBody.pantry.items[0].priceReference.priceKind, 'category-estimate');
   });
 });
 

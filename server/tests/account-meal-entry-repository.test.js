@@ -110,3 +110,71 @@ test('account diary spending migration limits stored prices and meal source valu
   assert.match(migration, /grant insert \(food_price_vnd, meal_source\).*authenticated/i);
   assert.match(migration, /grant update \(food_price_vnd, meal_source\).*authenticated/i);
 });
+
+test('listForReport paginates across PostgREST 1000-row caps without silent truncation and enforces maximumRows', async () => {
+  const totalRows = 1250;
+  const rows = Array.from({ length: totalRows }, (_, index) => ({
+    id: `entry-${String(index + 1).padStart(4, '0')}`,
+    user_id: 'synthetic-user-a',
+    request_key: `key-${index + 1}`,
+    intent_hash: 'a'.repeat(64),
+    food_id: 'vietnam-nin:VPF-000013-420',
+    food_name: 'Cơm sườn',
+    portion_grams: 100,
+    meal_type: 'LUNCH',
+    food_price_vnd: 1000,
+    meal_source: 'eat_out',
+    consumed_at: '2026-11-24T05:15:00.000Z',
+    time_zone: 'Asia/Saigon',
+    notes: null,
+    nutrients: { energyKcal: 100, proteinG: 5, carbohydrateG: 15, fatG: 2, fiberG: 1, sodiumMg: 50 },
+    source: { id: 'vietnam-nin', recordId: 'VPF-000013-420', edition: 'online lookup snapshot' },
+    food_snapshot: {},
+    catalog_version: 'local-v1',
+    created_at: '2026-11-24T05:15:00.000Z',
+    updated_at: '2026-11-24T05:15:00.000Z',
+    deleted_at: null,
+  }));
+  const requestedRanges = [];
+  const cappedDb = {
+    from(table) {
+      assert.equal(table, 'meal_entries');
+      const q = {};
+      q.select = () => q;
+      q.eq = () => q;
+      q.is = () => q;
+      q.gte = () => q;
+      q.lt = () => q;
+      q.order = () => q;
+      q.range = async (start, end) => {
+        requestedRanges.push([start, end]);
+        const cappedEnd = Math.min(end, start + 999);
+        return { data: rows.slice(start, cappedEnd + 1), count: rows.length, error: null };
+      };
+      return q;
+    },
+  };
+  const repo = createAccountMealEntryRepository();
+  const fetched = await repo.listForReport({
+    db: cappedDb,
+    userId: 'synthetic-user-a',
+    start: new Date('2026-11-01T00:00:00Z'),
+    end: new Date('2026-12-01T00:00:00Z'),
+    maximumRows: 2000,
+  });
+  assert.equal(fetched.length, totalRows);
+  assert.equal(fetched[0].id, 'entry-0001');
+  assert.equal(fetched[1249].id, 'entry-1250');
+  assert.deepEqual(requestedRanges, [[0, 499], [500, 999], [1000, 1499]]);
+
+  await assert.rejects(
+    repo.listForReport({
+      db: cappedDb,
+      userId: 'synthetic-user-a',
+      start: new Date('2026-11-01T00:00:00Z'),
+      end: new Date('2026-12-01T00:00:00Z'),
+      maximumRows: 1200,
+    }),
+    error => error.status === 422 && error.code === 'REPORT_RANGE_TOO_LARGE',
+  );
+});

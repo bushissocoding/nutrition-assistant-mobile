@@ -14,6 +14,7 @@
     "web": "expo start --web",
     "api": "node --env-file-if-exists=server/.env server/server.js",
     "api:dev": "node --env-file-if-exists=server/.env --watch server/server.js",
+    "check:label-ocr": "node --env-file-if-exists=server/.env server/scripts/check-label-ocr.js",
     "push:worker": "node --env-file-if-exists=server/.env server/push-worker.js",
     "seed:report-demo": "node --env-file-if-exists=server/.env server/scripts/seed-report-demo-data.js",
     "test:api": "node server/server.test.js",

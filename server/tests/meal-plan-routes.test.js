@@ -6,7 +6,19 @@ const { createMealPlanRouter, parsePlanInput, parseWeekInput } = require('../src
 const profile = { id: 'synthetic-user-a', username: 'patient_a', mode: 'healthy', allergies: [], red_flags: [], hard_limits: {}, updated_at: '2026-11-24T00:00:00.000Z' };
 const food = { id: 'rice-steamed', name: 'Cơm', category: 'Grain', tags: [], preparation: { description: 'Source query: rice, white, long-grain, regular, cooked.' } };
 const catalog = { version: 'synthetic-test-v1', status: 'licensed', sources: [{ id: 'recipe-source', kind: 'internal', name: 'Recipes', url: null }, { id: 'synthetic-test-source', kind: 'external', name: 'Synthetic test provider', url: null, rights: { redistributionStatus: 'permitted' } }], nutrientUnits: {} };
-const nutrients = { energyKcal: { value: 220, unit: 'kcal' }, proteinG: { value: 4, unit: 'g' }, carbohydrateG: { value: 45, unit: 'g' }, fatG: { value: 1, unit: 'g' }, fiberG: { value: 1, unit: 'g' }, sodiumMg: { value: 2, unit: 'mg' } };
+const routableFoods = [
+  { id: 'rice-steamed', recordId: '12345', name: 'Rice, white, long-grain, regular, cooked', nutrients: { energyKcal: 130, proteinG: 2.7, carbohydrateG: 28, fatG: 0.3, fiberG: 0.4, sodiumMg: 1 } },
+  { id: 'chicken-thigh', recordId: '12346', name: 'Chicken thigh with skin, cooked', nutrients: { energyKcal: 229, proteinG: 25, carbohydrateG: 0, fatG: 15, fiberG: 0, sodiumMg: 90 } },
+  { id: 'lentils-cooked', recordId: '12347', name: 'Lentils, cooked', nutrients: { energyKcal: 116, proteinG: 9, carbohydrateG: 20, fatG: 0.4, fiberG: 8, sodiumMg: 2 } },
+  { id: 'canola-oil', recordId: '12348', name: 'Canola oil', nutrients: { energyKcal: 884, proteinG: 0, carbohydrateG: 0, fatG: 100, fiberG: 0, sodiumMg: 0 } },
+];
+
+function sourcedNutrients(values) {
+  return Object.fromEntries(Object.entries(values).map(([key, value]) => [key, {
+    value,
+    unit: key === 'energyKcal' ? 'kcal' : key === 'sodiumMg' ? 'mg' : 'g',
+  }]));
+}
 
 test('meal plan parser accepts only a bounded daily VND budget', () => {
   assert.deepEqual(parsePlanInput({ contractVersion: 1, budgetVnd: 100000 }), { contractVersion: 1, preferences: '', dietaryVariety: 'balanced', budgetVnd: 100000 });
@@ -49,13 +61,30 @@ async function withServer(router, run) {
 }
 
 function requestContext() {
+  const sourceRecords = routableFoods.map(record => ({
+    id: `synthetic-test-source:${record.recordId}`,
+    recordId: record.recordId,
+    name: record.name,
+    nutrients: sourcedNutrients(record.nutrients),
+  }));
   const db = { from(table) {
     assert.equal(table, 'profiles');
     return { select: () => ({ eq: (_key, owner) => ({ maybeSingle: async () => ({ data: owner === profile.id ? profile : null, error: null }) }) }) };
   } };
   const foodSource = {
-    async search(query) { return { items: [{ id: 'synthetic-test-source:12345', name: query, source: { id: 'synthetic-test-source', recordId: '12345' } }] }; },
-    async getFood(recordId) { assert.equal(recordId, '12345'); return { id: 'synthetic-test-source:12345', recordId: '12345', name: 'Rice, white, long-grain, regular, cooked', catalogVersion: 'synthetic-test-v1', source: { id: 'synthetic-test-source', recordId: '12345', edition: '2025-01-01' }, nutrition: { basis: { amount: 100, unit: 'g', ediblePortion: true }, values: nutrients }, provenance: { groups: { nutrition: { sourceReference: 'https://example.test/synthetic-food-row' } } }, review: { status: 'approved', reviewedBy: 'synthetic-test-reviewer', reviewedOn: '2026-01-02' } }; },
+    async search() { return { items: sourceRecords.map(record => ({ ...record, source: { id: 'synthetic-test-source', recordId: record.recordId } })) }; },
+    async getFood(recordId) {
+      const record = sourceRecords.find(candidate => candidate.recordId === recordId);
+      assert.ok(record);
+      return {
+        ...record,
+        catalogVersion: 'synthetic-test-v1',
+        source: { id: 'synthetic-test-source', recordId, edition: '2025-01-01' },
+        nutrition: { basis: { amount: 100, unit: 'g', ediblePortion: true }, values: record.nutrients },
+        provenance: { groups: { nutrition: { sourceReference: 'https://example.test/synthetic-food-row' } } },
+        review: { status: 'approved', reviewedBy: 'synthetic-test-reviewer', reviewedOn: '2026-01-02' },
+      };
+    },
   };
   return { db, foodSource };
 }
@@ -71,16 +100,24 @@ test('meal-plan route stores only feasible account-owned sourced snapshots with 
     async replay() { return null; },
     async create(input) { stored = input; return { replayed: false, record: { id: 'saved-plan-1', plan: input.plan, createdAt: '2026-11-24T00:00:00.000Z', catalogVersion: input.catalogVersion, profileUpdatedAt: input.profileUpdatedAt } }; },
   };
-  const router = createMealPlanRouter({ foods: [food], catalog, foodSource, repository, requireCurrentConsent: testConsent(db) });
+  const candidates = routableFoods.map(record => ({
+    ...food,
+    id: record.id,
+    name: record.name,
+    sourceSearchTerm: record.name,
+  }));
+  const router = createMealPlanRouter({ foods: candidates, catalog, foodSource, repository, requireCurrentConsent: testConsent(db) });
   await withServer(router, async base => {
     const response = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'plan-intent-001' }, body: JSON.stringify({ contractVersion: 1, preferences: 'rice' }) });
-    assert.equal(response.status, 201);
     const body = await response.json();
+    assert.equal(response.status, 201, JSON.stringify(body));
     assert.equal(body.status, 'feasible');
     assert.equal(body.savedPlan.id, 'saved-plan-1');
     assert.equal(stored.userId, profile.id);
     assert.deepEqual(stored.input, { contractVersion: 1, preferences: 'rice', dietaryVariety: 'balanced' });
-    assert.equal(stored.plan.plan[0].portions[0].foodId, 'synthetic-test-source:12345');
+    const selectedPortions = stored.plan.plan.flatMap(meal => meal.portions);
+    assert.ok(selectedPortions.some(portion => portion.foodId === 'synthetic-test-source:12345'));
+    assert.equal(new Set(selectedPortions.map(portion => portion.foodId)).size, selectedPortions.length);
   });
 });
 

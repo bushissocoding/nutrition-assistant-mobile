@@ -100,3 +100,58 @@ test('rejects malformed record identifiers before repository access', async t =>
   assert.equal(response.status, 404);
   assert.equal(calls, 0);
 });
+
+test('extracts lab candidates from a binary image via POST /ocr after consent without persisting records', async t => {
+  let saveCalls = 0;
+  let uploadCalls = 0;
+  const ocrCalls = [];
+  const baseUrl = await withServer(
+    t,
+    {
+      async save() { saveCalls += 1; return { id: 'record-1' }; },
+      async uploadSource() { uploadCalls += 1; return { id: 'record-1' }; },
+    },
+    {
+      labOcrService: {
+        configured: true,
+        async extractFromImage(input) {
+          ocrCalls.push(input);
+          return {
+            suggestedTitle: 'Phiếu kết quả xét nghiệm máu',
+            suggestedDate: '2023-10-20',
+            candidates: [{ id: 'ocr-1', name: 'WBC', value: '6.8', unit: 'K/µL', referenceRange: '4.0–10.0', confirmed: false }],
+            extractedAt: '2026-12-06T08:00:00.000Z',
+          };
+        },
+      },
+    },
+  );
+
+  const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]);
+  const response = await fetch(`${baseUrl}/ocr`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream', 'X-Record-Content-Type': 'image/jpeg' },
+    body: bytes,
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.suggestedTitle, 'Phiếu kết quả xét nghiệm máu');
+  assert.equal(body.suggestedDate, '2023-10-20');
+  assert.deepEqual(body.candidates, [
+    { id: 'ocr-1', name: 'WBC', value: '6.8', unit: 'K/µL', referenceRange: '4.0–10.0', confirmed: false },
+  ]);
+  assert.equal(ocrCalls.length, 1);
+  assert.deepEqual(ocrCalls[0].bytes, bytes);
+  assert.equal(ocrCalls[0].mimeType, 'image/jpeg');
+  assert.equal(saveCalls, 0);
+  assert.equal(uploadCalls, 0);
+
+  const unconfiguredUrl = await withServer(t, {});
+  const unavailableResponse = await fetch(`${unconfiguredUrl}/ocr`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream', 'X-Record-Content-Type': 'image/jpeg' },
+    body: bytes,
+  });
+  assert.equal(unavailableResponse.status, 503);
+  assert.equal((await unavailableResponse.json()).code, 'HEALTH_RECORD_OCR_UNAVAILABLE');
+});

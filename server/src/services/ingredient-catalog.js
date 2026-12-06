@@ -4,11 +4,32 @@ const { classifyFoodMeasurement } = require('./food-measurement');
 const UNIT_DIMENSIONS = Object.freeze({
   g: 'mass', kg: 'mass',
   ml: 'volume', l: 'volume',
-  piece: 'count', bunch: 'count', pack: 'count',
+  piece: 'count', bunch: 'count', pack: 'count', bottle: 'count',
 });
 const DIMENSION_UNITS = Object.freeze({ mass: ['g', 'kg'], volume: ['ml', 'l'] });
-const UNIT_ORDER = ['g', 'kg', 'ml', 'l', 'piece', 'bunch', 'pack'];
+const UNIT_ORDER = ['g', 'kg', 'ml', 'l', 'piece', 'bunch', 'pack', 'bottle'];
 const OPTIONAL_OR_ALTERNATIVE_PATTERN = /\b(?:hoac|tuy chon)\b/;
+
+const HOUSEHOLD_STAPLE_PATTERN = /(?:^| )(?:duong|duong cat|duong phe|muoi|muoi an|nuoc mam|mam tom|nuoc tuong|xi dau|tieu|hat nem|mi chinh|bot canh|dau an|dau thuc vat|giam|nuoc loc|nuoc sach)(?: |$)/;
+
+function isHouseholdStaple(value) {
+  return HOUSEHOLD_STAPLE_PATTERN.test(normalizeIngredientName(value));
+}
+
+function isLiquidMilk(value) {
+  const name = normalizeIngredientName(value);
+  return /(?:^| )(?:sua tuoi|sua bo|sua thanh trung|milk)(?: |$)/.test(name)
+    && !/(?:^| )(?:sua chua|sua dac|sua bot)(?: |$)/.test(name);
+}
+
+function purchaseUnitForIngredient({ name, category, dimension, defaultUnit }) {
+  const normalized = normalizeIngredientName(name);
+  if (/^(?:nuoc mam|mam tom|nuoc tuong|xi dau|dau an|dau thuc vat)$/.test(normalized)) return 'bottle';
+  if (isLiquidMilk(name)) return 'ml';
+  if (category?.group === 'meat_seafood') return 'g';
+  if (dimension === 'volume') return 'ml';
+  return defaultUnit || 'g';
+}
 
 function normalizeIngredientName(value) {
   return String(value || '')
@@ -84,6 +105,8 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
         ...(typeof entry.sourceCode === 'string' && entry.sourceCode.trim() ? { sourceCode: entry.sourceCode } : {}),
         ...(typeof entry.ingredientEvidenceStatus === 'string' && entry.ingredientEvidenceStatus.trim()
           ? { ingredientEvidenceStatus: entry.ingredientEvidenceStatus } : {}),
+        ...(typeof entry.sourceEvidenceReviewStatus === 'string' && entry.sourceEvidenceReviewStatus.trim()
+          ? { sourceEvidenceReviewStatus: entry.sourceEvidenceReviewStatus } : {}),
         ...(typeof entry.estimateMethod === 'string' && entry.estimateMethod.trim() ? { estimateMethod: entry.estimateMethod } : {}),
         ...(typeof entry.nutritionFoodCode === 'string' && entry.nutritionFoodCode.trim() ? { nutritionFoodCode: entry.nutritionFoodCode.trim() } : {}),
         ...(typeof entry.nutritionFoodId === 'string' && entry.nutritionFoodId.trim() ? { nutritionFoodId: entry.nutritionFoodId.trim() } : {}),
@@ -100,9 +123,10 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
     const dimensions = [...row.dimensions];
     const hasDryGrainVolumeConflict = row.category.group === 'grain_dry'
       && [...row.observedUnits].some(unit => unit === 'ml' || unit === 'l');
-    const dimension = dimensions.length === 1 && row.unsupportedUnits.size === 0 && !hasDryGrainVolumeConflict
+    const observedDimension = dimensions.length === 1 && row.unsupportedUnits.size === 0 && !hasDryGrainVolumeConflict
       ? dimensions[0]
       : 'ambiguous';
+    const dimension = isLiquidMilk(row.name) && row.unsupportedUnits.size === 0 ? 'volume' : observedDimension;
     const requiresCompositionReview = row.requiresReview;
     const requiresUnitReview = dimension === 'ambiguous';
     const requiresOcrReview = row.occurrences.some(occurrence => occurrence.ingredientEvidenceStatus === 'ocr-candidate-awaiting-manual-review');
@@ -131,15 +155,26 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
       allowedUnits,
       observedUnits,
       unitHint: allowedUnits.length
-        ? `Đơn vị được ghi nhận: ${allowedUnits.join(', ')}`
+        ? isLiquidMilk(row.name)
+          ? 'Ưu tiên mua theo ml hoặc l; công thức ghi g được quy đổi bằng mật độ demo.'
+          : `Đơn vị được ghi nhận: ${allowedUnits.join(', ')}`
         : 'Đơn vị trong các bản nháp chưa thống nhất; chưa thể thêm vào danh sách.',
     };
+    const householdStaple = isHouseholdStaple(row.name);
+    const shoppingUnit = purchaseUnitForIngredient({ name: row.name, category: row.category, dimension, defaultUnit });
     return {
       id: row.id,
       name: row.name,
       category: row.category.categoryLabel,
       measurement,
-      availableForGrocery: allowedUnits.length > 0 && !requiresReview,
+      availableForGrocery: allowedUnits.length > 0 && !requiresReview && !householdStaple,
+      shopping: {
+        purchaseUnit: shoppingUnit,
+        stockPolicy: householdStaple ? 'assumed-household-staple' : 'tracked',
+        amountTrackingRequired: !householdStaple,
+        addToShoppingByDefault: !householdStaple,
+        restockWhenMarkedOut: true,
+      },
       requiresReview,
       compositionReviewRequired: requiresCompositionReview,
       allergenEvidence: {
@@ -194,6 +229,7 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
       recipeOccurrences,
       uniqueIngredients: catalogRecords.length,
       groceryAvailable: catalogRecords.filter(item => item.availableForGrocery).length,
+      assumedHouseholdStaples: catalogRecords.filter(item => item.shopping.stockPolicy === 'assumed-household-staple').length,
       groceryReviewRequired: catalogRecords.filter(item => !item.availableForGrocery).length,
       unitReviewRequired: catalogRecords.filter(item => item.measurement.dimension === 'ambiguous').length,
       compositionReviewRequired: catalogRecords.filter(item => item.compositionReviewRequired).length,
@@ -202,4 +238,4 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
   };
 }
 
-module.exports = { UNIT_DIMENSIONS, buildIngredientCatalog, ingredientId, normalizeIngredientName };
+module.exports = { UNIT_DIMENSIONS, buildIngredientCatalog, ingredientId, isHouseholdStaple, isLiquidMilk, normalizeIngredientName, purchaseUnitForIngredient };

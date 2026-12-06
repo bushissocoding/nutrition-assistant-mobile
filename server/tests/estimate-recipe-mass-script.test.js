@@ -1,11 +1,54 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { prepareImageOcrIngredients } = require('../scripts/estimate-recipe-mass');
+const fs = require('node:fs');
+const path = require('node:path');
+const { prepareDataset, prepareImageOcrIngredients } = require('../scripts/estimate-recipe-mass');
 
 const nutritionRow = {
   code: 'SYN-FOOD-1',
   name_vi: 'Mít khô',
 };
+
+test('demo dataset expands HAP-213075 to the exact 93 g ingredient ratio and retains all HAP-211045 ingredients', () => {
+  const read = relativePath => fs.readFileSync(path.join(__dirname, '../../', relativePath));
+  const nutritionBytes = read('database/data/Nutrition/vdd_mon_an.json');
+  const recipeDocument = JSON.parse(read('database/data/recipe/food_recipes.json').toString('utf8'));
+  const pilotDocument = JSON.parse(read('tasks/nutrition-data-pilot.json').toString('utf8'));
+  const imageEvidenceDocument = JSON.parse(read('tasks/nutrition-recipe-image-ocr.json').toString('utf8'));
+  const estimateDocument = JSON.parse(read('tasks/nutrition-recipe-mass-estimates.json').toString('utf8'));
+  const sourceIngredientSnapshot = estimateDocument.records.map(record => ({ recipeId: record.recipeId, ingredients: record.sourceIngredients }));
+  const result = prepareDataset({
+    nutritionRows: JSON.parse(nutritionBytes.toString('utf8')),
+    recipeDocument,
+    pilotDocument: structuredClone(pilotDocument),
+    imageEvidenceDocument,
+    nutritionBytes,
+    sourceIngredientSnapshot,
+  });
+  const xoiThit = result.recordsByCode.get('HAP-213075');
+  const porkIngredients = xoiThit.recipe.ingredients.filter(item => item.role === 'expanded-composite-ingredient');
+  const banhDaCua = result.recordsByCode.get('HAP-211045').recipe;
+
+  assert.deepEqual(porkIngredients.map(item => item.name), ['Thịt ba chỉ', 'Đường', 'Nước mắm', 'Muối']);
+  assert.equal(porkIngredients.reduce((total, item) => total + item.amount, 0), 93);
+  assert.ok(porkIngredients.every(item => item.ingredientEvidenceStatus === 'source-image-ocr-demo-estimate'));
+  assert.equal(banhDaCua.ingredients.length, 16);
+  assert.ok(Number.isInteger(banhDaCua.cookingTimeMinutes));
+  assert.ok(banhDaCua.cookingMethod.includes('Cua đồng'));
+  assert.equal(xoiThit.sourceNutrients.energyKcal, 785);
+
+  const rerun = prepareDataset({
+    nutritionRows: JSON.parse(nutritionBytes.toString('utf8')),
+    recipeDocument: result.recipeDocument,
+    pilotDocument: structuredClone(pilotDocument),
+    imageEvidenceDocument,
+    nutritionBytes,
+    sourceIngredientSnapshot: result.sourceIngredientSnapshot,
+  });
+  assert.equal(rerun.expandedCompositeIngredientCount, result.expandedCompositeIngredientCount);
+  assert.deepEqual(rerun.recordsByCode.get('HAP-213075').recipe.ingredients, xoiThit.recipe.ingredients);
+  assert.deepEqual(rerun.recordsByCode.get('HAP-211045').recipe.ingredients, banhDaCua.ingredients);
+});
 
 test('uses the linked nutrition name for one OCR line and retains its image/text provenance', () => {
   const ingredients = prepareImageOcrIngredients({
@@ -22,7 +65,7 @@ test('uses the linked nutrition name for one OCR line and retains its image/text
   assert.equal(ingredients[0].name, 'Mít khô');
   assert.equal(ingredients[0].ocrCandidateName, 'Mít hở');
   assert.equal(ingredients[0].amount, 28);
-  assert.equal(ingredients[0].ingredientEvidenceStatus, 'ocr-candidate-awaiting-manual-review');
+  assert.equal(ingredients[0].ingredientEvidenceStatus, 'source-image-ocr-demo-estimate');
   assert.equal(ingredients[0].sourceText, '- Mít hở: 28g');
 });
 
@@ -41,7 +84,7 @@ test('retains multiple OCR labels independently and rejects totals that do not a
   };
   const ingredients = prepareImageOcrIngredients(evidence, { ...nutritionRow, code: 'SYN-FOOD-2' });
   assert.deepEqual(ingredients.map(ingredient => ingredient.name), ['Đường', 'Muối']);
-  assert.ok(ingredients.every(ingredient => ingredient.ingredientEvidenceStatus === 'ocr-candidate-awaiting-manual-review'));
+  assert.ok(ingredients.every(ingredient => ingredient.ingredientEvidenceStatus === 'source-image-ocr-demo-estimate'));
   assert.throws(() => prepareImageOcrIngredients({ ...evidence, candidateInputMassGrams: 13 }, { ...nutritionRow, code: 'SYN-FOOD-2' }), /candidate total/);
 });
 
@@ -76,7 +119,7 @@ test('uses OCR table rows when their component energy agrees with the source tot
     { name: 'Đu đủ', amount: 77 },
   ]);
   assert.equal(ingredients[0].sourceImageEnergyKcal, 558.9);
-  assert.equal(ingredients[0].ingredientEvidenceStatus, 'ocr-candidate-awaiting-manual-review');
+  assert.equal(ingredients[0].ingredientEvidenceStatus, 'source-image-ocr-demo-estimate');
 });
 
 test('keeps canonical OCR names instead of reusing a misspelled generated draft label', () => {

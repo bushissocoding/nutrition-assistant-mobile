@@ -41,8 +41,8 @@ test('local browser indexes aligned datasets and every recipe/price points to an
     sourceImageOcrCandidateRecipes: 806,
     generatedRecipeMassEstimates: 213,
     recipes: 1024, prices: 1024, exactPriceMatches: 2, priceEstimates: 1022, priceCategories: 13,
-    ingredientRecords: 2182, groceryIngredients: 190, ingredientUnitReviewRequired: 4,
-    ingredientCompositionReviewRequired: 1992, ingredientReviewRequired: 1992,
+    ingredientRecords: 2186, groceryIngredients: 1965, ingredientUnitReviewRequired: 4,
+    ingredientCompositionReviewRequired: 133, ingredientReviewRequired: 221,
     allergenEvidenceRecords: 22,
     hospitalDiets: 104, hospitalDietExpectedTotal: 104,
   });
@@ -461,7 +461,7 @@ test('ingredient dataset API returns paged grocery ingredients with safe unit me
   assert.equal(body.items[0].source.id, 'project-recipe-drafts');
   assert.equal(body.items[0].provenance.reviewStatus, 'demo-estimate');
   assert.equal(body.items[0].provenance.estimateConfidence, 'low');
-  assert.equal(body.totalCatalogCount, 190);
+  assert.equal(body.totalCatalogCount, 1965);
   assert.match(body.sourceNotice, /chưa được thẩm định/);
   assert.match(body.sourceNotice, /không có lượng riêng/);
 });
@@ -525,4 +525,78 @@ test('hospital diet validator rejects duplicates, invalid conditions, ranges, un
   const unverifiedHardLimit = structuredClone(dataset);
   unverifiedHardLimit.records[0].appHardLimitSuggestions = { energyKcal: { max: 2000, unit: 'kcal' } };
   assert.throws(() => validateHospitalDietDataset(unverifiedHardLimit), /must be empty/i);
+});
+
+test('exhaustive dataset invariants hold across all 1024 NIN foods, recipes, prices, meal templates, and 104 hospital diets', async () => {
+  const { calculateHospitalDietReference } = require('../../shared/domain/hospital-diet-scaling.cjs');
+  const { FOOD_ID_PATTERN } = require('../src/services/food-source');
+  const browser = loadDatabaseBrowser();
+  const source = browser.createNutritionFoodSource();
+  const allNutrition = browser.searchNutrition('');
+  const allRecipes = browser.searchRecipes('');
+  const allPrices = browser.searchPrices('');
+  const allDiets = browser.searchHospitalDiets('');
+
+  assert.equal(allNutrition.length, 1024);
+  assert.equal(allRecipes.length, 1024);
+  assert.equal(allPrices.length, 1024);
+  assert.equal(allDiets.length, 104);
+
+  const seenFoodIds = new Set();
+  const nutrientLimits = { energyKcal: 1000, proteinG: 100, carbohydrateG: 100, fatG: 100, fiberG: 100, sodiumMg: 100000 };
+  let completeSixNutrientCount = 0;
+  for (const row of allNutrition) {
+    assert.ok(FOOD_ID_PATTERN.test(row.nutritionFoodId), `Invalid Postgres foodId: ${row.nutritionFoodId}`);
+    assert.equal(seenFoodIds.has(row.nutritionFoodId), false, `Duplicate nutritionFoodId: ${row.nutritionFoodId}`);
+    seenFoodIds.add(row.nutritionFoodId);
+    const recordId = row.id.replace(/^nin-/, '');
+    const food = await source.getFood(recordId);
+    assert.equal(food.id, row.nutritionFoodId);
+    assert.ok(food.recipeDraft, `Missing recipeDraft for ${food.id}`);
+    assert.ok(food.priceReference, `Missing priceReference for ${food.id}`);
+    assert.equal(food.priceReference.budgetEligible, false, `Price must never be budget-eligible for ${food.id}`);
+    let allReported = true;
+    for (const [key, max] of Object.entries(nutrientLimits)) {
+      const entry = food.nutrition.values[key];
+      assert.ok(entry && (entry.status === 'reported' || entry.status === 'missing'));
+      if (entry.status === 'reported') {
+        assert.ok(typeof entry.value === 'number' && Number.isFinite(entry.value) && entry.value >= 0, `${food.id}.${key}=${entry.value}`);
+        const per100gValue = food.per100g?.[key];
+        if (Number.isFinite(per100gValue)) {
+          assert.ok(per100gValue <= max, `${food.id}.${key} per 100 g=${per100gValue}`);
+        }
+      } else {
+        assert.equal(entry.value, null);
+        allReported = false;
+      }
+    }
+    if (allReported) completeSixNutrientCount += 1;
+  }
+  assert.ok(completeSixNutrientCount >= 200);
+  assert.ok(allPrices.every(price => (price.priceKind === 'observed-exact-name-match'
+    ? price.budgetEligible === false
+    : price.budgetEligible === true) && seenFoodIds.has(price.nutritionFoodId)));
+  assert.ok(allRecipes.every(recipe => recipe.status === 'draft' && seenFoodIds.has(recipe.nutritionFoodId)));
+
+  const hospitalCodePattern = /^[A-Z0-9-]{2,20}$/;
+  const testProfiles = [
+    {},
+    { age: 35, gender: 'male', heightCm: 172, weightKg: 65, activityLevel: 'moderate' },
+    { age: 58, gender: 'female', heightCm: 155, weightKg: 74, activityLevel: 'low' },
+  ];
+  for (const diet of allDiets) {
+    assert.equal(diet.review.plannerEligible, false);
+    assert.match(diet.code, hospitalCodePattern);
+    for (const profile of testProfiles) {
+      const ref = calculateHospitalDietReference(diet, profile);
+      assert.ok(ref);
+      if (diet.ageGroup === 'pediatric') assert.equal(ref.weightBasis.canScale, false);
+      if (diet.guidelines?.weightBasisNote === 'cân nặng khô') assert.equal(ref.weightBasis.canScale, false);
+      for (const item of [...ref.dynamicNutrients, ...ref.fixedNutrients]) {
+        if (item.min !== null && item.max !== null) {
+          assert.ok(item.min <= item.max, `${diet.code}.${item.key}: ${item.min} > ${item.max}`);
+        }
+      }
+    }
+  }
 });

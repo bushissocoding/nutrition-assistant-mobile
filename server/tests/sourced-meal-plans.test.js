@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { createSourcedMealPlan, toPlannerFood } = require('../src/services/sourced-meal-plans');
 const { loadDatabaseBrowser } = require('../src/services/database-browser');
 const { createSyntheticPlannerFixture } = require('./helpers/synthetic-planner-data');
+const { evaluateMealPersonalization } = require('../../shared/domain/personalization.cjs');
 
 const profile = { mode: 'healthy', allergies: [], red_flags: [], hard_limits: {}, updated_at: '2026-11-24T00:00:00.000Z' };
 
@@ -148,7 +149,7 @@ test('does not query a provider or create a plan while the Institute catalog is 
   assert.equal(calls, 0);
 });
 
-test('meal planning generates a complete three-meal demo plan from estimated masses and preserves constraints', async () => {
+test('meal planning generates three core meals with optional snacks from estimated masses and preserves constraints', async () => {
   const browser = loadDatabaseBrowser();
   const estimatedSnapshot = browser.createMealPlanningContext();
   const estimatedPlan = await createSourcedMealPlan({
@@ -157,11 +158,21 @@ test('meal planning generates a complete three-meal demo plan from estimated mas
   });
   assert.equal(estimatedPlan.status, 'feasible');
   assert.equal(estimatedPlan.planFeasible, true);
-  assert.equal(estimatedPlan.plan.length, 3);
+  assert.equal(estimatedPlan.plan.filter(meal => ['Bữa sáng', 'Bữa trưa', 'Bữa tối'].includes(meal.slot)).length, 3);
+  assert.ok(estimatedPlan.plan.length <= 5);
   assert.equal(estimatedPlan.metadata.nutritionMassBasis, 'low-confidence-demo-estimate');
   assert.ok(estimatedPlan.warnings.some(warning => warning.code === 'MASS_BASIS_DEMO_ESTIMATE'));
   assert.ok(estimatedPlan.plan.every(meal => meal.portions.length > 0));
   assert.ok(estimatedPlan.plan.every(meal => meal.portions.every(portion => portion.provenance.reviewStatus === 'demo-estimate')));
+  const estimatedPlanDishNames = estimatedPlan.plan.flatMap(meal => meal.portions.map(portion =>
+    portion.food.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('vi').trim()));
+  assert.equal(new Set(estimatedPlanDishNames).size, estimatedPlanDishNames.length, 'one dish must not appear in multiple slots on the same day');
+  const mainMealSlots = new Set(['Bữa sáng', 'Bữa trưa', 'Bữa tối']);
+  const estimatedFoodsById = new Map(estimatedSnapshot.foods.map(food => [food.id, food]));
+  assert.ok(estimatedPlan.plan
+    .filter(meal => mainMealSlots.has(meal.slot))
+    .flatMap(meal => meal.portions)
+    .every(portion => estimatedFoodsById.get(portion.foodId)?.mealRoles?.dessert !== true), 'desserts should stay in optional snack slots');
 
   const snapshotPlanner = createSyntheticPricedSnapshotPlanner();
 
@@ -174,7 +185,8 @@ test('meal planning generates a complete three-meal demo plan from estimated mas
   });
   assert.equal(balanced.status, 'feasible');
   assert.equal(balanced.planFeasible, true);
-  assert.equal(balanced.plan.length, 3);
+  assert.equal(balanced.plan.filter(meal => ['Bữa sáng', 'Bữa trưa', 'Bữa tối'].includes(meal.slot)).length, 3);
+  assert.ok(balanced.plan.length <= 5);
   assert.ok(Number.isSafeInteger(balanced.estimatedCostVnd) && balanced.estimatedCostVnd > 0);
   assert.equal(balanced.metadata.catalogVersion, snapshotPlanner.catalog.version);
   assert.equal(balanced.metadata.environmentScope, 'development-and-test-only');
@@ -262,6 +274,26 @@ test('meal planning generates a complete three-meal demo plan from estimated mas
   assert.equal(patientImpossible.status, 'infeasible');
   assert.equal(patientImpossible.infeasibility.code, 'HARD_LIMITS_UNSATISFIABLE');
   assert.deepEqual(patientImpossible.plan, []);
+
+  const veganPlan = await createSourcedMealPlan({
+    profile,
+    snapshotPlanner,
+    input: { contractVersion: 1, dietaryVariety: 'balanced', specialDiets: ['vegan'] },
+  });
+  assert.equal(veganPlan.status, 'feasible');
+  assert.deepEqual(veganPlan.constraintsApplied.specialDiets, ['vegan']);
+  assert.ok(veganPlan.plan.every(meal => evaluateMealPersonalization(meal, { specialDiets: ['vegan'] }).compatible));
+  assert.equal(veganPlan.warnings.some(warning => warning.code === 'SPECIAL_DIET_UNMET'), false);
+
+  const avoidedPlan = await createSourcedMealPlan({
+    profile,
+    snapshotPlanner,
+    input: { contractVersion: 1, dietaryVariety: 'balanced', avoidedIngredients: ['beef', 'shrimp', 'egg', 'mushroom'] },
+  });
+  assert.equal(avoidedPlan.status, 'feasible');
+  assert.deepEqual(avoidedPlan.constraintsApplied.avoidedIngredients, ['beef', 'shrimp', 'egg', 'mushroom']);
+  assert.equal(avoidedPlan.warnings.some(warning => warning.code === 'AVOIDED_INGREDIENT_UNMET'), false);
+  assert.ok(avoidedPlan.plan.every(meal => !/bò|tôm|ốp la|trứng|nấm/i.test(meal.name)));
 });
 
 test('recent composite meals block each dish individually during the two-day cooldown', async () => {

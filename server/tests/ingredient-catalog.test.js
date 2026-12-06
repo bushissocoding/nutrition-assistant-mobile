@@ -159,3 +159,29 @@ test('rejects volume units for a dry-grain label while keeping rice broth volume
   assert.deepEqual(broth.measurement.allowedUnits, ['ml', 'l']);
   assert.equal(broth.measurement.dimension, 'volume');
 });
+
+test('marks household seasonings as assumed stock and exposes practical buying units for tracked ingredients', () => {
+  const catalog = buildIngredientCatalog({
+    records: [recipe('recipe-units', [
+      { name: 'Đường', amount: 5, unit: 'g' },
+      { name: 'Nước mắm', amount: 8, unit: 'g' },
+      { name: 'Muối', amount: 1, unit: 'g' },
+      { name: 'Thịt ba chỉ', amount: 100, unit: 'g' },
+      { name: 'Sữa tươi', amount: 100, unit: 'g' },
+    ], 'generated-demo-estimate')],
+    recipeSnapshot: 'sha256:shopping-units-v1',
+  });
+
+  for (const name of ['Đường', 'Nước mắm', 'Muối']) {
+    const staple = catalog.records.find(record => record.name === name);
+    assert.equal(staple.shopping.stockPolicy, 'assumed-household-staple');
+    assert.equal(staple.shopping.amountTrackingRequired, false);
+    assert.equal(staple.availableForGrocery, false);
+  }
+  assert.equal(catalog.records.find(record => record.name === 'Nước mắm').shopping.purchaseUnit, 'bottle');
+  assert.equal(catalog.records.find(record => record.name === 'Thịt ba chỉ').shopping.purchaseUnit, 'g');
+  const milk = catalog.records.find(record => record.name === 'Sữa tươi');
+  assert.equal(milk.measurement.dimension, 'volume');
+  assert.deepEqual(milk.measurement.allowedUnits, ['ml', 'l']);
+  assert.equal(milk.shopping.purchaseUnit, 'ml');
+});

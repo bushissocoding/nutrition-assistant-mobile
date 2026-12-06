@@ -6,11 +6,17 @@ import AppIcon from '../../shared/components/AppIcon';
 import ScreenHeader from '../../shared/components/ScreenHeader';
 import { api } from '../../services/api';
 import { getDailyMealBudgetVnd } from './meal-plan-budget.cjs';
+import {
+  AVOIDED_INGREDIENT_BY_ID,
+  SPECIAL_DIET_BY_ID,
+} from '../../../../shared/domain/personalization.cjs';
+import { MEAL_PLANNER_ALGORITHM_VERSION } from '../../../../shared/domain/meal-planner-version.cjs';
 import { colors, radius, spacing } from '../../theme/tokens';
 import {
   dateInWeek,
   getMenuItemId,
   getMealSignatures,
+  getCoreMealSignatures,
   getMealDaysAroundDate,
   getMaximumVisibleWeekOffset,
   getWeekDates,
@@ -71,12 +77,18 @@ function isDisplayablePlan(plan) {
     && plan.plan.length > 0;
 }
 
+function isCurrentAlgorithmPlan(plan) {
+  return isDisplayablePlan(plan)
+    && plan.metadata?.algorithmVersion === MEAL_PLANNER_ALGORITHM_VERSION;
+}
+
 function isSavedMealPlan(plan) {
-  return isDisplayablePlan(plan) && typeof plan.savedPlan?.id === 'string';
+  return isCurrentAlgorithmPlan(plan)
+    && typeof plan.savedPlan?.id === 'string'
 }
 
 function getCompleteDaySignature(menu) {
-  const meals = getMealSignatures(menu);
+  const meals = getCoreMealSignatures(menu);
   return meals.length === 3 && new Set(meals.map(meal => meal.slot)).size === 3 ? { meals } : null;
 }
 
@@ -255,6 +267,9 @@ function WeekModeSelector({ weekOffset, maxWeekOffset, disabled, onChange }) {
 
 function RecipeView({ meal, onBack, isSample }) {
   const portions = Array.isArray(meal.portions) ? meal.portions : [];
+  const ingredients = portions.flatMap(portion => Array.isArray(portion.recipeIngredients)
+    ? portion.recipeIngredients
+    : [portion]);
   const instructions = Array.isArray(meal.instructions) ? meal.instructions : [];
   const time = meal.preparationTimeMinutes || meal.cookTimeMinutes || '—';
   const energy = meal.nutrients?.energyKcal ?? '—';
@@ -282,16 +297,20 @@ function RecipeView({ meal, onBack, isSample }) {
       </View>
       {!!refPrice && !isSample && <Text style={styles.recipeDisclaimer}>{refPrice}</Text>}
       <Text accessibilityRole="header" style={styles.recipeSectionTitle}>Nguyên liệu</Text>
-      {portions.length ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recipeIngredients}>
-          {portions.map((portion, index) => (
-            <View key={String(portion.foodId || portion.food || index) + ':' + index} style={styles.recipeIngredient}>
-              <View style={styles.ingredientIcon}><AppIcon name={ingredientIllustration(portion)} size={38} color={colors.primary} /></View>
-              <Text style={styles.ingredientName} numberOfLines={2}>{portion.food || 'Thực phẩm'}</Text>
-              <Text style={styles.ingredientAmount}>{portion.grams ?? '—'} grams</Text>
+      {ingredients.length ? (
+        <View style={styles.recipeIngredients}>
+          {ingredients.map((ingredient, index) => (
+            <View key={String(ingredient.foodId || ingredient.food || ingredient.name || index) + ':' + index} style={styles.recipeIngredient}>
+              <View style={styles.ingredientIcon}><AppIcon name={ingredientIllustration(ingredient)} size={28} color={colors.primary} /></View>
+              <View style={styles.recipeIngredientDetails}>
+                <Text style={styles.ingredientName}>{ingredient.food || ingredient.name || 'Thực phẩm'}</Text>
+                <Text style={styles.ingredientAmount}>
+                  {ingredient.amount ?? ingredient.grams ?? '—'} {ingredient.unit || 'g'}
+                </Text>
+              </View>
             </View>
           ))}
-        </ScrollView>
+        </View>
       ) : (
         <Text style={styles.recipeEmptyIngredients}>Chưa có dữ liệu nguyên liệu cho món này.</Text>
       )}
@@ -346,6 +365,9 @@ export default function MealPlanScreen({
   const [replacementSuccess, setReplacementSuccess] = useState('');
   const [weekRetryCount, setWeekRetryCount] = useState(0);
   const [monthlyBudgetVnd, setMonthlyBudgetVnd] = useState(null);
+  const [dietaryVariety, setDietaryVariety] = useState('balanced');
+  const [specialDiets, setSpecialDiets] = useState([]);
+  const [avoidedIngredients, setAvoidedIngredients] = useState([]);
   const [budgetLoading, setBudgetLoading] = useState(true);
   const [budgetError, setBudgetError] = useState('');
   const [carouselOffset, setCarouselOffset] = useState(0);
@@ -430,7 +452,12 @@ export default function MealPlanScreen({
   useEffect(() => {
     let active = true;
     Promise.resolve().then(() => api.getMyPersonalization()).then(result => {
-      if (active) setMonthlyBudgetVnd(Number.isSafeInteger(result?.preferences?.monthlyBudgetVnd) ? result.preferences.monthlyBudgetVnd : null);
+      if (!active) return;
+      const preferences = result?.preferences || {};
+      setMonthlyBudgetVnd(Number.isSafeInteger(preferences.monthlyBudgetVnd) ? preferences.monthlyBudgetVnd : null);
+      setDietaryVariety(['simple', 'balanced', 'varied'].includes(preferences.dietaryVariety) ? preferences.dietaryVariety : 'balanced');
+      setSpecialDiets(Array.isArray(preferences.specialDiets) ? preferences.specialDiets : []);
+      setAvoidedIngredients(Array.isArray(preferences.avoidedIngredients) ? preferences.avoidedIngredients : []);
     }).catch(error => {
       if (active) setBudgetError(error?.message || 'Không tải được ngân sách cá nhân hóa. Thực đơn chưa áp dụng ngân sách.');
     }).finally(() => {
@@ -445,7 +472,8 @@ export default function MealPlanScreen({
     || new Date(selectedDateKey + 'T00:00:00');
   const selectedIndex = weekdayIndex(selectedDate);
   const editable = isDateEditable(weekOffset, selectedDate, today);
-  const activePlan = (editing && editDraftPlan) || weeklyMenus[selectedDateKey] || SAMPLE_PLAN;
+  const currentPlan = isCurrentAlgorithmPlan(weeklyMenus[selectedDateKey]) ? weeklyMenus[selectedDateKey] : null;
+  const activePlan = (editing && editDraftPlan) || currentPlan || SAMPLE_PLAN;
   const activeMeals = Array.isArray(activePlan?.plan) ? activePlan.plan : [];
   const hasMeals = activeMeals.length > 0;
   const isSample = activePlan === SAMPLE_PLAN;
@@ -481,12 +509,14 @@ export default function MealPlanScreen({
         const dailyBudget = getDailyMealBudgetVnd(monthlyBudgetVnd, dates[0]);
         const payload = {
           contractVersion: 1,
-          dietaryVariety: 'balanced',
+          dietaryVariety,
           weekStart,
           recentDays: getRecentMealDays(menusForGeneration, weekStart, 13),
           ...(dailyBudget === null ? {} : { budgetVnd: dailyBudget }),
+          ...(specialDiets.length ? { specialDiets } : {}),
+          ...(avoidedIngredients.length ? { avoidedIngredients } : {}),
         };
-        const requestKey = `week-${weekStart.replace(/-/g, '')}`;
+        const requestKey = `week-${MEAL_PLANNER_ALGORITHM_VERSION}-${weekStart.replace(/-/g, '')}`;
         const result = await api.createMyMealPlanWeek(payload, requestKey);
         const proposedDays = result?.status === 'feasible' ? result.days : result?.completedDays;
         const expectedDates = new Set(dates.map(toDateKey));
@@ -528,6 +558,9 @@ export default function MealPlanScreen({
       .finally(() => setGeneratingWeek(false));
   }, [
     budgetLoading,
+    dietaryVariety,
+    specialDiets,
+    avoidedIngredients,
     firstMissingWeekOffset,
     firstMissingWeekStart,
     generatingWeek,
@@ -623,7 +656,7 @@ export default function MealPlanScreen({
     if (sameDaySignature) recentDaySignatures.push(sameDaySignature);
     const payload = {
       contractVersion: 1,
-      dietaryVariety: 'balanced',
+      dietaryVariety,
       scheduledDate: selectedDateKey,
       recentMealSignatures: [
         ...getAdjacentMealSignatures(weeklyMenus, selectedDate),
@@ -636,6 +669,8 @@ export default function MealPlanScreen({
       })),
       excludedMealSignatures,
       ...(dailyBudgetVnd === null ? {} : { budgetVnd: dailyBudgetVnd }),
+      ...(specialDiets.length ? { specialDiets } : {}),
+      ...(avoidedIngredients.length ? { avoidedIngredients } : {}),
     };
     if (!deletePlanIntentRef.current) {
       deletePlanIntentRef.current = {
@@ -693,6 +728,15 @@ export default function MealPlanScreen({
           <Text style={styles.weekRange}>{weekRangeLabel(weekDates)}</Text>
         </View>
         {profile?.hospitalDietCode ? <View style={styles.readOnlyNotice}><Text style={styles.readOnlyText}>Mã tham khảo hồ sơ: {profile.hospitalDietCode} · Không phải chỉ định; giới hạn cứng và điều kiện an toàn vẫn được áp dụng.</Text></View> : null}
+        {specialDiets.length || avoidedIngredients.length ? (
+          <View style={styles.readOnlyNotice}>
+            <Text style={styles.readOnlyText}>
+              Cá nhân hóa: {specialDiets.map(id => SPECIAL_DIET_BY_ID[id]?.title || id).join(', ')}
+              {specialDiets.length && avoidedIngredients.length ? ' · ' : ''}
+              {avoidedIngredients.length ? `Ưu tiên tránh: ${avoidedIngredients.map(id => AVOIDED_INGREDIENT_BY_ID[id]?.label || id).join(', ')}` : ''}
+            </Text>
+          </View>
+        ) : null}
         <View
           testID="weekday-strip"
           accessibilityLabel="Chọn ngày trong tuần"
@@ -1028,10 +1072,11 @@ const styles = StyleSheet.create({
   recipeFact: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 },
   recipeFactText: { color: colors.text, fontSize: 10, fontWeight: '600' },
   recipeSectionTitle: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: spacing.md, marginBottom: spacing.md },
-  recipeIngredients: { gap: spacing.md, paddingBottom: spacing.xs },
-  recipeIngredient: { width: 92, minHeight: 138, alignItems: 'center', justifyContent: 'flex-start' },
-  ingredientIcon: { width: 90, height: 88, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, shadowColor: '#1D2C49', shadowOpacity: 0.1, shadowRadius: 3, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
-  ingredientName: { color: colors.text, fontSize: 13, lineHeight: 17, fontWeight: '700', textAlign: 'center', marginTop: spacing.sm },
+  recipeIngredients: { gap: spacing.sm, paddingBottom: spacing.xs },
+  recipeIngredient: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.sm, borderRadius: radius.sm, backgroundColor: colors.canvas },
+  ingredientIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  recipeIngredientDetails: { flex: 1 },
+  ingredientName: { color: colors.text, fontSize: 13, lineHeight: 18, fontWeight: '700' },
   ingredientAmount: { color: colors.muted, fontSize: 12, marginTop: spacing.xs },
   recipeEmptyIngredients: { color: colors.muted, fontSize: 13, lineHeight: 19 },
   recipeDescription: { gap: spacing.sm },

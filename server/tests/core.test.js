@@ -38,7 +38,7 @@ test('MILP planner selects foods directly and reports traceable gram portions fo
   assert.equal(result.status, 'feasible');
   assert.equal(result.planFeasible, true);
   assert.deepEqual(result.plan.map(meal => meal.slot), ['Bữa sáng', 'Bữa trưa', 'Bữa tối']);
-  assert.equal(result.metadata.algorithmVersion, 'meal-planner-milp-v2');
+  assert.equal(result.metadata.algorithmVersion, 'meal-planner-milp-v3');
   assert.equal(result.metadata.solver, 'HiGHS');
   assert.equal(result.metadata.solverStatus, 'Optimal');
   assert.equal(result.metadata.catalogVersion, catalog.version);
@@ -48,9 +48,11 @@ test('MILP planner selects foods directly and reports traceable gram portions fo
   assert.ok(result.plan.flatMap(meal => meal.portions).every(portion => Number.isInteger(portion.grams) && portion.grams >= 20 && portion.grams <= 500));
   assert.ok(result.plan.flatMap(meal => meal.portions).every(portion => portion.provenance.foodVersion && portion.provenance.sourceId && portion.provenance.edition));
 
-  const summedMeals = Object.fromEntries(nutrientKeys.map(key => [key,
-    Math.round(result.plan.reduce((sum, meal) => sum + meal.nutrients[key], 0) * 10) / 10]));
-  assert.deepEqual(result.dailyTotals, summedMeals);
+  const foodById = new Map(foods.map(food => [food.id, food]));
+  const summedPortions = Object.fromEntries(nutrientKeys.map(key => [key,
+    Math.round(result.plan.flatMap(meal => meal.portions).reduce((sum, portion) =>
+      sum + foodById.get(portion.foodId).per100g[key] * portion.grams / 100, 0) * 10) / 10]));
+  assert.deepEqual(result.dailyTotals, summedPortions);
   assert.equal(result.grocery.length > 0, true);
 });
 

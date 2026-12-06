@@ -66,6 +66,16 @@ function renderDiary() {
   return render(<DiaryScreen />);
 }
 
+async function showPreviousDiaryWeek(screen) {
+  const pager = screen.getByTestId('diary-week-strip');
+  fireEvent(pager, 'layout', { nativeEvent: { layout: { width: 328, height: 72 } } });
+  await act(async () => {
+    fireEvent(pager, 'scrollBeginDrag');
+    fireEvent(pager, 'momentumScrollEnd', { nativeEvent: { contentOffset: { x: 0, y: 0 } } });
+    for (let index = 0; index < 3; index += 1) await Promise.resolve();
+  });
+}
+
 test('provides a back action from the diary overview', () => {
   const onBack = jest.fn();
   const screen = render(<DiaryScreen onBack={onBack} />);
@@ -241,17 +251,23 @@ test('shows the empty state and lets the user retry a failed day load', async ()
 });
 
 test('does not let the week strip select a future date', async () => {
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(tomorrow)}`;
-  const screen = renderDiary();
+  jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  jest.setSystemTime(new Date(2026, 11, 2, 12, 0, 0));
+  try {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(tomorrow)}`;
+    const screen = renderDiary();
 
-  const futureDate = screen.queryByLabelText(tomorrowLabel);
-  if (futureDate) {
-    expect(futureDate.props.accessibilityState.disabled).toBe(true);
-    fireEvent.press(futureDate);
+    const futureDate = screen.queryByLabelText(tomorrowLabel);
+    if (futureDate) {
+      expect(futureDate.props.accessibilityState.disabled).toBe(true);
+      fireEvent.press(futureDate);
+    }
+    await waitFor(() => expect(api.getMyMealEntries).toHaveBeenCalledTimes(1));
+  } finally {
+    jest.useRealTimers();
   }
-  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenCalledTimes(1));
 });
 
 test('always shows Monday through Sunday, swipes right to the previous week, and left to the next', async () => {
@@ -307,11 +323,14 @@ test('ignores a late response for a day the user has already left', async () => 
   let finishPreviousDay;
   const previousDay = new Promise(resolve => { finishPreviousDay = resolve; });
   const nextEntry = { ...savedEntry, id: 'previous-day-entry', foodName: 'Món ngày vừa chọn' };
-  api.getMyMealEntries.mockReturnValueOnce(previousDay).mockResolvedValueOnce({ items: [nextEntry], hasEntries: true, totals: nextEntry.nutrients });
-  const screen = renderDiary();
   const yesterday = new Date();
   yesterday.setDate(yesterday.getDate() - 1);
   const yesterdayLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(yesterday)}`;
+  api.getMyMealEntries.mockReturnValueOnce(previousDay);
+  if (yesterday.getDay() === 0) api.getMyMealEntries.mockResolvedValueOnce(emptyDiary);
+  api.getMyMealEntries.mockResolvedValueOnce({ items: [nextEntry], hasEntries: true, totals: nextEntry.nutrients });
+  const screen = renderDiary();
+  if (yesterday.getDay() === 0) await showPreviousDiaryWeek(screen);
 
   await act(async () => {
     fireEvent.press(screen.getByLabelText(yesterdayLabel));
@@ -329,6 +348,7 @@ test('loads a past selected date from the visible week strip', async () => {
   const targetDate = `${yesterday.getFullYear()}-${pad(yesterday.getMonth() + 1)}-${pad(yesterday.getDate())}`;
   const label = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(yesterday)}`;
   const screen = renderDiary();
+  if (yesterday.getDay() === 0) await showPreviousDiaryWeek(screen);
   expect(screen.queryByLabelText('Ngày trước')).toBeNull();
   expect(screen.queryByLabelText('Ngày sau')).toBeNull();
 

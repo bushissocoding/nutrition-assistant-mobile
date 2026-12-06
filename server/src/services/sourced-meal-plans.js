@@ -1,5 +1,6 @@
 const { PENDING_DATASET_MESSAGE, parseFoodId } = require('./food-source');
 const { generatePlanWithRetainedMeals, validateMealPlanRequest } = require('./meal-planner');
+const { MEAL_PLANNER_ALGORITHM_VERSION } = require('../../../shared/domain/meal-planner-version.cjs');
 const {
   isEstimatedBasis,
   normalizeNutrientsToPer100g,
@@ -29,7 +30,7 @@ function unavailable(code, message, catalogVersion = null) {
     warnings: [],
     unavailability: { code, message },
     disclaimer: 'Không tạo được kế hoạch từ dữ liệu có nguồn đầy đủ. Nội dung không phải tư vấn y khoa.',
-    metadata: { catalogVersion, algorithmVersion: 'meal-planner-milp-v2', nutrientUnits: {} },
+    metadata: { catalogVersion, algorithmVersion: MEAL_PLANNER_ALGORITHM_VERSION, nutrientUnits: {} },
   };
 }
 
@@ -128,7 +129,7 @@ function toPlannerFood(foodRecord, sourcedFood) {
   };
 }
 
-async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snapshotPlanner, input } = {}) {
+async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, foodSource, snapshotPlanner, input } = {}) {
   const currentCatalogVersion = snapshotPlanner?.catalog?.version || catalog?.version || null;
   if (!profile) return unavailable('PROFILE_REQUIRED', 'Hãy hoàn tất hồ sơ trước khi tạo kế hoạch.', currentCatalogVersion);
   if (Array.isArray(profile.red_flags) && profile.red_flags.length) return unavailable('HEALTH_REVIEW_REQUIRED', 'Hồ sơ có dấu hiệu cần được nhân viên y tế đánh giá; chưa tạo kế hoạch.', currentCatalogVersion);
@@ -147,7 +148,7 @@ async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snap
 
   let request;
   try {
-    const allowedFields = ['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'scheduledDate', 'recentMealSignatures', 'recentDaySignatures', 'fixedMeals', 'excludedMealSignatures'];
+    const allowedFields = ['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'scheduledDate', 'recentMealSignatures', 'recentDaySignatures', 'fixedMeals', 'excludedMealSignatures', 'specialDiets', 'avoidedIngredients'];
     if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !allowedFields.includes(key))) {
       return unavailable('INVALID_MEAL_PLAN_REQUEST', 'Kế hoạch chỉ nhận sở thích, ngân sách theo ngày và phiên bản yêu cầu; dị ứng/giới hạn lấy từ hồ sơ tài khoản.', currentCatalogVersion);
     }
@@ -162,6 +163,8 @@ async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snap
       ]),
       recentDaySignatures: input.recentDaySignatures,
       fixedMeals: input.fixedMeals,
+      specialDiets: input.specialDiets,
+      avoidedIngredients: input.avoidedIngredients,
       allergies,
       hardLimits: profile.mode === 'patient' ? profile.hard_limits : {},
     });

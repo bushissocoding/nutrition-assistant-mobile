@@ -7,6 +7,8 @@ const { createHash } = require('node:crypto');
 const { estimateRecipeMass, liquidDensityEstimate } = require('../src/services/recipe-mass-estimator');
 const { mapSnapshotNutrition } = require('../src/services/database-browser');
 const { normalizeIngredientName } = require('../src/services/ingredient-catalog');
+const { expandCompositeRecipeIngredients } = require('../src/services/recipe-composition');
+const { generateRecipeCookingDraft } = require('../src/services/recipe-cooking-generator');
 const { normalizeNutrientsToPer100gForDemo, sumSourceIngredientMass } = require('../src/services/nutrition-basis');
 const { validateNutritionEvidenceDataset } = require('../src/services/nutrition-evidence');
 
@@ -176,7 +178,7 @@ function prepareImageOcrIngredients(evidence, nutritionRow, recipeRecordsOrIndex
       sourceRecordId: evidence.sourceRecordId,
       sourceRow: evidence.sourceRow,
       sourceCode: evidence.sourceCode,
-      ingredientEvidenceStatus: 'ocr-candidate-awaiting-manual-review',
+      ingredientEvidenceStatus: 'source-image-ocr-demo-estimate',
       ...(Number.isFinite(candidate.sourceEnergyKcal) ? { sourceImageEnergyKcal: candidate.sourceEnergyKcal } : {}),
       ...(typeof candidate.sourceAmountText === 'string' ? { sourceAmountText: candidate.sourceAmountText } : {}),
       ...(Number.isFinite(candidate.amountScale) ? { sourceAmountScale: candidate.amountScale } : {}),
@@ -220,8 +222,46 @@ function makeMassAccounting(estimate, sourceType) {
   };
 }
 
-function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvidenceDocument, nutritionBytes }) {
-  const recipeBySourceRow = new Map(recipeDocument.records.map(record => [record.nutritionSourceRow, record]));
+function restoreSourceRecipeIngredients(recipe) {
+  const restored = [];
+  const restoredComposites = new Set();
+  for (const ingredient of Array.isArray(recipe?.ingredients) ? recipe.ingredients : []) {
+    const evidence = ingredient?.derivedFromComposite;
+    if (evidence?.parentRecipeId === recipe.id && typeof evidence.compositeName === 'string'
+      && Number.isFinite(evidence.originalAmount) && typeof evidence.originalUnit === 'string') {
+      const key = `${evidence.parentRecipeId}:${evidence.compositeName}:${evidence.originalAmount}:${evidence.originalUnit}`;
+      if (!restoredComposites.has(key)) {
+        restoredComposites.add(key);
+        restored.push({
+          name: evidence.compositeName,
+          amount: evidence.originalAmount,
+          unit: evidence.originalUnit,
+          ...(evidence.compositeSourceEvidence || {}),
+        });
+      }
+      continue;
+    }
+    if (ingredient?.role !== 'estimated-cooking-water') restored.push(ingredient);
+  }
+  return restored;
+}
+
+function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvidenceDocument, nutritionBytes, sourceIngredientSnapshot = null }) {
+  const sourceIngredientsByRecipeId = new Map((Array.isArray(sourceIngredientSnapshot) ? sourceIngredientSnapshot : [])
+    .filter(item => typeof item?.recipeId === 'string' && Array.isArray(item.ingredients))
+    .map(item => [item.recipeId, item.ingredients]));
+  const sourceRecipeRecords = recipeDocument.records.map(record => {
+    const sourceRecipe = structuredClone(record);
+    sourceRecipe.ingredients = sourceIngredientsByRecipeId.has(sourceRecipe.id)
+      ? structuredClone(sourceIngredientsByRecipeId.get(sourceRecipe.id))
+      : restoreSourceRecipeIngredients(sourceRecipe);
+    return sourceRecipe;
+  });
+  const sourceRecipeIngredientSnapshot = sourceRecipeRecords.map(recipe => ({
+    recipeId: recipe.id,
+    ingredients: structuredClone(recipe.ingredients),
+  }));
+  const recipeBySourceRow = new Map(sourceRecipeRecords.map(record => [record.nutritionSourceRow, record]));
   const pilotByCode = new Map(pilotDocument.records.map(record => [record.sourceCode, record]));
   if (recipeBySourceRow.size !== nutritionRows.length || recipeDocument.records.length !== nutritionRows.length) {
     throw new Error('Nutrition and recipe rows must have unique, one-to-one source-row links.');
@@ -235,7 +275,9 @@ function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvi
   });
   if (!evidenceValidation.valid) throw new Error(`OCR evidence must match every nutrition source row: ${evidenceValidation.errors.join(' ')}`);
   const evidenceBySourceRow = new Map(imageEvidenceDocument.records.map(record => [record.sourceRow, record]));
-  const ingredientNameIndex = buildIngredientNameIndex(recipeDocument.records);
+  const ingredientNameIndex = buildIngredientNameIndex(sourceRecipeRecords);
+  let expandedCompositeIngredientCount = 0;
+  let skippedAmbiguousCompositeCount = 0;
 
   const recordsByCode = new Map();
   const recordsByRow = new Map();
@@ -248,14 +290,24 @@ function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvi
     const pilot = pilotByCode.get(nutritionRow.code);
     const imageEvidence = evidenceBySourceRow.get(rowIndex + 1);
     const imageOcrIngredients = !pilot ? prepareImageOcrIngredients(imageEvidence, nutritionRow, ingredientNameIndex) : null;
+    const sourceIngredients = structuredClone(recipe.ingredients);
     const sourceType = pilot ? 'source-image-manual-transcription-plus-estimated-prepared-mass'
       : imageOcrIngredients ? 'source-image-ocr-candidate-plus-estimated-prepared-mass'
         : 'project-generated-recipe-draft-plus-estimated-prepared-mass';
     if (pilot) recipe.ingredients = preparePilotIngredients(pilot, recipe, nutritionRow);
     else if (imageOcrIngredients) recipe.ingredients = imageOcrIngredients;
     else recipe.ingredients = recipe.ingredients.filter(ingredient => ingredient.role !== 'estimated-cooking-water');
+    const composition = expandCompositeRecipeIngredients({
+      ingredients: recipe.ingredients,
+      parentRecipe: recipe,
+      recipeRecords: sourceRecipeRecords,
+    });
+    recipe.ingredients = composition.ingredients;
+    expandedCompositeIngredientCount += composition.expandedCompositeCount;
+    skippedAmbiguousCompositeCount += composition.skippedAmbiguousCount;
     const estimate = estimateRecipeMass(recipe);
     recipe.ingredients = [...recipe.ingredients, ...estimate.additions];
+    Object.assign(recipe, generateRecipeCookingDraft(recipe));
     recipe.ingredientReviewStatus = pilot ? 'source-image-transcribed-demo-estimate'
       : imageOcrIngredients ? 'source-image-ocr-demo-estimate' : 'generated-demo-estimate';
     recipe.massAccounting = makeMassAccounting(estimate, sourceType);
@@ -275,6 +327,7 @@ function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvi
     const record = {
       nutritionRow,
       recipe,
+      sourceIngredients,
       pilot,
       imageOcrIngredients,
       sourceRow: rowIndex + 1,
@@ -296,6 +349,8 @@ function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvi
     sourceImageTranscribedPilots: recipeDocument.records.filter(recipe => recipe.ingredientReviewStatus === 'source-image-transcribed-demo-estimate').length,
     sourceImageOcrCandidates: recipeDocument.records.filter(recipe => recipe.ingredientReviewStatus === 'source-image-ocr-demo-estimate').length,
     generatedRecipeMassEstimates: recipeDocument.records.filter(recipe => recipe.ingredientReviewStatus === 'generated-demo-estimate').length,
+    expandedCompositeIngredientCount,
+    skippedAmbiguousCompositeCount,
   };
 
   pilotDocument.status = 'estimated-demo-pilot-applied-in-full-dataset';
@@ -341,6 +396,7 @@ function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvi
       ingredientReviewStatus: item.recipe.ingredientReviewStatus,
       sourceImageUrl: item.imageOcrIngredients?.[0]?.sourceImageUrl || item.pilot?.sourceImageUrl || null,
       sourceImageSha256: item.imageOcrIngredients?.[0]?.sourceImageSha256 || item.pilot?.sourceImageSha256 || null,
+      sourceIngredients: item.sourceIngredients,
       sourceNutrientComponentsSha256: sha256(Buffer.from(JSON.stringify(row.nutritional_components ?? null))),
       explicitIngredientMassGrams: item.estimate.explicitIngredientMassGrams,
       existingWaterMl: item.estimate.existingWaterMl,
@@ -375,7 +431,16 @@ function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvi
     },
     records,
   };
-  return { recipeDocument, pilotDocument, estimateDocument, recordsByCode, recordsByRow };
+  return {
+    recipeDocument,
+    pilotDocument,
+    estimateDocument,
+    recordsByCode,
+    recordsByRow,
+    sourceIngredientSnapshot: sourceRecipeIngredientSnapshot,
+    expandedCompositeIngredientCount,
+    skippedAmbiguousCompositeCount,
+  };
 }
 
 function parseArgs(argv) {
@@ -395,7 +460,13 @@ function main(argv = process.argv.slice(2)) {
   const pilotDocument = readJson(FILES.ingredients);
   const imageEvidenceDocument = readJson(FILES.imageEvidence);
   const priceDocument = readJson(FILES.prices);
-  const result = prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvidenceDocument, nutritionBytes });
+  const existingEstimateDocument = fs.existsSync(FILES.estimates) ? readJson(FILES.estimates) : null;
+  const sourceIngredientSnapshot = Array.isArray(existingEstimateDocument?.records)
+    && existingEstimateDocument.records.length === recipeDocument.records.length
+    && existingEstimateDocument.records.every(record => typeof record.recipeId === 'string' && Array.isArray(record.sourceIngredients))
+    ? existingEstimateDocument.records.map(record => ({ recipeId: record.recipeId, ingredients: record.sourceIngredients }))
+    : null;
+  const result = prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvidenceDocument, nutritionBytes, sourceIngredientSnapshot });
   const sourceCodes = new Set(nutritionRows.map(row => row.code));
   if (priceDocument.records.length !== nutritionRows.length
     || priceDocument.records.some((record, index) => record.nutritionFoodCode !== nutritionRows[index].code
@@ -411,6 +482,8 @@ function main(argv = process.argv.slice(2)) {
     sourceImageTranscribedPilots: result.recipeDocument.counts.sourceImageTranscribedPilots,
     sourceImageOcrCandidates: result.recipeDocument.counts.sourceImageOcrCandidates,
     generatedRecipeMassEstimates: result.recipeDocument.counts.generatedRecipeMassEstimates,
+    expandedCompositeIngredientCount: result.expandedCompositeIngredientCount,
+    skippedAmbiguousCompositeCount: result.skippedAmbiguousCompositeCount,
     massGrams: {
       minimum: masses[0], median: masses[Math.floor(masses.length / 2)], maximum: masses.at(-1),
       below100: masses.filter(value => value < 100).length,
@@ -450,4 +523,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { makeEstimatedBasis, parseArgs, prepareDataset, prepareImageOcrIngredients, serializeRecipesCsv };
+module.exports = { makeEstimatedBasis, parseArgs, prepareDataset, prepareImageOcrIngredients, restoreSourceRecipeIngredients, serializeRecipesCsv };
