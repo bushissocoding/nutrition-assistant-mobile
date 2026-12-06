@@ -23,12 +23,17 @@ const FILES = {
 const PILOT_RECIPE_CODES = new Set(['VPF-000432', 'VPF-000013', 'VPF-000178', 'VPF-000150', 'VPF-000034']);
 const NUTRIENT_KEYS = ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'];
 const MASS_METHOD = 'recipe-ingredient-mass-with-class-specific-water-v1';
+const MAX_OCR_INPUT_MASS_GRAMS = 3000;
 const OCR_INGREDIENT_ALIASES = new Map([
   ['dauiv', 'Dầu TV'],
   ['hatnem', 'Hạt nêm'],
   ['mchinh', 'Mì chính'],
   ['midiinh', 'Mì chính'],
   ['botanh', 'Bột canh'],
+  ['bebeluoc', 'Bề bề luộc'],
+  ['quatchin', 'Quất chín'],
+  ['nuocdungcachua', 'Nước dùng + cà chua'],
+  ['hanhphi', 'Hành phi'],
 ]);
 
 function sha256(bytes) {
@@ -120,8 +125,9 @@ function prepareImageOcrIngredients(evidence, nutritionRow, recipeRecordsOrIndex
 
   const inputMassMatches = Number.isFinite(evidence.candidateInputMassGrams)
     && Math.abs(summedMass.amount - evidence.candidateInputMassGrams) <= 0.01;
-  const tableEnergyValues = evidence.ingredientCandidates.map(candidate => candidate.sourceEnergyKcal);
-  const hasTableEnergy = tableEnergyValues.every(value => Number.isFinite(value) && value > 0);
+  const tableEnergyValues = evidence.ingredientCandidates.map(candidate => candidate.sourceEnergyKcal)
+    .filter(value => Number.isFinite(value) && value > 0);
+  const hasTableEnergy = tableEnergyValues.length > 0;
   const sourceEnergy = Number(nutritionRow.total_energy);
   const parsedEnergy = hasTableEnergy ? tableEnergyValues.reduce((total, value) => total + value, 0) : null;
   const energyMatchRatio = hasTableEnergy && Number.isFinite(sourceEnergy) && sourceEnergy > 0
@@ -141,6 +147,7 @@ function prepareImageOcrIngredients(evidence, nutritionRow, recipeRecordsOrIndex
     return total;
   }, 0);
   const sourceEnergyKcal = Number(nutritionRow.total_energy);
+  if (candidateMassGrams > MAX_OCR_INPUT_MASS_GRAMS) return null;
   if (candidateMassGrams > 0 && sourceEnergyKcal > 0 && sourceEnergyKcal * 100 / candidateMassGrams > 950) return null;
   const sourceImageUrl = evidence.sourceImageUrl;
   if (typeof sourceImageUrl !== 'string' || !sourceImageUrl.startsWith('https://viendinhduong.vn/storage/app/uploads/public/')) {

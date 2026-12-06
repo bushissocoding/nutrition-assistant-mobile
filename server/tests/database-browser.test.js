@@ -38,11 +38,11 @@ test('local browser indexes aligned datasets and every recipe/price points to an
     nutrition: 1024, basisEvidenceRecords: 0, verifiedNutritionBases: 0,
     estimatedNutritionBases: 1024,
     sourceImageTranscribedPilotRecipes: 5,
-    sourceImageOcrCandidateRecipes: 584,
-    generatedRecipeMassEstimates: 435,
+    sourceImageOcrCandidateRecipes: 806,
+    generatedRecipeMassEstimates: 213,
     recipes: 1024, prices: 1024, exactPriceMatches: 2, priceEstimates: 1022, priceCategories: 13,
-    ingredientRecords: 2006, groceryIngredients: 344, ingredientUnitReviewRequired: 3,
-    ingredientCompositionReviewRequired: 1662, ingredientReviewRequired: 1662,
+    ingredientRecords: 2182, groceryIngredients: 190, ingredientUnitReviewRequired: 4,
+    ingredientCompositionReviewRequired: 1992, ingredientReviewRequired: 1992,
     allergenEvidenceRecords: 22,
     hospitalDiets: 104, hospitalDietExpectedTotal: 104,
   });
@@ -461,7 +461,7 @@ test('ingredient dataset API returns paged grocery ingredients with safe unit me
   assert.equal(body.items[0].source.id, 'project-recipe-drafts');
   assert.equal(body.items[0].provenance.reviewStatus, 'demo-estimate');
   assert.equal(body.items[0].provenance.estimateConfidence, 'low');
-  assert.equal(body.totalCatalogCount, 344);
+  assert.equal(body.totalCatalogCount, 190);
   assert.match(body.sourceNotice, /chưa được thẩm định/);
   assert.match(body.sourceNotice, /không có lượng riêng/);
 });

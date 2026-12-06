@@ -10,6 +10,7 @@ const NUTRIENT_LABELS = new Set([
   'fat', 'lipid', 'lipid', 'chat beo', 'fiber', 'xo', 'sodium', 'natri', 'calcium', 'canxi',
   'iron', 'sat', 'zinc', 'kem', 'cholesterol', 'vitamin a', 'vitamin c', 'beta caroten', 'kali',
 ]);
+const SERVING_COUNT_UNITS = new Set(['qua', 'cai', 'to', 'bat', 'muong', 'thia', 'nam', 'lon', 'vien', 'chen', 'bich']);
 
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
@@ -20,24 +21,43 @@ function normalizeSearchLabel(value) {
     .replace(/đ/gi, 'd').toLocaleLowerCase('vi').replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
 }
 
+const OCR_INGREDIENT_CANONICAL_NAMES = new Map([
+  ['be be luoc', 'Bề bề luộc'],
+  ['quat chin', 'Quất chín'],
+  ['nudc dung ca chua', 'Nước dùng + cà chua'],
+  ['hanh phi', 'Hành phi'],
+]);
+
 function isNutrientLabel(value) {
   const normalized = normalizeSearchLabel(value);
-  return [...NUTRIENT_LABELS].some(label => normalized === label || normalized.startsWith(`${label} `));
+  return [...NUTRIENT_LABELS].some(label => label === 'dam'
+    ? normalized === label
+    : normalized === label || normalized.startsWith(`${label} `));
 }
 
 function isIngredientSectionLabel(value) {
   return /^thanh phan(?: (?:mon an|dia))?$/u.test(normalizeSearchLabel(value));
 }
 
+function removeServingCountNotes(value) {
+  return value.replace(/\s*\(\s*\d+(?:[.,]\d+)?\s*[\p{L}]+\s*\)/gu, note => {
+    const unit = normalizeSearchLabel(note).replace(/[\d.,\s()]+/gu, '');
+    return SERVING_COUNT_UNITS.has(unit) ? '' : note;
+  }).trim().replace(/\s+/g, ' ');
+}
+
 function normalizeOcrIngredientLabel(value) {
   const originalName = String(value || '').trim().replace(/[:：,;]+$/g, '').replace(/\s+/g, ' ');
-  const name = originalName.replace(/^8(?=[\p{L}])/u, 'Đ').replace(/^5(?=[\p{L}])/u, 'S');
+  const normalizedName = originalName.replace(/^8(?=[\p{L}])/u, 'Đ').replace(/^5(?=[\p{L}])/u, 'S');
+  const name = OCR_INGREDIENT_CANONICAL_NAMES.get(normalizeSearchLabel(normalizedName)) || normalizedName;
   return { name, ...(name !== originalName ? { ocrCandidateName: originalName.normalize('NFC') } : {}) };
 }
 
 function hasGramWeightColumn(lines) {
   const normalized = normalizeSearchLabel(lines.map(line => typeof line === 'string' ? line : String(line?.text || '')).join(' '));
-  return /(?:trong\s*luong|trongluong|khoi\s*luong)\s*(?:g|gam)(?:\s|$)/u.test(normalized);
+  const hasWeight = /(?:(?:trong|rong|ong|khoi)\s*luong|trongluong|weight)\s*\(?\s*(?:g|gam|gram)(?:\s|\)|$)/u.test(normalized);
+  const hasEnergy = /(?:nang\s*luong|energy)/u.test(normalized);
+  return hasWeight && hasEnergy;
 }
 
 function hasIngredientSection(lines) {
@@ -83,7 +103,7 @@ function parseGramTableCandidates(text, line) {
     const secondNumber = numbers[index + 1];
     const betweenValues = text.slice(firstNumber.index + firstNumber[0].length, secondNumber.index);
     const rawName = text.slice(cursor, firstNumber.index);
-    const rawIngredientName = rawName.replace(/^[\s~_=|•–—*.,;:]+/u, '').trim().replace(/[:：,;]+$/g, '').replace(/\s+/g, ' ');
+    const rawIngredientName = removeServingCountNotes(rawName.replace(/^[\s~_=|•–—*.,;:]+/u, '').trim().replace(/[:：,;]+$/g, '').replace(/\s+/g, ' '));
     const { name, ocrCandidateName } = normalizeOcrIngredientLabel(rawIngredientName);
     if (!/^\s*(?:g|gam)?\s*$/iu.test(betweenValues) || name.length < 2
       || !/[\p{L}\p{M}]/u.test(name) || /\d/u.test(name) || isNutrientLabel(name)) {
@@ -118,7 +138,7 @@ function parseGramTableCandidates(text, line) {
         sourceEnergyKcalText: secondNumber[0],
         amountScale,
         ...(amountScaleReason ? { amountScaleReason } : {}),
-        sourceText: text.slice(cursor, secondNumber.index + secondNumber[0].length).trim(),
+        sourceText: line?.sourceText || text.slice(cursor, secondNumber.index + secondNumber[0].length).trim(),
         confidence: typeof line === 'object' && Number.isFinite(line.confidence) ? line.confidence : null,
         reviewStatus: 'needs-manual-review',
       });
@@ -130,6 +150,68 @@ function parseGramTableCandidates(text, line) {
     }
   }
   return candidates;
+}
+
+function isGramTableHeader(text) {
+  const normalized = normalizeSearchLabel(text);
+  return /(?:(?:trong|rong|ong|khoi) luong|trongluong|weight)\s*\(?\s*(?:g|gam|gram)\s*\)?/u.test(normalized);
+}
+
+function numericTableCell(line) {
+  const text = typeof line === 'string' ? line : String(line?.text || '');
+  const match = /^\s*(?<value>\d+(?:[.,]\d+)?)\s*(?:g|gam|kcal)?\s*[.,;:]?\s*$/iu.exec(text);
+  return match ? { value: match.groups.value, text, confidence: line?.confidence } : null;
+}
+
+function isPossibleTableIngredientName(text) {
+  const name = String(text || '').trim().replace(/^[\s~_=|•–—*.,;:]+|[.,;:]+$/gu, '').replace(/\s+/g, ' ');
+  return name.length >= 2 && /[\p{L}\p{M}]{2}/u.test(name) && !/\d/u.test(name)
+    && !isNutrientLabel(name) && !isIngredientSectionLabel(name)
+    && !/^(?:trong luong|khoi luong|nang luong)$/u.test(normalizeSearchLabel(name));
+}
+
+function mergedGramTableRow(nameLine, amountCell, energyCell) {
+  const name = typeof nameLine === 'string' ? nameLine : String(nameLine?.text || '');
+  const confidences = [nameLine?.confidence, amountCell.confidence, energyCell.confidence].filter(Number.isFinite);
+  return {
+    text: `${name.trim()} ${amountCell.value} ${energyCell.value}`,
+    sourceText: [name.trim(), amountCell.text, energyCell.text].join('\n').trim(),
+    confidence: confidences.length ? Math.min(...confidences) : null,
+  };
+}
+
+function joinSeparatedGramTableRows(lines) {
+  const headerIndex = lines.findIndex(line => isGramTableHeader(typeof line === 'string' ? line : line?.text));
+  if (headerIndex < 0) return lines;
+  const merged = lines.slice(0, headerIndex + 1);
+  const pendingPairs = [];
+  for (let index = headerIndex + 1; index < lines.length;) {
+    const line = lines[index];
+    const text = typeof line === 'string' ? line : String(line?.text || '');
+    const amount = numericTableCell(lines[index + 1]);
+    const energy = numericTableCell(lines[index + 2]);
+    const normalized = normalizeSearchLabel(text);
+    const isColumnHeader = /^(?:trong luong|khoi luong|nang luong|weight|energy)(?: |$)/u.test(normalized);
+    if (isPossibleTableIngredientName(text) && pendingPairs.length) {
+      merged.push(mergedGramTableRow(line, ...pendingPairs.shift()));
+      index += 1;
+    } else if (isPossibleTableIngredientName(text) && amount && energy) {
+      merged.push(mergedGramTableRow(line, amount, energy));
+      index += 3;
+    } else if (numericTableCell(line) && numericTableCell(lines[index + 1])) {
+      pendingPairs.push([numericTableCell(line), numericTableCell(lines[index + 1])]);
+      index += 2;
+    } else {
+      if (isColumnHeader) {
+        merged.push(line);
+        index += 1;
+        continue;
+      }
+      merged.push(line);
+      index += 1;
+    }
+  }
+  return merged;
 }
 
 function isPotentialGramTableRow(text) {
@@ -144,7 +226,10 @@ function isPotentialGramTableRow(text) {
 function proposeIngredientCandidates(ocrLines) {
   const candidates = [];
   const unparsedQuantityLines = [];
-  const lines = Array.isArray(ocrLines) ? ocrLines : typeof ocrLines === 'string' ? ocrLines.split(/\r?\n/) : [];
+  const sourceLines = (Array.isArray(ocrLines) ? ocrLines : typeof ocrLines === 'string' ? ocrLines.split(/\r?\n/) : [])
+    .filter(line => (typeof line === 'string' ? line : String(line?.text || '')).trim());
+  const lines = sourceLines.some(line => isGramTableHeader(typeof line === 'string' ? line : line?.text))
+    ? joinSeparatedGramTableRows(sourceLines) : sourceLines;
   const hasGramWeight = hasGramWeightColumn(lines);
   const hasIngredients = hasIngredientSection(lines);
   for (const line of lines) {
@@ -157,7 +242,8 @@ function proposeIngredientCandidates(ocrLines) {
       || /^\d+\s*[.,]?\s*[^\p{L}\p{N}]*$/u.test(text)) continue;
     const match = INGREDIENT_LINE_PATTERN.exec(text);
     if (match) {
-      const originalName = match.groups.name.trim().replace(/[:：,;]+$/g, '').replace(/\s+/g, ' ');
+      const sourceName = match.groups.name.trim().replace(/[:：,;]+$/g, '').replace(/\s+/g, ' ');
+      const originalName = removeServingCountNotes(sourceName);
       const { name, ocrCandidateName } = normalizeOcrIngredientLabel(originalName);
       if (!name || isNutrientLabel(name) || isIngredientSectionLabel(name)) continue;
       if (/\d/u.test(name)) {

@@ -193,6 +193,126 @@ test('separates adjacent ingredient rows that OCR merges into a single table lin
   assert.deepEqual(result.unparsedQuantityLines, []);
 });
 
+test('joins table ingredient names, gram values, and energy split across OCR lines', () => {
+  const result = proposeIngredientCandidates([
+    '929.9 kcal',
+    'Dưa chuột',
+    'Nước chấm nem',
+    'Thành phần món ăn',
+    'Trọng lượng (g)',
+    'Năng lượng (Kcal)',
+    'Bún tươi', '448.0', '500.0',
+    'Nước chấm nem', '288.0', '106.1',
+    'Bánh đa nem', '27.0', '90.6',
+    'Cà rốt', '40', '1.8',
+    'Cua bể hấp', '22.0', '227',
+    'Đu đủ xanh', '16.0', '4.9',
+    'Tôm biển luộc', '8.0', '6.6',
+  ]);
+
+  assert.deepEqual(result.candidates.map(({ name, amount, sourceEnergyKcal }) => ({ name, amount, sourceEnergyKcal })), [
+    { name: 'Bún tươi', amount: 448, sourceEnergyKcal: 500 },
+    { name: 'Nước chấm nem', amount: 288, sourceEnergyKcal: 106.1 },
+    { name: 'Bánh đa nem', amount: 27, sourceEnergyKcal: 90.6 },
+    { name: 'Cà rốt', amount: 4, sourceEnergyKcal: 1.8 },
+    { name: 'Cua bể hấp', amount: 22, sourceEnergyKcal: 22.7 },
+    { name: 'Đu đủ xanh', amount: 16, sourceEnergyKcal: 4.9 },
+    { name: 'Tôm biển luộc', amount: 8, sourceEnergyKcal: 6.6 },
+  ]);
+  assert.deepEqual(result.unparsedQuantityLines, []);
+});
+
+test('recognizes OCR-damaged Vietnamese and English gram-table headers', () => {
+  const result = proposeIngredientCandidates([
+    'ọng lượng (g) Năng lượng (Kcal)',
+    'Weight (g)',
+    'Energy (Kcal)',
+    'Bánh mỳ', '79.0', '197.5',
+    'Pate', '47.0', '1533',
+  ]);
+
+  assert.deepEqual(result.candidates.map(({ name, amount, sourceEnergyKcal }) => ({ name, amount, sourceEnergyKcal })), [
+    { name: 'Bánh mỳ', amount: 79, sourceEnergyKcal: 197.5 },
+    { name: 'Pate', amount: 47, sourceEnergyKcal: 153.3 },
+  ]);
+  assert.deepEqual(result.unparsedQuantityLines, []);
+});
+
+test('recognizes OCR-misspelled kcal headers and keeps table component energy for matching', () => {
+  const result = proposeIngredientCandidates([
+    'Trọng lượng (g) Năng lượng (Keal)',
+    'Tương ớt/Chili sauce', '22.0', '8.9',
+    'Dứa ta/Pineapple', '120.0', '38.9',
+    'Nước sốt cà chua/Tomato sauces.', '22.0', '253',
+    'Phô mai/Cheese.', '135.0', '5131',
+    'Dăm bông lợn/Pork ham', '150.0', '4773',
+    'Đế bánh/Pizza crust', '440.0', '963.7',
+  ]);
+
+  assert.deepEqual(result.candidates.map(({ name, amount, sourceEnergyKcal }) => ({ name, amount, sourceEnergyKcal })), [
+    { name: 'Tương ớt/Chili sauce', amount: 22, sourceEnergyKcal: 8.9 },
+    { name: 'Dứa ta/Pineapple', amount: 120, sourceEnergyKcal: 38.9 },
+    { name: 'Nước sốt cà chua/Tomato sauces.', amount: 22, sourceEnergyKcal: 25.3 },
+    { name: 'Phô mai/Cheese.', amount: 135, sourceEnergyKcal: 513.1 },
+    { name: 'Dăm bông lợn/Pork ham', amount: 150, sourceEnergyKcal: 477.3 },
+    { name: 'Đế bánh/Pizza crust', amount: 440, sourceEnergyKcal: 963.7 },
+  ]);
+  assert.deepEqual(result.unparsedQuantityLines, []);
+});
+
+test('pairs table cells that OCR moved ahead of their following ingredient names', () => {
+  const result = proposeIngredientCandidates([
+    'Trọng lượng (g) Năng lượng (Kcal)',
+    'Bánh đa', '59.0', '204.6',
+    'Cần ta', '19.0', '3.2',
+    '7.0', '23.9', '6.0', '20.6',
+    'Nấm hương',
+    'Thịt lợn ba chỉ rán',
+    'Thịt lợn ba chỉ', '7.0', '18.2',
+  ]);
+
+  assert.deepEqual(result.candidates.map(({ name, amount, sourceEnergyKcal }) => ({ name, amount, sourceEnergyKcal })), [
+    { name: 'Bánh đa', amount: 59, sourceEnergyKcal: 204.6 },
+    { name: 'Cần ta', amount: 19, sourceEnergyKcal: 3.2 },
+    { name: 'Nấm hương', amount: 7, sourceEnergyKcal: 23.9 },
+    { name: 'Thịt lợn ba chỉ rán', amount: 6, sourceEnergyKcal: 20.6 },
+    { name: 'Thịt lợn ba chỉ', amount: 7, sourceEnergyKcal: 18.2 },
+  ]);
+  assert.deepEqual(result.unparsedQuantityLines, []);
+});
+
+test('restores a small set of clear OCR spellings while retaining their raw names', () => {
+  const result = proposeIngredientCandidates([
+    'Trọng lượng (g) Năng lượng (Kcal)',
+    'Bề be luộc', '5.0', '4.1',
+    'Quat chin', '13.0', '5.5',
+    'Nudc dung + ca chua', '319.0', '39.0',
+    'Hanh phi', '1.2', '2.2',
+  ]);
+
+  assert.deepEqual(result.candidates.map(({ name, ocrCandidateName }) => ({ name, ocrCandidateName })), [
+    { name: 'Bề bề luộc', ocrCandidateName: 'Bề be luộc' },
+    { name: 'Quất chín', ocrCandidateName: 'Quat chin' },
+    { name: 'Nước dùng + cà chua', ocrCandidateName: 'Nudc dung + ca chua' },
+    { name: 'Hành phi', ocrCandidateName: 'Hanh phi' },
+  ]);
+  assert.deepEqual(result.unparsedQuantityLines, []);
+});
+
+test('keeps count notes inside an ingredient name from blocking its gram amount', () => {
+  const result = proposeIngredientCandidates([
+    'Thành phần',
+    '- Trứng vịt (2 quả): 120g',
+    '- Hành lá: 3g',
+  ]);
+
+  assert.deepEqual(result.candidates.map(({ name, amount }) => ({ name, amount })), [
+    { name: 'Trứng vịt', amount: 120 },
+    { name: 'Hành lá', amount: 3 },
+  ]);
+  assert.deepEqual(result.unparsedQuantityLines, []);
+});
+
 test('splits OCR-merged ingredient columns and keeps amount fragments without units unresolved', () => {
   const result = proposeIngredientCandidates([
     'Rau khoai lang: 1300 -Mchính: 1g',

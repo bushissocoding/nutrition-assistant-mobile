@@ -79,6 +79,30 @@ test('uses OCR table rows when their component energy agrees with the source tot
   assert.equal(ingredients[0].ingredientEvidenceStatus, 'ocr-candidate-awaiting-manual-review');
 });
 
+test('keeps canonical OCR names instead of reusing a misspelled generated draft label', () => {
+  const evidence = {
+    candidateInputMassGrams: 6,
+    ingredientCandidates: [
+      { name: 'Bề bề luộc', ocrCandidateName: 'Bề be luộc', amount: 5, unit: 'g', sourceEnergyKcal: 4.1 },
+      { name: 'Hành phi', amount: 1, unit: 'g', sourceEnergyKcal: 0.2 },
+    ],
+    sourceImageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/banh-da-cua.webp',
+    sourceImageSha256: 'e'.repeat(64),
+    sourceRecordId: 'source-record-canonical-name',
+    sourceRow: 458,
+    sourceCode: 'HAP-211045',
+  };
+  const oldGeneratedDraft = [{ ingredients: [{ name: 'Bề bẽ luộc', amount: 1, unit: 'g' }] }];
+  const [ingredient] = prepareImageOcrIngredients(evidence, {
+    ...nutritionRow,
+    code: 'HAP-211045',
+    total_energy: 4.3,
+  }, oldGeneratedDraft);
+
+  assert.equal(ingredient.name, 'Bề bề luộc');
+  assert.equal(ingredient.ocrCandidateName, 'Bề be luộc');
+});
+
 test('accepts a fully parsed OCR ingredient list with volume units and converts volume for mass estimation', () => {
   const evidence = {
     candidateInputMassGrams: null,
@@ -116,6 +140,49 @@ test('rejects nutrition table rows when their energy column disagrees with the s
   };
 
   assert.equal(prepareImageOcrIngredients(evidence, { ...nutritionRow, code: 'SYN-FOOD-4', total_energy: 1000 }), null);
+});
+
+test('rejects OCR table junk when even the parsed component energy greatly exceeds the source', () => {
+  const evidence = {
+    candidateInputMassGrams: 272952425.4,
+    ingredientCandidates: [
+      { name: 'TT', amount: 272952000, unit: 'g', sourceEnergyKcal: 122722.9, sourceText: 'TT 2729520000 1227229' },
+      { name: 'Bánh đa', amount: 205, unit: 'g', sourceEnergyKcal: 818.1, sourceText: 'Bánh đa 205.0 818.1' },
+    ],
+    unparsedQuantityLines: [],
+    sourceImageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/noisy-table.webp',
+    sourceImageSha256: 'f'.repeat(64),
+    sourceRecordId: 'source-record-noisy-table',
+    sourceRow: 608,
+    sourceCode: 'HAN-122026',
+  };
+
+  assert.equal(prepareImageOcrIngredients(evidence, {
+    ...nutritionRow,
+    code: 'HAN-122026',
+    total_energy: 818.1,
+  }), null);
+});
+
+test('rejects implausibly large OCR portions even when table energies happen to add up', () => {
+  const evidence = {
+    candidateInputMassGrams: 3001,
+    ingredientCandidates: [
+      { name: 'Bún tươi', amount: 3001, unit: 'g', sourceEnergyKcal: 1000, sourceText: 'Bún tươi 3001.0 1000.0' },
+    ],
+    unparsedQuantityLines: [],
+    sourceImageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/oversized.webp',
+    sourceImageSha256: 'a'.repeat(64),
+    sourceRecordId: 'source-record-oversized',
+    sourceRow: 609,
+    sourceCode: 'SYN-OVERSIZED',
+  };
+
+  assert.equal(prepareImageOcrIngredients(evidence, {
+    ...nutritionRow,
+    code: 'SYN-OVERSIZED',
+    total_energy: 1000,
+  }), null);
 });
 
 test('rejects a seemingly complete OCR list whose calories prove that a main ingredient is missing', () => {
