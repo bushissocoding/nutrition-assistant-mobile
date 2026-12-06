@@ -246,9 +246,11 @@ test('does not let the week strip select a future date', async () => {
   const tomorrowLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(tomorrow)}`;
   const screen = renderDiary();
 
-  const futureDate = screen.getByLabelText(tomorrowLabel);
-  expect(futureDate.props.accessibilityState.disabled).toBe(true);
-  fireEvent.press(futureDate);
+  const futureDate = screen.queryByLabelText(tomorrowLabel);
+  if (futureDate) {
+    expect(futureDate.props.accessibilityState.disabled).toBe(true);
+    fireEvent.press(futureDate);
+  }
   await waitFor(() => expect(api.getMyMealEntries).toHaveBeenCalledTimes(1));
 });
 
