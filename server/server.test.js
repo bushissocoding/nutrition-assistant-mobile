@@ -113,8 +113,9 @@ const scopedHeaders = extra => ({ 'content-type': 'application/json', 'X-Demo-Na
     });
     const calculation = await calculationResponse.json();
     assert.equal(calculationResponse.status, 200);
-    assert.equal(calculation.items[0].nutrients.energyKcal, 80.5);
-    assert.equal(calculation.items[0].nutrients.carbohydrateG, null);
+    assert.equal(calculation.items[0].nutrients.energyKcal, 108.8);
+    assert.equal(calculation.items[0].nutritionBasis.status, 'estimated');
+    assert.equal(calculation.items[0].massAccounting.estimatedPreparedMassGrams, 74);
     const invalidCalculation = await fetch(`${base}/api/v1/nutrition/calculate`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ items: [{ foodId: 'missing', grams: 10 }] }),

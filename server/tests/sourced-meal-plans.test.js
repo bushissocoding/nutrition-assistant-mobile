@@ -1,9 +1,131 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createSourcedMealPlan } = require('../src/services/sourced-meal-plans');
+const { createSourcedMealPlan, toPlannerFood } = require('../src/services/sourced-meal-plans');
 const { loadDatabaseBrowser } = require('../src/services/database-browser');
+const { createSyntheticPlannerFixture } = require('./helpers/synthetic-planner-data');
 
 const profile = { mode: 'healthy', allergies: [], red_flags: [], hard_limits: {}, updated_at: '2026-11-24T00:00:00.000Z' };
+
+function createSyntheticPricedSnapshotPlanner() {
+  const fixture = createSyntheticPlannerFixture();
+  const priceSource = {
+    id: 'project-price-estimates', name: 'Synthetic test price estimates', kind: 'internal', url: null,
+  };
+  const foods = fixture.foods.map((food, index) => {
+    const id = `vietnam-nin:synthetic-${food.id}`;
+    const priceRecordId = `synthetic-price-${index + 1}`;
+    return {
+      ...food,
+      id,
+      price: {
+        valueVndPer100g: 2000, unit: 'VND', basis: '100g', status: 'estimated',
+        version: 'synthetic-price-v1', estimateType: 'category-range-midpoint', budgetEligible: true,
+        provenance: {
+          sourceId: priceSource.id, sourceName: priceSource.name, sourceUrl: null,
+          sourceRecordId: priceRecordId, edition: 'synthetic-price-v1', method: 'Synthetic test-only estimate.',
+        },
+      },
+      priceReference: {
+        id: priceRecordId, priceKind: 'category-estimate', budgetEligible: true,
+        packageAmount: 100, packageBaseUnit: 'g', budgetPriceVnd: 2000,
+        priceEstimateRangeVnd: { lowVnd: 1500, typicalVnd: 2000, highVnd: 2500 },
+      },
+    };
+  });
+  const catalog = {
+    ...fixture.catalog,
+    version: 'synthetic-priced-snapshot-v1',
+    status: 'development-snapshot',
+    sources: [...fixture.catalog.sources, priceSource],
+  };
+  const foodById = new Map(foods.map(food => [food.id, food]));
+  return {
+    foods,
+    catalog,
+    enrichMeal(meal) {
+      const price = meal.portions.reduce((total, portion) => {
+        const food = foodById.get(portion.foodId);
+        return total + food.priceReference.budgetPriceVnd * portion.grams / 100;
+      }, 0);
+      return {
+        ...meal,
+        instructions: ['Synthetic test instructions.'],
+        preparationTimeMinutes: 15,
+        referencePriceSummary: {
+          lowVnd: Math.round(price * 0.75), midpointVnd: Math.round(price), highVnd: Math.round(price * 1.25),
+          unit: 'VND', budgetEligible: true, estimateType: 'category-range-midpoint',
+        },
+      };
+    },
+  };
+}
+
+test('maps approved source nutrients from a prepared yield basis to planner per-100-g coefficients', () => {
+  const sourceValues = {
+    energyKcal: { value: 198, unit: 'kcal' },
+    proteinG: { value: 19, unit: 'g' },
+    carbohydrateG: { value: 3, unit: 'g' },
+    fatG: { value: 12.2, unit: 'g' },
+    fiberG: { value: null, unit: 'g' },
+    sodiumMg: { value: 605, unit: 'mg' },
+  };
+  const image = 'https://viendinhduong.vn/storage/app/uploads/public/test/canned-fish.webp';
+  const sourceDetail = {
+    id: 'vietnam-nin:synthetic-row',
+    name: 'Synthetic canned fish',
+    catalogVersion: 'catalog-v1',
+    nutrition: {
+      basis: { amount: 200, unit: 'g', kind: 'cooked-yield', ediblePortion: false },
+      values: sourceValues,
+    },
+    source: { id: 'vietnam-nin', recordId: 'synthetic-row', edition: 'online-snapshot' },
+    provenance: { groups: { nutrition: { sourceReference: image } } },
+    review: { status: 'approved', reviewedBy: 'synthetic-reviewer', reviewedOn: '2026-01-02' },
+  };
+
+  const plannerFood = toPlannerFood({ category: 'synthetic', tags: [], preparation: {} }, sourceDetail);
+  assert.equal(plannerFood.nutrition.basis.amount, 200);
+  assert.equal(plannerFood.nutrition.values.energyKcal.value, 198);
+  assert.equal(plannerFood.serving.amount, 100);
+  assert.equal(plannerFood.per100g.energyKcal, 99);
+  assert.equal(plannerFood.per100g.proteinG, 9.5);
+  assert.equal(plannerFood.per100g.fiberG, null);
+  assert.equal(plannerFood.review.status, 'approved');
+  assert.equal(sourceDetail.nutrition.values.energyKcal.value, 198);
+
+  assert.equal(toPlannerFood({ category: 'synthetic' }, {
+    ...sourceDetail,
+    review: { status: 'needs-source-verification' },
+  }), null);
+  assert.equal(toPlannerFood({ category: 'synthetic' }, {
+    ...sourceDetail,
+    nutrition: { ...sourceDetail.nutrition, basis: { amount: 200, unit: 'g', status: 'candidate', kind: 'cooked-yield' } },
+  }), null);
+  const rawInputPlannerFood = toPlannerFood({ category: 'synthetic' }, {
+    ...sourceDetail,
+    nutrition: { ...sourceDetail.nutrition, basis: { amount: 155, unit: 'g', status: 'verified', kind: 'source-listed-input-total' } },
+  });
+  assert.equal(rawInputPlannerFood.per100g.energyKcal, 127.742);
+
+  const estimatedBasis = {
+    amount: 200,
+    unit: 'g',
+    status: 'estimated',
+    kind: 'estimated-prepared-mass',
+    method: 'recipe-ingredient-mass-with-class-specific-water-v1',
+    confidence: 'low',
+    environmentScope: 'development-and-test-only',
+  };
+  const estimatedPlannerFood = toPlannerFood({ category: 'synthetic', tags: [], preparation: {} }, {
+    ...sourceDetail,
+    nutrition: { basis: estimatedBasis, values: sourceValues },
+    review: { status: 'demo-estimate' },
+  });
+  assert.equal(estimatedPlannerFood.nutrition.basis.status, 'estimated');
+  assert.equal(estimatedPlannerFood.per100g.energyKcal, 99);
+  assert.equal(estimatedPlannerFood.review.status, 'demo-estimate');
+  assert.equal(estimatedPlannerFood.provenance.groups.serving.method.includes('low-confidence'), true);
+});
 
 test('does not query a provider or create a plan while the Institute catalog is pending', async () => {
   let calls = 0;
@@ -26,13 +148,26 @@ test('does not query a provider or create a plan while the Institute catalog is 
   assert.equal(calls, 0);
 });
 
-test('development snapshot planner generates feasible Vietnamese plans while keeping allergies, red flags, hard limits, and prices strict', async () => {
+test('meal planning generates a complete three-meal demo plan from estimated masses and preserves constraints', async () => {
   const browser = loadDatabaseBrowser();
-  const snapshotPlanner = browser.createMealPlanningContext();
+  const estimatedSnapshot = browser.createMealPlanningContext();
+  const estimatedPlan = await createSourcedMealPlan({
+    foods: [], catalog: estimatedSnapshot.catalog, profile, snapshotPlanner: estimatedSnapshot,
+    input: { contractVersion: 1, preferences: '' },
+  });
+  assert.equal(estimatedPlan.status, 'feasible');
+  assert.equal(estimatedPlan.planFeasible, true);
+  assert.equal(estimatedPlan.plan.length, 3);
+  assert.equal(estimatedPlan.metadata.nutritionMassBasis, 'low-confidence-demo-estimate');
+  assert.ok(estimatedPlan.warnings.some(warning => warning.code === 'MASS_BASIS_DEMO_ESTIMATE'));
+  assert.ok(estimatedPlan.plan.every(meal => meal.portions.length > 0));
+  assert.ok(estimatedPlan.plan.every(meal => meal.portions.every(portion => portion.provenance.reviewStatus === 'demo-estimate')));
+
+  const snapshotPlanner = createSyntheticPricedSnapshotPlanner();
 
   const balanced = await createSourcedMealPlan({
     foods: [],
-    catalog: { version: 'vietnam-nin-pending-v1', status: 'pending', sources: [] },
+    catalog: { version: 'synthetic-pending-v1', status: 'pending', sources: [] },
     profile,
     snapshotPlanner,
     input: { contractVersion: 1, dietaryVariety: 'balanced', preferences: 'món Việt; dễ nấu' },
@@ -41,9 +176,9 @@ test('development snapshot planner generates feasible Vietnamese plans while kee
   assert.equal(balanced.planFeasible, true);
   assert.equal(balanced.plan.length, 3);
   assert.ok(Number.isSafeInteger(balanced.estimatedCostVnd) && balanced.estimatedCostVnd > 0);
-  assert.equal(balanced.metadata.catalogVersion, browser.index.version);
+  assert.equal(balanced.metadata.catalogVersion, snapshotPlanner.catalog.version);
   assert.equal(balanced.metadata.environmentScope, 'development-and-test-only');
-  assert.ok(balanced.plan.every(meal => meal.portions.every(portion => portion.foodId.startsWith('vietnam-nin:'))));
+  assert.ok(balanced.plan.every(meal => meal.portions.every(portion => portion.foodId.startsWith('vietnam-nin:synthetic-'))));
   assert.ok(balanced.plan.every(meal => Number.isFinite(meal.preparationTimeMinutes) && meal.instructions.length > 0));
   const foodById = new Map(snapshotPlanner.foods.map(food => [food.id, food]));
   for (const meal of balanced.plan) {
@@ -82,15 +217,14 @@ test('development snapshot planner generates feasible Vietnamese plans while kee
   assert.ok(budgetTooLow.infeasibility.details[0].minimumSourcedCostVnd > 0);
 
   const withAllergy = await createSourcedMealPlan({
-    profile: { ...profile, allergies: ['hải sản'] },
+    profile: { ...profile, allergies: ['cá'] },
     snapshotPlanner,
     input: { contractVersion: 1, preferences: '' },
   });
   assert.equal(withAllergy.status, 'feasible');
   assert.equal(withAllergy.planFeasible, true);
   assert.ok(withAllergy.plan.every(meal => meal.portions.every(portion =>
-    !['VPF-000008-425', 'VPF-000080-353', 'VPF-000110-323', 'VPF-000254-179'].some(recordId => portion.foodId.endsWith(recordId))
-  )));
+    !snapshotPlanner.foods.find(food => food.id === portion.foodId).allergens.includes('cá'))));
   assert.ok(withAllergy.warnings.some(warning => warning.code === 'ALLERGEN_EVIDENCE_SYNTHETIC'));
   assert.equal(withAllergy.metadata.allergenEvidenceMode, 'synthetic-demo');
   assert.ok(withAllergy.limitations.some(limitation => limitation.includes('không xác nhận an toàn khi ăn')));
@@ -128,4 +262,24 @@ test('development snapshot planner generates feasible Vietnamese plans while kee
   assert.equal(patientImpossible.status, 'infeasible');
   assert.equal(patientImpossible.infeasibility.code, 'HARD_LIMITS_UNSATISFIABLE');
   assert.deepEqual(patientImpossible.plan, []);
+});
+
+test('recent composite meals block each dish individually during the two-day cooldown', async () => {
+  const snapshotPlanner = createSyntheticPricedSnapshotPlanner();
+  const recentlyServedIds = snapshotPlanner.foods.slice(0, 2).map(food => food.id);
+  const result = await createSourcedMealPlan({
+    foods: [],
+    catalog: snapshotPlanner.catalog,
+    profile,
+    snapshotPlanner,
+    input: {
+      contractVersion: 1,
+      preferences: '',
+      recentMealSignatures: [{ slot: 'Bữa trưa', foodIds: recentlyServedIds }],
+    },
+  });
+
+  assert.equal(result.status, 'feasible');
+  assert.equal(result.plan.length, 3);
+  assert.ok(result.plan.every(meal => meal.portions.every(portion => !recentlyServedIds.includes(portion.foodId))));
 });

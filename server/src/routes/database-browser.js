@@ -74,7 +74,7 @@ function createDatabaseBrowserRouter(databaseBrowser) {
               ...category,
               count: databaseBrowser.searchIngredients('').filter(item => item.measurement.group === category.key).length,
             })).sort((left, right) => left.label.localeCompare(right.label, 'vi')),
-            sourceNotice: 'Tên và đơn vị lấy từ bản nháp công thức CC BY 4.0; dữ liệu chưa được thẩm định, không dùng để tính dinh dưỡng. Nhãn ghép hoặc lựa chọn tùy ý vẫn được giữ nguyên nguồn nhưng chưa thể chọn mua vì không có lượng riêng cho từng thành phần.',
+            sourceNotice: 'Tên, đơn vị và lượng nguyên liệu lấy từ bản nháp công thức hoặc chép tay từ ảnh pilot; các lượng ước tính có độ tin cậy thấp và chỉ dùng cho demo. Danh sách chưa được thẩm định độc lập và không xác nhận dị ứng. Nhãn ghép hoặc lựa chọn tùy ý chưa thể chọn mua vì không có lượng riêng cho từng thành phần.',
           } : {}),
         });
       } catch (error) { return sendError(res, error); }

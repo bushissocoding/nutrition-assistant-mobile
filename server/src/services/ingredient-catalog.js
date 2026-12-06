@@ -37,6 +37,8 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
 
   for (const recipe of records) {
     if (typeof recipe?.id !== 'string' || !recipe.id.trim() || !Array.isArray(recipe.ingredients)) continue;
+    const reviewStatus = recipe.ingredientReviewStatus || 'verified';
+    if (!['verified', 'source-image-transcribed', 'generated-demo-estimate', 'source-image-transcribed-demo-estimate', 'source-image-ocr-demo-estimate'].includes(reviewStatus)) continue;
     for (const entry of recipe.ingredients) {
       const name = typeof entry?.name === 'string' ? entry.name.normalize('NFC').trim().replace(/\s+/g, ' ') : '';
       const normalizedName = normalizeIngredientName(name);
@@ -63,6 +65,7 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
         ingredients.set(normalizedName, row);
       }
       if (/[,;]/.test(name) || OPTIONAL_OR_ALTERNATIVE_PATTERN.test(normalizedName)) row.requiresReview = true;
+      if (entry.ingredientEvidenceStatus === 'ocr-candidate-awaiting-manual-review') row.requiresReview = true;
       row.recipeIds.add(recipe.id);
       if (typeof entry.nutritionFoodId === 'string' && entry.nutritionFoodId.trim()) {
         row.linkedNutritionFoodIds.add(entry.nutritionFoodId.trim());
@@ -72,6 +75,16 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
         ...(Number.isFinite(amount) && amount > 0 ? { amount } : {}),
         ...(unit ? { unit } : {}),
         ...(typeof entry.role === 'string' && entry.role.trim() ? { role: entry.role.trim() } : {}),
+        recipeIngredientReviewStatus: reviewStatus,
+        ...(typeof entry.sourceText === 'string' && entry.sourceText.trim() ? { sourceText: entry.sourceText } : {}),
+        ...(typeof entry.sourceImageUrl === 'string' && entry.sourceImageUrl.trim() ? { sourceImageUrl: entry.sourceImageUrl } : {}),
+        ...(typeof entry.sourceImageSha256 === 'string' && entry.sourceImageSha256.trim() ? { sourceImageSha256: entry.sourceImageSha256 } : {}),
+        ...(typeof entry.sourceRecordId === 'string' && entry.sourceRecordId.trim() ? { sourceRecordId: entry.sourceRecordId } : {}),
+        ...(Number.isInteger(entry.sourceRow) ? { sourceRow: entry.sourceRow } : {}),
+        ...(typeof entry.sourceCode === 'string' && entry.sourceCode.trim() ? { sourceCode: entry.sourceCode } : {}),
+        ...(typeof entry.ingredientEvidenceStatus === 'string' && entry.ingredientEvidenceStatus.trim()
+          ? { ingredientEvidenceStatus: entry.ingredientEvidenceStatus } : {}),
+        ...(typeof entry.estimateMethod === 'string' && entry.estimateMethod.trim() ? { estimateMethod: entry.estimateMethod } : {}),
         ...(typeof entry.nutritionFoodCode === 'string' && entry.nutritionFoodCode.trim() ? { nutritionFoodCode: entry.nutritionFoodCode.trim() } : {}),
         ...(typeof entry.nutritionFoodId === 'string' && entry.nutritionFoodId.trim() ? { nutritionFoodId: entry.nutritionFoodId.trim() } : {}),
       });
@@ -92,7 +105,8 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
       : 'ambiguous';
     const requiresCompositionReview = row.requiresReview;
     const requiresUnitReview = dimension === 'ambiguous';
-    const requiresReview = requiresCompositionReview || requiresUnitReview;
+    const requiresOcrReview = row.occurrences.some(occurrence => occurrence.ingredientEvidenceStatus === 'ocr-candidate-awaiting-manual-review');
+    const requiresReview = requiresCompositionReview || requiresUnitReview || requiresOcrReview;
     const observedUnits = [...row.observedUnits].sort((a, b) => UNIT_ORDER.indexOf(a) - UNIT_ORDER.indexOf(b));
     const allowedUnits = dimension === 'mass' || dimension === 'volume'
       ? [...DIMENSION_UNITS[dimension]]
@@ -102,6 +116,8 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
         : dimension === 'count' ? observedUnits[0] || null
           : null;
     const sourceRecipeIds = [...row.recipeIds].sort((a, b) => a.localeCompare(b));
+    const recipeIngredientReviewStatuses = [...new Set(row.occurrences.map(occurrence => occurrence.recipeIngredientReviewStatus))].sort();
+    const hasDemoEstimate = recipeIngredientReviewStatuses.some(status => status.endsWith('demo-estimate'));
     const measurement = {
       group: row.category.group,
       categoryLabel: row.category.categoryLabel,
@@ -130,11 +146,14 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
         crossContactRisks: [],
         note: 'Bản nháp công thức không có dữ liệu đã xác minh về thành phần gây dị ứng hoặc nhiễm chéo.',
       },
-      ...(requiresCompositionReview ? { reviewReason: 'source-label-combines-multiple-or-optional-items' }
+      ...(requiresOcrReview ? { reviewReason: 'source-image-ocr-candidate-needs-manual-review' }
+        : requiresCompositionReview ? { reviewReason: 'source-label-combines-multiple-or-optional-items' }
         : hasDryGrainVolumeConflict ? { reviewReason: 'dry-grain-volume-conflict' }
           : requiresUnitReview ? { reviewReason: 'unit-dimension-unresolved' } : {}),
       recipeOccurrenceCount: row.occurrences.length,
+      demoEstimateOccurrenceCount: row.occurrences.filter(occurrence => occurrence.recipeIngredientReviewStatus.endsWith('demo-estimate')).length,
       recipeOccurrences: row.occurrences.sort((a, b) => a.recipeId.localeCompare(b.recipeId)),
+      recipeIngredientReviewStatuses,
       provenance: {
         sourceId: 'project-recipe-drafts',
         sourceFile: 'database/data/recipe/food_recipes.json',
@@ -143,10 +162,14 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
         linkedNutritionFoodIds: [...row.linkedNutritionFoodIds].sort((a, b) => a.localeCompare(b)),
         license: 'CC-BY-4.0',
         attribution: 'Nutrition Assistant dataset contributor, recipe drafts in database/data/recipe/food_recipes.json, CC BY 4.0.',
-        method: 'Deduplicated by normalized ingredient name; measurement units are inherited from recipe draft entries and only metric conversions within the same dimension are supported.',
+        method: 'Deduplicated by normalized ingredient name; recipe quantities retain their source-image or project-demo-estimate status. Metric conversions stay within the same dimension; explicitly estimated cooking water is kept as a separate volume ingredient.',
         reuseScope: 'development-and-test-only',
-        reviewStatus: requiresCompositionReview ? 'composition-review-required'
+        reviewStatus: requiresOcrReview ? 'source-image-ocr-candidate-needs-review'
+          : hasDemoEstimate ? 'demo-estimate'
+          : requiresCompositionReview ? 'composition-review-required'
           : requiresUnitReview ? 'unit-review-required' : 'draft-reference',
+        ...(hasDemoEstimate ? { estimateConfidence: 'low' } : {}),
+        recipeIngredientReviewStatuses: [...new Set(row.occurrences.map(occurrence => occurrence.recipeIngredientReviewStatus))].sort(),
       },
     };
   }).sort((a, b) => a.id.localeCompare(b.id));

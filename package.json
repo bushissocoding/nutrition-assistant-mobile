@@ -23,6 +23,10 @@
     "catalog:validate": "node server/scripts/import-food-catalog.js --input server/data/foods.json --check --allow-legacy",
     "catalog:fixture": "node server/scripts/import-food-catalog.js --input server/data/fixtures/synthetic-foods.json --check",
     "catalog:import": "node server/scripts/import-food-catalog.js",
+    "database:recipe-images:ocr": "node server/scripts/extract-recipe-image-evidence.js",
+    "database:recipe-images:normalize": "node server/scripts/normalize-recipe-image-evidence.js",
+    "database:recipe-images:validate": "node server/scripts/validate-recipe-image-evidence.js",
+    "database:recipes:estimate-mass": "node server/scripts/estimate-recipe-mass.js",
     "database:audit": "python3 server/scripts/audit-database.py",
     "hospital-diets:validate": "node server/scripts/validate-hospital-diets.js",
     "ingredients:build": "node server/scripts/build-ingredient-catalog.js",
@@ -67,7 +71,8 @@
     "jest-expo": "~58.0.16",
     "react-dom": "19.3.0",
     "react-native-web": "^0.21.4",
-    "react-test-renderer": "19.3.0"
+    "react-test-renderer": "19.3.0",
+    "tesseract.js": "6.0.1"
   },
   "allowScripts": {
     "@parcel/watcher@2.6.0": true,

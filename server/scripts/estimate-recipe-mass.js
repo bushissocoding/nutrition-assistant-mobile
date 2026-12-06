@@ -1,0 +1,380 @@
+#!/usr/bin/env node
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { estimateRecipeMass } = require('../src/services/recipe-mass-estimator');
+const { mapSnapshotNutrition } = require('../src/services/database-browser');
+const { normalizeNutrientsToPer100gForDemo, sumSourceIngredientMass } = require('../src/services/nutrition-basis');
+const { validateNutritionEvidenceDataset } = require('../src/services/nutrition-evidence');
+
+const ROOT = path.resolve(__dirname, '../..');
+const FILES = {
+  nutrition: path.join(ROOT, 'database/data/Nutrition/vdd_mon_an.json'),
+  recipes: path.join(ROOT, 'database/data/recipe/food_recipes.json'),
+  recipesCsv: path.join(ROOT, 'database/data/recipe/food_recipes.csv'),
+  prices: path.join(ROOT, 'database/data/price/food_prices.json'),
+  ingredients: path.join(ROOT, 'tasks/nutrition-data-pilot.json'),
+  estimates: path.join(ROOT, 'tasks/nutrition-recipe-mass-estimates.json'),
+  imageEvidence: path.join(ROOT, 'tasks/nutrition-recipe-image-ocr.json'),
+};
+const PILOT_RECIPE_CODES = new Set(['VPF-000432', 'VPF-000013', 'VPF-000178', 'VPF-000150', 'VPF-000034']);
+const NUTRIENT_KEYS = ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'];
+const MASS_METHOD = 'recipe-ingredient-mass-with-class-specific-water-v1';
+
+function sha256(bytes) {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+function readJson(file) {
+  return JSON.parse(fs.readFileSync(file, 'utf8'));
+}
+
+function writeJson(file, value) {
+  fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
+}
+
+function csvCell(value) {
+  const text = value !== null && typeof value === 'object' ? JSON.stringify(value)
+    : value === null || value === undefined ? '' : String(value);
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function serializeRecipesCsv(records) {
+  const headers = Object.keys(records[0] || {});
+  return `${headers.join(',')}\n${records.map(record => headers.map(header => csvCell(record[header])).join(',')).join('\n')}\n`;
+}
+
+function preparePilotIngredients(pilot, recipe, nutritionRow) {
+  const sourceImageUrl = nutritionRow.image_url ?? nutritionRow.image;
+  if (typeof sourceImageUrl !== 'string' || !sourceImageUrl.trim()) throw new Error(`${pilot.sourceCode}: linked source image is missing.`);
+  if (pilot.sourceRecordId !== nutritionRow._id || pilot.sourceImageUrl !== `https://viendinhduong.vn${sourceImageUrl}`) {
+    throw new Error(`${pilot.sourceCode}: pilot source identity or image link does not match the nutrition row.`);
+  }
+  const sourceComponentsSha = sha256(Buffer.from(JSON.stringify(nutritionRow.nutritional_components ?? null)));
+  if (pilot.sourceNutrientComponentsSha256 !== sourceComponentsSha) {
+    throw new Error(`${pilot.sourceCode}: pilot nutrient component hash does not match the unchanged source row.`);
+  }
+  if (!Array.isArray(pilot.manuallyReviewedTranscription) || !pilot.manuallyReviewedTranscription.length) {
+    throw new Error(`${pilot.sourceCode}: manually transcribed ingredient lines are missing.`);
+  }
+  return pilot.manuallyReviewedTranscription.map(item => {
+    if (item.unit !== 'g' || !Number.isFinite(item.amount) || item.amount <= 0 || !item.sourceText) {
+      throw new Error(`${pilot.sourceCode}: source transcription requires positive gram quantities and original text.`);
+    }
+    return {
+      name: item.name,
+      amount: item.amount,
+      unit: 'g',
+      role: 'source-image-listed-ingredient',
+      sourceText: item.sourceText,
+      sourceImageUrl: pilot.sourceImageUrl,
+      sourceImageSha256: pilot.sourceImageSha256,
+      sourceRecordId: pilot.sourceRecordId,
+      sourceRow: pilot.sourceRow,
+      sourceCode: pilot.sourceCode,
+      ingredientEvidenceStatus: 'manual-transcription-awaiting-independent-review',
+    };
+  });
+}
+
+function prepareImageOcrIngredients(evidence, nutritionRow) {
+  if (!Number.isFinite(evidence?.candidateInputMassGrams) || !Array.isArray(evidence.ingredientCandidates)
+    || evidence.ingredientCandidates.length === 0) return null;
+  const summedMass = sumSourceIngredientMass(evidence.ingredientCandidates);
+  if (summedMass.status !== 'resolved' || Math.abs(summedMass.amount - evidence.candidateInputMassGrams) > 0.01) {
+    throw new Error(`${nutritionRow.code}: OCR candidate total does not match its explicit ingredient lines.`);
+  }
+  const sourceImageUrl = evidence.sourceImageUrl;
+  if (typeof sourceImageUrl !== 'string' || !sourceImageUrl.startsWith('https://viendinhduong.vn/storage/app/uploads/public/')) {
+    throw new Error(`${nutritionRow.code}: OCR image reference is missing or outside the registered source path.`);
+  }
+  const massFactor = { mg: 0.001, g: 1, kg: 1000 };
+  return evidence.ingredientCandidates.map(candidate => {
+    const unit = typeof candidate.unit === 'string' ? candidate.unit.toLocaleLowerCase('vi') : '';
+    const factor = massFactor[unit];
+    if (!factor || !Number.isFinite(candidate.amount) || candidate.amount <= 0) {
+      throw new Error(`${nutritionRow.code}: OCR ingredient has unsupported mass units.`);
+    }
+    const amount = Math.round((candidate.amount * factor + Number.EPSILON) * 1000) / 1000;
+    const useSourceName = evidence.ingredientCandidates.length === 1;
+    return {
+      name: useSourceName ? nutritionRow.name_vi : candidate.name,
+      amount,
+      unit: 'g',
+      role: 'source-image-ocr-ingredient-candidate',
+      sourceText: candidate.sourceText,
+      ocrCandidateName: candidate.name,
+      sourceImageUrl,
+      sourceImageSha256: evidence.sourceImageSha256,
+      sourceRecordId: evidence.sourceRecordId,
+      sourceRow: evidence.sourceRow,
+      sourceCode: evidence.sourceCode,
+      ingredientEvidenceStatus: 'ocr-candidate-awaiting-manual-review',
+    };
+  });
+}
+
+function makeEstimatedBasis(amount) {
+  return {
+    status: 'estimated',
+    amount,
+    unit: 'g',
+    kind: 'estimated-prepared-mass',
+    method: MASS_METHOD,
+    confidence: 'low',
+    environmentScope: 'development-and-test-only',
+  };
+}
+
+function makeMassAccounting(estimate, sourceType) {
+  return {
+    status: 'estimated',
+    kind: 'estimated-prepared-mass',
+    method: MASS_METHOD,
+    confidence: 'low',
+    environmentScope: 'development-and-test-only',
+    sourceType,
+    explicitIngredientMassGrams: estimate.explicitIngredientMassGrams,
+    existingWaterMl: estimate.existingWaterMl,
+    estimatedAddedWaterMl: estimate.estimatedAddedWaterMl,
+    estimatedWaterTargetMl: estimate.estimatedWaterTargetMl,
+    waterTargetReason: estimate.waterTargetReason,
+    liquidMassGrams: estimate.liquidMassGrams,
+    estimatedPreparedMassGrams: estimate.estimatedPreparedMassGrams,
+    densityMethods: estimate.densityMethods,
+    methodDetails: estimate.methodDetails,
+    basis: makeEstimatedBasis(estimate.estimatedPreparedMassGrams),
+  };
+}
+
+function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvidenceDocument, nutritionBytes }) {
+  const recipeBySourceRow = new Map(recipeDocument.records.map(record => [record.nutritionSourceRow, record]));
+  const pilotByCode = new Map(pilotDocument.records.map(record => [record.sourceCode, record]));
+  if (recipeBySourceRow.size !== nutritionRows.length || recipeDocument.records.length !== nutritionRows.length) {
+    throw new Error('Nutrition and recipe rows must have unique, one-to-one source-row links.');
+  }
+  if (PILOT_RECIPE_CODES.size !== pilotByCode.size || [...PILOT_RECIPE_CODES].some(code => !pilotByCode.has(code))) {
+    throw new Error('The five expected pilot records are required to apply image-transcribed ingredient masses.');
+  }
+  const evidenceValidation = validateNutritionEvidenceDataset(nutritionRows, imageEvidenceDocument, {
+    sourceBytes: nutritionBytes,
+    requireComplete: true,
+  });
+  if (!evidenceValidation.valid) throw new Error(`OCR evidence must match every nutrition source row: ${evidenceValidation.errors.join(' ')}`);
+  const evidenceBySourceRow = new Map(imageEvidenceDocument.records.map(record => [record.sourceRow, record]));
+
+  const recordsByCode = new Map();
+  const recordsByRow = new Map();
+  for (const [rowIndex, nutritionRow] of nutritionRows.entries()) {
+    const recipe = recipeBySourceRow.get(rowIndex + 1);
+    if (!recipe || recipe.nutritionSourceRow !== rowIndex + 1 || recipe.nutritionFoodCode !== nutritionRow.code
+      || recipe.nutritionFoodId !== `vietnam-nin:${nutritionRow.code}-${rowIndex + 1}`) {
+      throw new Error(`${nutritionRow.code}: recipe does not match the nutrition source row link.`);
+    }
+    const pilot = pilotByCode.get(nutritionRow.code);
+    const imageEvidence = evidenceBySourceRow.get(rowIndex + 1);
+    const imageOcrIngredients = !pilot ? prepareImageOcrIngredients(imageEvidence, nutritionRow) : null;
+    const sourceType = pilot ? 'source-image-manual-transcription-plus-estimated-prepared-mass'
+      : imageOcrIngredients ? 'source-image-ocr-candidate-plus-estimated-prepared-mass'
+        : 'project-generated-recipe-draft-plus-estimated-prepared-mass';
+    if (pilot) recipe.ingredients = preparePilotIngredients(pilot, recipe, nutritionRow);
+    else if (imageOcrIngredients) recipe.ingredients = imageOcrIngredients;
+    const estimate = estimateRecipeMass(recipe);
+    recipe.ingredients = [...recipe.ingredients, ...estimate.additions];
+    recipe.ingredientReviewStatus = pilot ? 'source-image-transcribed-demo-estimate'
+      : imageOcrIngredients ? 'source-image-ocr-demo-estimate' : 'generated-demo-estimate';
+    recipe.massAccounting = makeMassAccounting(estimate, sourceType);
+    recipe.servingSize = `1 phần minh họa · khối lượng thành phẩm ước tính ${estimate.estimatedPreparedMassGrams} g`;
+    recipe.nutritionUsage = 'Giữ nguyên số liệu dinh dưỡng nguồn; giá trị trên 100 g được tính từ khối lượng thành phẩm ước tính trong massAccounting. Bản nháp và lượng nước chưa được thẩm định độc lập; chỉ dùng cho demo, không dùng làm tư vấn y tế.';
+    recipe.ingredientUsage = pilot
+      ? 'Nguyên liệu ghi nguồn ảnh được chép tay cho pilot; lượng nước nấu và khối lượng thành phẩm là ước tính demo.'
+      : imageOcrIngredients
+        ? 'Tên và lượng nguyên liệu là ứng viên OCR từ ảnh nguồn, chờ rà soát thủ công; nước nấu và khối lượng thành phẩm là ước tính demo.'
+        : 'Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo.';
+
+    const sourceValues = mapSnapshotNutrition(nutritionRow.nutritional_components, `sha256:source-row-${rowIndex + 1}`).values;
+    const candidateNutrientsPer100g = normalizeNutrientsToPer100gForDemo(
+      Object.fromEntries(NUTRIENT_KEYS.map(key => [key, sourceValues[key]?.value ?? null])),
+      recipe.massAccounting.basis,
+    );
+    const record = {
+      nutritionRow,
+      recipe,
+      pilot,
+      imageOcrIngredients,
+      sourceRow: rowIndex + 1,
+      sourceNutrients: Object.fromEntries(NUTRIENT_KEYS.map(key => [key, sourceValues[key]?.value ?? null])),
+      candidateNutrientsPer100g,
+      estimate,
+      sourceType,
+    };
+    recordsByCode.set(nutritionRow.code, record);
+    recordsByRow.set(rowIndex + 1, record);
+  }
+
+  recipeDocument.records = nutritionRows.map((row, index) => recordsByRow.get(index + 1).recipe);
+  recipeDocument.counts = {
+    ...recipeDocument.counts,
+    nutritionFoods: nutritionRows.length,
+    draftRecipes: recipeDocument.records.length,
+    estimatedMassBases: recipeDocument.records.filter(recipe => recipe.massAccounting?.status === 'estimated').length,
+    sourceImageTranscribedPilots: recipeDocument.records.filter(recipe => recipe.ingredientReviewStatus === 'source-image-transcribed-demo-estimate').length,
+    sourceImageOcrCandidates: recipeDocument.records.filter(recipe => recipe.ingredientReviewStatus === 'source-image-ocr-demo-estimate').length,
+    generatedRecipeMassEstimates: recipeDocument.records.filter(recipe => recipe.ingredientReviewStatus === 'generated-demo-estimate').length,
+  };
+
+  pilotDocument.status = 'estimated-demo-pilot-applied-in-full-dataset';
+  pilotDocument.purpose = 'Record the five source-image transcriptions and their demo estimated-prepared-mass calculations, with unchanged source nutrient amounts.';
+  pilotDocument.interpretation = 'Source nutrient amounts remain unchanged. The five transcribed source-image ingredient lists use estimated prepared mass for the demo: ingredient gram totals plus explicit class-specific water/density estimates. This is distinct from a measured cooked yield and is not independently verified.';
+  pilotDocument.records = pilotDocument.records.map(pilot => {
+    const result = [...recordsByRow.values()].find(item => item.nutritionRow.code === pilot.sourceCode);
+    const mass = result.recipe.massAccounting;
+    const listedMass = result.estimate.explicitIngredientMassGrams;
+    const candidateBasis = mass.basis;
+    return {
+      ...pilot,
+      proposedNutritionBasis: {
+        amount: mass.estimatedPreparedMassGrams,
+        unit: 'g',
+        kind: 'estimated-prepared-mass',
+        status: 'estimated',
+        confidence: 'low',
+        environmentScope: 'development-and-test-only',
+      },
+      listedIngredientMassGrams: listedMass,
+      inputMassGrams: listedMass,
+      candidateNutritionBasis: candidateBasis,
+      estimatedAddedWaterMl: mass.estimatedAddedWaterMl,
+      estimatedPreparedMassGrams: mass.estimatedPreparedMassGrams,
+      candidateNutrientsPer100g: result.candidateNutrientsPer100g,
+      estimatedEnergyPer100gIfSourceEnergyCoversListedIngredients: result.candidateNutrientsPer100g.energyKcal,
+      basisStatus: 'estimated-demo-prepared-mass',
+      reviewStatus: 'needs-manual-review',
+      note: 'Ảnh và số liệu nguyên liệu đã được chép tay cho pilot; nước và khối lượng thành phẩm là ước tính. Thành phần dinh dưỡng nguồn không đổi; không gọi đây là khẩu phần đã được đo hoặc duyệt chuyên môn.',
+    };
+  });
+
+  const records = nutritionRows.map((row, index) => {
+    const item = recordsByRow.get(index + 1);
+    return {
+      sourceCode: row.code,
+      sourceRecordId: row._id,
+      sourceRow: item.sourceRow,
+      recipeId: item.recipe.id,
+      name: row.name_vi,
+      sourceType: item.sourceType,
+      ingredientReviewStatus: item.recipe.ingredientReviewStatus,
+      sourceImageUrl: item.imageOcrIngredients?.[0]?.sourceImageUrl || item.pilot?.sourceImageUrl || null,
+      sourceImageSha256: item.imageOcrIngredients?.[0]?.sourceImageSha256 || item.pilot?.sourceImageSha256 || null,
+      sourceNutrientComponentsSha256: sha256(Buffer.from(JSON.stringify(row.nutritional_components ?? null))),
+      explicitIngredientMassGrams: item.estimate.explicitIngredientMassGrams,
+      existingWaterMl: item.estimate.existingWaterMl,
+      estimatedAddedWaterMl: item.recipe.massAccounting.estimatedAddedWaterMl,
+      estimatedPreparedMassGrams: item.estimate.estimatedPreparedMassGrams,
+      nutritionBasis: item.recipe.massAccounting.basis,
+      sourceNutrientsUnchanged: item.sourceNutrients,
+      candidateNutrientsPer100g: item.candidateNutrientsPer100g,
+      reviewStatus: 'demo-estimate-needs-manual-review',
+    };
+  });
+  const estimateDocument = {
+    schemaVersion: 1,
+    createdOn: new Date().toISOString().slice(0, 10),
+    status: 'development-and-test-demo-estimates',
+    source: {
+      nutritionFile: 'database/data/Nutrition/vdd_mon_an.json',
+      nutritionSnapshotSha256: sha256(nutritionBytes),
+      recipeFile: 'database/data/recipe/food_recipes.json',
+      massMethod: MASS_METHOD,
+      reuseScope: 'course-project-demo-only',
+    },
+    notice: 'Source nutrient amounts are retained. Per-100-g candidates divide those values by estimated prepared mass. Generated recipe quantities, water, and volume density conversions are low-confidence demo estimates; none is marked as clinically reviewed or source-verified.',
+    counts: {
+      sourceRows: nutritionRows.length,
+      estimatedMassBases: records.length,
+      sourceImageTranscribedPilots: records.filter(record => record.sourceType === 'source-image-manual-transcription-plus-estimated-prepared-mass').length,
+      sourceImageOcrCandidates: records.filter(record => record.sourceType.startsWith('source-image-ocr-')).length,
+      generatedRecipeEstimates: records.filter(record => record.sourceType.startsWith('project-generated-')).length,
+      recordsNeedingReview: records.length,
+      sourceNutrientHashes: records.length,
+    },
+    records,
+  };
+  return { recipeDocument, pilotDocument, estimateDocument, recordsByCode, recordsByRow };
+}
+
+function parseArgs(argv) {
+  const args = { apply: false };
+  for (const argument of argv) {
+    if (argument === '--apply') args.apply = true;
+    else throw new Error(`Unknown argument: ${argument}`);
+  }
+  return args;
+}
+
+function main(argv = process.argv.slice(2)) {
+  const args = parseArgs(argv);
+  const nutritionBytes = fs.readFileSync(FILES.nutrition);
+  const nutritionRows = JSON.parse(nutritionBytes.toString('utf8'));
+  const recipeDocument = readJson(FILES.recipes);
+  const pilotDocument = readJson(FILES.ingredients);
+  const imageEvidenceDocument = readJson(FILES.imageEvidence);
+  const priceDocument = readJson(FILES.prices);
+  const result = prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvidenceDocument, nutritionBytes });
+  const sourceCodes = new Set(nutritionRows.map(row => row.code));
+  if (priceDocument.records.length !== nutritionRows.length
+    || priceDocument.records.some((record, index) => record.nutritionFoodCode !== nutritionRows[index].code
+      || record.nutritionFoodId !== `vietnam-nin:${nutritionRows[index].code}-${index + 1}`)) {
+    throw new Error('Price rows are not aligned to the unchanged nutrition source links.');
+  }
+  if ([...result.recordsByRow.values()].some(item => !sourceCodes.has(item.nutritionRow.code))) throw new Error('Unexpected source code in recipe mass estimates.');
+  const masses = [...result.recordsByRow.values()].map(item => item.estimate.estimatedPreparedMassGrams).sort((a, b) => a - b);
+  const summary = {
+    mode: args.apply ? 'apply' : 'dry-run',
+    sourceRows: nutritionRows.length,
+    estimatedMassBases: result.recipeDocument.counts.estimatedMassBases,
+    sourceImageTranscribedPilots: result.recipeDocument.counts.sourceImageTranscribedPilots,
+    sourceImageOcrCandidates: result.recipeDocument.counts.sourceImageOcrCandidates,
+    generatedRecipeMassEstimates: result.recipeDocument.counts.generatedRecipeMassEstimates,
+    massGrams: {
+      minimum: masses[0], median: masses[Math.floor(masses.length / 2)], maximum: masses.at(-1),
+      below100: masses.filter(value => value < 100).length,
+      above1000: masses.filter(value => value > 1000).length,
+    },
+    pilotExamples: ['VPF-000432', 'VPF-000013', 'VPF-000178', 'VPF-000150', 'VPF-000034'].map(code => {
+      const item = result.recordsByCode.get(code);
+      return {
+        sourceCode: code,
+        name: item.recipe.name,
+        explicitIngredientMassGrams: item.recipe.massAccounting.explicitIngredientMassGrams,
+        estimatedAddedWaterMl: item.recipe.massAccounting.estimatedAddedWaterMl,
+        estimatedPreparedMassGrams: item.recipe.massAccounting.estimatedPreparedMassGrams,
+        sourceEnergyKcalUnchanged: item.sourceNutrients.energyKcal,
+        candidateEnergyKcalPer100g: item.candidateNutrientsPer100g.energyKcal,
+      };
+    }),
+  };
+
+  if (args.apply) {
+    const recipeBytes = Buffer.from(`${JSON.stringify(result.recipeDocument, null, 2)}\n`);
+    result.estimateDocument.source.recipeSnapshotSha256 = sha256(recipeBytes);
+    fs.writeFileSync(FILES.recipes, recipeBytes);
+    fs.writeFileSync(FILES.recipesCsv, serializeRecipesCsv(result.recipeDocument.records), 'utf8');
+    writeJson(FILES.ingredients, result.pilotDocument);
+    writeJson(FILES.estimates, result.estimateDocument);
+  }
+  process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
+}
+
+if (require.main === module) {
+  try {
+    main();
+  } catch (error) {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  }
+}
+
+module.exports = { makeEstimatedBasis, parseArgs, prepareDataset, prepareImageOcrIngredients, serializeRecipesCsv };

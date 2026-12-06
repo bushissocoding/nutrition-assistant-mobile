@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const { buildIngredientCatalog } = require('../src/services/ingredient-catalog');
 const { classifyFoodMeasurement } = require('../../shared/domain/food-measurement.cjs');
 
-function recipe(id, ingredients) {
-  return { id, status: 'draft', ingredients };
+function recipe(id, ingredients, ingredientReviewStatus = 'verified') {
+  return { id, status: 'draft', ingredientReviewStatus, ingredients };
 }
 
 test('deduplicates recipe ingredients and only allows conversions within their measured unit family', () => {
@@ -36,6 +36,42 @@ test('deduplicates recipe ingredients and only allows conversions within their m
   assert.equal(broth.measurement.group, 'liquid_ingredient');
   assert.equal(catalog.counts.recipeOccurrences, 4);
   assert.equal(catalog.counts.uniqueIngredients, 2);
+});
+
+test('keeps unresolved draft ingredients out while exposing user-directed demo estimates with their review status', () => {
+  const catalog = buildIngredientCatalog({
+    records: [
+      recipe('recipe-generated-draft', [{ name: 'Unreviewed spice', amount: 10, unit: 'g' }], 'needs-manual-review'),
+      recipe('recipe-demo-estimate', [{ name: 'Estimated demo rice', amount: 90, unit: 'g' }], 'generated-demo-estimate'),
+      recipe('recipe-source-reviewed', [{ name: 'Reviewed rice', amount: 100, unit: 'g' }]),
+    ],
+    recipeSnapshot: 'sha256:review-gated-recipes-v1',
+  });
+
+  assert.equal(catalog.counts.sourceRecipes, 3);
+  assert.equal(catalog.counts.recipeOccurrences, 2);
+  const estimated = catalog.records.find(record => record.name === 'Estimated demo rice');
+  assert.ok(estimated);
+  assert.equal(estimated.availableForGrocery, true);
+  assert.deepEqual(estimated.recipeOccurrences.map(row => row.recipeIngredientReviewStatus), ['generated-demo-estimate']);
+  assert.equal(catalog.records.some(record => record.name === 'Unreviewed spice'), false);
+});
+
+test('keeps OCR candidate ingredients out of shopping until their names are manually reviewed', () => {
+  const catalog = buildIngredientCatalog({
+    records: [recipe('recipe-ocr-candidate', [{
+      name: 'Mít hở', amount: 28, unit: 'g',
+      ingredientEvidenceStatus: 'ocr-candidate-awaiting-manual-review',
+    }], 'source-image-ocr-demo-estimate')],
+    recipeSnapshot: 'sha256:ocr-candidate-v1',
+  });
+  const ingredient = catalog.records[0];
+
+  assert.equal(ingredient.availableForGrocery, false);
+  assert.equal(ingredient.reviewReason, 'source-image-ocr-candidate-needs-manual-review');
+  assert.equal(ingredient.provenance.reviewStatus, 'source-image-ocr-candidate-needs-review');
+  assert.equal(ingredient.recipeOccurrences[0].amount, 28);
+  assert.equal(ingredient.recipeOccurrences[0].ingredientEvidenceStatus, 'ocr-candidate-awaiting-manual-review');
 });
 
 test('does not make an ingredient grocery-selectable when recipe drafts disagree on mass versus volume', () => {

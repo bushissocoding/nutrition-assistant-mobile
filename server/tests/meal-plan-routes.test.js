@@ -55,7 +55,7 @@ function requestContext() {
   } };
   const foodSource = {
     async search(query) { return { items: [{ id: 'synthetic-test-source:12345', name: query, source: { id: 'synthetic-test-source', recordId: '12345' } }] }; },
-    async getFood(recordId) { assert.equal(recordId, '12345'); return { id: 'synthetic-test-source:12345', recordId: '12345', name: 'Rice, white, long-grain, regular, cooked', catalogVersion: 'synthetic-test-v1', source: { id: 'synthetic-test-source', recordId: '12345', edition: '2025-01-01' }, nutrition: { values: nutrients } }; },
+    async getFood(recordId) { assert.equal(recordId, '12345'); return { id: 'synthetic-test-source:12345', recordId: '12345', name: 'Rice, white, long-grain, regular, cooked', catalogVersion: 'synthetic-test-v1', source: { id: 'synthetic-test-source', recordId: '12345', edition: '2025-01-01' }, nutrition: { basis: { amount: 100, unit: 'g', ediblePortion: true }, values: nutrients }, provenance: { groups: { nutrition: { sourceReference: 'https://example.test/synthetic-food-row' } } }, review: { status: 'approved', reviewedBy: 'synthetic-test-reviewer', reviewedOn: '2026-01-02' } }; },
   };
   return { db, foodSource };
 }

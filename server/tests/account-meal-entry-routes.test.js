@@ -7,7 +7,7 @@ const { createNutritionReportRouter } = require('../src/routes/nutrition-report'
 const ownerId = 'synthetic-user-a';
 const food = {
   id: 'synthetic-test-source:12345', recordId: '12345', name: 'Beans, cooked', catalogVersion: 'synthetic-test-v1',
-  nutrition: { values: {
+  nutrition: { basis: { amount: 100, unit: 'g' }, values: {
     energyKcal: { value: 127 }, proteinG: { value: 8.7 }, carbohydrateG: { value: 22.8 },
     fatG: { value: 0.5 }, fiberG: { value: null }, sodiumMg: { value: 2 },
   } },

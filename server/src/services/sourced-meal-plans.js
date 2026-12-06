@@ -1,5 +1,10 @@
 const { PENDING_DATASET_MESSAGE, parseFoodId } = require('./food-source');
 const { generatePlanWithRetainedMeals, validateMealPlanRequest } = require('./meal-planner');
+const {
+  isEstimatedBasis,
+  normalizeNutrientsToPer100g,
+  normalizeNutrientsToPer100gForDemo,
+} = require('./nutrition-basis');
 
 function normalizeMatch(value) {
   return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
@@ -28,21 +33,51 @@ function unavailable(code, message, catalogVersion = null) {
   };
 }
 
-function uniqueMealSignatures(signatures) {
+function uniqueRecentFoodSignatures(signatures) {
   const byKey = new Map();
   for (const signature of signatures) {
-    const foodIds = [...new Set(signature.foodIds)].sort();
-    byKey.set(`${signature.slot}:${foodIds.join(',')}`, { slot: signature.slot, foodIds });
+    for (const foodId of new Set(signature.foodIds)) {
+      byKey.set(`${signature.slot}:${foodId}`, { slot: signature.slot, foodIds: [foodId] });
+    }
   }
   return [...byKey.values()];
 }
 
 function toPlannerFood(foodRecord, sourcedFood) {
   const values = sourcedFood?.nutrition?.values;
+  const sourceBasis = sourcedFood?.nutrition?.basis;
   const source = sourcedFood?.source;
   const sourceRecordId = source?.recordId;
-  if (!values || typeof values !== 'object' || !source?.id || !sourceRecordId || !source.edition) return null;
-  const per100g = Object.fromEntries(Object.entries(values).map(([key, nutrient]) => [key, nutrient?.value ?? null]));
+  const review = sourcedFood?.review;
+  const nutritionProvenance = sourcedFood?.provenance?.groups?.nutrition;
+  const basisKind = sourceBasis?.kind || (sourceBasis?.ediblePortion === true ? 'measured-edible-portion' : null);
+  const estimatedBasis = isEstimatedBasis(sourceBasis);
+  const verifiedBasis = sourceBasis?.status === undefined || sourceBasis?.status === 'verified';
+  const validReview = estimatedBasis
+    ? review?.status === 'demo-estimate'
+    : review?.status === 'approved' && typeof review.reviewedBy === 'string' && Boolean(review.reviewedBy.trim());
+  if (!values || typeof values !== 'object' || !source?.id || !sourceRecordId || !source.edition
+    || !sourceBasis || !verifiedBasis && !estimatedBasis
+    || !basisKind || !validReview
+    || !nutritionProvenance?.sourceReference) return null;
+  const basis = estimatedBasis ? sourceBasis : {
+    amount: sourceBasis.amount,
+    unit: sourceBasis.unit,
+    status: 'verified',
+    kind: basisKind,
+    sourceReference: nutritionProvenance.sourceReference,
+    reviewer: review.reviewedBy,
+    reviewedOn: review.reviewedOn,
+  };
+  let per100g;
+  try {
+    const sourceValues = Object.fromEntries(Object.entries(values).map(([key, nutrient]) => [key, nutrient?.value ?? null]));
+    per100g = estimatedBasis
+      ? normalizeNutrientsToPer100gForDemo(sourceValues, basis)
+      : normalizeNutrientsToPer100g(sourceValues, basis);
+  } catch {
+    return null;
+  }
   return {
     id: sourcedFood.id,
     version: `${sourceRecordId}-${source.edition}`,
@@ -64,19 +99,31 @@ function toPlannerFood(foodRecord, sourcedFood) {
     tags: foodRecord.tags || [],
     preparation: foodRecord.preparation,
     serving: { amount: 100, unit: 'g', household: '', conversions: [] },
-    nutrition: { basis: { amount: 100, unit: 'g', ediblePortion: true }, values },
+    nutrition: { basis: { ...basis, ediblePortion: sourceBasis.ediblePortion === true }, values },
     per100g,
     provenance: { groups: {
       nutrition: {
         sourceId: source.id,
         sourceRecordId,
         edition: source.edition,
-        method: 'Nutrient values mapped from the licensed food-detail record by nutrient ID and unit.',
+        method: estimatedBasis
+          ? `Source nutrient amounts are unchanged and normalized from a ${basis.amount} g low-confidence demo mass estimate (${basis.method}).`
+          : `Source nutrient values mapped by nutrient ID and unit, then normalized from the reviewed ${basis.amount} g basis.`,
       },
-      serving: null,
+      serving: {
+        sourceId: source.id,
+        sourceRecordId,
+        edition: source.edition,
+        sourceReference: nutritionProvenance.sourceReference,
+        method: estimatedBasis
+          ? `low-confidence prepared mass estimate from the project recipe and cooking-water assumptions (${basis.kind}).`
+          : `Portion basis reviewed from the linked source image (${basis.kind}).`,
+      },
     } },
     source,
-    review: { status: 'needs-source-verification' },
+    review: estimatedBasis
+      ? { status: 'demo-estimate', confidence: 'low', method: basis.method }
+      : { status: 'approved', reviewedBy: review.reviewedBy, reviewedOn: review.reviewedOn },
     price: foodRecord.price || null,
   };
 }
@@ -85,6 +132,10 @@ async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snap
   const currentCatalogVersion = snapshotPlanner?.catalog?.version || catalog?.version || null;
   if (!profile) return unavailable('PROFILE_REQUIRED', 'Hãy hoàn tất hồ sơ trước khi tạo kế hoạch.', currentCatalogVersion);
   if (Array.isArray(profile.red_flags) && profile.red_flags.length) return unavailable('HEALTH_REVIEW_REQUIRED', 'Hồ sơ có dấu hiệu cần được nhân viên y tế đánh giá; chưa tạo kế hoạch.', currentCatalogVersion);
+  if (snapshotPlanner && (snapshotPlanner.catalog?.status === 'pending-reviewed-bases'
+    || !Array.isArray(snapshotPlanner.foods) || snapshotPlanner.foods.length === 0)) {
+    return unavailable('NUTRITION_BASIS_UNVERIFIED', 'Chưa có đủ món với cơ sở dinh dưỡng đã được duyệt để lập thực đơn.', currentCatalogVersion);
+  }
   if (!snapshotPlanner && (catalog?.status === 'pending' || !foodSource)) {
     return unavailable('FOOD_SOURCE_UNAVAILABLE', PENDING_DATASET_MESSAGE, currentCatalogVersion);
   }
@@ -105,7 +156,7 @@ async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snap
       preferences: input.preferences,
       dietaryVariety: input.dietaryVariety,
       budgetVnd: input.budgetVnd,
-      recentMealSignatures: uniqueMealSignatures([
+      recentMealSignatures: uniqueRecentFoodSignatures([
         ...(Array.isArray(input.recentMealSignatures) ? input.recentMealSignatures : []),
         ...(Array.isArray(input.excludedMealSignatures) ? input.excludedMealSignatures : []),
       ]),
@@ -141,6 +192,14 @@ async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snap
     result.metadata.environmentScope = 'development-and-test-only';
     result.metadata.allergenEvidenceMode = 'synthetic-demo';
     if (scheduledDate) result.metadata.scheduledDate = scheduledDate;
+    const usesEstimatedMass = snapshotPlanner.foods.some(food => isEstimatedBasis(food.nutrition?.basis));
+    if (usesEstimatedMass) {
+      result.metadata.nutritionMassBasis = 'low-confidence-demo-estimate';
+      result.warnings = [
+        ...(result.warnings || []),
+        { code: 'MASS_BASIS_DEMO_ESTIMATE', message: 'Khẩu phần được tính từ khối lượng thành phẩm ước tính trong công thức demo; lượng nước và quy đổi thể tích chưa được đo hoặc xác minh chuyên môn.' },
+      ];
+    }
     if (Array.isArray(input.excludedMealSignatures) && input.excludedMealSignatures.length) {
       result.metadata.excludedMealSignatures = input.excludedMealSignatures;
     }
@@ -153,6 +212,7 @@ async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snap
     result.limitations = [
       ...(result.limitations || []),
       'Thực đơn prototype được tối ưu trực tiếp từ các bản ghi đủ 6 dưỡng chất cốt lõi trong snapshot cục bộ (chỉ bật trong môi trường phát triển/kiểm thử).',
+      'Khối lượng thành phẩm dùng làm mẫu số là ước tính demo từ bản nháp công thức, nước nấu và quy đổi thể tích; sai khác với khối lượng món thực tế có thể xảy ra.',
       'Lọc dị ứng dùng fixture tổng hợp để minh họa luồng phần mềm; không dựa trên nhãn, hồ sơ nhà sản xuất, xét nghiệm hoặc thẩm định y tế, và không xác nhận an toàn khi ăn.',
       'Hướng dẫn nấu là bản nháp; giá nhóm chỉ dùng cho ngân sách minh họa trong môi trường phát triển/kiểm thử, không phải báo giá cửa hàng.',
     ];
