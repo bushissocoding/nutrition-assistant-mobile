@@ -1,7 +1,7 @@
 'use strict';
 
 const MONTHLY_BUDGET_MIN_VND = 100000;
-const MONTHLY_BUDGET_MAX_VND = 280000000;
+const MAX_SPECIAL_DIETS = 1;
 const BUDGET_PRESETS_VND = Object.freeze([3000000, 5000000, 8000000, 10000000]);
 
 const SPECIAL_DIETS = Object.freeze([
@@ -170,7 +170,7 @@ function evaluatePlanPersonalization(meals, { specialDiets = [], avoidedIngredie
 
 function isValidMonthlyBudget(value) {
   if (value === null) return true;
-  return Number.isSafeInteger(value) && value >= MONTHLY_BUDGET_MIN_VND && value <= MONTHLY_BUDGET_MAX_VND;
+  return Number.isSafeInteger(value) && value >= MONTHLY_BUDGET_MIN_VND;
 }
 
 module.exports = {
@@ -179,7 +179,7 @@ module.exports = {
   AVOIDED_INGREDIENT_IDS,
   AVOIDED_INGREDIENT_SET,
   BUDGET_PRESETS_VND,
-  MONTHLY_BUDGET_MAX_VND,
+  MAX_SPECIAL_DIETS,
   MONTHLY_BUDGET_MIN_VND,
   SPECIAL_DIETS,
   SPECIAL_DIET_BY_ID,

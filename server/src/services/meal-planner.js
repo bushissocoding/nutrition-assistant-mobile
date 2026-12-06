@@ -1,6 +1,7 @@
 const {
   AVOIDED_INGREDIENT_BY_ID,
   AVOIDED_INGREDIENT_SET,
+  MAX_SPECIAL_DIETS,
   SPECIAL_DIET_BY_ID,
   SPECIAL_DIET_SET,
   evaluatePlanPersonalization,
@@ -185,8 +186,8 @@ function validateMealPlanRequest(input, { foods } = {}) {
   if (input.specialDiets !== undefined) {
     if (!Array.isArray(input.specialDiets)) {
       issues.push({ path: 'specialDiets', code: 'INVALID_TYPE', message: 'Chế độ ăn đặc biệt phải là danh sách chuỗi.' });
-    } else if (input.specialDiets.length > SPECIAL_DIET_SET.size) {
-      issues.push({ path: 'specialDiets', code: 'TOO_MANY_ITEMS', message: `Không vượt quá ${SPECIAL_DIET_SET.size} chế độ ăn.` });
+    } else if (input.specialDiets.length > MAX_SPECIAL_DIETS) {
+      issues.push({ path: 'specialDiets', code: 'TOO_MANY_ITEMS', message: `Chỉ được chọn tối đa ${MAX_SPECIAL_DIETS} chế độ ăn.` });
     } else {
       input.specialDiets.forEach((item, index) => {
         if (typeof item !== 'string' || !SPECIAL_DIET_SET.has(item)) {

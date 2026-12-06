@@ -357,14 +357,14 @@ test('forwards saved special diets and avoided ingredients when creating a meal 
     preferences: {
       dietaryVariety: 'varied',
       monthlyBudgetVnd: null,
-      specialDiets: ['dairy_free', 'vegetarian'],
+      specialDiets: ['vegetarian'],
       avoidedIngredients: ['beef', 'mushroom'],
     },
   });
   api.createMyMealPlan.mockResolvedValue(persistedPlan);
   const screen = render(<MealPlanScreen profile={profile} />);
 
-  await waitFor(() => expect(screen.getByText(/Dairy Free, Vegetarian/)).toBeTruthy());
+  await waitFor(() => expect(screen.getByText(/Vegetarian/)).toBeTruthy());
   expect(screen.getByText(/Tránh: Thịt bò, Nấm/)).toBeTruthy();
   await pressButton(screen, 'Tạo và lưu thực đơn');
 
@@ -372,7 +372,7 @@ test('forwards saved special diets and avoided ingredients when creating a meal 
     {
       contractVersion: 1,
       dietaryVariety: 'varied',
-      specialDiets: ['dairy_free', 'vegetarian'],
+      specialDiets: ['vegetarian'],
       avoidedIngredients: ['beef', 'mushroom'],
     },
     expect.any(String),

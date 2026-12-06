@@ -3,7 +3,7 @@
 const express = require('express');
 const {
   AVOIDED_INGREDIENT_SET,
-  MONTHLY_BUDGET_MAX_VND,
+  MAX_SPECIAL_DIETS,
   MONTHLY_BUDGET_MIN_VND,
   SPECIAL_DIET_SET,
   isValidMonthlyBudget,
@@ -16,9 +16,9 @@ const FOOD_PREFERENCES = new Set(['vegetarian', 'low_sugar', 'low_salt', 'mild',
 const KEYS = ['dietaryVariety', 'foodPreferences', 'allergyReminder', 'trackConfirmedTargets'];
 const OPTIONAL_KEYS = ['monthlyBudgetVnd', 'specialDiets', 'avoidedIngredients'];
 
-function isValidUniqueEnumList(value, allowedSet) {
+function isValidUniqueEnumList(value, allowedSet, maxLength = allowedSet.size) {
   return Array.isArray(value)
-    && value.length <= allowedSet.size
+    && value.length <= maxLength
     && value.every(item => typeof item === 'string' && allowedSet.has(item))
     && new Set(value).size === value.length;
 }
@@ -40,7 +40,7 @@ function normalizePersonalization(body) {
     || typeof body.allergyReminder !== 'boolean'
     || typeof body.trackConfirmedTargets !== 'boolean'
     || (hasMonthlyBudget && !isValidMonthlyBudget(body.monthlyBudgetVnd))
-    || (hasSpecialDiets && !isValidUniqueEnumList(body.specialDiets, SPECIAL_DIET_SET))
+    || (hasSpecialDiets && !isValidUniqueEnumList(body.specialDiets, SPECIAL_DIET_SET, MAX_SPECIAL_DIETS))
     || (hasAvoidedIngredients && !isValidUniqueEnumList(body.avoidedIngredients, AVOIDED_INGREDIENT_SET))) {
     throw new PersonalizationRepositoryError('Lựa chọn cá nhân hóa không hợp lệ.', 400, 'INVALID_PERSONALIZATION');
   }
@@ -82,7 +82,7 @@ module.exports = {
   AVOIDED_INGREDIENT_SET,
   FOOD_PREFERENCES,
   KEYS,
-  MONTHLY_BUDGET_MAX_VND,
+  MAX_SPECIAL_DIETS,
   MONTHLY_BUDGET_MIN_VND,
   SPECIAL_DIET_SET,
   VARIETY_VALUES,

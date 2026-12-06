@@ -1,16 +1,17 @@
 import { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Image, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
+import ModalTransitionView from '../../shared/components/ModalTransitionView';
 import ScreenHeader from '../../shared/components/ScreenHeader';
 import TextInput from '../../shared/components/ScalableTextInput';
 import { colors, radius } from '../../theme/tokens';
 import { api } from '../../services/api';
-import { getDailyMealBudgetVnd } from '../meal-planning/meal-plan-budget.cjs';
 import {
   AVOIDED_INGREDIENTS,
   BUDGET_PRESETS_VND,
   SPECIAL_DIETS,
+  SPECIAL_DIET_BY_ID,
   isValidMonthlyBudget,
 } from '../../../../shared/domain/personalization.cjs';
 
@@ -32,6 +33,7 @@ const defaultPreferences = {
 };
 
 function copyPreferences(value) {
+  const diets = Array.isArray(value?.specialDiets) ? value.specialDiets.slice(0, 1) : [];
   return {
     dietaryVariety: value?.dietaryVariety || 'balanced',
     foodPreferences: Array.isArray(value?.foodPreferences) ? [...value.foodPreferences] : ['Vietnamese'],
@@ -40,7 +42,7 @@ function copyPreferences(value) {
     monthlyBudgetVnd: value?.monthlyBudgetVnd === null || value?.monthlyBudgetVnd === undefined || value?.monthlyBudgetVnd === ''
       ? null
       : Number(value.monthlyBudgetVnd),
-    specialDiets: Array.isArray(value?.specialDiets) ? [...value.specialDiets] : [],
+    specialDiets: diets,
     avoidedIngredients: Array.isArray(value?.avoidedIngredients) ? [...value.avoidedIngredients] : [],
   };
 }
@@ -67,6 +69,13 @@ function formatBudgetPreset(amount) {
   return `${Math.round(amount / 1000000)} triệu`;
 }
 
+function estimateDailyBudgetVnd(monthlyBudgetVnd) {
+  if (!isValidMonthlyBudget(monthlyBudgetVnd) || monthlyBudgetVnd === null) return null;
+  const now = new Date();
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  return Math.floor(monthlyBudgetVnd / daysInMonth);
+}
+
 export default function PersonalizationScreen({ onBack }) {
   const [preferences, setPreferences] = useState(defaultPreferences);
   const [savedPreferences, setSavedPreferences] = useState(defaultPreferences);
@@ -74,8 +83,10 @@ export default function PersonalizationScreen({ onBack }) {
   const [preferencesSaving, setPreferencesSaving] = useState(false);
   const [preferencesError, setPreferencesError] = useState('');
   const [preferencesNotice, setPreferencesNotice] = useState('');
+  const [leaveConfirmVisible, setLeaveConfirmVisible] = useState(false);
 
-  const specialDietSet = useMemo(() => new Set(preferences.specialDiets), [preferences.specialDiets]);
+  const selectedDietId = preferences.specialDiets[0] || null;
+  const selectedDietTitle = selectedDietId ? (SPECIAL_DIET_BY_ID[selectedDietId]?.title || selectedDietId) : null;
   const avoidedIngredientSet = useMemo(() => new Set(preferences.avoidedIngredients), [preferences.avoidedIngredients]);
 
   const preferencesDirty = useMemo(
@@ -87,7 +98,7 @@ export default function PersonalizationScreen({ onBack }) {
   const monthlyBudgetNumber = monthlyBudgetValue === null ? null : Number(monthlyBudgetValue);
   const monthlyBudgetValid = isValidMonthlyBudget(monthlyBudgetNumber);
   const dailyBudgetPreview = useMemo(
-    () => (monthlyBudgetValid && monthlyBudgetNumber !== null ? getDailyMealBudgetVnd(monthlyBudgetNumber) : null),
+    () => (monthlyBudgetValid ? estimateDailyBudgetVnd(monthlyBudgetNumber) : null),
     [monthlyBudgetValid, monthlyBudgetNumber],
   );
   const perMealBudgetPreview = dailyBudgetPreview !== null ? Math.floor(dailyBudgetPreview / 3) : null;
@@ -114,17 +125,12 @@ export default function PersonalizationScreen({ onBack }) {
 
   useEffect(() => { loadPreferences(); }, [loadPreferences]);
 
-  const toggleSpecialDiet = useCallback(dietId => {
+  const selectSpecialDiet = useCallback(dietId => {
     setPreferencesNotice('');
-    setPreferences(current => {
-      const exists = current.specialDiets.includes(dietId);
-      return {
-        ...current,
-        specialDiets: exists
-          ? current.specialDiets.filter(item => item !== dietId)
-          : [...current.specialDiets, dietId],
-      };
-    });
+    setPreferences(current => ({
+      ...current,
+      specialDiets: current.specialDiets[0] === dietId ? [] : [dietId],
+    }));
   }, []);
 
   const toggleAvoidedIngredient = useCallback(ingredientId => {
@@ -151,12 +157,12 @@ export default function PersonalizationScreen({ onBack }) {
   }, []);
 
   const handleBudgetInputChange = useCallback(text => {
-    const digits = text.replace(/\D/g, '').slice(0, 9);
+    const digits = text.replace(/\D/g, '').slice(0, 15);
     setBudgetValue(digits ? Number(digits) : null);
   }, [setBudgetValue]);
 
   const savePreferences = useCallback(async () => {
-    if (preferencesSaving || preferencesLoading || !preferencesDirty || !monthlyBudgetValid) return;
+    if (preferencesSaving || preferencesLoading || !preferencesDirty || !monthlyBudgetValid) return false;
     setPreferencesSaving(true);
     setPreferencesError('');
     setPreferencesNotice('');
@@ -167,17 +173,60 @@ export default function PersonalizationScreen({ onBack }) {
       setPreferences(next);
       setSavedPreferences(next);
       setPreferencesNotice('Lựa chọn cá nhân hóa đã được lưu vào tài khoản.');
+      return true;
     } catch (error) {
       setPreferencesError(error?.message || 'Không lưu được lựa chọn. Các thay đổi vẫn còn để bạn thử lại.');
+      return false;
     } finally {
       setPreferencesSaving(false);
     }
   }, [monthlyBudgetValid, preferences, preferencesDirty, preferencesLoading, preferencesSaving]);
 
+  const handleBackPress = useCallback(() => {
+    if (preferencesSaving) return;
+    if (preferencesDirty) {
+      setLeaveConfirmVisible(true);
+      return;
+    }
+    onBack?.();
+  }, [onBack, preferencesDirty, preferencesSaving]);
+
+  useEffect(() => {
+    if (!BackHandler?.addEventListener) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (leaveConfirmVisible) {
+        setLeaveConfirmVisible(false);
+        return true;
+      }
+      if (preferencesDirty) {
+        setLeaveConfirmVisible(true);
+        return true;
+      }
+      return false;
+    });
+    return () => subscription?.remove?.();
+  }, [leaveConfirmVisible, preferencesDirty]);
+
+  const handleDiscardAndLeave = useCallback(() => {
+    setLeaveConfirmVisible(false);
+    onBack?.();
+  }, [onBack]);
+
+  const handleSaveAndLeave = useCallback(async () => {
+    const ok = await savePreferences();
+    setLeaveConfirmVisible(false);
+    if (ok) onBack?.();
+  }, [onBack, savePreferences]);
+
   const controlsDisabled = preferencesLoading || preferencesSaving;
   const saveDisabled = !preferencesDirty || !monthlyBudgetValid || controlsDisabled;
+  const avoidedCount = preferences.avoidedIngredients.length;
+  const budgetSummaryValue = monthlyBudgetValid && monthlyBudgetNumber !== null
+    ? formatVnd(monthlyBudgetNumber)
+    : 'Không giới hạn';
 
   return (
+    <View style={styles.root}>
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.content}
@@ -185,29 +234,34 @@ export default function PersonalizationScreen({ onBack }) {
     >
       <ScreenHeader
         title="Cá nhân hóa"
-        onBack={onBack}
+        onBack={handleBackPress}
         style={styles.header}
       />
 
-      <View style={styles.heroCard}>
-        <View style={styles.heroTopRow}>
-          <View style={styles.heroIconWrap}>
-            <AppIcon name="sliders-horizontal" size={20} color={colors.primary} />
-          </View>
-          <View style={styles.flexOne}>
-            <Text style={styles.heroTitle}>Cá nhân hóa thực đơn</Text>
-            <Text style={styles.heroCopy}>
-              Các lựa chọn dưới đây sẽ trực tiếp điều chỉnh thực đơn đề xuất của bạn. Dị ứng và giới hạn sức khỏe trong hồ sơ luôn được ưu tiên tuyệt đối.
-            </Text>
-          </View>
-        </View>
-        <View style={styles.summaryRow}>
-          <SummaryPill label={`${preferences.specialDiets.length} chế độ ăn`} active={preferences.specialDiets.length > 0} />
-          <SummaryPill label={`${preferences.avoidedIngredients.length} nguyên liệu tránh`} active={preferences.avoidedIngredients.length > 0} />
-          <SummaryPill
-            label={monthlyBudgetValid && monthlyBudgetNumber !== null ? formatVnd(monthlyBudgetNumber) + '/tháng' : 'Chưa đặt ngân sách'}
-            active={monthlyBudgetValid && monthlyBudgetNumber !== null}
-          />
+      {/* Hộp tổng kết tối giản & tinh tế */}
+      <View style={styles.summaryCard}>
+        <SummaryRow
+          label="Chế độ ăn"
+          value={selectedDietTitle || 'Không chọn'}
+          highlighted={Boolean(selectedDietTitle)}
+          accent={Boolean(selectedDietTitle)}
+        />
+        <View style={styles.summaryRowDivider} />
+        <SummaryRow
+          label="Nguyên liệu tránh"
+          value={avoidedCount > 0 ? `${avoidedCount} nguyên liệu` : 'Không có'}
+          highlighted={avoidedCount > 0}
+        />
+        <View style={styles.summaryRowDivider} />
+        <SummaryRow
+          label="Ngân sách tháng"
+          value={budgetSummaryValue}
+          highlighted={monthlyBudgetValid && monthlyBudgetNumber !== null}
+        />
+        <View style={styles.summaryFooter}>
+          <Text style={styles.summaryFootnote}>
+            {'Áp dụng cho thực đơn đề xuất.\nDị ứng trong hồ sơ luôn được ưu tiên.'}
+          </Text>
         </View>
       </View>
 
@@ -228,24 +282,24 @@ export default function PersonalizationScreen({ onBack }) {
       )}
 
       <View pointerEvents={controlsDisabled ? 'none' : 'auto'} style={controlsDisabled ? styles.disabled : null}>
-        {/* Mục 1: Chế độ ăn đặc biệt */}
+        {/* Mục 1: Chế độ ăn đặc biệt (chọn 1 trong 4) */}
         <View style={styles.sectionHeaderRow}>
           <Text accessibilityRole="header" style={styles.mainSectionTitle}>Chế độ ăn đặc biệt</Text>
-          {preferences.specialDiets.length > 0 && (
+          {selectedDietTitle ? (
             <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>Đã chọn {preferences.specialDiets.length}</Text>
+              <Text style={styles.countBadgeText}>{selectedDietTitle}</Text>
             </View>
-          )}
+          ) : null}
         </View>
-        <Text style={styles.sectionSubcopy}>Chọn một hoặc nhiều chế độ ăn bạn muốn ưu tiên khi ứng dụng gợi ý thực đơn.</Text>
+        <Text style={styles.sectionSubcopy}>Chọn tối đa 1 chế độ ăn bạn muốn ưu tiên khi ứng dụng gợi ý thực đơn.</Text>
         <View style={styles.dietList}>
           {SPECIAL_DIETS.map(diet => (
             <SpecialDietCard
               key={diet.id}
               diet={diet}
               image={DIET_IMAGES[diet.id]}
-              selected={specialDietSet.has(diet.id)}
-              onToggle={toggleSpecialDiet}
+              selected={selectedDietId === diet.id}
+              onSelect={selectSpecialDiet}
             />
           ))}
         </View>
@@ -253,9 +307,9 @@ export default function PersonalizationScreen({ onBack }) {
         {/* Mục 2: Nguyên liệu cần tránh */}
         <View style={styles.sectionHeaderRow}>
           <Text accessibilityRole="header" style={styles.mainSectionTitle}>Nguyên liệu cần tránh</Text>
-          {preferences.avoidedIngredients.length > 0 && (
+          {avoidedCount > 0 && (
             <Pressable accessibilityRole="button" onPress={clearAvoidedIngredients} style={styles.clearButton}>
-              <Text style={styles.clearButtonText}>Xóa tất cả ({preferences.avoidedIngredients.length})</Text>
+              <Text style={styles.clearButtonText}>Xóa tất cả ({avoidedCount})</Text>
             </Pressable>
           )}
         </View>
@@ -279,7 +333,7 @@ export default function PersonalizationScreen({ onBack }) {
         </View>
         <View style={styles.budgetCard}>
           <Text style={styles.budgetIntro}>
-            Chọn mức ngân sách tháng mong muốn. Ứng dụng sẽ chia đều theo số ngày khi tạo thực đơn (chỉ áp dụng khi có nguồn giá đầy đủ).
+            Chọn nhanh hoặc nhập mức ngân sách tháng tùy ý. Ứng dụng sẽ chia đều theo ngày khi tạo thực đơn (chỉ áp dụng khi có nguồn giá đầy đủ).
           </Text>
           <View style={styles.presetRow}>
             {BUDGET_PRESETS_VND.map(amount => (
@@ -306,7 +360,6 @@ export default function PersonalizationScreen({ onBack }) {
               value={monthlyBudgetValue == null ? '' : String(monthlyBudgetValue)}
               onChangeText={handleBudgetInputChange}
               keyboardType="number-pad"
-              maxLength={9}
               style={styles.budgetInput}
               placeholder="Ví dụ: 5000000"
             />
@@ -315,7 +368,7 @@ export default function PersonalizationScreen({ onBack }) {
 
           {!monthlyBudgetValid ? (
             <Text accessibilityRole="alert" style={styles.budgetError}>
-              Nhập từ 100.000 đến 280.000.000 đồng hoặc để trống.
+              Nhập tối thiểu 100.000 đồng hoặc để trống.
             </Text>
           ) : dailyBudgetPreview !== null ? (
             <View style={styles.budgetPreviewBox}>
@@ -354,19 +407,98 @@ export default function PersonalizationScreen({ onBack }) {
         {preferencesSaving ? <ActivityIndicator color="white" /> : <Text style={styles.primaryText}>Lưu lựa chọn</Text>}
       </Pressable>
     </ScrollView>
+
+    <Modal
+      visible={leaveConfirmVisible}
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={() => setLeaveConfirmVisible(false)}
+    >
+      <View testID="unsaved-personalization-modal" accessibilityRole="alert" accessibilityViewIsModal style={styles.modalOverlay}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Đóng hộp thoại nhắc lưu"
+          style={styles.modalBackdrop}
+          onPress={() => setLeaveConfirmVisible(false)}
+        />
+        <ModalTransitionView visible={leaveConfirmVisible} variant="sheet" style={styles.modalSheet}>
+          <View style={styles.modalIconWrap}>
+            <AppIcon name="circle-alert" size={22} color={colors.primary} />
+          </View>
+          <Text accessibilityRole="header" style={styles.modalTitle}>Chưa lưu thay đổi</Text>
+          <Text style={styles.modalMessage}>
+            {monthlyBudgetValid
+              ? 'Bạn có thay đổi cá nhân hóa chưa được lưu. Bạn muốn lưu lại trước khi quay về không?'
+              : 'Ngân sách bạn nhập chưa hợp lệ nên chưa thể lưu. Bạn muốn ở lại chỉnh sửa hay bỏ thay đổi?'}
+          </Text>
+          <View style={styles.modalActions}>
+            {monthlyBudgetValid ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={preferencesSaving}
+                style={({ pressed }) => [styles.modalPrimaryBtn, pressed && styles.pressedFeedback]}
+                onPress={handleSaveAndLeave}
+              >
+                {preferencesSaving
+                  ? <ActivityIndicator color="white" />
+                  : <Text style={styles.modalPrimaryText}>Lưu và thoát</Text>}
+              </Pressable>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.modalPrimaryBtn, pressed && styles.pressedFeedback]}
+                onPress={() => setLeaveConfirmVisible(false)}
+              >
+                <Text style={styles.modalPrimaryText}>Ở lại chỉnh sửa</Text>
+              </Pressable>
+            )}
+            <Pressable
+              accessibilityRole="button"
+              disabled={preferencesSaving}
+              style={({ pressed }) => [styles.modalSecondaryBtn, pressed && styles.pressedFeedback]}
+              onPress={handleDiscardAndLeave}
+            >
+              <Text style={styles.modalSecondaryText}>Bỏ thay đổi</Text>
+            </Pressable>
+            {monthlyBudgetValid ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={preferencesSaving}
+                style={({ pressed }) => [styles.modalGhostBtn, pressed && styles.pressedFeedback]}
+                onPress={() => setLeaveConfirmVisible(false)}
+              >
+                <Text style={styles.modalGhostText}>Ở lại</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </ModalTransitionView>
+      </View>
+    </Modal>
+    </View>
   );
 }
 
-const SummaryPill = memo(function SummaryPill({ label, active }) {
+const SummaryRow = memo(function SummaryRow({ label, value, highlighted, accent }) {
   return (
-    <View style={[styles.summaryPill, active && styles.summaryPillActive]}>
-      <Text style={[styles.summaryPillText, active && styles.summaryPillTextActive]}>{label}</Text>
+    <View style={styles.summaryRow}>
+      <Text style={styles.summaryRowLabel}>{label}</Text>
+      <Text
+        style={[
+          styles.summaryRowValue,
+          highlighted && styles.summaryRowValueActive,
+          accent && styles.summaryRowValueAccent,
+        ]}
+      >
+        {value}
+      </Text>
     </View>
   );
 });
 
-const SpecialDietCard = memo(function SpecialDietCard({ diet, image, selected, onToggle }) {
-  const handlePress = useCallback(() => onToggle(diet.id), [diet.id, onToggle]);
+const SpecialDietCard = memo(function SpecialDietCard({ diet, image, selected, onSelect }) {
+  const handlePress = useCallback(() => onSelect(diet.id), [diet.id, onSelect]);
   return (
     <Pressable
       accessibilityRole="button"
@@ -381,15 +513,15 @@ const SpecialDietCard = memo(function SpecialDietCard({ diet, image, selected, o
       ]}
       onPress={handlePress}
     >
-      <View style={styles.dietImageFrame}>
+      <View style={[styles.dietImageFrame, selected && styles.dietImageFrameSelected]}>
         <Image source={image} style={styles.dietImage} resizeMode="cover" fadeDuration={0} />
       </View>
       <View style={styles.dietCopy}>
         <Text style={styles.dietTitle}>{diet.title}</Text>
         <Text style={styles.dietSubtitle}>{diet.subtitle}</Text>
       </View>
-      <View style={[styles.dietCheckCircle, selected && styles.dietCheckCircleSelected]}>
-        {selected ? <AppIcon name="check" size={14} color="white" /> : null}
+      <View style={[styles.dietRadioOuter, selected && styles.dietRadioOuterSelected]}>
+        {selected ? <View style={styles.dietRadioInner} /> : null}
       </View>
     </Pressable>
   );
@@ -446,56 +578,88 @@ const BudgetPresetChip = memo(function BudgetPresetChip({ label, value, selected
 });
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.surface },
+  root: { flex: 1 },
+  screen: { flex: 1, backgroundColor: '#F6F8FC' },
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 112 },
-  header: { marginBottom: 8 },
-  flexOne: { flex: 1 },
-  pressedFeedback: { opacity: 0.85 },
-  heroCard: {
-    padding: 15,
-    borderRadius: 18,
-    backgroundColor: colors.canvas,
-    borderWidth: 1,
-    borderColor: colors.selectionBorder,
-  },
-  heroTopRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  heroIconWrap: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
+  header: { marginBottom: 12 },
+  pressedFeedback: { opacity: 0.86 },
+  summaryCard: {
+    borderRadius: 20,
     backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: '#E4EAF4',
+    overflow: 'hidden',
+    shadowColor: '#0F1E3C',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 1,
+  },
+  summaryRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: colors.selectionBorder,
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
   },
-  heroTitle: { color: colors.text, fontSize: 16, fontWeight: '800' },
-  heroCopy: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 4 },
-  summaryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 12 },
-  summaryPill: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: radius.pill,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+  summaryRowLabel: {
+    color: colors.muted,
+    fontSize: 13,
+    fontWeight: '600',
   },
-  summaryPillActive: {
-    backgroundColor: colors.softBlue,
-    borderColor: colors.selectionBorder,
+  summaryRowValue: {
+    flexShrink: 1,
+    color: colors.muted,
+    fontSize: 14,
+    fontWeight: '700',
+    textAlign: 'right',
   },
-  summaryPillText: { color: colors.muted, fontSize: 12, fontWeight: '700' },
-  summaryPillTextActive: { color: colors.primaryDark },
+  summaryRowValueActive: {
+    color: colors.text,
+    fontWeight: '800',
+  },
+  summaryRowValueAccent: {
+    color: colors.primary,
+  },
+  summaryRowDivider: {
+    height: 1,
+    backgroundColor: '#EEF2F8',
+    marginHorizontal: 16,
+  },
+  summaryFooter: {
+    borderTopWidth: 1,
+    borderColor: '#EEF2F8',
+    backgroundColor: '#FAFBFD',
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+  },
+  summaryFootnote: {
+    color: colors.muted,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
   sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: 22,
-    marginBottom: 6,
+    marginTop: 24,
+    marginBottom: 4,
     gap: 8,
   },
-  mainSectionTitle: { color: colors.text, fontSize: 18, fontWeight: '800' },
-  sectionSubcopy: { color: colors.muted, fontSize: 13, lineHeight: 19, marginBottom: 12 },
+  mainSectionTitle: {
+    color: colors.text,
+    fontSize: 17,
+    fontWeight: '800',
+    letterSpacing: -0.2,
+  },
+  sectionSubcopy: {
+    color: colors.muted,
+    fontSize: 13,
+    lineHeight: 19,
+    marginBottom: 12,
+  },
   countBadge: {
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -505,74 +669,97 @@ const styles = StyleSheet.create({
   countBadgeText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
   clearButton: { paddingVertical: 4, paddingHorizontal: 8 },
   clearButtonText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
-  dietList: { gap: 12 },
+  dietList: { gap: 10 },
   dietCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
     paddingHorizontal: 14,
-    paddingVertical: 13,
+    paddingVertical: 12,
     minHeight: 84,
     borderRadius: 18,
-    backgroundColor: '#F5F7FC',
-    borderWidth: 2,
-    borderColor: 'transparent',
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: '#E4EAF4',
+    shadowColor: '#0F1E3C',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 5,
+    elevation: 1,
   },
   dietCardSelected: {
-    backgroundColor: colors.selectionTint,
+    backgroundColor: '#F2F6FF',
     borderColor: colors.primary,
   },
   dietImageFrame: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    padding: 2,
     backgroundColor: colors.surface,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: colors.border,
+    borderWidth: 1.5,
+    borderColor: '#E8EDF6',
     alignItems: 'center',
     justifyContent: 'center',
+    shadowColor: '#0F1E3C',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 4,
+    elevation: 1,
   },
-  dietImage: { width: 56, height: 56 },
+  dietImageFrameSelected: {
+    borderColor: colors.selectionBorder,
+  },
+  dietImage: { width: 54, height: 54, borderRadius: 27 },
   dietCopy: { flex: 1 },
-  dietTitle: { color: colors.text, fontSize: 17, fontWeight: '800' },
-  dietSubtitle: { color: colors.muted, fontSize: 13.5, lineHeight: 19, marginTop: 3 },
-  dietCheckCircle: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1.5,
+  dietTitle: { color: colors.text, fontSize: 16, fontWeight: '800', letterSpacing: -0.2 },
+  dietSubtitle: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 3 },
+  dietRadioOuter: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
     borderColor: colors.checkboxBorder,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dietCheckCircleSelected: {
-    backgroundColor: colors.primary,
+  dietRadioOuterSelected: {
     borderColor: colors.primary,
   },
-  ingredientWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  dietRadioInner: {
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: colors.primary,
+  },
+  ingredientWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
   ingredientPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
-    minHeight: 48,
+    gap: 8,
+    minHeight: 44,
     paddingVertical: 5,
-    paddingLeft: 6,
-    paddingRight: 16,
+    paddingLeft: 5,
+    paddingRight: 14,
     borderRadius: radius.pill,
-    backgroundColor: '#F4F7FC',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#E4EAF4',
+    shadowColor: '#0F1E3C',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.03,
+    shadowRadius: 3,
+    elevation: 1,
   },
   ingredientPillSelected: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,
   },
   ingredientBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -580,25 +767,30 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: 'rgba(255, 255, 255, 0.85)',
   },
-  ingredientEmoji: { fontSize: 18 },
-  ingredientLabel: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  ingredientEmoji: { fontSize: 17 },
+  ingredientLabel: { color: colors.text, fontSize: 13.5, fontWeight: '700' },
   ingredientLabelSelected: { color: colors.surface },
   budgetCard: {
-    padding: 15,
-    borderRadius: 18,
-    backgroundColor: colors.surfaceMuted,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  budgetIntro: { color: colors.muted, fontSize: 13, lineHeight: 19 },
-  presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
-  presetChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: radius.pill,
+    padding: 16,
+    borderRadius: 20,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#E4EAF4',
+    shadowColor: '#0F1E3C',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
+    elevation: 1,
+  },
+  budgetIntro: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
+  presetChip: {
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: radius.pill,
+    backgroundColor: '#F4F7FC',
+    borderWidth: 1,
+    borderColor: '#E4EAF4',
   },
   presetChipSelected: {
     backgroundColor: colors.primary,
@@ -606,16 +798,16 @@ const styles = StyleSheet.create({
   },
   presetChipText: { color: colors.text, fontSize: 13, fontWeight: '700' },
   presetChipTextSelected: { color: colors.surface },
-  inputLabel: { color: colors.text, fontSize: 13, fontWeight: '700', marginTop: 13, marginBottom: 6 },
+  inputLabel: { color: colors.text, fontSize: 13, fontWeight: '700', marginTop: 15, marginBottom: 7 },
   budgetInputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 48,
     borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    paddingHorizontal: 12,
+    borderColor: '#DCE4F2',
+    borderRadius: 14,
+    backgroundColor: '#FAFBFD',
+    paddingHorizontal: 13,
   },
   budgetInputErrorBorder: { borderColor: colors.warning },
   budgetInput: { flex: 1, color: colors.text, fontSize: 15, fontWeight: '700', paddingVertical: 10 },
@@ -624,10 +816,13 @@ const styles = StyleSheet.create({
   budgetPreviewBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 12,
-    padding: 12,
-    borderRadius: 12,
-    backgroundColor: colors.softBlue,
+    marginTop: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: '#F2F6FF',
+    borderWidth: 1,
+    borderColor: '#DCE7FF',
   },
   budgetPreviewItem: { flex: 1, alignItems: 'center' },
   budgetPreviewDivider: { width: 1, height: 30, backgroundColor: colors.selectionBorder },
@@ -639,23 +834,82 @@ const styles = StyleSheet.create({
     gap: 8,
     marginTop: 16,
     padding: 12,
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: colors.successSoft,
   },
   successText: { flex: 1, color: colors.success, fontSize: 13, fontWeight: '700', lineHeight: 19 },
   copy: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 5 },
   link: { color: colors.primary, fontSize: 14, fontWeight: '800', marginTop: 7 },
   primary: {
-    minHeight: 56,
+    minHeight: 54,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.pill,
-    marginTop: 18,
-    paddingHorizontal: 12,
+    marginTop: 22,
+    paddingHorizontal: 16,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 2,
   },
   primaryText: { color: 'white', fontSize: 15, fontWeight: '800' },
-  disabled: { opacity: 0.45 },
-  notice: { padding: 12, backgroundColor: '#FFF7E6', borderRadius: 10, marginTop: 10 },
+  disabled: { opacity: 0.45, shadowOpacity: 0, elevation: 0 },
+  notice: { padding: 12, backgroundColor: '#FFF7E6', borderRadius: 12, marginTop: 10 },
   loadingRow: { minHeight: 48, flexDirection: 'row', gap: 9, alignItems: 'center' },
+  modalOverlay: { flex: 1, justifyContent: 'flex-end', backgroundColor: colors.backdrop },
+  modalBackdrop: { ...StyleSheet.absoluteFillObject },
+  modalSheet: {
+    paddingHorizontal: 20,
+    paddingTop: 22,
+    paddingBottom: 28,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+  },
+  modalIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: colors.softBlue,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  modalTitle: { color: colors.text, fontSize: 19, fontWeight: '800', textAlign: 'center' },
+  modalMessage: {
+    color: colors.muted,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginTop: 8,
+    paddingHorizontal: 8,
+  },
+  modalActions: { width: '100%', gap: 10, marginTop: 20 },
+  modalPrimaryBtn: {
+    minHeight: 50,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  modalPrimaryText: { color: colors.surface, fontSize: 15, fontWeight: '800' },
+  modalSecondaryBtn: {
+    minHeight: 48,
+    borderRadius: radius.pill,
+    backgroundColor: '#F2F5FC',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+  },
+  modalSecondaryText: { color: colors.danger, fontSize: 14.5, fontWeight: '800' },
+  modalGhostBtn: {
+    minHeight: 42,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalGhostText: { color: colors.muted, fontSize: 14, fontWeight: '700' },
 });

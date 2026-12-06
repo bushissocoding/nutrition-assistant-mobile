@@ -1,13 +1,13 @@
 const express = require('express');
-const { AVOIDED_INGREDIENT_SET, SPECIAL_DIET_SET } = require('../../../shared/domain/personalization.cjs');
+const { AVOIDED_INGREDIENT_SET, MAX_SPECIAL_DIETS, SPECIAL_DIET_SET } = require('../../../shared/domain/personalization.cjs');
 const { getProfile } = require('../repositories/profile-repository');
 const { createMealPlanRepository, MealPlanRepositoryError, validIdempotencyKey } = require('../repositories/meal-plan-repository');
 const { createCurrentConsentMiddleware } = require('../middleware/current-consent');
 const { createSourcedMealPlan } = require('../services/sourced-meal-plans');
 
-function isValidUniqueList(value, allowedSet) {
+function isValidUniqueList(value, allowedSet, maxLength = allowedSet.size) {
   return Array.isArray(value)
-    && value.length <= allowedSet.size
+    && value.length <= maxLength
     && value.every(item => typeof item === 'string' && allowedSet.has(item))
     && new Set(value).size === value.length;
 }
@@ -18,7 +18,7 @@ function parsePlanInput(input) {
   if (input.contractVersion !== undefined && input.contractVersion !== 1) return null;
   if (input.preferences !== undefined && (typeof input.preferences !== 'string' || input.preferences.length > 200)) return null;
   if (input.budgetVnd !== undefined && (!Number.isSafeInteger(input.budgetVnd) || input.budgetVnd < 0 || input.budgetVnd > 10000000)) return null;
-  if (input.specialDiets !== undefined && !isValidUniqueList(input.specialDiets, SPECIAL_DIET_SET)) return null;
+  if (input.specialDiets !== undefined && !isValidUniqueList(input.specialDiets, SPECIAL_DIET_SET, MAX_SPECIAL_DIETS)) return null;
   if (input.avoidedIngredients !== undefined && !isValidUniqueList(input.avoidedIngredients, AVOIDED_INGREDIENT_SET)) return null;
   const dietaryVariety = input.dietaryVariety === undefined ? 'balanced' : input.dietaryVariety;
   if (!['simple', 'balanced', 'varied'].includes(dietaryVariety)) return null;

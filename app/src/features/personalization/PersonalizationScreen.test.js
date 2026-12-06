@@ -46,15 +46,24 @@ test('shows only the three personalization sections and save button without lega
   expect(screen.queryByText('Thêm kết quả xét nghiệm')).toBeNull();
 });
 
-test('loads and saves special diets, avoided ingredients, and monthly budget while preserving server fields', async () => {
+test('loads and saves single special diet, avoided ingredients, and uncapped monthly budget', async () => {
   const screen = render(<PersonalizationScreen onBack={jest.fn()} />);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Dairy Free' })).toBeTruthy());
 
+  // Selecting Vegan replaces Dairy Free (single-select) and shows the exact diet name in summary
   fireEvent.press(screen.getByRole('button', { name: 'Dairy Free' }));
+  expect(screen.getByRole('button', { name: 'Dairy Free' }).props.accessibilityState.selected).toBe(true);
   fireEvent.press(screen.getByRole('button', { name: 'Vegan' }));
+  expect(screen.getByRole('button', { name: 'Dairy Free' }).props.accessibilityState.selected).toBe(false);
+  expect(screen.getByRole('button', { name: 'Vegan' }).props.accessibilityState.selected).toBe(true);
+
   fireEvent.press(screen.getByRole('button', { name: 'Thịt bò' }));
   fireEvent.press(screen.getByRole('button', { name: 'Nấm' }));
-  fireEvent.changeText(screen.getByLabelText('Ngân sách tháng (đồng)'), '5200000');
+  expect(screen.getByText('2 nguyên liệu')).toBeTruthy();
+
+  // Custom monthly budget has no upper cap (e.g. 500,000,000 VND is valid)
+  fireEvent.changeText(screen.getByLabelText('Ngân sách tháng (đồng)'), '500000000');
+  expect(screen.getByRole('button', { name: 'Lưu lựa chọn' }).props.accessibilityState.disabled).toBe(false);
   fireEvent.press(screen.getByRole('button', { name: 'Lưu lựa chọn' }));
 
   await waitFor(() => expect(api.saveMyPersonalization).toHaveBeenCalledWith({
@@ -62,8 +71,8 @@ test('loads and saves special diets, avoided ingredients, and monthly budget whi
     foodPreferences: ['Vietnamese'],
     allergyReminder: true,
     trackConfirmedTargets: false,
-    monthlyBudgetVnd: 5200000,
-    specialDiets: ['dairy_free', 'vegan'],
+    monthlyBudgetVnd: 500000000,
+    specialDiets: ['vegan'],
     avoidedIngredients: ['beef', 'mushroom'],
   }));
   expect(screen.getByText('Lựa chọn cá nhân hóa đã được lưu vào tài khoản.')).toBeTruthy();
@@ -113,4 +122,51 @@ test('keeps edits visible and offers a retry after an account preference save fa
   fireEvent.press(screen.getByRole('button', { name: 'Lưu lựa chọn' }));
   await waitFor(() => expect(api.saveMyPersonalization).toHaveBeenCalledTimes(2));
   expect(screen.getByText('Lựa chọn cá nhân hóa đã được lưu vào tài khoản.')).toBeTruthy();
+});
+
+test('navigates back immediately when there are no unsaved changes', async () => {
+  const onBack = jest.fn();
+  const screen = render(<PersonalizationScreen onBack={onBack} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Dairy Free' })).toBeTruthy());
+
+  fireEvent.press(screen.getByRole('button', { name: 'Quay lại' }));
+  expect(onBack).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('unsaved-personalization-modal')).toBeNull();
+});
+
+test('prompts before leaving when there are unsaved changes and supports discard or save-and-leave', async () => {
+  const onBack = jest.fn();
+  const screen = render(<PersonalizationScreen onBack={onBack} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Dairy Free' })).toBeTruthy());
+
+  fireEvent.press(screen.getByRole('button', { name: 'Vegan' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Quay lại' }));
+
+  expect(onBack).not.toHaveBeenCalled();
+  expect(screen.getByTestId('unsaved-personalization-modal')).toBeTruthy();
+  expect(screen.getByText('Chưa lưu thay đổi')).toBeTruthy();
+
+  // Stay on screen
+  fireEvent.press(screen.getByRole('button', { name: 'Ở lại' }));
+  expect(onBack).not.toHaveBeenCalled();
+
+  // Press back again and save-and-leave
+  fireEvent.press(screen.getByRole('button', { name: 'Quay lại' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Lưu và thoát' }));
+
+  await waitFor(() => expect(api.saveMyPersonalization).toHaveBeenCalledWith(expect.objectContaining({ specialDiets: ['vegan'] })));
+  await waitFor(() => expect(onBack).toHaveBeenCalledTimes(1));
+});
+
+test('allows discarding unsaved changes from the leave confirmation modal', async () => {
+  const onBack = jest.fn();
+  const screen = render(<PersonalizationScreen onBack={onBack} />);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Dairy Free' })).toBeTruthy());
+
+  fireEvent.press(screen.getByRole('button', { name: 'Thịt bò' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Quay lại' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Bỏ thay đổi' }));
+
+  expect(api.saveMyPersonalization).not.toHaveBeenCalled();
+  expect(onBack).toHaveBeenCalledTimes(1);
 });

@@ -1,6 +1,10 @@
 alter table public.nutrition_preferences
+  drop constraint if exists nutrition_preferences_monthly_budget_vnd_check,
+  alter column monthly_budget_vnd type bigint using monthly_budget_vnd::bigint,
+  add constraint nutrition_preferences_monthly_budget_vnd_check
+    check (monthly_budget_vnd is null or monthly_budget_vnd >= 100000),
   add column if not exists special_diets text[] not null default '{}'::text[]
-    check (special_diets <@ array['dairy_free','gluten_free','vegan','vegetarian']::text[]),
+    check (cardinality(special_diets) <= 1 and special_diets <@ array['dairy_free','gluten_free','vegan','vegetarian']::text[]),
   add column if not exists avoided_ingredients text[] not null default '{}'::text[]
     check (avoided_ingredients <@ array[
       'alcohol','beef','caffeine','celery','chicken','chili','cilantro','egg',
@@ -20,7 +24,7 @@ declare
   v_food_preferences text[];
   v_special_diets text[];
   v_avoided_ingredients text[];
-  v_monthly_budget_vnd integer;
+  v_monthly_budget_vnd bigint;
   v_invalid_key_count integer;
 begin
   if v_user is null then raise exception using errcode = '28000', message = 'AUTHENTICATION_REQUIRED'; end if;
@@ -49,10 +53,10 @@ begin
     end if;
     if jsonb_typeof(p_preferences->'monthlyBudgetVnd') = 'number' then
       if (p_preferences->>'monthlyBudgetVnd')::numeric <> trunc((p_preferences->>'monthlyBudgetVnd')::numeric)
-        or (p_preferences->>'monthlyBudgetVnd')::numeric not between 100000 and 280000000 then
+        or (p_preferences->>'monthlyBudgetVnd')::numeric < 100000 then
         raise exception using errcode = '22023', message = 'INVALID_MONTHLY_BUDGET';
       end if;
-      v_monthly_budget_vnd := (p_preferences->>'monthlyBudgetVnd')::integer;
+      v_monthly_budget_vnd := (p_preferences->>'monthlyBudgetVnd')::bigint;
     end if;
   end if;
   if jsonb_array_length(p_preferences->'foodPreferences') > 6
@@ -69,7 +73,7 @@ begin
 
   if p_preferences ? 'specialDiets' then
     if jsonb_typeof(p_preferences->'specialDiets') is distinct from 'array'
-      or jsonb_array_length(p_preferences->'specialDiets') > 4
+      or jsonb_array_length(p_preferences->'specialDiets') > 1
       or exists (select 1 from jsonb_array_elements(p_preferences->'specialDiets') as choice(value)
         where jsonb_typeof(choice.value) is distinct from 'string'
           or choice.value #>> '{}' not in ('dairy_free', 'gluten_free', 'vegan', 'vegetarian')) then
