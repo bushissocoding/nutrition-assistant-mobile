@@ -82,4 +82,24 @@ test('development snapshot planner generates feasible Vietnamese plans while kee
   assert.equal(patientImpossible.status, 'infeasible');
   assert.equal(patientImpossible.infeasibility.code, 'HARD_LIMITS_UNSATISFIABLE');
   assert.deepEqual(patientImpossible.plan, []);
+
+  const veganPlan = await createSourcedMealPlan({
+    profile,
+    snapshotPlanner,
+    input: { contractVersion: 1, dietaryVariety: 'balanced', specialDiets: ['vegan'] },
+  });
+  assert.equal(veganPlan.status, 'feasible');
+  assert.deepEqual(veganPlan.constraintsApplied.specialDiets, ['vegan']);
+  assert.ok(veganPlan.plan.every(meal => /chay|xôi ngô/i.test(meal.name)));
+  assert.equal(veganPlan.warnings.some(warning => warning.code === 'SPECIAL_DIET_UNMET'), false);
+
+  const avoidedPlan = await createSourcedMealPlan({
+    profile,
+    snapshotPlanner,
+    input: { contractVersion: 1, dietaryVariety: 'balanced', avoidedIngredients: ['beef', 'shrimp', 'egg', 'mushroom'] },
+  });
+  assert.equal(avoidedPlan.status, 'feasible');
+  assert.deepEqual(avoidedPlan.constraintsApplied.avoidedIngredients, ['beef', 'shrimp', 'egg', 'mushroom']);
+  assert.equal(avoidedPlan.warnings.some(warning => warning.code === 'AVOIDED_INGREDIENT_UNMET'), false);
+  assert.ok(avoidedPlan.plan.every(meal => !/bò|tôm|ốp la|trứng|nấm/i.test(meal.name)));
 });

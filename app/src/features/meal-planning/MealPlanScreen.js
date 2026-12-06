@@ -6,6 +6,11 @@ import AppIcon from '../../shared/components/AppIcon';
 import ScreenHeader from '../../shared/components/ScreenHeader';
 import { api } from '../../services/api';
 import { getDailyMealBudgetVnd } from './meal-plan-budget.cjs';
+import {
+  AVOIDED_INGREDIENT_BY_ID,
+  SPECIAL_DIET_BY_ID,
+  evaluateMealPersonalization,
+} from '../../../../shared/domain/personalization.cjs';
 import { colors, radius, spacing } from '../../theme/tokens';
 import {
   dateInWeek,
@@ -368,6 +373,9 @@ export default function MealPlanScreen({
   const [creatingPlan, setCreatingPlan] = useState(false);
   const [suggestionError, setSuggestionError] = useState('');
   const [monthlyBudgetVnd, setMonthlyBudgetVnd] = useState(null);
+  const [dietaryVariety, setDietaryVariety] = useState('balanced');
+  const [specialDiets, setSpecialDiets] = useState([]);
+  const [avoidedIngredients, setAvoidedIngredients] = useState([]);
   const [budgetLoading, setBudgetLoading] = useState(true);
   const [budgetError, setBudgetError] = useState('');
   const [carouselOffset, setCarouselOffset] = useState(0);
@@ -431,7 +439,12 @@ export default function MealPlanScreen({
   useEffect(() => {
     let active = true;
     Promise.resolve().then(() => api.getMyPersonalization()).then(result => {
-      if (active) setMonthlyBudgetVnd(Number.isSafeInteger(result?.preferences?.monthlyBudgetVnd) ? result.preferences.monthlyBudgetVnd : null);
+      if (!active) return;
+      const prefs = result?.preferences || {};
+      setMonthlyBudgetVnd(Number.isSafeInteger(prefs.monthlyBudgetVnd) ? prefs.monthlyBudgetVnd : null);
+      setDietaryVariety(['simple', 'balanced', 'varied'].includes(prefs.dietaryVariety) ? prefs.dietaryVariety : 'balanced');
+      setSpecialDiets(Array.isArray(prefs.specialDiets) ? prefs.specialDiets : []);
+      setAvoidedIngredients(Array.isArray(prefs.avoidedIngredients) ? prefs.avoidedIngredients : []);
     }).catch(error => {
       if (active) setBudgetError(error?.message || 'Không tải được ngân sách cá nhân hóa. Thực đơn chưa áp dụng ngân sách.');
     }).finally(() => {
@@ -498,7 +511,13 @@ export default function MealPlanScreen({
   async function createAndSavePlan() {
     if (!editable || creatingPlan || budgetLoading) return;
     const targetDateKey = selectedDateKey;
-    const payload = { contractVersion: 1, dietaryVariety: 'balanced', ...(dailyBudgetVnd === null ? {} : { budgetVnd: dailyBudgetVnd }) };
+    const payload = {
+      contractVersion: 1,
+      dietaryVariety,
+      ...(dailyBudgetVnd === null ? {} : { budgetVnd: dailyBudgetVnd }),
+      ...(specialDiets.length ? { specialDiets } : {}),
+      ...(avoidedIngredients.length ? { avoidedIngredients } : {}),
+    };
     if (!createPlanIntentRef.current) {
       createPlanIntentRef.current = {
         payload,
@@ -543,9 +562,15 @@ export default function MealPlanScreen({
     const hasUnsupportedProfileConstraints = profile?.mode === 'patient'
       || Object.keys(profile?.hardLimits || {}).length > 0
       || (profile?.allergies?.length || 0) > 0;
+    const filteredSuggestions = Object.fromEntries(
+      Object.entries(SUGGESTED_MEALS_BY_SLOT).map(([slot, meals]) => [
+        slot,
+        meals.filter(meal => evaluateMealPersonalization(meal, { specialDiets, avoidedIngredients }).compatible),
+      ]),
+    );
     const result = hasUnsupportedProfileConstraints
       ? null
-      : replaceMenuItemsWithSuggestions(editDraftPlan, selectedForDeletion, excludedMeals, SUGGESTED_MEALS_BY_SLOT);
+      : replaceMenuItemsWithSuggestions(editDraftPlan, selectedForDeletion, excludedMeals, filteredSuggestions);
     if (!result) {
       setSuggestionError('Không có thực đơn phù hợp để thay thế món đã chọn. Thực đơn chưa thay đổi.');
       setDeleteDialogVisible(false);
@@ -649,6 +674,14 @@ export default function MealPlanScreen({
           <View style={styles.createPlanPanel}>
             {isSample && <Text style={styles.disclaimer}>Thực đơn đang xem chỉ là minh họa trên thiết bị; chưa được tạo hoặc lưu trên máy chủ.</Text>}
             {budgetLoading ? <Text style={styles.disclaimer}>Đang tải ngân sách cá nhân hóa…</Text> : dailyBudgetVnd !== null ? <Text style={styles.dailyBudget}>Ngân sách thực đơn mỗi ngày: ~{dailyBudgetVnd.toLocaleString('vi-VN')} đồng</Text> : null}
+            {!budgetLoading && (specialDiets.length > 0 || avoidedIngredients.length > 0) ? (
+              <Text style={styles.dailyBudget}>
+                Áp dụng cá nhân hóa:
+                {specialDiets.length > 0 ? ` ${specialDiets.map(id => SPECIAL_DIET_BY_ID[id]?.title || id).join(', ')}` : ''}
+                {specialDiets.length > 0 && avoidedIngredients.length > 0 ? ' · ' : ' '}
+                {avoidedIngredients.length > 0 ? `Tránh: ${avoidedIngredients.map(id => AVOIDED_INGREDIENT_BY_ID[id]?.label || id).join(', ')}` : ''}
+              </Text>
+            ) : null}
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="Tạo và lưu thực đơn"
