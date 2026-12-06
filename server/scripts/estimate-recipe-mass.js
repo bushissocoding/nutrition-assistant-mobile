@@ -4,8 +4,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
-const { estimateRecipeMass } = require('../src/services/recipe-mass-estimator');
+const { estimateRecipeMass, liquidDensityEstimate } = require('../src/services/recipe-mass-estimator');
 const { mapSnapshotNutrition } = require('../src/services/database-browser');
+const { normalizeIngredientName } = require('../src/services/ingredient-catalog');
 const { normalizeNutrientsToPer100gForDemo, sumSourceIngredientMass } = require('../src/services/nutrition-basis');
 const { validateNutritionEvidenceDataset } = require('../src/services/nutrition-evidence');
 
@@ -22,6 +23,13 @@ const FILES = {
 const PILOT_RECIPE_CODES = new Set(['VPF-000432', 'VPF-000013', 'VPF-000178', 'VPF-000150', 'VPF-000034']);
 const NUTRIENT_KEYS = ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'];
 const MASS_METHOD = 'recipe-ingredient-mass-with-class-specific-water-v1';
+const OCR_INGREDIENT_ALIASES = new Map([
+  ['dauiv', 'Dầu TV'],
+  ['hatnem', 'Hạt nêm'],
+  ['mchinh', 'Mì chính'],
+  ['midiinh', 'Mì chính'],
+  ['botanh', 'Bột canh'],
+]);
 
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
@@ -79,39 +87,95 @@ function preparePilotIngredients(pilot, recipe, nutritionRow) {
   });
 }
 
-function prepareImageOcrIngredients(evidence, nutritionRow) {
-  if (!Number.isFinite(evidence?.candidateInputMassGrams) || !Array.isArray(evidence.ingredientCandidates)
-    || evidence.ingredientCandidates.length === 0) return null;
+function buildIngredientNameIndex(recipeRecords) {
+  const index = new Map();
+  if (!Array.isArray(recipeRecords)) return index;
+  for (const recipe of recipeRecords) {
+    if (!Array.isArray(recipe?.ingredients)) continue;
+    for (const ingredient of recipe.ingredients) {
+      const name = typeof ingredient?.name === 'string' ? ingredient.name.trim().replace(/\s+/g, ' ') : '';
+      const key = normalizeIngredientName(name).replace(/\s/g, '');
+      if (!key || !name) continue;
+      const names = index.get(key) || new Set();
+      names.add(name);
+      index.set(key, names);
+    }
+  }
+  return index;
+}
+
+function canonicalImageIngredientName(name, ingredientNameIndex) {
+  const compactName = normalizeIngredientName(name).replace(/\s/g, '').replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, '');
+  if (OCR_INGREDIENT_ALIASES.has(compactName)) return OCR_INGREDIENT_ALIASES.get(compactName);
+  const matches = ingredientNameIndex.get(compactName);
+  return matches?.size === 1 ? [...matches][0] : name;
+}
+
+function prepareImageOcrIngredients(evidence, nutritionRow, recipeRecordsOrIndex) {
+  if (!Array.isArray(evidence?.ingredientCandidates) || evidence.ingredientCandidates.length === 0) return null;
   const summedMass = sumSourceIngredientMass(evidence.ingredientCandidates);
-  if (summedMass.status !== 'resolved' || Math.abs(summedMass.amount - evidence.candidateInputMassGrams) > 0.01) {
+  const hasCompleteMassOrVolumeRows = evidence.unparsedQuantityLines?.length === 0
+    && evidence.ingredientCandidates.every(candidate => ['mg', 'g', 'kg', 'ml', 'l'].includes(String(candidate.unit || '').toLocaleLowerCase('vi')));
+  if (summedMass.status !== 'resolved' && !hasCompleteMassOrVolumeRows) return null;
+
+  const inputMassMatches = Number.isFinite(evidence.candidateInputMassGrams)
+    && Math.abs(summedMass.amount - evidence.candidateInputMassGrams) <= 0.01;
+  const tableEnergyValues = evidence.ingredientCandidates.map(candidate => candidate.sourceEnergyKcal);
+  const hasTableEnergy = tableEnergyValues.every(value => Number.isFinite(value) && value > 0);
+  const sourceEnergy = Number(nutritionRow.total_energy);
+  const parsedEnergy = hasTableEnergy ? tableEnergyValues.reduce((total, value) => total + value, 0) : null;
+  const energyMatchRatio = hasTableEnergy && Number.isFinite(sourceEnergy) && sourceEnergy > 0
+    ? Math.abs(parsedEnergy - sourceEnergy) / sourceEnergy : null;
+  const energySupportsPartialRows = energyMatchRatio !== null && energyMatchRatio <= 0.05;
+  if (hasTableEnergy && energyMatchRatio !== null && energyMatchRatio > 0.1) return null;
+  if (Number.isFinite(evidence.candidateInputMassGrams) && !inputMassMatches) {
     throw new Error(`${nutritionRow.code}: OCR candidate total does not match its explicit ingredient lines.`);
   }
+  if (!inputMassMatches && !energySupportsPartialRows && !hasCompleteMassOrVolumeRows) return null;
+  const candidateMassGrams = evidence.ingredientCandidates.reduce((total, candidate) => {
+    const unit = String(candidate.unit || '').toLocaleLowerCase('vi');
+    const massFactor = { mg: 0.001, g: 1, kg: 1000 }[unit];
+    const volumeFactor = { ml: 1, l: 1000 }[unit];
+    if (massFactor) return total + candidate.amount * massFactor;
+    if (volumeFactor) return total + candidate.amount * volumeFactor * liquidDensityEstimate(candidate.name).gramsPerMl;
+    return total;
+  }, 0);
+  const sourceEnergyKcal = Number(nutritionRow.total_energy);
+  if (candidateMassGrams > 0 && sourceEnergyKcal > 0 && sourceEnergyKcal * 100 / candidateMassGrams > 950) return null;
   const sourceImageUrl = evidence.sourceImageUrl;
   if (typeof sourceImageUrl !== 'string' || !sourceImageUrl.startsWith('https://viendinhduong.vn/storage/app/uploads/public/')) {
     throw new Error(`${nutritionRow.code}: OCR image reference is missing or outside the registered source path.`);
   }
-  const massFactor = { mg: 0.001, g: 1, kg: 1000 };
+  const ingredientNameIndex = recipeRecordsOrIndex instanceof Map
+    ? recipeRecordsOrIndex : buildIngredientNameIndex(recipeRecordsOrIndex);
   return evidence.ingredientCandidates.map(candidate => {
     const unit = typeof candidate.unit === 'string' ? candidate.unit.toLocaleLowerCase('vi') : '';
-    const factor = massFactor[unit];
-    if (!factor || !Number.isFinite(candidate.amount) || candidate.amount <= 0) {
+    const massFactor = { mg: 0.001, g: 1, kg: 1000 }[unit];
+    const volumeFactor = { ml: 1, l: 1000 }[unit];
+    if ((!massFactor && !volumeFactor) || !Number.isFinite(candidate.amount) || candidate.amount <= 0) {
       throw new Error(`${nutritionRow.code}: OCR ingredient has unsupported mass units.`);
     }
-    const amount = Math.round((candidate.amount * factor + Number.EPSILON) * 1000) / 1000;
+    const amount = Math.round((candidate.amount * (massFactor ?? volumeFactor) + Number.EPSILON) * 1000) / 1000;
     const useSourceName = evidence.ingredientCandidates.length === 1;
     return {
-      name: useSourceName ? nutritionRow.name_vi : candidate.name,
+      name: useSourceName ? nutritionRow.name_vi : canonicalImageIngredientName(candidate.name, ingredientNameIndex),
       amount,
-      unit: 'g',
+      unit: massFactor ? 'g' : 'ml',
       role: 'source-image-ocr-ingredient-candidate',
       sourceText: candidate.sourceText,
-      ocrCandidateName: candidate.name,
+      ocrCandidateName: candidate.ocrCandidateName || candidate.name,
       sourceImageUrl,
       sourceImageSha256: evidence.sourceImageSha256,
       sourceRecordId: evidence.sourceRecordId,
       sourceRow: evidence.sourceRow,
       sourceCode: evidence.sourceCode,
       ingredientEvidenceStatus: 'ocr-candidate-awaiting-manual-review',
+      ...(Number.isFinite(candidate.sourceEnergyKcal) ? { sourceImageEnergyKcal: candidate.sourceEnergyKcal } : {}),
+      ...(typeof candidate.sourceAmountText === 'string' ? { sourceAmountText: candidate.sourceAmountText } : {}),
+      ...(Number.isFinite(candidate.amountScale) ? { sourceAmountScale: candidate.amountScale } : {}),
+      ...(typeof candidate.amountScaleReason === 'string' ? { sourceAmountScaleReason: candidate.amountScaleReason } : {}),
+      ...(candidate.unitInferred === true ? { sourceUnitInferred: true } : {}),
+      ...(typeof candidate.sourceEnergyKcalText === 'string' ? { sourceEnergyKcalText: candidate.sourceEnergyKcalText } : {}),
     };
   });
 }
@@ -164,6 +228,7 @@ function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvi
   });
   if (!evidenceValidation.valid) throw new Error(`OCR evidence must match every nutrition source row: ${evidenceValidation.errors.join(' ')}`);
   const evidenceBySourceRow = new Map(imageEvidenceDocument.records.map(record => [record.sourceRow, record]));
+  const ingredientNameIndex = buildIngredientNameIndex(recipeDocument.records);
 
   const recordsByCode = new Map();
   const recordsByRow = new Map();
@@ -175,12 +240,13 @@ function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvi
     }
     const pilot = pilotByCode.get(nutritionRow.code);
     const imageEvidence = evidenceBySourceRow.get(rowIndex + 1);
-    const imageOcrIngredients = !pilot ? prepareImageOcrIngredients(imageEvidence, nutritionRow) : null;
+    const imageOcrIngredients = !pilot ? prepareImageOcrIngredients(imageEvidence, nutritionRow, ingredientNameIndex) : null;
     const sourceType = pilot ? 'source-image-manual-transcription-plus-estimated-prepared-mass'
       : imageOcrIngredients ? 'source-image-ocr-candidate-plus-estimated-prepared-mass'
         : 'project-generated-recipe-draft-plus-estimated-prepared-mass';
     if (pilot) recipe.ingredients = preparePilotIngredients(pilot, recipe, nutritionRow);
     else if (imageOcrIngredients) recipe.ingredients = imageOcrIngredients;
+    else recipe.ingredients = recipe.ingredients.filter(ingredient => ingredient.role !== 'estimated-cooking-water');
     const estimate = estimateRecipeMass(recipe);
     recipe.ingredients = [...recipe.ingredients, ...estimate.additions];
     recipe.ingredientReviewStatus = pilot ? 'source-image-transcribed-demo-estimate'
@@ -191,7 +257,7 @@ function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvi
     recipe.ingredientUsage = pilot
       ? 'Nguyên liệu ghi nguồn ảnh được chép tay cho pilot; lượng nước nấu và khối lượng thành phẩm là ước tính demo.'
       : imageOcrIngredients
-        ? 'Tên và lượng nguyên liệu là ứng viên OCR từ ảnh nguồn, chờ rà soát thủ công; nước nấu và khối lượng thành phẩm là ước tính demo.'
+        ? `Tên và lượng nguyên liệu là ứng viên OCR từ ảnh nguồn, chờ rà soát thủ công${imageEvidence.unparsedQuantityLines?.length ? `; còn ${imageEvidence.unparsedQuantityLines.length} dòng OCR chưa ghép được` : ''}; nước nấu và khối lượng thành phẩm là ước tính demo.`
         : 'Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo.';
 
     const sourceValues = mapSnapshotNutrition(nutritionRow.nutritional_components, `sha256:source-row-${rowIndex + 1}`).values;

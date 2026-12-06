@@ -118,6 +118,11 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
     const sourceRecipeIds = [...row.recipeIds].sort((a, b) => a.localeCompare(b));
     const recipeIngredientReviewStatuses = [...new Set(row.occurrences.map(occurrence => occurrence.recipeIngredientReviewStatus))].sort();
     const hasDemoEstimate = recipeIngredientReviewStatuses.some(status => status.endsWith('demo-estimate'));
+    const hasSourceImageIngredient = row.occurrences.some(occurrence => typeof occurrence.sourceImageUrl === 'string');
+    const hasProjectRecipeIngredient = row.occurrences.some(occurrence => typeof occurrence.sourceImageUrl !== 'string');
+    const ingredientSourceId = hasSourceImageIngredient
+      ? hasProjectRecipeIngredient ? 'project-recipes-and-vietnam-nin-images' : 'vietnam-nin-lookup-images'
+      : 'project-recipe-drafts';
     const measurement = {
       group: row.category.group,
       categoryLabel: row.category.categoryLabel,
@@ -155,13 +160,15 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
       recipeOccurrences: row.occurrences.sort((a, b) => a.recipeId.localeCompare(b.recipeId)),
       recipeIngredientReviewStatuses,
       provenance: {
-        sourceId: 'project-recipe-drafts',
+        sourceId: ingredientSourceId,
         sourceFile: 'database/data/recipe/food_recipes.json',
         recipeSnapshot,
         recipeIds: sourceRecipeIds,
         linkedNutritionFoodIds: [...row.linkedNutritionFoodIds].sort((a, b) => a.localeCompare(b)),
-        license: 'CC-BY-4.0',
-        attribution: 'Nutrition Assistant dataset contributor, recipe drafts in database/data/recipe/food_recipes.json, CC BY 4.0.',
+        license: hasSourceImageIngredient ? null : 'CC-BY-4.0',
+        attribution: hasSourceImageIngredient
+          ? `Ứng viên nguyên liệu từ ảnh tra cứu Viện Dinh dưỡng${hasProjectRecipeIngredient ? ' cùng bản nháp công thức của Nutrition Assistant' : ''}; từng dòng giữ URL/ảnh băm nguồn. Chỉ sử dụng trong demo đồ án theo phạm vi đã cho phép.`
+          : 'Nutrition Assistant dataset contributor, recipe drafts in database/data/recipe/food_recipes.json, CC BY 4.0.',
         method: 'Deduplicated by normalized ingredient name; recipe quantities retain their source-image or project-demo-estimate status. Metric conversions stay within the same dimension; explicitly estimated cooking water is kept as a separate volume ingredient.',
         reuseScope: 'development-and-test-only',
         reviewStatus: requiresOcrReview ? 'source-image-ocr-candidate-needs-review'
@@ -177,11 +184,10 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
   return {
     schemaVersion: 1,
     source: {
-      id: 'project-recipe-drafts',
+      id: 'project-recipe-and-image-ingredients',
       file: 'database/data/recipe/food_recipes.json',
       snapshot: recipeSnapshot,
-      license: 'CC-BY-4.0',
-      attribution: 'Nutrition Assistant dataset contributor, recipe drafts in database/data/recipe/food_recipes.json, CC BY 4.0.',
+      attribution: 'Tổng hợp bản nháp công thức CC BY 4.0 và ứng viên OCR từ ảnh tra cứu Viện Dinh dưỡng; từng mục lưu phạm vi tái sử dụng và liên kết nguồn phù hợp.',
     },
     counts: {
       sourceRecipes: records.length,

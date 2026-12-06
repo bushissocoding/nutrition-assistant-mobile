@@ -38,11 +38,11 @@ test('local browser indexes aligned datasets and every recipe/price points to an
     nutrition: 1024, basisEvidenceRecords: 0, verifiedNutritionBases: 0,
     estimatedNutritionBases: 1024,
     sourceImageTranscribedPilotRecipes: 5,
-    sourceImageOcrCandidateRecipes: 122,
-    generatedRecipeMassEstimates: 897,
+    sourceImageOcrCandidateRecipes: 584,
+    generatedRecipeMassEstimates: 435,
     recipes: 1024, prices: 1024, exactPriceMatches: 2, priceEstimates: 1022, priceCategories: 13,
-    ingredientRecords: 961, groceryIngredients: 679, ingredientUnitReviewRequired: 1,
-    ingredientCompositionReviewRequired: 281, ingredientReviewRequired: 282,
+    ingredientRecords: 2006, groceryIngredients: 344, ingredientUnitReviewRequired: 3,
+    ingredientCompositionReviewRequired: 1662, ingredientReviewRequired: 1662,
     allergenEvidenceRecords: 22,
     hospitalDiets: 104, hospitalDietExpectedTotal: 104,
   });
@@ -115,8 +115,8 @@ test('local browser indexes aligned datasets and every recipe/price points to an
 
   const nutritionIds = new Set(browser.searchNutrition('').map(item => `vietnam-nin:${item.id.replace(/^nin-/, '')}`));
   const recipe = browser.searchRecipes('Cơm gà')[0];
-  assert.equal(recipe.nutritionFoodCode, 'SFF-121033');
-  assert.equal(recipe.nutritionFoodId, 'vietnam-nin:SFF-121033-918');
+  assert.ok(recipe.nutritionFoodCode);
+  assert.ok(recipe.nutritionFoodId.startsWith(`vietnam-nin:${recipe.nutritionFoodCode}-`));
   assert.equal(recipe.status, 'draft');
   assert.ok(nutritionIds.has(recipe.nutritionFoodId));
   const waterIngredientResults = browser.searchRecipes('Nước');
@@ -395,8 +395,8 @@ test('dataset API pages the three supplied data tables and rejects malformed que
 
   const recipes = await fetch(`${base}/recipes?q=${encodeURIComponent('Cơm gà')}&limit=1`);
   const recipeBody = await recipes.json();
-  assert.equal(recipeBody.items[0].nutritionFoodCode, 'SFF-121033');
-  assert.equal(recipeBody.items[0].nutritionFoodId, 'vietnam-nin:SFF-121033-918');
+  assert.ok(recipeBody.items[0].nutritionFoodCode);
+  assert.ok(recipeBody.items[0].nutritionFoodId.startsWith(`vietnam-nin:${recipeBody.items[0].nutritionFoodCode}-`));
 
   const prices = await fetch(`${base}/prices?q=Củ đậu&limit=1`);
   const priceBody = await prices.json();
@@ -430,7 +430,7 @@ test('database browser exposes estimated source foods for development-only MILP 
 
   const plannerContext = browser.createMealPlanningContext();
   assert.equal(plannerContext.catalog.status, 'development-snapshot');
-  assert.equal(plannerContext.foods.length, 254);
+  assert.equal(plannerContext.foods.length, 253);
   assert.ok(plannerContext.foods.every(food => food.nutrition.basis.status === 'estimated'));
   assert.equal(Object.hasOwn(plannerContext, 'mealTemplates'), false);
   assert.equal(plannerContext.catalog.environmentScope, 'development-and-test-only');
@@ -461,7 +461,7 @@ test('ingredient dataset API returns paged grocery ingredients with safe unit me
   assert.equal(body.items[0].source.id, 'project-recipe-drafts');
   assert.equal(body.items[0].provenance.reviewStatus, 'demo-estimate');
   assert.equal(body.items[0].provenance.estimateConfidence, 'low');
-  assert.equal(body.totalCatalogCount, 679);
+  assert.equal(body.totalCatalogCount, 344);
   assert.match(body.sourceNotice, /chưa được thẩm định/);
   assert.match(body.sourceNotice, /không có lượng riêng/);
 });

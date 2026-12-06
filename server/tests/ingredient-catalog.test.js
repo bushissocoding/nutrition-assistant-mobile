@@ -74,6 +74,26 @@ test('keeps OCR candidate ingredients out of shopping until their names are manu
   assert.equal(ingredient.recipeOccurrences[0].ingredientEvidenceStatus, 'ocr-candidate-awaiting-manual-review');
 });
 
+test('attributes image-derived ingredients to their source and keeps the demo-use scope', () => {
+  const catalog = buildIngredientCatalog({
+    records: [recipe('recipe-image', [{
+      name: 'Gạo tẻ', amount: 80, unit: 'g',
+      sourceImageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/rice.webp',
+      sourceImageSha256: 'a'.repeat(64), sourceRow: 4, sourceCode: 'SYN-4',
+      ingredientEvidenceStatus: 'ocr-candidate-awaiting-manual-review',
+    }], 'source-image-ocr-demo-estimate')],
+    recipeSnapshot: 'sha256:image-recipes-v1',
+  });
+  const ingredient = catalog.records[0];
+
+  assert.equal(catalog.source.id, 'project-recipe-and-image-ingredients');
+  assert.equal(ingredient.provenance.sourceId, 'vietnam-nin-lookup-images');
+  assert.equal(ingredient.provenance.license, null);
+  assert.equal(ingredient.provenance.reuseScope, 'development-and-test-only');
+  assert.match(ingredient.provenance.attribution, /Viện Dinh dưỡng/);
+  assert.equal(ingredient.recipeOccurrences[0].sourceImageUrl, 'https://viendinhduong.vn/storage/app/uploads/public/rice.webp');
+});
+
 test('does not make an ingredient grocery-selectable when recipe drafts disagree on mass versus volume', () => {
   const catalog = buildIngredientCatalog({
     records: [

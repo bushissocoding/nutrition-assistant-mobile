@@ -4,6 +4,7 @@ const { validateRecipeBasisEvidenceRecord } = require('./nutrition-basis');
 const SOURCE_HOST = 'viendinhduong.vn';
 const EXPLICIT_UNITS = ['kg', 'mg', 'ml', 'g', 'l', 'quả', 'cái', 'tô', 'bát', 'muỗng', 'thìa', 'nắm', 'lon', 'viên', 'chén', 'bịch'];
 const INGREDIENT_LINE_PATTERN = new RegExp(`^\\s*(?:[-•–—*=]\\s*)?(?<name>.+?)\\s*(?::|：)?\\s*(?<amount>\\d+(?:[.,]\\d+)?)\\s*(?<unit>${EXPLICIT_UNITS.join('|')})[.,;]?\\s*$`, 'iu');
+const UNIT_INFERRED_GRAM_LINE_PATTERN = /^\s*(?<marker>[-•–—*=]\s*)?(?<name>.+?)(?<separator>\s*(?::|：|;)\s*|\s+)(?<amount>\d+(?:[.,]\d+)?)\s*$/iu;
 const NUTRIENT_LABELS = new Set([
   'nang luong', 'energy', 'protein', 'chat dam', 'dam', 'carbohydrate', 'glucid', 'chat bot duong',
   'fat', 'lipid', 'lipid', 'chat beo', 'fiber', 'xo', 'sodium', 'natri', 'calcium', 'canxi',
@@ -24,10 +25,128 @@ function isNutrientLabel(value) {
   return [...NUTRIENT_LABELS].some(label => normalized === label || normalized.startsWith(`${label} `));
 }
 
+function isIngredientSectionLabel(value) {
+  return /^thanh phan(?: (?:mon an|dia))?$/u.test(normalizeSearchLabel(value));
+}
+
+function normalizeOcrIngredientLabel(value) {
+  const originalName = String(value || '').trim().replace(/[:：,;]+$/g, '').replace(/\s+/g, ' ');
+  const name = originalName.replace(/^8(?=[\p{L}])/u, 'Đ').replace(/^5(?=[\p{L}])/u, 'S');
+  return { name, ...(name !== originalName ? { ocrCandidateName: originalName.normalize('NFC') } : {}) };
+}
+
+function hasGramWeightColumn(lines) {
+  const normalized = normalizeSearchLabel(lines.map(line => typeof line === 'string' ? line : String(line?.text || '')).join(' '));
+  return /(?:trong\s*luong|trongluong|khoi\s*luong)\s*(?:g|gam)(?:\s|$)/u.test(normalized);
+}
+
+function hasIngredientSection(lines) {
+  const normalized = normalizeSearchLabel(lines.map(line => typeof line === 'string' ? line : String(line?.text || '')).join(' '));
+  return /\bthanh phan\b/u.test(normalized);
+}
+
+function parseUnitInferredGramLine(text, line) {
+  const match = UNIT_INFERRED_GRAM_LINE_PATTERN.exec(text);
+  if (!match || (!match.groups.marker && !/[:：;]/u.test(match.groups.separator))) return null;
+  const originalName = match.groups.name.trim().replace(/[:：,;]+$/g, '').replace(/\s+/g, ' ');
+  const { name: normalizedName, ocrCandidateName } = normalizeOcrIngredientLabel(originalName);
+  if (!normalizedName || isNutrientLabel(normalizedName) || isIngredientSectionLabel(normalizedName)
+    || /\d/u.test(normalizedName) || !/[\p{L}\p{M}]{2}/u.test(normalizedName)) return null;
+  const sourceAmountText = match.groups.amount;
+  const rawAmount = Number(sourceAmountText.replace(',', '.'));
+  const amountScale = /[.,]/u.test(sourceAmountText) ? 1 : 0.1;
+  const amount = rawAmount * amountScale;
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  return {
+    name: normalizedName.normalize('NFC'),
+    ...(ocrCandidateName ? { ocrCandidateName } : {}),
+    amount,
+    unit: 'g',
+    sourceText: text,
+    sourceAmountText,
+    amountScale,
+    unitInferred: true,
+    amountScaleReason: amountScale === 0.1
+      ? 'implicit-gram-and-one-decimal-restoration-from-source-ingredient-section'
+      : 'implicit-gram-unit-from-source-ingredient-section',
+    confidence: typeof line === 'object' && Number.isFinite(line.confidence) ? line.confidence : null,
+    reviewStatus: 'needs-manual-review',
+  };
+}
+
+function parseGramTableCandidates(text, line) {
+  const numbers = [...text.matchAll(/(?<![\p{L}\p{N}])\d+(?:[.,]\d+)?/gu)];
+  const candidates = [];
+  let cursor = 0;
+  for (let index = 0; index + 1 < numbers.length;) {
+    const firstNumber = numbers[index];
+    const secondNumber = numbers[index + 1];
+    const betweenValues = text.slice(firstNumber.index + firstNumber[0].length, secondNumber.index);
+    const rawName = text.slice(cursor, firstNumber.index);
+    const rawIngredientName = rawName.replace(/^[\s~_=|•–—*.,;:]+/u, '').trim().replace(/[:：,;]+$/g, '').replace(/\s+/g, ' ');
+    const { name, ocrCandidateName } = normalizeOcrIngredientLabel(rawIngredientName);
+    if (!/^\s*(?:g|gam)?\s*$/iu.test(betweenValues) || name.length < 2
+      || !/[\p{L}\p{M}]/u.test(name) || /\d/u.test(name) || isNutrientLabel(name)) {
+      cursor = firstNumber.index + firstNumber[0].length;
+      index += 1;
+      continue;
+    }
+
+    const amountHasExplicitUnit = /^\s*g\s*$/iu.test(betweenValues);
+    const amountHasDecimal = /[.,]/u.test(firstNumber[0]);
+    const energyHasDecimal = /[.,]/u.test(secondNumber[0]);
+    const rawAmount = Number(firstNumber[0].replace(',', '.'));
+    const rawEnergy = Number(secondNumber[0].replace(',', '.'));
+    let amountScale = amountHasExplicitUnit || amountHasDecimal ? 1 : 0.1;
+    let amount = rawAmount * amountScale;
+    const sourceEnergyKcal = energyHasDecimal ? rawEnergy : rawEnergy / 10;
+    const initialEnergyDensity = sourceEnergyKcal * 100 / amount;
+    const amountScaleReason = amountScale === 0.1 && initialEnergyDensity > 900
+      ? 'one-decimal-restoration-checked-against-energy-density' : null;
+    if (amountScaleReason) {
+      amount *= 10;
+      amountScale = 1;
+    }
+    if (Number.isFinite(amount) && amount > 0 && Number.isFinite(sourceEnergyKcal) && sourceEnergyKcal > 0) {
+      candidates.push({
+        name: name.normalize('NFC'),
+        ...(ocrCandidateName ? { ocrCandidateName } : {}),
+        amount,
+        unit: 'g',
+        sourceAmountText: firstNumber[0],
+        sourceEnergyKcal,
+        sourceEnergyKcalText: secondNumber[0],
+        amountScale,
+        ...(amountScaleReason ? { amountScaleReason } : {}),
+        sourceText: text.slice(cursor, secondNumber.index + secondNumber[0].length).trim(),
+        confidence: typeof line === 'object' && Number.isFinite(line.confidence) ? line.confidence : null,
+        reviewStatus: 'needs-manual-review',
+      });
+      cursor = secondNumber.index + secondNumber[0].length;
+      index += 2;
+    } else {
+      cursor = firstNumber.index + firstNumber[0].length;
+      index += 1;
+    }
+  }
+  return candidates;
+}
+
+function isPotentialGramTableRow(text) {
+  const amount = /(?<![\p{L}\p{N}])\d+(?:[.,]\d+)?/u.exec(text);
+  if (!amount) return false;
+  const name = text.slice(0, amount.index).replace(/^[\s~_=|•–—*-]+/u, '').trim();
+  const trailing = text.slice(amount.index + amount[0].length).trim();
+  return name.length >= 3 && /[\p{L}\p{M}]{2}/u.test(name) && !/\d/u.test(name)
+    && (!trailing || /^(?:g|gam)$/iu.test(trailing));
+}
+
 function proposeIngredientCandidates(ocrLines) {
   const candidates = [];
   const unparsedQuantityLines = [];
   const lines = Array.isArray(ocrLines) ? ocrLines : typeof ocrLines === 'string' ? ocrLines.split(/\r?\n/) : [];
+  const hasGramWeight = hasGramWeightColumn(lines);
+  const hasIngredients = hasIngredientSection(lines);
   for (const line of lines) {
     const lineText = typeof line === 'string' ? line : String(line?.text || '');
     const segments = lineText.split(/\s+(?=[-•–—*=~]\s*[\p{L}])/u).map(value => value.trim()).filter(Boolean);
@@ -38,8 +157,9 @@ function proposeIngredientCandidates(ocrLines) {
       || /^\d+\s*[.,]?\s*[^\p{L}\p{N}]*$/u.test(text)) continue;
     const match = INGREDIENT_LINE_PATTERN.exec(text);
     if (match) {
-      const name = match.groups.name.trim().replace(/[:：,;]+$/g, '').replace(/\s+/g, ' ');
-      if (!name || isNutrientLabel(name)) continue;
+      const originalName = match.groups.name.trim().replace(/[:：,;]+$/g, '').replace(/\s+/g, ' ');
+      const { name, ocrCandidateName } = normalizeOcrIngredientLabel(originalName);
+      if (!name || isNutrientLabel(name) || isIngredientSectionLabel(name)) continue;
       if (/\d/u.test(name)) {
         unparsedQuantityLines.push({ text: sourceText, reason: 'quantity-or-unit-not-parsed' });
         continue;
@@ -51,12 +171,25 @@ function proposeIngredientCandidates(ocrLines) {
       }
       candidates.push({
         name: name.normalize('NFC'),
+        ...(ocrCandidateName ? { ocrCandidateName } : {}),
         amount,
         unit: match.groups.unit.toLocaleLowerCase('vi'),
         sourceText,
         confidence: typeof line === 'object' && Number.isFinite(line.confidence) ? line.confidence : null,
         reviewStatus: 'needs-manual-review',
       });
+    } else if (hasGramWeight) {
+      const tableCandidates = parseGramTableCandidates(text, line);
+      if (tableCandidates.length) candidates.push(...tableCandidates);
+      else if (isPotentialGramTableRow(text) && !isNutrientLabel(text.split(/[:：]/, 1)[0])) {
+        unparsedQuantityLines.push({ text: sourceText, reason: 'quantity-or-unit-not-parsed' });
+      }
+    } else if (hasIngredients || /^\s*[-•–—*=]/u.test(text)) {
+      const inferredGramCandidate = parseUnitInferredGramLine(text, line);
+      if (inferredGramCandidate) candidates.push(inferredGramCandidate);
+      else if (/\d/.test(text) && !isNutrientLabel(text.split(/[:：]/, 1)[0])) {
+        unparsedQuantityLines.push({ text: sourceText, reason: 'quantity-or-unit-not-parsed' });
+      }
     } else if (/\d/.test(text) && !isNutrientLabel(text.split(/[:：]/, 1)[0])) {
       unparsedQuantityLines.push({ text: sourceText, reason: 'quantity-or-unit-not-parsed' });
     }

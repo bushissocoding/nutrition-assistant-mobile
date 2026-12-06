@@ -415,11 +415,11 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
   }));
   const ingredientSource = createSource(
     'project-ingredient-catalog',
-    'Danh mục nguyên liệu tổng hợp từ bản nháp công thức dự án',
+    'Danh mục nguyên liệu từ bản nháp công thức và ứng viên OCR ảnh nguồn',
     null,
     sha256(ingredientBytes),
     'database/data/ingredients/ingredients.json',
-    'Tên và đơn vị được tổng hợp từ bản nháp công thức CC BY 4.0; khối lượng được gắn nhãn nguồn ảnh chép tay hoặc ước tính demo, không phải dữ liệu đã xác minh.'
+    'Tên và đơn vị gồm bản nháp công thức dự án cùng ứng viên OCR có lưu ảnh, văn bản và dòng nguồn; khối lượng được gắn nhãn chép tay/OCR hoặc ước tính demo, chưa được rà soát độc lập.'
   );
   const allergenSource = createSource(
     'project-synthetic-allergen-fixture',
@@ -808,7 +808,9 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       measurement: record.measurement,
       attribution: record.provenance.attribution,
       license: record.provenance.license,
-      label: 'Bản nháp công thức dự án · đơn vị tham khảo',
+      label: record.provenance.sourceId.includes('vietnam-nin-images')
+        ? 'Ứng viên nguyên liệu từ ảnh nguồn · cần rà soát'
+        : 'Bản nháp công thức dự án · đơn vị tham khảo',
     },
     catalogVersion: index.version,
   }));

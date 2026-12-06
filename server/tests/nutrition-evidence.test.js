@@ -81,6 +81,118 @@ test('parses the OCR text fallback and filters energy-only OCR lines', () => {
   assert.deepEqual(result.unparsedQuantityLines, []);
 });
 
+test('keeps unitless amounts review-only and restores the source section one-decimal gram convention', () => {
+  const result = proposeIngredientCandidates([
+    'Thành phần/đĩa',
+    '- Táo tây: 800',
+    '- Quýt: 1380',
+    'Năng lượng: 52 kcal',
+  ]);
+
+  assert.deepEqual(result.candidates.map(({ name, amount, unit, sourceAmountText, amountScale, unitInferred }) => ({
+    name, amount, unit, sourceAmountText, amountScale, unitInferred,
+  })), [
+    { name: 'Táo tây', amount: 80, unit: 'g', sourceAmountText: '800', amountScale: 0.1, unitInferred: true },
+    { name: 'Quýt', amount: 138, unit: 'g', sourceAmountText: '1380', amountScale: 0.1, unitInferred: true },
+  ]);
+  assert.equal(result.candidates[0].amountScaleReason, 'implicit-gram-and-one-decimal-restoration-from-source-ingredient-section');
+  assert.deepEqual(result.unparsedQuantityLines, []);
+});
+
+test('does not mistake a section heading and serving count for an ingredient line', () => {
+  const result = proposeIngredientCandidates(['Thành phần/ đĩa 1 quả', '- Trứng gà ta: 40g']);
+
+  assert.deepEqual(result.candidates.map(({ name, amount, unit }) => ({ name, amount, unit })), [
+    { name: 'Trứng gà ta', amount: 40, unit: 'g' },
+  ]);
+  assert.deepEqual(result.unparsedQuantityLines, []);
+});
+
+test('parses common source-section punctuation and corrects an OCR-confused leading digit', () => {
+  const result = proposeIngredientCandidates([
+    'Thành phần',
+    '=8u đủ: 80g',
+    'Dưa vàng; 800',
+    '- Bưởi 800',
+  ]);
+
+  assert.deepEqual(result.candidates.map(({ name, ocrCandidateName, amount, unit }) => ({
+    name, ocrCandidateName, amount, unit,
+  })), [
+    { name: 'Đu đủ', ocrCandidateName: '8u đủ', amount: 80, unit: 'g' },
+    { name: 'Dưa vàng', ocrCandidateName: undefined, amount: 80, unit: 'g' },
+    { name: 'Bưởi', ocrCandidateName: undefined, amount: 80, unit: 'g' },
+  ]);
+  assert.deepEqual(result.unparsedQuantityLines, []);
+});
+
+test('parses nutrition image table rows using the gram unit from the weight column header', () => {
+  const result = proposeIngredientCandidates([
+    'Thành phần món ăn Trọnglượng(g) Năng lượng (Kcal)',
+    '7 xN: S',
+    '-         è               Càrốt x__               2 Đuđủ',
+    '* xà                                4                                :   v',
+    'Xôi trắng 243.0 558.9',
+    'Thịt ba chỉ kho tàu 93.0 168.0',
+    'Nước thịt 65.0 17.4',
+    'Cà rốt 27.0 12.0 Xôi trắng Thịt ba chỉ kho tàu',
+    'Đu đủ 77.0 28.6',
+  ]);
+
+  assert.deepEqual(result.candidates.map(({ name, amount, unit }) => ({ name, amount, unit })), [
+    { name: 'Xôi trắng', amount: 243, unit: 'g' },
+    { name: 'Thịt ba chỉ kho tàu', amount: 93, unit: 'g' },
+    { name: 'Nước thịt', amount: 65, unit: 'g' },
+    { name: 'Cà rốt', amount: 27, unit: 'g' },
+    { name: 'Đu đủ', amount: 77, unit: 'g' },
+  ]);
+  assert.deepEqual(result.unparsedQuantityLines, []);
+  assert.ok(result.candidates.every(candidate => candidate.reviewStatus === 'needs-manual-review'));
+});
+
+test('restores the one-decimal table precision lost by OCR while preserving raw text', () => {
+  const result = proposeIngredientCandidates([
+    'Thành phần món ăn Trọng lượng (g) Năng lượng (Kcal)',
+    'Bún tươi 1950 2176',
+    'Lạc rang 100 607',
+    'Thịt bò thăn xào 670 1085',
+  ]);
+
+  assert.deepEqual(result.candidates.map(({ name, amount, sourceEnergyKcal, sourceAmountText, sourceEnergyKcalText }) => ({
+    name, amount, sourceEnergyKcal, sourceAmountText, sourceEnergyKcalText,
+  })), [
+    { name: 'Bún tươi', amount: 195, sourceEnergyKcal: 217.6, sourceAmountText: '1950', sourceEnergyKcalText: '2176' },
+    { name: 'Lạc rang', amount: 10, sourceEnergyKcal: 60.7, sourceAmountText: '100', sourceEnergyKcalText: '607' },
+    { name: 'Thịt bò thăn xào', amount: 67, sourceEnergyKcal: 108.5, sourceAmountText: '670', sourceEnergyKcalText: '1085' },
+  ]);
+  assert.deepEqual(result.unparsedQuantityLines, []);
+});
+
+test('uses the table energy density to catch an omitted decimal that would make a dish physically implausible', () => {
+  const result = proposeIngredientCandidates([
+    'Thành phần món ăn Trọng lượng (g) Năng lượng (Kcal)',
+    'Thịt xiên nướng (5 cái) 150 4433',
+  ]);
+
+  assert.equal(result.candidates[0].amount, 150);
+  assert.equal(result.candidates[0].sourceEnergyKcal, 443.3);
+  assert.equal(result.candidates[0].amountScale, 1);
+  assert.equal(result.candidates[0].amountScaleReason, 'one-decimal-restoration-checked-against-energy-density');
+});
+
+test('separates adjacent ingredient rows that OCR merges into a single table line', () => {
+  const result = proposeIngredientCandidates([
+    'Trọng lượng (g) Năng lượng (Kcal)',
+    'Bún tươi 1950 2176. Lạc rang 100 607',
+  ]);
+
+  assert.deepEqual(result.candidates.map(({ name, amount, sourceEnergyKcal }) => ({ name, amount, sourceEnergyKcal })), [
+    { name: 'Bún tươi', amount: 195, sourceEnergyKcal: 217.6 },
+    { name: 'Lạc rang', amount: 10, sourceEnergyKcal: 60.7 },
+  ]);
+  assert.deepEqual(result.unparsedQuantityLines, []);
+});
+
 test('splits OCR-merged ingredient columns and keeps amount fragments without units unresolved', () => {
   const result = proposeIngredientCandidates([
     'Rau khoai lang: 1300 -Mchính: 1g',

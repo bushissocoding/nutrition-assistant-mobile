@@ -10,25 +10,27 @@ function round(value) {
 }
 
 function waterTargetForRecipe(recipe) {
+  const sourceName = String(recipe?.name || '').trim().toLocaleLowerCase('vi');
   const name = normalize(recipe?.name);
-  const method = normalize(recipe?.cookingMethod);
-  const dishType = normalize(recipe?.dishType);
+  const dryNoodleDish = /\b(?:xao|tron|kho|chien|ran|nuong|rang|cham|dam|cuon|nam bo|cha|dau mam tom)\b/.test(name);
+  const ingredients = Array.isArray(recipe?.ingredients) ? recipe.ingredients : [];
+  if (dryNoodleDish) return null;
   if (/\blau\b/.test(name)) return { amountMl: 500, reason: 'one-serving-hotpot-broth-estimate' };
   if (/^canh\b/.test(name)) return { amountMl: 300, reason: 'one-serving-vietnamese-soup-estimate' };
-  if (/\bchao\b/.test(name)) return { amountMl: 350, reason: 'one-serving-porridge-liquid-estimate' };
+  if (/\bchao\b/.test(name)) {
+    const alreadyPreparedPorridge = ingredients.some(ingredient => /\bchao\b/.test(normalize(ingredient?.name)));
+    return alreadyPreparedPorridge ? null : { amountMl: 350, reason: 'one-serving-porridge-liquid-estimate' };
+  }
   if (/\bsup\b/.test(name)) return { amountMl: 300, reason: 'one-serving-soup-liquid-estimate' };
-  const clearNoodleSoup = /\bpho\b|\bhu tieu\b|\bmi nuoc\b|\bbun (?:bo|rieu|ca|moc|thang|oc|mang|thai|hue|nuoc)\b/.test(name);
-  const likelyNoodleSoup = /\b(?:pho|bun|mien|mi|hu tieu)\b/.test(name)
-    && dishType.includes('pho bun mien')
-    && /nuoc dung|nuoc sot|an nong/.test(method)
-    && !/xao|tron|kho|chien|ran|nuong|rang/.test(name);
-  if (clearNoodleSoup || likelyNoodleSoup) return { amountMl: 350, reason: 'one-serving-noodle-broth-estimate' };
+  const noodleSoup = /(?:^|\s)(?:phở|pho)(?:\s|$)/iu.test(sourceName)
+    || /\b(?:hu tieu|mi nuoc|bun (?:bo|rieu|ca|moc|thang|oc|mang|thai|hue|ngan|mam)|mien (?:ga|luon|mang|oc))\b/.test(name);
+  if (noodleSoup) return { amountMl: 350, reason: 'one-serving-noodle-broth-estimate' };
   return null;
 }
 
 function isWaterOrBroth(name) {
   const normalized = normalize(name);
-  return /\bnuoc loc\b|\bnuoc sach\b|\bnuoc (?:dung|dung lau|dung ninh|soi)\b|nuoc hoac nuoc dung/.test(normalized);
+  return /\bnuoc\s*(?:loc|sach|dung(?:\s+(?:lau|ninh))?|soi|canh)\b|nuoc hoac nuoc dung/.test(normalized);
 }
 
 function isDryRice(name) {
@@ -54,9 +56,17 @@ function estimateRecipeMass(recipe) {
   const additions = [];
   const waterTarget = waterTargetForRecipe(recipe);
   const existingWaterMl = ingredients.reduce((total, ingredient) => {
-    if (!isWaterOrBroth(ingredient.name) || ingredient.unit?.toLocaleLowerCase('en') !== 'ml'
-      || !Number.isFinite(ingredient.amount) || ingredient.amount <= 0) return total;
-    return total + ingredient.amount;
+    if (ingredient.role === 'estimated-cooking-water') {
+      const previouslyEstimatedDishWater = Number(ingredient.estimatedDishWaterMl);
+      return total + (Number.isFinite(previouslyEstimatedDishWater) && previouslyEstimatedDishWater >= 0
+        ? previouslyEstimatedDishWater : Number(ingredient.amount) || 0);
+    }
+    if (!isWaterOrBroth(ingredient.name) || !Number.isFinite(ingredient.amount) || ingredient.amount <= 0) return total;
+    const unit = ingredient.unit?.toLocaleLowerCase('en');
+    if (unit === 'ml' || unit === 'g') return total + ingredient.amount;
+    if (unit === 'l' || unit === 'kg') return total + ingredient.amount * 1000;
+    if (unit === 'mg') return total + ingredient.amount / 1000;
+    return total;
   }, 0);
   const dryRiceGrams = ingredients.reduce((total, ingredient) => {
     if (!isDryRice(ingredient.name) || ingredient.unit?.toLocaleLowerCase('en') !== 'g'
@@ -111,6 +121,12 @@ function estimateRecipeMass(recipe) {
     if (unit === 'ml') {
       const density = liquidDensityEstimate(ingredient.name);
       liquidMassGrams += amount * density.gramsPerMl;
+      densityMethods.add(density.method);
+      continue;
+    }
+    if (unit === 'l') {
+      const density = liquidDensityEstimate(ingredient.name);
+      liquidMassGrams += amount * 1000 * density.gramsPerMl;
       densityMethods.add(density.method);
       continue;
     }
