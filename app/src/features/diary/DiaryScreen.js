@@ -6,6 +6,7 @@ import AppIcon from '../../shared/components/AppIcon';
 import TextInput from '../../shared/components/ScalableTextInput';
 import MotionPressable from '../../shared/components/MotionPressable';
 import ModalTransitionView from '../../shared/components/ModalTransitionView';
+import ScreenHeader from '../../shared/components/ScreenHeader';
 import NutritionLabelReview from './NutritionLabelReview';
 import { api } from '../../services/api';
 import { MAX_LABEL_SOURCE_BYTES, recognizeNutritionLabelImage } from '../../services/nutrition-label-ocr';
@@ -764,10 +765,12 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     const sourceAmount = selectedFood?.basis?.unit === 'g' && Number.isFinite(selectedFood.basis.amount) ? selectedFood.basis.amount : 100;
     const nutrientCards = NUTRIENTS.filter(nutrient => ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG'].includes(nutrient.key));
     return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <View style={styles.addHeader}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={addStep === 'portion' ? 'Quay lại kết quả tìm kiếm' : addStep === 'labelReview' ? 'Quay lại bước thêm món' : 'Quay lại nhật ký'} onPress={back} style={styles.backButton}><AppIcon name="chevron-left" size={22} color={colors.text} /></TouchableOpacity>
-        <Text accessibilityRole="header" style={styles.addTitle}>{addStep === 'portion' ? 'Chi tiết món ăn' : addStep === 'labelReview' ? 'Xem lại nhãn dinh dưỡng' : 'Ghi nhận bữa ăn'}</Text>
-      </View>
+      <ScreenHeader
+        title={addStep === 'portion' ? 'Chi tiết món ăn' : addStep === 'labelReview' ? 'Xem lại nhãn dinh dưỡng' : 'Ghi nhận bữa ăn'}
+        onBack={back}
+        backAccessibilityLabel={addStep === 'portion' ? 'Quay lại kết quả tìm kiếm' : addStep === 'labelReview' ? 'Quay lại bước thêm món' : 'Quay lại nhật ký'}
+        style={styles.pageHeader}
+      />
       <View style={styles.mealContext}>
         <View style={styles.contextIcon}><AppIcon name="utensils-crossed" size={18} /></View>
         <View style={styles.contextCopy}><Text style={styles.contextTitle}>Bữa {formatMealType(mealType)} <Text style={styles.contextTime}>• {time}</Text></Text><Text style={styles.contextDate}>{selectedDate} · {timeZone}</Text></View>
@@ -908,11 +911,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   }
 
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-    <View style={styles.pageHeader}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.pageBackButton} onPress={onBack}><AppIcon name="chevron-left" size={22} /></TouchableOpacity>
-      <Text accessibilityRole="header" style={styles.title}>Nhật ký bữa ăn</Text>
-      <View style={styles.pageHeaderSpace} />
-    </View>
+    <ScreenHeader title="Nhật ký bữa ăn" onBack={onBack} style={styles.pageHeader} />
     <View style={styles.dayRow}>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Chọn ngày ${formatDiaryDate(selectedDate)}`} accessibilityHint="Mở lịch để chọn ngày bất kỳ" style={styles.dayPickerButton} onPress={openDatePicker}>
         <Text style={styles.dayHeading}>{formatDiaryDate(selectedDate)}</Text>
@@ -1017,13 +1016,10 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F7F9FD' },
-  content: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 134 },
-  pageHeader: { minHeight: 53, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
-  pageBackButton: { width: 42, height: 44, justifyContent: 'center' },
-  pageHeaderSpace: { width: 42 },
-  title: { flex: 1, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' },
-  disclaimer: { backgroundColor: '#F7F9FD', color: colors.muted, paddingVertical: 7, fontSize: 11, lineHeight: 16, marginTop: 8 },
+  screen: { flex: 1, backgroundColor: colors.surface },
+  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 134 },
+  pageHeader: { marginBottom: 4 },
+  disclaimer: { backgroundColor: 'transparent', color: colors.muted, paddingVertical: 7, fontSize: 11, lineHeight: 16, marginTop: 8 },
   catalogNotice: { backgroundColor: '#FFF7E6', padding: 11, borderRadius: radius.sm, marginTop: 10 },
   catalogNoticeTitle: { color: colors.warning, fontSize: 13, lineHeight: 18, fontWeight: '800' },
   catalogNoticeText: { color: colors.warning, fontSize: 13, lineHeight: 17, marginTop: 4 },
@@ -1114,7 +1110,7 @@ const styles = StyleSheet.create({
   contextTime: { color: colors.muted, fontWeight: '500' },
   contextDate: { color: colors.muted, fontSize: 10, marginTop: 4 },
   searchRow: { flexDirection: 'row', gap: 8, alignItems: 'center', marginTop: 2 },
-  searchInput: { minHeight: 50, borderRadius: radius.pill, paddingHorizontal: 15, backgroundColor: colors.surface, color: colors.text, fontSize: 13, shadowColor: '#172236', shadowOpacity: 0.05, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  searchInput: { minHeight: 50, borderRadius: radius.pill, paddingHorizontal: 15, backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, color: colors.text, fontSize: 13 },
   searchIconButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#EEF1F6' },
   labelScanCard: { backgroundColor: colors.surface, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: '#E7EDF6', marginBottom: 8 },
   scanCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 9 },

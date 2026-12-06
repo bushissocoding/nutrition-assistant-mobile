@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import TextInput from '../../shared/components/ScalableTextInput';
 import AppIcon from '../../shared/components/AppIcon';
+import BackButton from '../../shared/components/BackButton';
 import BrandMark, { BRAND_BLUE } from './BrandMark';
 import { colors } from '../../theme/tokens';
 
@@ -77,7 +78,7 @@ export default function AuthScreen({ mode = 'login', onBack, onModeChange, onSub
   if (mode === 'forgot' || mode === 'sent' || mode === 'sms-reset') {
     return <ScrollView style={styles.recoveryScreen} contentContainerStyle={styles.recoveryContent} keyboardShouldPersistTaps="handled">
       <View style={styles.recoveryHero}>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back} onPress={mode === 'sms-reset' || mode === 'sent' ? () => onModeChange?.('login') : onBack}><AppIcon name="chevron-left" size={22} color="white" /></TouchableOpacity>
+        <BackButton tone="inverse" style={styles.back} onPress={mode === 'sms-reset' || mode === 'sent' ? () => onModeChange?.('login') : onBack} />
         <Text accessibilityRole="header" style={styles.recoveryTitle}>{mode === 'sms-reset' ? 'Xác nhận mã SMS' : mode === 'sent' ? 'Khôi phục mật khẩu' : 'Quên mật khẩu?'}</Text>
       </View>
       <View style={styles.recoveryBody}>
@@ -110,7 +111,7 @@ export default function AuthScreen({ mode = 'login', onBack, onModeChange, onSub
 
   return <ScrollView style={styles.screen} contentContainerStyle={styles.formContent} keyboardShouldPersistTaps="handled">
     <View style={styles.hero}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại" style={styles.back} onPress={onBack}><AppIcon name="chevron-left" size={22} color="white" /></TouchableOpacity>
+      <BackButton tone="inverse" style={styles.back} onPress={onBack} />
       <BrandMark size={150} color="#FFFFFF" cutout={BLUE} />
       <Text accessibilityRole="header" style={styles.title}>{registering ? 'Đăng ký miễn phí!' : resetting ? 'Tạo mật khẩu mới' : 'Đăng nhập'}</Text>
     </View>
@@ -136,9 +137,9 @@ function Field({ label, value, onChangeText, placeholder, keyboardType = 'defaul
 const styles = StyleSheet.create({
   screen: { flex: 1, width: '100%', backgroundColor: colors.surface }, formContent: { paddingBottom: 24 },
   hero: { height: 242, backgroundColor: BLUE, borderBottomLeftRadius: 30, borderBottomRightRadius: 30, alignItems: 'center', justifyContent: 'flex-end', paddingBottom: 19, marginBottom: 15 },
-  back: { position: 'absolute', left: 16, top: 28, width: 48, height: 48, borderWidth: 1, borderColor: '#FFFFFF99', borderRadius: 12, alignItems: 'center', justifyContent: 'center' }, title: { color: 'white', fontSize: 25, fontWeight: '900', marginTop: 8 },
+  back: { position: 'absolute', left: 16, top: 12 }, title: { color: 'white', fontSize: 25, fontWeight: '900', marginTop: 8 },
   field: { paddingHorizontal: 16, marginTop: 11 }, label: { color: '#202A45', fontSize: 13, fontWeight: '900', marginBottom: 5 }, inputRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', borderRadius: 13, borderWidth: 1, borderColor: '#D6DFEF', backgroundColor: 'white', paddingHorizontal: 13 }, input: { flex: 1, minWidth: 0, minHeight: 52, paddingHorizontal: 7, color: '#26314F', fontSize: 15, fontWeight: '600' }, eye: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   primary: { minHeight: 54, backgroundColor: BLUE, borderRadius: 13, alignItems: 'center', justifyContent: 'center', marginHorizontal: 16, marginTop: 19, padding: 12 }, primaryText: { color: 'white', fontWeight: '900', fontSize: 15, textAlign: 'center' }, secondaryButton: { minHeight: 46, alignItems: 'center', justifyContent: 'center' }, link: { color: BLUE, fontWeight: '900' }, switchRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }, copy: { color: '#7B879D', fontSize: 13, fontWeight: '700' }, switchButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 5 }, switchText: { color: '#7B879D', fontSize: 13, fontWeight: '900' },
   error: { color: colors.danger, fontSize: 13, marginHorizontal: 18, marginTop: 9 }, notice: { backgroundColor: '#EEF3FF', borderRadius: 12, padding: 12, marginHorizontal: 16, marginTop: 10 }, noticeText: { color: '#1747C8', fontSize: 13, lineHeight: 18, margin: 14 },
-  recoveryScreen: { flex: 1, backgroundColor: '#F1F4F9' }, recoveryContent: { paddingBottom: 24 }, recoveryHero: { height: 220, backgroundColor: BLUE, borderBottomLeftRadius: 30, borderBottomRightRadius: 30, justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 26 }, recoveryTitle: { color: 'white', fontSize: 24, fontWeight: '900' }, recoveryBody: { paddingHorizontal: 20, paddingTop: 24 }, methodCard: { minHeight: 76, justifyContent: 'center', padding: 14, borderRadius: 18, backgroundColor: 'white', borderWidth: 1, borderColor: '#E3E9F4', marginBottom: 10 }, methodSelected: { borderColor: BLUE, borderWidth: 2 }, methodTitle: { color: '#26314F', fontWeight: '900', fontSize: 14 }, methodHint: { color: '#69768C', fontSize: 12, marginTop: 5 }, note: { color: '#69768C', textAlign: 'center', fontSize: 11, lineHeight: 17, marginTop: 12 }, confirmation: { backgroundColor: 'white', borderRadius: 20, padding: 18 }, confirmationIcon: { alignSelf: "center", marginBottom: 4 }, confirmationTitle: { color: '#26314F', fontSize: 21, fontWeight: '900', marginTop: 10 }, confirmationCopy: { color: '#69768C', fontSize: 13, lineHeight: 20, marginTop: 9 },
+  recoveryScreen: { flex: 1, backgroundColor: colors.surface }, recoveryContent: { paddingBottom: 24 }, recoveryHero: { height: 220, backgroundColor: BLUE, borderBottomLeftRadius: 30, borderBottomRightRadius: 30, justifyContent: 'flex-end', alignItems: 'center', paddingBottom: 26 }, recoveryTitle: { color: 'white', fontSize: 24, fontWeight: '900' }, recoveryBody: { paddingHorizontal: 20, paddingTop: 24 }, methodCard: { minHeight: 76, justifyContent: 'center', padding: 14, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, marginBottom: 10 }, methodSelected: { borderColor: BLUE, borderWidth: 2 }, methodTitle: { color: '#26314F', fontWeight: '900', fontSize: 14 }, methodHint: { color: '#69768C', fontSize: 12, marginTop: 5 }, note: { color: '#69768C', textAlign: 'center', fontSize: 11, lineHeight: 17, marginTop: 12 }, confirmation: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 20, padding: 18 }, confirmationIcon: { alignSelf: "center", marginBottom: 4 }, confirmationTitle: { color: '#26314F', fontSize: 21, fontWeight: '900', marginTop: 10 }, confirmationCopy: { color: '#69768C', fontSize: 13, lineHeight: 20, marginTop: 9 },
 });

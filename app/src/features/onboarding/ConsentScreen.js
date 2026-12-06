@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
+import BackButton from '../../shared/components/BackButton';
 import { colors, radius } from '../../theme/tokens';
 import {
   CONSENT_CHOICES,
@@ -21,6 +22,7 @@ export default function ConsentScreen({ onContinue, onWithdraw, onBack, initialC
   }
 
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    {onBack && <View style={styles.topBar}><BackButton onPress={onBack} /></View>}
     <View style={styles.brand}>
       <AppIcon name="heart" size={32} style={styles.mark} />
       <Text accessibilityRole="header" style={styles.title}>Nutrition Advisor</Text>
@@ -60,9 +62,6 @@ export default function ConsentScreen({ onContinue, onWithdraw, onBack, initialC
       >
         <Text style={styles.buttonText}>{busy ? 'Đang lưu lựa chọn…' : 'Lưu lựa chọn và tiếp tục'}</Text>
       </TouchableOpacity>
-      {onBack && <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={onBack}>
-        <Text style={styles.secondaryText}>Quay lại</Text>
-      </TouchableOpacity>}
       {onWithdraw && <TouchableOpacity accessibilityRole="button" style={styles.withdraw} onPress={onWithdraw}>
         <Text style={styles.withdrawText}>Rút lựa chọn và yêu cầu xử lý dữ liệu</Text>
       </TouchableOpacity>}
@@ -72,7 +71,8 @@ export default function ConsentScreen({ onContinue, onWithdraw, onBack, initialC
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { padding: 16, paddingBottom: 28 },
+  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 28 },
+  topBar: { minHeight: 52, justifyContent: 'center' },
   brand: { alignItems: 'center', marginTop: 12, marginBottom: 14 },
   mark: { marginBottom: 4 },
   title: { color: colors.primary, fontSize: 25, fontWeight: '800', marginTop: 5 },

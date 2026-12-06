@@ -163,3 +163,101 @@ test('opens the blood test scanner directly from the lab section when provided',
   fireEvent.press(screen.getByRole('button', { name: 'Quét / thêm kết quả xét nghiệm máu' }));
   expect(onScanBloodTest).toHaveBeenCalledTimes(1);
 });
+
+test('renders weight-adjusted dynamic nutrients and fixed caps without showing doctor hardLimits', async () => {
+  api.searchDatasetHospitalDiets.mockResolvedValueOnce({
+    items: [{
+      code: 'BT02-X',
+      name: 'Chế độ ăn thông thường (Năng lượng: 2200- 2400 (Kcal))',
+      ageGroup: 'adult',
+      guidelines: {
+        energyKcal: { min: 2200, max: 2400, unit: 'kcal' },
+        macros: {
+          protein: { min: 66, max: 84, unit: 'g/day' },
+          carbohydrate: { min: 350, max: 440, unit: 'g/day' },
+          fat: { min: 40, max: 65, unit: 'g/day' },
+        },
+        sodiumMg: { min: null, max: 2400, unit: 'mg', comparator: '<=' },
+        fiberG: { min: 15, max: 25, unit: 'g' },
+        fluidMl: { min: 2000, max: 2500, unit: 'ml' },
+        weightBasisNote: null,
+      },
+    }],
+  });
+
+  const screen = render(
+    <MedicalRecordScreen
+      profile={{
+        mode: 'patient',
+        gender: 'male',
+        age: 30,
+        heightCm: 170,
+        weightKg: 65,
+        activityLevel: 'moderate',
+        conditionType: 'other',
+        hospitalDietCode: 'BT02-X',
+        allergies: [],
+        hardLimits: { energyKcal: { min: 1500, max: 1700 } },
+        medicalLimitsConfirmed: true,
+      }}
+    />,
+  );
+
+  expect(await screen.findByText('Chế độ ăn thông thường (Mức năng lượng cao)')).toBeTruthy();
+  expect(screen.getByText('Chỉ số dinh dưỡng tham khảo (QĐ 2879/QĐ-BYT)')).toBeTruthy();
+  expect(screen.getByText(/Phân nhóm tự động theo TDEE ước tính \(Mifflin-St Jeor\): ~2273 kcal\/ngày/)).toBeTruthy();
+  expect(screen.getByText('Chỉ số động (điều chỉnh theo cân nặng)')).toBeTruthy();
+  expect(screen.getByText('Năng lượng: 2720–2970 kcal')).toBeTruthy();
+  expect(screen.getByText('Chỉ số cố định (giữ nguyên theo QĐ 2879)')).toBeTruthy();
+  expect(screen.getByText('Natri: ≤ 2400 mg')).toBeTruthy();
+  expect(screen.queryByText('Giới hạn cứng theo chỉ định bác sĩ đã nhập')).toBeNull();
+  expect(screen.queryByText('Năng lượng: 1500–1700 kcal')).toBeNull();
+
+  fireEvent.press(screen.getByRole('button', { name: 'Xem trước nội dung PDF' }));
+  expect(screen.queryByText(/Chỉ tiêu đã nhập:/)).toBeNull();
+  expect(screen.queryByText(/1500–1700 kcal/)).toBeNull();
+});
+
+test('updates dynamic nutrition values immediately when profile weight changes while keeping fixed caps unchanged', async () => {
+  api.searchDatasetHospitalDiets.mockResolvedValueOnce({
+    items: [{
+      code: 'BT02-X',
+      name: 'Chế độ ăn thông thường (Năng lượng: 2200- 2400 (Kcal))',
+      ageGroup: 'adult',
+      guidelines: {
+        energyKcal: { min: 2200, max: 2400, unit: 'kcal' },
+        macros: {
+          protein: { min: 66, max: 84, unit: 'g/day' },
+          carbohydrate: { min: 350, max: 440, unit: 'g/day' },
+          fat: { min: 40, max: 65, unit: 'g/day' },
+        },
+        sodiumMg: { min: null, max: 2400, unit: 'mg', comparator: '<=' },
+        fiberG: { min: 15, max: 25, unit: 'g' },
+        weightBasisNote: null,
+      },
+    }],
+  });
+
+  const baseProfile = {
+    mode: 'healthy',
+    gender: 'male',
+    age: 30,
+    heightCm: 175,
+    weightKg: 55,
+    activityLevel: 'moderate',
+    conditionType: 'other',
+    hospitalDietCode: 'BT02-X',
+    allergies: [],
+    hardLimits: {},
+  };
+
+  const screen = render(<MedicalRecordScreen profile={baseProfile} />);
+  expect(await screen.findByText('Năng lượng: 2310–2520 kcal')).toBeTruthy();
+  expect(screen.getByText('Natri: ≤ 2400 mg')).toBeTruthy();
+
+  screen.rerender(<MedicalRecordScreen profile={{ ...baseProfile, weightKg: 75 }} />);
+  expect(screen.getByText('Năng lượng: 3140–3430 kcal')).toBeTruthy();
+  expect(screen.getByText('Đạm (Protein): 94–120 g/ngày')).toBeTruthy();
+  expect(screen.getByText('Natri: ≤ 2400 mg')).toBeTruthy();
+  expect(screen.getByText('Chất xơ: 15–25 g')).toBeTruthy();
+});

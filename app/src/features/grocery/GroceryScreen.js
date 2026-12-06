@@ -12,6 +12,7 @@ import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
 import MotionPressable from '../../shared/components/MotionPressable';
 import ProgressBar from '../../shared/components/ProgressBar';
+import ScreenHeader from '../../shared/components/ScreenHeader';
 import TextInput from '../../shared/components/ScalableTextInput';
 import { api } from '../../services/api';
 import { colors, radius, spacing } from '../../theme/tokens';
@@ -1366,44 +1367,35 @@ export default function GroceryScreen({
 
   return (
     <View style={styles.root}>
-      <View style={styles.header}>
-        <MotionPressable
-          accessibilityRole="button"
-          accessibilityLabel="Quay lại"
-          haptic="selection"
-          style={styles.backButton}
-          onPress={onBack}
-        >
-          <AppIcon name="chevron-left" size={22} color={colors.text} />
-        </MotionPressable>
-        <View style={styles.headerCopy}>
-          <Text accessibilityRole="header" style={styles.title}>
-            {isShopTab ? 'Đi Chợ' : 'Kho Nguyên Liệu'}
-          </Text>
-        </View>
-        {isShopTab ? (
-          list ? (
+      <ScreenHeader
+        title={isShopTab ? 'Đi Chợ' : 'Kho Nguyên Liệu'}
+        onBack={onBack}
+        style={styles.header}
+        right={
+          isShopTab ? (
+            list ? (
+              <MotionPressable
+                accessibilityRole="button"
+                haptic="light"
+                style={styles.headerPill}
+                disabled={creating}
+                onPress={confirmClearList}
+              >
+                <Text style={styles.headerPillDanger}>Xóa hết</Text>
+              </MotionPressable>
+            ) : null
+          ) : (
             <MotionPressable
               accessibilityRole="button"
-              haptic="light"
+              haptic="selection"
               style={styles.headerPill}
-              disabled={creating}
-              onPress={confirmClearList}
+              onPress={() => setLoadVersion(value => value + 1)}
             >
-              <Text style={styles.headerPillDanger}>Xóa hết</Text>
+              <Text style={styles.headerPillText}>Đồng bộ</Text>
             </MotionPressable>
-          ) : <View style={styles.headerSpacer} />
-        ) : (
-          <MotionPressable
-            accessibilityRole="button"
-            haptic="selection"
-            style={styles.headerPill}
-            onPress={() => setLoadVersion(value => value + 1)}
-          >
-            <Text style={styles.headerPillText}>Đồng bộ</Text>
-          </MotionPressable>
-        )}
-      </View>
+          )
+        }
+      />
 
       <View accessibilityRole="tablist" style={styles.tabBar}>
         <MotionPressable
@@ -1637,18 +1629,11 @@ export default function GroceryScreen({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.canvas },
+  root: { flex: 1, backgroundColor: colors.surface },
   header: {
-    minHeight: 50,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xs,
+    paddingTop: spacing.sm,
   },
-  backButton: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'flex-start' },
-  headerCopy: { flex: 1, minWidth: 0 },
-  title: { color: colors.text, fontWeight: '800', fontSize: 20, textAlign: 'center' },
   headerPill: {
     minHeight: 36,
     minWidth: 76,

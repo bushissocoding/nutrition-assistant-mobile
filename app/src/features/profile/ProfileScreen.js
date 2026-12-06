@@ -4,6 +4,7 @@ import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
 import MotionPressable from '../../shared/components/MotionPressable';
 import ModalTransitionView from '../../shared/components/ModalTransitionView';
+import ScreenHeader from '../../shared/components/ScreenHeader';
 import { colors, radius } from '../../theme/tokens';
 import { motionOffsets } from '../../theme/motion';
 import PersonalInfoScreen from './PersonalInfoScreen';
@@ -23,7 +24,7 @@ export default function ProfileScreen({ profile, account, onSaveProfile, onNavig
 
   return <View style={styles.root}>
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <Text accessibilityRole="header" style={styles.title}>Cá nhân</Text>
+      <ScreenHeader title="Cá nhân" style={styles.header} />
       <View style={styles.accountCard}>
         <View style={styles.accountAvatar}><Text style={styles.accountAvatarText}>{Array.from(displayName.trim())[0]?.toLocaleUpperCase('vi') || 'T'}</Text></View>
         <View style={{ flex: 1 }}>
@@ -73,8 +74,8 @@ function ProfileLink({ icon, label, onPress }) {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { padding: 16, paddingBottom: 124 },
-  title: { color: colors.primary, fontSize: 22, fontWeight: '800', marginBottom: 12, textAlign: 'center' },
+  content: { padding: 16, paddingTop: 8, paddingBottom: 124 },
+  header: { marginBottom: 8 },
   accountCard: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 12, marginTop: 7, borderRadius: radius.md, backgroundColor: '#F1F5FF' },
   accountAvatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: '#DCE7FF' },
   accountAvatarText: { color: colors.primary, fontSize: 18, fontWeight: '800' },
