@@ -285,11 +285,6 @@ export default function PersonalizationScreen({ onBack }) {
         {/* Mục 1: Chế độ ăn đặc biệt (chọn 1 trong 4) */}
         <View style={styles.sectionHeaderRow}>
           <Text accessibilityRole="header" style={styles.mainSectionTitle}>Chế độ ăn đặc biệt</Text>
-          {selectedDietTitle ? (
-            <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>{selectedDietTitle}</Text>
-            </View>
-          ) : null}
         </View>
         <Text style={styles.sectionSubcopy}>Chọn tối đa 1 chế độ ăn bạn muốn ưu tiên khi ứng dụng gợi ý thực đơn.</Text>
         <View style={styles.dietList}>
@@ -660,13 +655,6 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     marginBottom: 12,
   },
-  countBadge: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: radius.pill,
-    backgroundColor: colors.softBlue,
-  },
-  countBadgeText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
   clearButton: { paddingVertical: 4, paddingHorizontal: 8 },
   clearButtonText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
   dietList: { gap: 10 },
