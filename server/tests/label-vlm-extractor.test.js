@@ -339,3 +339,114 @@ test('uses bounded thinkingConfig on gemini-4-hydrogen and falls back to gemini-
   assert.equal(label.name, 'Bánh quy bơ');
   assert.equal(label.nutrients.energyKcal, 480);
 });
+
+test('falls back to gemini-3.5-flash-lite on HTTP 500/502/504 and on HTTP 200 truncated/non-JSON responses and reports model via onSuccess', async () => {
+  const successes = [];
+  let attempt = 0;
+  const extractor = createLabelVlmExtractor({
+    config: { provider: 'gemini', apiKey: 'synthetic-gemini-key', model: 'gemini-4-hydrogen' },
+    onSuccess: info => successes.push(info),
+    fetchImpl: async () => {
+      attempt += 1;
+      if (attempt === 1) {
+        return {
+          ok: true,
+          json: async () => ({
+            candidates: [{ finishReason: 'MAX_TOKENS', content: { parts: [{ thought: true, text: 'cut off' }] } }],
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          candidates: [{
+            content: {
+              parts: [{
+                text: JSON.stringify({
+                  name: 'Bảng thông tin dinh dưỡng',
+                  ingredients: 'Thành phần: Yến mạch, mật ong.',
+                  netWeightG: 250,
+                  basisAmountG: 100,
+                  nutrients: { energyKcal: 390, proteinG: 11, carbohydrateG: 68, fatG: 7, fiberG: 8, sodiumMg: 45 },
+                }),
+              }],
+            },
+          }],
+        }),
+      };
+    },
+  });
+
+  const label = await extractor.extractLabel(FAKE_JPEG);
+  assert.equal(attempt, 2);
+  assert.equal(label.name, '');
+  assert.equal(label.ingredients, 'Yến mạch, mật ong.');
+  assert.equal(label.nutrients.energyKcal, 390);
+  assert.deepEqual(successes, [{ provider: 'gemini', model: 'gemini-3.5-flash-lite', fallbackUsed: true }]);
+
+  let gatewayAttempt = 0;
+  const gatewayFallback = createLabelVlmExtractor({
+    config: { provider: 'gemini', apiKey: 'synthetic-gemini-key', model: 'gemini-4-hydrogen' },
+    fetchImpl: async () => {
+      gatewayAttempt += 1;
+      if (gatewayAttempt === 1) return { ok: false, status: 502, json: async () => ({}) };
+      return {
+        ok: true,
+        json: async () => ({
+          candidates: [{ content: { parts: [{ text: JSON.stringify({ name: 'Trà xanh', ingredients: 'Nước, trà xanh', netWeightG: 500, basisAmountG: 100, nutrients: { energyKcal: 0, proteinG: 0, carbohydrateG: 0, fatG: 0, fiberG: 0, sodiumMg: 12 } }) }] } }],
+        }),
+      };
+    },
+  });
+  const zeroCal = await gatewayFallback.extractLabel(FAKE_JPEG);
+  assert.equal(gatewayAttempt, 2);
+  assert.equal(zeroCal.nutrients.energyKcal, 0);
+});
+
+test('POST /api/v1/me/meal-entries/recognize-label falls back to local Vision OCR when VLM fails in dev/test and returns 502 when Vision OCR is disabled', async () => {
+  const failingVlm = createLabelVlmExtractor({
+    config: { provider: 'gemini', apiKey: 'synthetic-gemini-key', model: 'gemini-3.5-flash-lite' },
+    fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({}) }),
+  });
+  let visionCalls = 0;
+  const enabledVision = {
+    configured: true,
+    async recognizeImage() {
+      visionCalls += 1;
+      return { text: 'BÁNH GẠO\nNăng lượng 380 kcal', blocks: [] };
+    },
+  };
+  const routerWithVision = createAccountMealEntryRouter({
+    requireCurrentConsent: (_req, _res, next) => next(),
+    labelOcr: enabledVision,
+    labelVlm: failingVlm,
+  });
+  await withServer(routerWithVision, async baseUrl => {
+    const res = await fetch(`${baseUrl}/api/v1/me/meal-entries/recognize-label`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: FAKE_JPEG,
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.extractor, 'vision-ocr');
+    assert.equal(visionCalls, 1);
+    assert.match(body.text, /380 kcal/);
+  });
+
+  const disabledVision = { configured: false, async recognizeImage() { throw new Error('must not be called'); } };
+  const routerProdLike = createAccountMealEntryRouter({
+    requireCurrentConsent: (_req, _res, next) => next(),
+    labelOcr: disabledVision,
+    labelVlm: failingVlm,
+  });
+  await withServer(routerProdLike, async baseUrl => {
+    const res = await fetch(`${baseUrl}/api/v1/me/meal-entries/recognize-label`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: FAKE_JPEG,
+    });
+    assert.equal(res.status, 502);
+    assert.equal((await res.json()).code, 'LABEL_VLM_UNAVAILABLE');
+  });
+});

@@ -208,6 +208,38 @@ test('consumes structured VLM label payload directly and preserves Vietnamese in
   });
 });
 
+test('falls back to server VLM when on-device OCR misreads energyKcal out of plausible range', async () => {
+  jest.resetModules();
+  const requestLabelOcr = jest.fn(async () => ({
+    extractor: 'vlm',
+    text: '',
+    blocks: [],
+    label: {
+      name: 'Bánh gạo lứt',
+      ingredients: 'Gạo lứt, muối.',
+      netWeightG: 150,
+      basisAmountG: 100,
+      nutrients: { energyKcal: 420.5, proteinG: 7.2, carbohydrateG: 72, fatG: 10, fiberG: 3.5, sodiumMg: 210 },
+    },
+    extractedAt: '2026-12-06T02:20:00.000Z',
+  }));
+  const { recognizeNutritionLabelImage } = require('./nutrition-label-ocr');
+  const result = await recognizeNutritionLabelImage('file:///label.jpg', {
+    base64: '/9j/4AAQSkZJRgABAQ==',
+    mimeType: 'image/jpeg',
+    loadVision: () => ({
+      getVisionAvailability: async () => ({ textRecognition: { status: 'available' } }),
+      prepareVision: async () => {},
+      recognizeText: async () => ({ text: 'Bánh gạo lứt\nCalories 4205 kcal', blocks: [] }),
+    }),
+    requestLabelOcr,
+  });
+
+  expect(requestLabelOcr).toHaveBeenCalledTimes(1);
+  expect(result.nutrients.energyKcal).toBe(420.5);
+  expect(result.ingredients).toBe('Gạo lứt, muối.');
+});
+
 test('prioritizes online VLM over native ExpoAiKit when online succeeds, and falls back to offline ExpoAiKit when offline', async () => {
   jest.resetModules();
   const recognizeText = jest.fn(async () => ({ text: 'BÁNH GẠO OFFLINE\nCalories 180\nProtein 4 g', blocks: [] }));

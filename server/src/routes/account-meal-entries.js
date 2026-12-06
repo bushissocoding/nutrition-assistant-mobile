@@ -150,15 +150,21 @@ function createAccountMealEntryRouter({
       throw new LabelOcrError('Chỉ hỗ trợ ảnh nhãn JPEG, PNG hoặc WebP tối đa 8 MB.', 400, 'INVALID_LABEL_IMAGE');
     }
     if (labelVlm && await labelVlm.isConfigured()) {
-      const label = await labelVlm.extractLabel(req.body, format);
-      return res.json({
-        label,
-        text: '',
-        blocks: [],
-        extractor: 'vlm',
-        extractedAt: new Date().toISOString(),
-        disclaimer: DISCLAIMER,
-      });
+      try {
+        const label = await labelVlm.extractLabel(req.body, format);
+        return res.json({
+          label,
+          text: '',
+          blocks: [],
+          extractor: 'vlm',
+          extractedAt: new Date().toISOString(),
+          disclaimer: DISCLAIMER,
+        });
+      } catch (vlmError) {
+        if (!(vlmError instanceof LabelOcrError && vlmError.code === 'LABEL_VLM_UNAVAILABLE' && labelOcr?.configured)) {
+          throw vlmError;
+        }
+      }
     }
     const recognized = await labelOcr.recognizeImage(req.body);
     return res.json({

@@ -7,7 +7,7 @@ const { LabelOcrError, MAX_LABEL_IMAGE_BYTES, detectImageFormat } = require('./l
 const DEFAULT_GEMINI_LABEL_MODEL = 'gemini-4-hydrogen';
 const FALLBACK_GEMINI_LABEL_MODEL = 'gemini-3.5-flash-lite';
 const DEFAULT_OPENAI_LABEL_MODEL = 'gpt-4.1-mini';
-const RETRYABLE_FALLBACK_STATUSES = new Set([404, 429, 503]);
+const RETRYABLE_FALLBACK_STATUSES = new Set([404, 429, 500, 502, 503, 504]);
 const DEFAULT_ENV_FILE_PATH = path.resolve(__dirname, '../../.env');
 const MAX_VLM_JSON_LENGTH = 20_000;
 const NUTRIENT_KEYS = ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'];
@@ -19,7 +19,7 @@ const NUTRIENT_MAX_PER_100G = {
   fiberG: 100,
   sodiumMg: 100000,
 };
-const GENERIC_HEADER_NAME_PATTERN = /^(?:nutrition\s+facts|nutritional\s+information|nutrition\s+information|thông\s*tin\s*dinh\s*dưỡng|giá\s*trị\s*dinh\s*dưỡng|thành\s*phần\s*dinh\s*dưỡng|hàm\s*lượng\s*dinh\s*dưỡng)$/i;
+const GENERIC_HEADER_NAME_PATTERN = /^(?:nutrition\s+facts|nutritional\s+information|nutrition\s+information|bảng\s*(?:thông\s*tin|thành\s*phần|giá\s*trị)\s*dinh\s*dưỡng|thông\s*tin\s*dinh\s*dưỡng|giá\s*trị\s*dinh\s*dưỡng|thành\s*phần\s*dinh\s*dưỡng|hàm\s*lượng\s*dinh\s*dưỡng)$/i;
 
 const LABEL_EXTRACTION_INSTRUCTIONS = [
   'You are a strict food packaging and nutrition facts label extraction engine.',
@@ -250,6 +250,7 @@ function createLabelVlmExtractor({
   envFilePath = DEFAULT_ENV_FILE_PATH,
   fetchImpl = globalThis.fetch,
   timeoutMs = 45_000,
+  onSuccess = null,
   onFailure = environment === 'test'
     ? null
     : info => console.error(JSON.stringify({ event: 'label_vlm_failed', ...info })),
@@ -356,13 +357,12 @@ function createLabelVlmExtractor({
         ? [activeConfig.model, FALLBACK_GEMINI_LABEL_MODEL]
         : [activeConfig.model];
 
-      let response;
-      let usedModel = candidateModels[0];
       for (let index = 0; index < candidateModels.length; index += 1) {
-        usedModel = candidateModels[index];
+        const usedModel = candidateModels[index];
         const hasFallbackNext = isGemini && index + 1 < candidateModels.length;
-        const attemptTimeoutMs = hasFallbackNext ? Math.min(timeoutMs, 30_000) : timeoutMs;
+        const attemptTimeoutMs = hasFallbackNext ? Math.min(timeoutMs, 12_000) : timeoutMs;
         const { url, payload } = buildRequest(usedModel);
+        let response;
         try {
           response = await fetchImpl(url, {
             method: 'POST',
@@ -375,9 +375,9 @@ function createLabelVlmExtractor({
           onFailure?.({ provider: activeConfig.provider, model: usedModel, upstreamStatus: 'network_error' });
           throw createVlmUnavailableError();
         }
-        if (response?.ok) break;
-        const canRetryFallback = hasFallbackNext && RETRYABLE_FALLBACK_STATUSES.has(response?.status);
-        if (!canRetryFallback) {
+        if (!response?.ok) {
+          const canRetryFallback = hasFallbackNext && RETRYABLE_FALLBACK_STATUSES.has(response?.status);
+          if (canRetryFallback) continue;
           onFailure?.({
             provider: activeConfig.provider,
             model: usedModel,
@@ -385,16 +385,26 @@ function createLabelVlmExtractor({
           });
           throw createVlmUnavailableError();
         }
+        let body;
+        try {
+          body = await response.json();
+        } catch {
+          if (hasFallbackNext) continue;
+          onFailure?.({ provider: activeConfig.provider, model: usedModel, upstreamStatus: 'invalid_json' });
+          throw createVlmUnavailableError();
+        }
+        try {
+          const extracted = isGemini ? extractGeminiJson(body) : extractOpenAiJson(body);
+          const sanitized = sanitizeExtractedLabel(extracted);
+          onSuccess?.({ provider: activeConfig.provider, model: usedModel, fallbackUsed: index > 0 });
+          return sanitized;
+        } catch (parseError) {
+          if (hasFallbackNext) continue;
+          onFailure?.({ provider: activeConfig.provider, model: usedModel, upstreamStatus: 'invalid_schema' });
+          throw parseError instanceof LabelOcrError ? parseError : createVlmUnavailableError();
+        }
       }
-      let body;
-      try {
-        body = await response.json();
-      } catch {
-        onFailure?.({ provider: activeConfig.provider, model: usedModel, upstreamStatus: 'invalid_json' });
-        throw createVlmUnavailableError();
-      }
-      const extracted = isGemini ? extractGeminiJson(body) : extractOpenAiJson(body);
-      return sanitizeExtractedLabel(extracted);
+      throw createVlmUnavailableError();
     },
   };
 }

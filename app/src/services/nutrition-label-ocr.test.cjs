@@ -304,3 +304,121 @@ test('parses Apple Vision fast-mode Vietnamese OCR misreads, garbled bilingual p
   ].join('\n'));
   assert.equal(footnoteOnly.nutrients.energyKcal, null);
 });
+
+test('handles dietary Cal units, Calories from Fat, threshold markers, wrapped Vietnamese ingredients, and product names starting with nutrient words', () => {
+  const proteinBar = parseNutritionLabel([
+    'PROTEIN BAR CACAO',
+    'Serving size 45 g',
+    'Calories 190 Calories from Fat 50',
+    'Total Fat 6 g',
+    'Total Carbohydrate 16 g',
+    'Dietary Fiber < 1 g',
+    'Protein 20 g',
+    'Sodium ≤ 140 mg',
+  ].join('\n'));
+  assert.equal(proteinBar.name, 'PROTEIN BAR CACAO');
+  assert.equal(proteinBar.basisAmountG, 45);
+  assert.deepEqual(proteinBar.nutrients, {
+    energyKcal: 190,
+    proteinG: 20,
+    carbohydrateG: 16,
+    fatG: 6,
+    fiberG: 1,
+    sodiumMg: 140,
+  });
+
+  const calUnit = parseNutritionLabel('RICE CAKE\nEnergy 150 Cal\nProtein 3 g');
+  assert.equal(calUnit.nutrients.energyKcal, 150);
+
+  const wrappedIngredients = parseNutritionLabel([
+    'BÁNH QUY DINH DƯỠNG',
+    'Thể tích thực: 180 ml',
+    'Năng lượng: 450 kcal',
+    'Thành phần: Bột mì, đường kính,',
+    'chất béo thực vật (dầu cọ), sữa bột,',
+    'protein đậu nành, chất xơ hòa tan,',
+    'natri bicacbonat (500ii), muối ăn.',
+    'Bảo quản nơi khô ráo.',
+  ].join('\n'));
+  assert.equal(wrappedIngredients.name, 'BÁNH QUY DINH DƯỠNG');
+  assert.equal(
+    wrappedIngredients.ingredients,
+    'Bột mì, đường kính, chất béo thực vật (dầu cọ), sữa bột, protein đậu nành, chất xơ hòa tan, natri bicacbonat (500ii), muối ăn.',
+  );
+
+  const noNameVolumeHeader = parseNutritionLabel('Thể tích thực: 180 ml\nTotal Carbohydrate 16 g\nCalories 90');
+  assert.equal(noNameVolumeHeader.name, '');
+});
+
+test('aligns dual-column table basis in both column orders, fixes ILIOng Vision misreads, clamps out-of-range OCR values, and accepts RFC-2397 data URI params', () => {
+  const servingFirst = parseNutritionLabel([
+    'SỮA CHUA NẾP CẨM',
+    'Khẩu phần: 1 hộp (30 g) | Trong 100 g',
+    'Năng lượng: 126 kcal | 420 kcal',
+    'Chất đạm: 2,25 g | 7,5 g',
+    'Chất béo: 3,7 g | 12,4 g',
+    'Carbohydrate: 20,5 g | 68,2 g',
+    'Chất xơ: 1,1 g | 3,8 g',
+    'Natri: 84 mg | 280 mg',
+  ].join('\n'));
+  assert.equal(servingFirst.basisAmountG, 30);
+  assert.deepEqual(servingFirst.nutrients, {
+    energyKcal: 126,
+    proteinG: 2.25,
+    carbohydrateG: 20.5,
+    fatG: 3.7,
+    fiberG: 1.1,
+    sodiumMg: 84,
+  });
+
+  const separateServingLine = parseNutritionLabel([
+    'OAT CRACKER',
+    'Serving size: 30 g',
+    'Amount per serving | Per 100 g',
+    'Calories 120 | 400',
+    'Protein 3 g | 10 g',
+  ].join('\n'));
+  assert.equal(separateServingLine.basisAmountG, 30);
+  assert.equal(separateServingLine.nutrients.energyKcal, 120);
+  assert.equal(separateServingLine.nutrients.proteinG, 3);
+
+  const unitlessServingFirst = parseNutritionLabel([
+    'BÁNH QUY MÈ',
+    'Mỗi cái bánh | Trên 100 g',
+    'Năng lượng: 60 kcal | 420 kcal',
+    'Chất đạm: 1,2 g | 8,4 g',
+    'Natri: 42 mg | 290 mg',
+  ].join('\n'));
+  assert.equal(unitlessServingFirst.basisAmountG, 100);
+  assert.equal(unitlessServingFirst.nutrients.energyKcal, 420);
+  assert.equal(unitlessServingFirst.nutrients.proteinG, 8.4);
+  assert.equal(unitlessServingFirst.nutrients.sodiumMg, 290);
+
+  const visionFastMisread = parseNutritionLabel([
+    'BANH GAO LUT RONG BIÈN',
+    'Thong tin dinh dLI(Sng (Trèn 100 g | Moi khau phan 30 g)',
+    'Khoi ILIOng tinh: 200 g',
+    'Nang ILIOng: 420 kcal | 126 kcal (6 / )',
+  ].join('\n'));
+  assert.equal(visionFastMisread.netWeightG, 200);
+  assert.equal(visionFastMisread.basisAmountG, 100);
+  assert.equal(visionFastMisread.nutrients.energyKcal, 420);
+
+  const implausible = parseNutritionLabel([
+    'SNACK',
+    'Serving size 0 g',
+    'Net Wt. 9000 g',
+    'Calories 4205 kcal',
+    'Protein 75 g',
+    'Fat 120 g',
+  ].join('\n'));
+  assert.equal(implausible.netWeightG, null);
+  assert.equal(implausible.basisAmountG, 100);
+  assert.equal(implausible.nutrients.energyKcal, null);
+  assert.equal(implausible.nutrients.proteinG, 75);
+  assert.equal(implausible.nutrients.fatG, null);
+
+  const webpWithParams = decodeBase64ToBytes('data:image/webp;name=label.webp;charset=utf-8;base64,UklGRg==');
+  assert.equal(webpWithParams.mimeType, 'image/webp');
+  assert.equal(webpWithParams.bytes.byteLength, 4);
+});

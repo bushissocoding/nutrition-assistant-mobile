@@ -70,7 +70,12 @@ function loadSampleImageBytes(customPath) {
 async function main() {
   const config = readServerConfig(process.env);
   const apiHealth = await checkLocalHealth(config.port);
-  const extractor = createLabelVlmExtractor({ config: config.assistant, environment: config.environment });
+  let successInfo = null;
+  const extractor = createLabelVlmExtractor({
+    config: config.assistant,
+    environment: config.environment,
+    onSuccess: info => { successInfo = info; },
+  });
   const configured = await extractor.isConfigured();
 
   if (!configured) {
@@ -93,8 +98,10 @@ async function main() {
       apiHealth,
       vlm: {
         status: 'ok',
-        provider: config.assistant?.provider || 'env',
-        model: config.assistant?.model || 'default',
+        provider: successInfo?.provider || config.assistant?.provider || 'env',
+        configuredModel: config.assistant?.model || 'default',
+        model: successInfo?.model || config.assistant?.model || 'default',
+        fallbackUsed: Boolean(successInfo?.fallbackUsed),
         sample: sample.source,
         durationMs: Date.now() - startedAt,
         extracted,
@@ -105,8 +112,10 @@ async function main() {
       apiHealth,
       vlm: {
         status: 'failed',
-        provider: config.assistant?.provider || 'env',
-        model: config.assistant?.model || 'default',
+        provider: successInfo?.provider || config.assistant?.provider || 'env',
+        configuredModel: config.assistant?.model || 'default',
+        model: successInfo?.model || config.assistant?.model || 'default',
+        fallbackUsed: Boolean(successInfo?.fallbackUsed),
         code: error?.code || 'LABEL_VLM_UNAVAILABLE',
         message: error?.message || 'VLM extraction failed.',
       },

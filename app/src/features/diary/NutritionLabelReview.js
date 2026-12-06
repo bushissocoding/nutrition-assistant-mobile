@@ -245,7 +245,7 @@ export default function NutritionLabelReview({
       style={styles.input}
       placeholder="Ghi chú (tùy chọn)"
     />
-    <Text style={styles.disclaimer}>Nhãn do bạn nhập chưa được xác minh. Giá trị chỉ để tham khảo, không phải tư vấn y tế. Ảnh được xử lý trên thiết bị và không lưu vào nhật ký.</Text>
+    <Text style={styles.disclaimer}>Nhãn do bạn nhập chưa được xác minh. Giá trị chỉ để tham khảo, không phải tư vấn y tế. Ảnh chỉ dùng tức thời để nhận diện và không lưu vào nhật ký hay máy chủ.</Text>
     <TouchableOpacity accessibilityRole="button" accessibilityLabel="Xác nhận và lưu vào nhật ký" style={[styles.saveButton, (saving || ocrBusy) && styles.disabled]} onPress={onSave} disabled={saving || ocrBusy}>
       <View style={styles.saveContent}><AppIcon name="circle-plus" size={18} color="white" /><Text style={styles.saveText}>{saving ? 'Đang lưu…' : isEditing ? 'Lưu thay đổi' : 'Xác nhận và lưu vào nhật ký'}</Text></View>
     </TouchableOpacity>

@@ -163,19 +163,23 @@ function createEmptyNutritionLabel() {
 function normalizeNutritionLabelDraft(draft) {
   const name = draft.name.trim();
   const ingredients = draft.ingredients.trim();
-  const netWeightG = parseLabelDecimalInput(draft.netWeightG);
-  const basisAmountG = parseLabelDecimalInput(draft.basisAmountG);
+  const round3 = value => Math.round((value + Number.EPSILON) * 1000) / 1000;
+  const rawNetWeightG = parseLabelDecimalInput(draft.netWeightG);
+  const rawBasisAmountG = parseLabelDecimalInput(draft.basisAmountG);
   if (!name || name.length > 160) return { error: 'Hãy nhập tên món từ 1 đến 160 ký tự.' };
   if (ingredients.length > 2000) return { error: 'Thành phần không được dài quá 2000 ký tự.' };
-  if (netWeightG === null || netWeightG < 0.001 || netWeightG > 5000) return { error: 'Khối lượng tịnh cần từ 0,001 đến 5000 g.' };
-  if (basisAmountG === null || basisAmountG < 0.001 || basisAmountG > 5000) return { error: 'Cơ sở dinh dưỡng cần từ 0,001 đến 5000 g.' };
+  if (rawNetWeightG === null || rawNetWeightG < 0.001 || rawNetWeightG > 5000) return { error: 'Khối lượng tịnh cần từ 0,001 đến 5000 g.' };
+  if (rawBasisAmountG === null || rawBasisAmountG < 0.001 || rawBasisAmountG > 5000) return { error: 'Cơ sở dinh dưỡng cần từ 0,001 đến 5000 g.' };
+  const netWeightG = round3(rawNetWeightG);
+  const basisAmountG = round3(rawBasisAmountG);
   const nutrients = {};
   for (const nutrient of NUTRIENTS) {
     const raw = draft.nutrients[nutrient.key].trim();
-    const value = raw === '' ? null : parseLabelDecimalInput(raw);
-    if (raw !== '' && value === null) return { error: `Giá trị ${nutrient.label} cần là số không âm.` };
+    const parsed = raw === '' ? null : parseLabelDecimalInput(raw);
+    if (raw !== '' && parsed === null) return { error: `Giá trị ${nutrient.label} cần là số không âm.` };
+    const value = parsed === null ? null : round3(parsed);
     if (value !== null) {
-      const per100g = Math.round((value * 100 / basisAmountG + Number.EPSILON) * 1000) / 1000;
+      const per100g = round3((value * 100) / basisAmountG);
       if (per100g > NUTRIENT_MAX_PER_100G[nutrient.key]) {
         return { error: `Giá trị ${nutrient.label} vượt giới hạn hợp lệ trên 100 g. Hãy kiểm tra lại đơn vị và cơ sở khối lượng.` };
       }
@@ -813,7 +817,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
               <AppIcon name="x" size={17} />
             </MotionPressable>
           </View>
-          <Text style={styles.small}>Ảnh được xử lý trên thiết bị để nhận diện chữ và không lưu lên máy chủ. Bạn luôn kiểm tra lại trước khi lưu.</Text>
+          <Text style={styles.small}>Ảnh chỉ dùng tức thời để nhận diện chữ trên nhãn và không được lưu trữ. Bạn luôn kiểm tra lại trước khi lưu.</Text>
           <View style={styles.scanSheetActions}>
             <TouchableOpacity
               accessibilityRole="button"

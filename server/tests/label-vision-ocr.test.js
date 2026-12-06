@@ -127,3 +127,60 @@ test('local macOS Apple Vision OCR extracts Vietnamese text and normalized top-l
     assert.ok(block.bounds.height >= 0 && block.bounds.height <= 1);
   }
 });
+
+test('local macOS Apple Vision OCR + parseNutritionLabel parses a rendered Vietnamese dual-column packaging label end-to-end', { skip: process.platform !== 'darwin' }, async () => {
+  const { execFileSync } = require('node:child_process');
+  const { parseNutritionLabel } = require('../../app/src/services/nutrition-label-ocr.cjs');
+  const swiftScript = `
+import AppKit
+let text = """
+BÁNH GẠO LỨT RONG BIỂN
+Thông tin dinh dưỡng (Trên 100 g | Mỗi khẩu phần 30 g)
+Khối lượng tịnh: 200 g
+Năng lượng: 420 kcal | 126 kcal (6%)
+Chất đạm: 7,5 g | 2,25 g
+Chất béo: 12,4 g | 3,7 g
+  Chất béo bão hòa: 2,1 g | 0,6 g
+Carbohydrate: 68,2 g | 20,5 g
+Chất xơ: 3,8 g | 1,1 g
+Natri: 280 mg | 84 mg
+Thành phần: Gạo lứt (75%), dầu thực vật, đường mía,
+chất xơ hòa tan (inulin), rong biển khô (3%), muối i-ốt.
+Bảo quản nơi khô ráo, thoáng mát.
+"""
+let rep = NSBitmapImageRep(
+  bitmapDataPlanes: nil, pixelsWide: 950, pixelsHigh: 760,
+  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+  colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+)!
+NSGraphicsContext.saveGraphicsState()
+NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+NSColor.white.setFill()
+NSBezierPath.fill(NSRect(x: 0, y: 0, width: 950, height: 760))
+(text as NSString).draw(
+  in: NSRect(x: 40, y: 40, width: 870, height: 680),
+  withAttributes: [.font: NSFont.systemFont(ofSize: 26), .foregroundColor: NSColor.black]
+)
+NSGraphicsContext.restoreGraphicsState()
+print(rep.representation(using: .jpeg, properties: [.compressionFactor: 0.85])!.base64EncodedString())
+`;
+  const jpegBytes = Buffer.from(execFileSync('swift', ['-e', swiftScript], { encoding: 'utf8', timeout: 15_000 }).trim(), 'base64');
+  const ocr = createLocalVisionLabelOcr({ environment: 'test' });
+  const recognized = await ocr.recognizeImage(jpegBytes);
+  const parsed = parseNutritionLabel(recognized.text, { blocks: recognized.blocks });
+
+  assert.match(parsed.name, /BANH GAO|BÁNH GẠO/i);
+  assert.equal(parsed.netWeightG, 200);
+  assert.equal(parsed.basisAmountG, 100);
+  assert.match(parsed.ingredients, /inulin/i);
+  assert.match(parsed.ingredients, /rong bien|rong biển/i);
+  assert.doesNotMatch(parsed.ingredients, /Bao quan|Bảo quản/i);
+  assert.deepEqual(parsed.nutrients, {
+    energyKcal: 420,
+    proteinG: 7.5,
+    carbohydrateG: 68.2,
+    fatG: 12.4,
+    fiberG: 3.8,
+    sodiumMg: 280,
+  });
+});
