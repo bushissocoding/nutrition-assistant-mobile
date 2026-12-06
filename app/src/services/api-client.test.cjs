@@ -405,19 +405,23 @@ test('health record methods use private account routes and binary source upload 
   const payload = { title: 'Blood panel', sourceDate: '2026-11-24', note: '', results: [{ name: 'Glucose', value: '5.4', unit: 'mmol/L', referenceRange: '', confirmed: true }] };
   const bytes = new Uint8Array([0xff, 0xd8, 0xff]);
   await api.getMyHealthRecords({ limit: 10, offset: 20 });
+  await api.extractMyHealthRecordImage(bytes, 'image/jpeg');
   await api.saveMyHealthRecord(payload, null, '01380e6e-b95f-4bd5-8f38-a1391ae3bda1');
   await api.uploadMyHealthRecordSource('record-1', bytes, 'image/jpeg');
   await api.getMyHealthRecordSource('record-1');
   await api.deleteMyHealthRecord('record-1');
   assert.deepEqual(calls.map(call => new URL(call.url).pathname), [
-    '/api/v1/me/health-records', '/api/v1/me/health-records', '/api/v1/me/health-records/record-1/source',
+    '/api/v1/me/health-records', '/api/v1/me/health-records/ocr', '/api/v1/me/health-records', '/api/v1/me/health-records/record-1/source',
     '/api/v1/me/health-records/record-1/source', '/api/v1/me/health-records/record-1',
   ]);
-  assert.equal(calls[2].options.headers['Content-Type'], 'application/octet-stream');
-  assert.equal(calls[2].options.headers['X-Record-Content-Type'], 'image/jpeg');
-  assert.equal(calls[2].options.body, bytes);
-  assert.deepEqual(JSON.parse(calls[1].options.body), payload);
-  assert.equal(calls[1].options.headers['Idempotency-Key'], '01380e6e-b95f-4bd5-8f38-a1391ae3bda1');
+  assert.equal(calls[1].options.headers['Content-Type'], 'application/octet-stream');
+  assert.equal(calls[1].options.headers['X-Record-Content-Type'], 'image/jpeg');
+  assert.equal(calls[1].options.body, bytes);
+  assert.equal(calls[3].options.headers['Content-Type'], 'application/octet-stream');
+  assert.equal(calls[3].options.headers['X-Record-Content-Type'], 'image/jpeg');
+  assert.equal(calls[3].options.body, bytes);
+  assert.deepEqual(JSON.parse(calls[2].options.body), payload);
+  assert.equal(calls[2].options.headers['Idempotency-Key'], '01380e6e-b95f-4bd5-8f38-a1391ae3bda1');
   for (const call of calls) {
     assert.equal(call.options.headers.Authorization, 'Bearer synthetic-access-token');
     assert.equal(call.options.headers['X-Demo-Namespace'], undefined);

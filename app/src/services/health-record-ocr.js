@@ -1,4 +1,11 @@
-import { MAX_RECORD_SOURCE_BYTES, parseLabCandidates, validateHealthRecordCandidates } from './health-record-ocr.cjs';
+import {
+  COMMON_BLOOD_TEST_PRESETS,
+  MAX_RECORD_SOURCE_BYTES,
+  cleanRecordTitleFromFileName,
+  parseLabCandidates,
+  parseLabReport,
+  validateHealthRecordCandidates,
+} from './health-record-ocr.cjs';
 
 function createOcrUnavailableError(message, cause) {
   const error = new Error(message);
@@ -39,7 +46,18 @@ export async function recognizeLabImage(uri, { loadVision = loadDefaultVisionMod
   await prepareVision({ features: ['text-recognition'] });
   const recognized = await recognizeText({ uri }, { recognitionLevel: 'accurate', minTextHeight: 0.008 });
   if (typeof recognized?.text !== 'string') throw new Error('Thiết bị không trích xuất được nội dung ảnh.');
-  return { candidates: parseLabCandidates(recognized.text), extractedAt: new Date().toISOString() };
+  const report = parseLabReport(recognized.text, { blocks: recognized.blocks });
+  return {
+    ...report,
+    extractedAt: new Date().toISOString(),
+  };
 }
 
-export { MAX_RECORD_SOURCE_BYTES, parseLabCandidates, validateHealthRecordCandidates };
+export {
+  COMMON_BLOOD_TEST_PRESETS,
+  MAX_RECORD_SOURCE_BYTES,
+  cleanRecordTitleFromFileName,
+  parseLabCandidates,
+  parseLabReport,
+  validateHealthRecordCandidates,
+};

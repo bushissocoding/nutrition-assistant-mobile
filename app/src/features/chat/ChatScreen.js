@@ -6,6 +6,7 @@ import BackButton from '../../shared/components/BackButton';
 import TextInput from '../../shared/components/ScalableTextInput';
 import { api } from '../../services/api';
 import { colors, radius } from '../../theme/tokens';
+import { normalizeAssistantReplyText } from '../../../../shared/domain/assistant-text.cjs';
 
 const AI_CONSENT_VERSION = 'ai-assistant-processing-v1';
 
@@ -17,10 +18,15 @@ function newClientMessageId() {
 }
 
 function assistantItems(thread) {
-  return (thread?.turns || []).flatMap(turn => [
-    { id: `${turn.id}-user`, from: 'user', text: turn.userMessage },
-    ...(turn.assistantMessage ? [{ id: `${turn.id}-assistant`, from: 'assistant', text: turn.assistantMessage }] : []),
-  ]);
+  return (thread?.turns || []).flatMap(turn => {
+    const cleanedReply = typeof turn.assistantMessage === 'string'
+      ? normalizeAssistantReplyText(turn.assistantMessage)
+      : '';
+    return [
+      { id: `${turn.id}-user`, from: 'user', text: turn.userMessage },
+      ...(cleanedReply ? [{ id: `${turn.id}-assistant`, from: 'assistant', text: cleanedReply }] : []),
+    ];
+  });
 }
 
 function appointmentItems(result, userId) {
@@ -71,7 +77,14 @@ export default function ChatScreen({ onNavigate, onBack, contact, account }) {
     setConsentError('');
     try {
       const result = await api.saveMyAssistantConsent({ version: AI_CONSENT_VERSION, accepted });
-      setAiConsent(result?.accepted === true);
+      const enabled = result?.accepted === true;
+      setAiConsent(enabled);
+      if (!enabled && retryRequest.current) {
+        const staleOptimisticId = `pending-${retryRequest.current.id}`;
+        retryRequest.current = null;
+        setError('');
+        setMessages(current => current.filter(item => item.id !== staleOptimisticId));
+      }
     } catch (saveError) {
       setConsentError(saveError?.message || 'Không lưu được lựa chọn trợ lý AI.');
     } finally {
@@ -83,12 +96,20 @@ export default function ChatScreen({ onNavigate, onBack, contact, account }) {
     const text = value.trim();
     if (!text || sending || loading) return;
     if (!contact && !aiConsent) return;
+    const abandonedOptimisticId = !pendingRequest && retryRequest.current
+      ? `pending-${retryRequest.current.id}`
+      : null;
     const request = pendingRequest || { id: newClientMessageId(), text };
     retryRequest.current = request;
     const optimisticId = `pending-${request.id}`;
-    setMessages(current => current.some(item => item.id === optimisticId)
-      ? current
-      : [...current, { id: optimisticId, from: 'user', text: request.text }]);
+    setMessages(current => {
+      const base = abandonedOptimisticId
+        ? current.filter(item => item.id !== abandonedOptimisticId)
+        : current;
+      return base.some(item => item.id === optimisticId)
+        ? base
+        : [...base, { id: optimisticId, from: 'user', text: request.text }];
+    });
     setDraft('');
     setSending(true);
     setError('');
@@ -110,10 +131,13 @@ export default function ChatScreen({ onNavigate, onBack, contact, account }) {
         if (!turn || typeof turn.id !== 'string' || typeof turn.userMessage !== 'string') {
           throw new Error('Máy chủ chưa lưu được tin nhắn. Hãy thử gửi lại.');
         }
-        const hasReply = turn.status === 'completed' && typeof turn.assistantMessage === 'string' && turn.assistantMessage.trim();
+        const cleanedReply = typeof turn.assistantMessage === 'string'
+          ? normalizeAssistantReplyText(turn.assistantMessage)
+          : '';
+        const hasReply = turn.status === 'completed' && Boolean(cleanedReply);
         const nextItems = [
           { id: `${turn.id}-user`, from: 'user', text: turn.userMessage },
-          ...(hasReply ? [{ id: `${turn.id}-assistant`, from: 'assistant', text: turn.assistantMessage }] : []),
+          ...(hasReply ? [{ id: `${turn.id}-assistant`, from: 'assistant', text: cleanedReply }] : []),
         ];
         setMessages(current => {
           const withoutPending = current.filter(item => item.id !== optimisticId);
