@@ -45,3 +45,11 @@ test('special diets and avoided ingredients migration validates finite enums and
   assert.match(sql, /auth\.uid\(\)/i);
   assert.match(sql, /grant execute on function public\.save_nutrition_preferences\(jsonb\) to authenticated/i);
 });
+
+test('follow-up personalization migration persists snack preference and removes unavailable mustard choice', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '../../supabase/migrations/202612070001_personalization_snack_and_ingredient_options.sql'), 'utf8');
+  assert.match(sql, /add column if not exists include_snack boolean not null default false/i);
+  assert.match(sql, /array_remove\(avoided_ingredients, 'mustard'\)/i);
+  assert.match(sql, /'includeSnack'/);
+  assert.doesNotMatch(sql.match(/add constraint nutrition_preferences_avoided_ingredients_check([\s\S]*?);/i)?.[1] || '', /'mustard'/);
+});

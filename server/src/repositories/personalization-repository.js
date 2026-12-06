@@ -15,6 +15,7 @@ const DEFAULT_PERSONALIZATION = Object.freeze({
   allergyReminder: true,
   trackConfirmedTargets: false,
   monthlyBudgetVnd: null,
+  includeSnack: false,
   specialDiets: Object.freeze([]),
   avoidedIngredients: Object.freeze([]),
 });
@@ -27,7 +28,7 @@ function createPersonalizationRepository() {
   return {
     async get({ db, userId }) {
       const { data, error } = await db.from('nutrition_preferences')
-        .select('dietary_variety,food_preferences,allergy_reminder,track_confirmed_targets,monthly_budget_vnd,special_diets,avoided_ingredients,updated_at')
+        .select('dietary_variety,food_preferences,allergy_reminder,track_confirmed_targets,monthly_budget_vnd,include_snack,special_diets,avoided_ingredients,updated_at')
         .eq('user_id', userId).maybeSingle();
       throwIfError(error);
       if (!data) {
@@ -45,6 +46,7 @@ function createPersonalizationRepository() {
         allergyReminder: data.allergy_reminder,
         trackConfirmedTargets: data.track_confirmed_targets,
         monthlyBudgetVnd: data.monthly_budget_vnd == null ? null : Number(data.monthly_budget_vnd),
+        includeSnack: data.include_snack === true,
         specialDiets: Array.isArray(data.special_diets) ? [...data.special_diets] : [],
         avoidedIngredients: Array.isArray(data.avoided_ingredients) ? [...data.avoided_ingredients] : [],
         updatedAt: data.updated_at,

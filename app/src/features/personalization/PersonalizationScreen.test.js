@@ -31,6 +31,7 @@ beforeEach(() => {
       allergyReminder: true,
       trackConfirmedTargets: false,
       monthlyBudgetVnd: null,
+      includeSnack: false,
       specialDiets: [],
       avoidedIngredients: [],
       updatedAt: '2026-11-24T00:00:00.000Z',
@@ -48,12 +49,14 @@ beforeEach(() => {
   global.fetch = jest.fn().mockResolvedValue({ async blob() { return new Blob(['jpeg'], { type: 'image/jpeg' }); } });
 });
 
-test('shows only the three personalization sections and save button without legacy controls', async () => {
+test('shows personalization sections and the optional snack control', async () => {
   const screen = render(<PersonalizationScreen onBack={jest.fn()} />);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Dairy Free' })).toBeTruthy());
 
   expect(screen.getByText('Chế độ ăn đặc biệt')).toBeTruthy();
   expect(screen.getByText('Nguyên liệu cần tránh')).toBeTruthy();
+  expect(screen.getAllByText('Bữa phụ')).toHaveLength(2);
+  expect(screen.getByRole('switch', { name: 'Có bữa phụ' }).props.accessibilityState.checked).toBe(false);
   expect(screen.getByText('Ngân sách chi tiêu mong muốn')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Lưu lựa chọn' })).toBeTruthy();
 
@@ -91,11 +94,24 @@ test('loads and saves single special diet, avoided ingredients, and uncapped mon
     allergyReminder: true,
     trackConfirmedTargets: false,
     monthlyBudgetVnd: 500000000,
+    includeSnack: false,
     specialDiets: ['vegan'],
     avoidedIngredients: ['beef', 'mushroom'],
   }));
   expect(screen.getByText('Lựa chọn cá nhân hóa đã được lưu vào tài khoản.')).toBeTruthy();
   expect(api.getMyPersonalization).toHaveBeenCalledTimes(1);
+});
+
+test('saves the optional snack setting and exposes the selected state', async () => {
+  const screen = render(<PersonalizationScreen />);
+  await waitFor(() => expect(screen.getByRole('switch', { name: 'Có bữa phụ' })).toBeTruthy());
+
+  fireEvent.press(screen.getByRole('switch', { name: 'Có bữa phụ' }));
+  expect(screen.getByRole('switch', { name: 'Có bữa phụ' }).props.accessibilityState.checked).toBe(true);
+  fireEvent.press(screen.getByRole('button', { name: 'Lưu lựa chọn' }));
+
+  await waitFor(() => expect(api.saveMyPersonalization).toHaveBeenCalledWith(expect.objectContaining({ includeSnack: true })));
+  expect(screen.getByText('Có')).toBeTruthy();
 });
 
 test('renders all four special diets, avoided ingredients with clear action, and budget presets', async () => {

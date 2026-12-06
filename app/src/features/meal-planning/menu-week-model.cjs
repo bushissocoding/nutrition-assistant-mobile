@@ -69,17 +69,76 @@ function getMenuItemId(meal, index) {
   return String(meal?.id || `${meal?.slot || 'meal'}:${meal?.name || 'Món ăn'}:${index}`);
 }
 
+function getMealDisplayItems(meals) {
+  if (!Array.isArray(meals)) return [];
+  return meals.flatMap((meal, parentIndex) => {
+    const portions = Array.isArray(meal?.portions) ? meal.portions : [];
+    if (!portions.length) {
+      return [{ id: getMenuItemId(meal, parentIndex), meal, parentIndex, portion: null }];
+    }
+    return portions.map((portion, portionIndex) => {
+      const portionKey = typeof portion?.foodId === 'string' && portion.foodId.trim()
+        ? portion.foodId
+        : String(portionIndex);
+      const id = `${getMenuItemId(meal, parentIndex)}:${portionKey}`;
+      const { referencePriceSummary, ...mealDetails } = meal;
+      return {
+        id,
+        parentIndex,
+        portion,
+        meal: {
+          ...mealDetails,
+          id,
+          name: portions.length > 1 ? (portion?.food || meal.name) : (meal.name || portion?.food),
+          portions: [portion],
+          ...(portion?.nutrients ? { nutrients: portion.nutrients } : portions.length === 1 && meal.nutrients ? { nutrients: meal.nutrients } : {}),
+          ...(portions.length === 1 && referencePriceSummary ? { referencePriceSummary } : {}),
+        },
+      };
+    });
+  });
+}
+
+function removeMealDisplayItems(meals, selectedItemIds) {
+  if (!Array.isArray(meals)) return [];
+  const selected = new Set(selectedItemIds || []);
+  const allDisplayItems = getMealDisplayItems(meals);
+  return meals.flatMap((meal, parentIndex) => {
+    const portions = Array.isArray(meal?.portions) ? meal.portions : [];
+    const displayItems = allDisplayItems.filter(item => item.parentIndex === parentIndex);
+    if (!portions.length) return selected.has(displayItems[0]?.id) ? [] : [meal];
+
+    const retained = displayItems
+      .filter(item => !selected.has(item.id))
+      .map(item => item.portion);
+    if (!retained.length) return [];
+
+    const nutrientKeys = ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'];
+    const hasPortionNutrients = retained.every(portion => nutrientKeys.every(key => Number.isFinite(portion?.nutrients?.[key])));
+    const nutrients = hasPortionNutrients
+      ? Object.fromEntries(nutrientKeys.map(key => [key, retained.reduce((sum, portion) => sum + portion.nutrients[key], 0)]))
+      : Object.fromEntries(nutrientKeys.map(key => [key, null]));
+    return [{
+      ...meal,
+      name: retained.map(portion => portion?.food).filter(Boolean).join(' · ') || meal.name,
+      portions: retained,
+      nutrients,
+    }];
+  });
+}
+
 const CORE_MEAL_SLOTS = Object.freeze(['Bữa sáng', 'Bữa trưa', 'Bữa tối']);
 
 function getMealSignatures(menu, slots = null) {
   if (!Array.isArray(menu?.plan)) return [];
   return menu.plan.flatMap(meal => {
-    if (Array.isArray(slots) && !slots.includes(meal?.slot)) return [];
+    const slot = meal?.slot === 'Bữa phụ sáng' || meal?.slot === 'Bữa phụ chiều' ? 'Bữa phụ' : meal?.slot;
+    if (Array.isArray(slots) && !slots.includes(slot)) return [];
     const foodIds = [...new Set((Array.isArray(meal?.portions) ? meal.portions : [])
       .map(portion => portion?.foodId)
       .filter(id => typeof id === 'string' && id.trim()))].sort();
-    return typeof meal?.slot === 'string' && foodIds.length
-      ? [{ slot: meal.slot, foodIds }]
+    return typeof slot === 'string' && foodIds.length
+      ? [{ slot, foodIds }]
       : [];
   });
 }
@@ -99,6 +158,22 @@ function getRecentMealDays(menus, date, numberOfDays = 2) {
     const dateKey = toDateKey(previousDate);
     return { date: dateKey, meals: getCoreMealSignatures(menus?.[dateKey]) };
   });
+}
+
+function hashRequestPayload(payload) {
+  const text = JSON.stringify(payload);
+  let first = 0x811c9dc5;
+  let second = 0x27d4eb2d;
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text.charCodeAt(index);
+    first = Math.imul(first ^ character, 0x01000193);
+    second = Math.imul(second ^ (character + index), 0x85ebca6b);
+  }
+  return `${(first >>> 0).toString(16).padStart(8, '0')}${(second >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function getWeekGenerationRequestKey(algorithmVersion, payload) {
+  return `week-${algorithmVersion}-${hashRequestPayload(payload)}`;
 }
 
 function getMealDaysAroundDate(menus, date, numberOfDays = 13) {
@@ -213,9 +288,12 @@ module.exports = {
   CORE_MEAL_SLOTS,
   dateInWeek,
   getMenuItemId,
+  getMealDisplayItems,
+  removeMealDisplayItems,
   getMealSignatures,
   getCoreMealSignatures,
   getMealDaysAroundDate,
+  getWeekGenerationRequestKey,
   getMaximumVisibleWeekOffset,
   getAdjacentMealSignatures,
   getRecentMealDays,

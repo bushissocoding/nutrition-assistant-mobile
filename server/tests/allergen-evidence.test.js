@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { acceptedEvidence, assessFoodAllergens, canonicalizeAllergen } = require('../src/services/allergen-evidence');
+const { AVOIDED_INGREDIENTS } = require('../../shared/domain/personalization.cjs');
 
 const syntheticSource = { id: 'allergen-fixture', kind: 'synthetic-fixture' };
 const syntheticCatalog = {
@@ -32,6 +33,10 @@ test('canonicalizes common Vietnamese and English allergy labels', () => {
   assert.equal(canonicalizeAllergen('đậu phộng'), 'peanuts');
   assert.equal(canonicalizeAllergen('hải sản'), 'seafood');
   assert.equal(canonicalizeAllergen('pollen'), null);
+});
+
+test('the shared personalization ingredient labels can all be used as allergy selections', () => {
+  for (const item of AVOIDED_INGREDIENTS) assert.ok(canonicalizeAllergen(item.label), item.label);
 });
 
 test('synthetic coverage distinguishes contains and cross-contact and is limited to development/test catalogs', () => {

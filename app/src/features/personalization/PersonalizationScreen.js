@@ -31,6 +31,7 @@ const defaultPreferences = {
   monthlyBudgetVnd: null,
   specialDiets: [],
   avoidedIngredients: [],
+  includeSnack: false,
 };
 
 function copyPreferences(value) {
@@ -45,6 +46,7 @@ function copyPreferences(value) {
       : Number(value.monthlyBudgetVnd),
     specialDiets: diets,
     avoidedIngredients: Array.isArray(value?.avoidedIngredients) ? [...value.avoidedIngredients] : [],
+    includeSnack: value?.includeSnack === true,
   };
 }
 
@@ -59,7 +61,8 @@ function sameStringList(a, b) {
 function hasPersonalizationChanges(current, saved) {
   return current.monthlyBudgetVnd !== saved.monthlyBudgetVnd
     || !sameStringList(current.specialDiets, saved.specialDiets)
-    || !sameStringList(current.avoidedIngredients, saved.avoidedIngredients);
+    || !sameStringList(current.avoidedIngredients, saved.avoidedIngredients)
+    || current.includeSnack !== saved.includeSnack;
 }
 
 function formatVnd(amount) {
@@ -275,6 +278,12 @@ function PersonalizationPreferencesView({ onBack }) {
         />
         <View style={styles.summaryRowDivider} />
         <SummaryRow
+          label="Bữa phụ"
+          value={preferences.includeSnack ? 'Có' : 'Không'}
+          highlighted={preferences.includeSnack}
+        />
+        <View style={styles.summaryRowDivider} />
+        <SummaryRow
           label="Ngân sách tháng"
           value={budgetSummaryValue}
           highlighted={monthlyBudgetValid && monthlyBudgetNumber !== null}
@@ -342,6 +351,27 @@ function PersonalizationPreferencesView({ onBack }) {
             />
           ))}
         </View>
+
+        <View style={styles.sectionHeaderRow}>
+          <Text accessibilityRole="header" style={styles.mainSectionTitle}>Bữa phụ</Text>
+        </View>
+        <Text style={styles.sectionSubcopy}>Chọn để thêm một món vào khung bữa phụ trong thực đơn mỗi ngày.</Text>
+        <Pressable
+          testID="include-snack-toggle"
+          accessibilityRole="switch"
+          accessibilityLabel="Có bữa phụ"
+          accessibilityState={{ checked: preferences.includeSnack }}
+          onPress={() => setPreferences(current => ({ ...current, includeSnack: !current.includeSnack }))}
+          style={[styles.snackToggle, preferences.includeSnack && styles.snackToggleSelected]}
+        >
+          <View style={styles.snackToggleCopy}>
+            <Text style={styles.snackToggleTitle}>Thêm bữa phụ mỗi ngày</Text>
+            <Text style={styles.snackToggleDescription}>{preferences.includeSnack ? 'Đang bật · tối đa một món' : 'Đang tắt · chỉ gồm ba bữa chính'}</Text>
+          </View>
+          <View style={[styles.snackToggleTrack, preferences.includeSnack && styles.snackToggleTrackSelected]}>
+            <View style={[styles.snackToggleThumb, preferences.includeSnack && styles.snackToggleThumbSelected]} />
+          </View>
+        </Pressable>
 
         {/* Mục 3: Ngân sách chi tiêu mong muốn */}
         <View style={styles.sectionHeaderRow}>
@@ -676,6 +706,34 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     marginBottom: 12,
   },
+  snackToggle: {
+    minHeight: 66,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#E4EAF4',
+    backgroundColor: colors.surface,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  snackToggleSelected: { borderColor: colors.primary, backgroundColor: '#F2F6FF' },
+  snackToggleCopy: { flex: 1 },
+  snackToggleTitle: { color: colors.text, fontSize: 14, fontWeight: '800' },
+  snackToggleDescription: { color: colors.muted, fontSize: 12, marginTop: 3 },
+  snackToggleTrack: {
+    width: 48,
+    height: 28,
+    borderRadius: 14,
+    padding: 3,
+    backgroundColor: '#D9E0EC',
+    justifyContent: 'center',
+  },
+  snackToggleTrackSelected: { backgroundColor: colors.primary },
+  snackToggleThumb: { width: 22, height: 22, borderRadius: 11, backgroundColor: colors.surface },
+  snackToggleThumbSelected: { alignSelf: 'flex-end' },
   clearButton: { paddingVertical: 4, paddingHorizontal: 8 },
   clearButtonText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
   dietList: { gap: 10 },

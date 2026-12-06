@@ -64,7 +64,6 @@ const AVOIDED_INGREDIENTS = Object.freeze([
   Object.freeze({ id: 'gluten', label: 'Gluten', badgeBg: '#E6D6B8', emoji: '🌾', keywords: Object.freeze(['gluten', 'bánh mì', 'bánh mỳ', 'bột mì', 'bột mỳ', 'lúa mì', 'mì sợi', 'mỳ sợi', 'bread', 'wheat', 'pasta']) }),
   Object.freeze({ id: 'milk', label: 'Sữa', badgeBg: '#E8DBD4', emoji: '🥛', keywords: Object.freeze(['sữa', 'sữa chua', 'phô mai', 'phomai', 'milk', 'dairy', 'yogurt', 'cheese']) }),
   Object.freeze({ id: 'mushroom', label: 'Nấm', badgeBg: '#E5D3BE', emoji: '🍄', keywords: Object.freeze(['nấm', 'mushroom']) }),
-  Object.freeze({ id: 'mustard', label: 'Mù tạt', badgeBg: '#F2DE95', emoji: '🟡', keywords: Object.freeze(['mù tạt', 'mustard', 'wasabi']) }),
   Object.freeze({ id: 'molluscs', label: 'Nhuyễn thể (mực, sò, ốc)', badgeBg: '#C5DDEA', emoji: '🐚', keywords: Object.freeze(['mực', 'hến', 'ngao', 'nghêu', 'sò', 'ốc', 'hàu', 'bạch tuộc', 'squid', 'clam', 'mollusc']) }),
   Object.freeze({ id: 'nuts', label: 'Các loại hạt', badgeBg: '#E3D5C3', emoji: '🥜', keywords: Object.freeze(['hạt điều', 'hạnh nhân', 'óc chó', 'lạc', 'đậu phộng', 'hạt dẻ', 'macca', 'hạt chia', 'hạt bí', 'hạt hướng dương', 'nuts', 'peanut', 'almond', 'walnut', 'cashew']) }),
   Object.freeze({ id: 'onion', label: 'Hành', badgeBg: '#DFCBE8', emoji: '🧅', keywords: Object.freeze(['hành', 'hành tây', 'hành lá', 'hành tím', 'onion', 'shallot', 'scallion']) }),
@@ -83,8 +82,10 @@ const AVOIDED_INGREDIENT_SET = new Set(AVOIDED_INGREDIENT_IDS);
 const SPECIAL_DIET_BY_ID = Object.freeze(Object.fromEntries(SPECIAL_DIETS.map(item => [item.id, item])));
 const AVOIDED_INGREDIENT_BY_ID = Object.freeze(Object.fromEntries(AVOIDED_INGREDIENTS.map(item => [item.id, item])));
 const ALLERGEN_TO_AVOIDED_INGREDIENT = Object.freeze({
-  fish: 'fish', crustaceans: 'crustaceans', molluscs: 'molluscs', seafood: 'seafood',
-  eggs: 'egg', soy: 'soy', peanuts: 'nuts', milk: 'milk', wheat: 'gluten', sesame: 'sesame', tree_nuts: 'nuts',
+  alcohol: 'alcohol', beef: 'beef', caffeine: 'caffeine', celery: 'celery', chicken: 'chicken',
+  chili: 'chili', cilantro: 'cilantro', fish: 'fish', crustaceans: 'crustaceans', molluscs: 'molluscs', seafood: 'seafood',
+  eggs: 'egg', eggplant: 'eggplant', garlic: 'garlic', soy: 'soy', peanuts: 'nuts', milk: 'milk', wheat: 'gluten',
+  mushroom: 'mushroom', nuts: 'nuts', onion: 'onion', pork: 'pork', sesame: 'sesame', shrimp: 'shrimp', tofu: 'tofu', tree_nuts: 'nuts',
 });
 
 function escapeRegex(value) {

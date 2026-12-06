@@ -26,6 +26,16 @@ test('meal plan parser accepts only a bounded daily VND budget', () => {
   assert.equal(parsePlanInput({ contractVersion: 1, budgetVnd: 100000.5 }), null);
 });
 
+test('daily and weekly plan parsers accept a boolean optional snack choice and reject other values', () => {
+  assert.equal(parsePlanInput({ includeSnack: true }).includeSnack, true);
+  assert.equal(parsePlanInput({ includeSnack: false }).includeSnack, false);
+  assert.equal(parsePlanInput({ includeSnack: 'yes' }), null);
+  assert.equal(parseWeekInput({ weekStart: '2026-12-07', includeSnack: true }).includeSnack, true);
+  assert.deepEqual(parsePlanInput({ recentMealSignatures: [{ slot: 'Bữa phụ sáng', foodIds: ['fruit'] }] }).recentMealSignatures, [
+    { slot: 'Bữa phụ', foodIds: ['fruit'] },
+  ]);
+});
+
 test('daily parser validates retained meal portions and same-day exclusions', () => {
   const parsed = parsePlanInput({
     contractVersion: 1,
@@ -193,6 +203,7 @@ test('weekly route generates and saves seven dated plans with rolling two-day me
       body: JSON.stringify({
         contractVersion: 1,
         weekStart: '2026-12-07',
+        includeSnack: true,
         recentDays: [
           { date: '2026-12-05', meals: ['Bữa sáng', 'Bữa trưa', 'Bữa tối'].map((slot, index) => ({ slot, foodIds: [`sat-${index}`] })) },
           { date: '2026-12-06', meals: ['Bữa sáng', 'Bữa trưa', 'Bữa tối'].map((slot, index) => ({ slot, foodIds: [`sun-${index}`] })) },
@@ -205,6 +216,7 @@ test('weekly route generates and saves seven dated plans with rolling two-day me
     assert.equal(result.days[0].date, '2026-12-07');
     assert.equal(result.days[6].date, '2026-12-13');
     assert.equal(generated.length, 7);
+    assert.equal(generated[0].includeSnack, true);
     assert.equal(stored.length, 7);
     assert.deepEqual(generated[0].recentMealSignatures.map(item => item.foodIds[0]), [
       'sat-0', 'sat-1', 'sat-2', 'sun-0', 'sun-1', 'sun-2',

@@ -14,7 +14,7 @@ const { PersonalizationRepositoryError, createPersonalizationRepository } = requ
 const VARIETY_VALUES = new Set(['simple', 'balanced', 'varied']);
 const FOOD_PREFERENCES = new Set(['vegetarian', 'low_sugar', 'low_salt', 'mild', 'Vietnamese', 'easy_cook']);
 const KEYS = ['dietaryVariety', 'foodPreferences', 'allergyReminder', 'trackConfirmedTargets'];
-const OPTIONAL_KEYS = ['monthlyBudgetVnd', 'specialDiets', 'avoidedIngredients'];
+const OPTIONAL_KEYS = ['monthlyBudgetVnd', 'includeSnack', 'specialDiets', 'avoidedIngredients'];
 
 function isValidUniqueEnumList(value, allowedSet, maxLength = allowedSet.size) {
   return Array.isArray(value)
@@ -30,6 +30,7 @@ function normalizePersonalization(body) {
   const hasMonthlyBudget = Object.hasOwn(body, 'monthlyBudgetVnd');
   const hasSpecialDiets = Object.hasOwn(body, 'specialDiets');
   const hasAvoidedIngredients = Object.hasOwn(body, 'avoidedIngredients');
+  const hasIncludeSnack = Object.hasOwn(body, 'includeSnack');
   const allowedKeys = new Set([...KEYS, ...OPTIONAL_KEYS]);
   const bodyKeys = Object.keys(body);
 
@@ -40,6 +41,7 @@ function normalizePersonalization(body) {
     || typeof body.allergyReminder !== 'boolean'
     || typeof body.trackConfirmedTargets !== 'boolean'
     || (hasMonthlyBudget && !isValidMonthlyBudget(body.monthlyBudgetVnd))
+    || (hasIncludeSnack && typeof body.includeSnack !== 'boolean')
     || (hasSpecialDiets && !isValidUniqueEnumList(body.specialDiets, SPECIAL_DIET_SET, MAX_SPECIAL_DIETS))
     || (hasAvoidedIngredients && !isValidUniqueEnumList(body.avoidedIngredients, AVOIDED_INGREDIENT_SET))) {
     throw new PersonalizationRepositoryError('Lựa chọn cá nhân hóa không hợp lệ.', 400, 'INVALID_PERSONALIZATION');
@@ -51,6 +53,7 @@ function normalizePersonalization(body) {
     allergyReminder: body.allergyReminder,
     trackConfirmedTargets: body.trackConfirmedTargets,
     ...(hasMonthlyBudget ? { monthlyBudgetVnd: body.monthlyBudgetVnd } : {}),
+    ...(hasIncludeSnack ? { includeSnack: body.includeSnack } : {}),
     ...(hasSpecialDiets ? { specialDiets: [...body.specialDiets] } : {}),
     ...(hasAvoidedIngredients ? { avoidedIngredients: [...body.avoidedIngredients] } : {}),
   };

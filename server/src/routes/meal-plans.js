@@ -7,7 +7,7 @@ const { createCurrentConsentMiddleware } = require('../middleware/current-consen
 const { createSourcedMealPlan } = require('../services/sourced-meal-plans');
 
 const CORE_MEAL_SLOTS = ['Bữa sáng', 'Bữa trưa', 'Bữa tối'];
-const SNACK_MEAL_SLOTS = ['Bữa phụ sáng', 'Bữa phụ chiều'];
+const SNACK_MEAL_SLOTS = ['Bữa phụ'];
 const MEAL_SLOTS = [...CORE_MEAL_SLOTS, ...SNACK_MEAL_SLOTS];
 const MAX_MEAL_SIGNATURES = 128;
 
@@ -29,10 +29,13 @@ function parseMealSignatures(value, maximum = MAX_MEAL_SIGNATURES) {
   for (const signature of value) {
     if (!signature || typeof signature !== 'object' || Array.isArray(signature)
       || Object.keys(signature).some(key => !['slot', 'foodIds'].includes(key))
-      || !MEAL_SLOTS.includes(signature.slot)
+      || !MEAL_SLOTS.includes(signature.slot === 'Bữa phụ sáng' || signature.slot === 'Bữa phụ chiều' ? 'Bữa phụ' : signature.slot)
       || !Array.isArray(signature.foodIds) || signature.foodIds.length < 1 || signature.foodIds.length > 5
       || signature.foodIds.some(id => typeof id !== 'string' || !id.trim() || id.length > 100)) return null;
-    result.push({ slot: signature.slot, foodIds: [...new Set(signature.foodIds)].sort() });
+    result.push({
+      slot: signature.slot === 'Bữa phụ sáng' || signature.slot === 'Bữa phụ chiều' ? 'Bữa phụ' : signature.slot,
+      foodIds: [...new Set(signature.foodIds)].sort(),
+    });
   }
   return result;
 }
@@ -82,9 +85,10 @@ function isValidUniqueList(value, allowedSet, maxLength = allowedSet.size) {
 
 function parsePlanInput(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  if (Object.keys(input).some(key => !['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'scheduledDate', 'recentMealSignatures', 'recentDaySignatures', 'fixedMeals', 'excludedMealSignatures', 'specialDiets', 'avoidedIngredients'].includes(key))) return null;
+  if (Object.keys(input).some(key => !['contractVersion', 'preferences', 'dietaryVariety', 'includeSnack', 'budgetVnd', 'scheduledDate', 'recentMealSignatures', 'recentDaySignatures', 'fixedMeals', 'excludedMealSignatures', 'specialDiets', 'avoidedIngredients'].includes(key))) return null;
   if (input.contractVersion !== undefined && input.contractVersion !== 1) return null;
   if (input.preferences !== undefined && (typeof input.preferences !== 'string' || input.preferences.length > 200)) return null;
+  if (input.includeSnack !== undefined && typeof input.includeSnack !== 'boolean') return null;
   if (input.budgetVnd !== undefined && (!Number.isSafeInteger(input.budgetVnd) || input.budgetVnd < 0 || input.budgetVnd > 10000000)) return null;
   if (input.scheduledDate !== undefined && !isDateKey(input.scheduledDate)) return null;
   const recentMealSignatures = input.recentMealSignatures === undefined ? [] : parseMealSignatures(input.recentMealSignatures);
@@ -100,6 +104,7 @@ function parsePlanInput(input) {
     contractVersion: 1,
     preferences: typeof input.preferences === 'string' ? input.preferences.trim() : '',
     dietaryVariety,
+    ...(input.includeSnack === undefined ? {} : { includeSnack: input.includeSnack }),
     ...(input.budgetVnd === undefined ? {} : { budgetVnd: input.budgetVnd }),
     ...(input.scheduledDate === undefined ? {} : { scheduledDate: input.scheduledDate }),
     ...(input.recentMealSignatures === undefined ? {} : { recentMealSignatures }),
@@ -113,7 +118,7 @@ function parsePlanInput(input) {
 
 function parseWeekInput(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)
-    || Object.keys(input).some(key => !['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'weekStart', 'recentDays', 'specialDiets', 'avoidedIngredients'].includes(key))
+    || Object.keys(input).some(key => !['contractVersion', 'preferences', 'dietaryVariety', 'includeSnack', 'budgetVnd', 'weekStart', 'recentDays', 'specialDiets', 'avoidedIngredients'].includes(key))
     || !isDateKey(input.weekStart)) return null;
   const weekStart = new Date(`${input.weekStart}T00:00:00.000Z`);
   if (weekStart.getUTCDay() !== 1) return null;

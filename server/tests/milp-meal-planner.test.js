@@ -14,10 +14,61 @@ test('MILP planner builds three meals directly from foods without meal templates
   for (const meal of result.plan) {
     assert.equal(meal.name, meal.portions.map(portion => portion.food).join(' · '));
   }
-  assert.equal(result.metadata.algorithmVersion, 'meal-planner-milp-v3');
+  assert.equal(result.metadata.algorithmVersion, 'meal-planner-milp-v4');
   assert.equal(result.metadata.solver, 'HiGHS');
   assert.ok(result.plan.flatMap(meal => meal.portions).every(portion => Number.isInteger(portion.grams)));
   assert.ok(result.plan.flatMap(meal => meal.portions).some(portion => portion.grams !== 100));
+});
+
+test('enables exactly one optional snack only when requested', async () => {
+  const snackFood = {
+    ...foods[3],
+    id: 'snack-dessert',
+    name: 'Synthetic fruit snack',
+    mealRoles: { snack: true, staple: false, protein: false, vegetable: false, soup: false, completeMeal: false, dessert: true },
+  };
+  const foodsWithSnack = [...foods, snackFood];
+  const result = await generatePlan({ foods: foodsWithSnack, catalog, includeSnack: true }, {
+    solve: async options => {
+      const snackIndex = options.foods.findIndex(food => food.id === 'snack-dessert');
+      const coreIndexes = options.foods.map((food, index) => ({ food, index }))
+        .filter(item => item.food.id !== 'snack-dessert')
+        .slice(0, 3)
+        .map(item => item.index);
+      const selectedIndexes = [...coreIndexes, snackIndex];
+      return { status: 'Optimal', result: { Columns: Object.fromEntries(selectedIndexes.map((foodIndex, mealIndex) => [
+        `g_${foodIndex}_${mealIndex}`,
+        { Primal: 100 },
+      ])) } };
+    },
+  });
+
+  assert.equal(result.status, 'feasible');
+  assert.deepEqual(result.plan.map(meal => meal.slot), ['Bữa sáng', 'Bữa trưa', 'Bữa tối', 'Bữa phụ']);
+  assert.equal(result.plan.at(-1).portions[0].foodId, 'snack-dessert');
+  assert.deepEqual(result.plan.at(-1).portions[0].nutrients, {
+    energyKcal: 133,
+    proteinG: 26,
+    carbohydrateG: 27,
+    fatG: 28,
+    fiberG: 29,
+    sodiumMg: 19,
+  });
+
+  const withoutSnack = await generatePlan({ foods: foodsWithSnack, catalog }, {
+    solve: async options => {
+      const coreIndexes = options.foods.map((food, index) => ({ food, index }))
+        .filter(item => item.food.id !== 'snack-dessert')
+        .slice(0, 3)
+        .map(item => item.index);
+      return { status: 'Optimal', result: { Columns: Object.fromEntries(coreIndexes.map((foodIndex, mealIndex) => [
+        `g_${foodIndex}_${mealIndex}`,
+        { Primal: 100 },
+      ])) } };
+    },
+  });
+  assert.equal(withoutSnack.status, 'feasible');
+  assert.deepEqual(withoutSnack.plan.map(meal => meal.slot), ['Bữa sáng', 'Bữa trưa', 'Bữa tối']);
 });
 
 test('does not repeat one dish under duplicate catalog IDs to fill multiple core meals', async () => {

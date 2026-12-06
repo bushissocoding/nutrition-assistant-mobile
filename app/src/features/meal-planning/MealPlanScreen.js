@@ -15,10 +15,13 @@ import { colors, radius, spacing } from '../../theme/tokens';
 import {
   dateInWeek,
   getMenuItemId,
+  getMealDisplayItems,
+  removeMealDisplayItems,
   getMealSignatures,
   getCoreMealSignatures,
   getMealDaysAroundDate,
   getMaximumVisibleWeekOffset,
+  getWeekGenerationRequestKey,
   getWeekDates,
   getRecentMealDays,
   getRecentMealSignatures,
@@ -77,13 +80,23 @@ function isDisplayablePlan(plan) {
     && plan.plan.length > 0;
 }
 
-function isCurrentAlgorithmPlan(plan) {
-  return isDisplayablePlan(plan)
-    && plan.metadata?.algorithmVersion === MEAL_PLANNER_ALGORITHM_VERSION;
+function personalizationFingerprint({ dietaryVariety, includeSnack, specialDiets, avoidedIngredients }) {
+  return JSON.stringify({
+    dietaryVariety,
+    includeSnack,
+    specialDiets: [...specialDiets].sort(),
+    avoidedIngredients: [...avoidedIngredients].sort(),
+  });
 }
 
-function isSavedMealPlan(plan) {
-  return isCurrentAlgorithmPlan(plan)
+function isCurrentAlgorithmPlan(plan, currentPersonalizationFingerprint) {
+  return isDisplayablePlan(plan)
+    && plan.metadata?.algorithmVersion === MEAL_PLANNER_ALGORITHM_VERSION
+    && plan.metadata?.personalizationFingerprint === currentPersonalizationFingerprint;
+}
+
+function isSavedMealPlan(plan, currentPersonalizationFingerprint) {
+  return isCurrentAlgorithmPlan(plan, currentPersonalizationFingerprint)
     && typeof plan.savedPlan?.id === 'string'
 }
 
@@ -368,6 +381,8 @@ export default function MealPlanScreen({
   const [dietaryVariety, setDietaryVariety] = useState('balanced');
   const [specialDiets, setSpecialDiets] = useState([]);
   const [avoidedIngredients, setAvoidedIngredients] = useState([]);
+  const [includeSnack, setIncludeSnack] = useState(false);
+  const [personalizationLoaded, setPersonalizationLoaded] = useState(false);
   const [budgetLoading, setBudgetLoading] = useState(true);
   const [budgetError, setBudgetError] = useState('');
   const [carouselOffset, setCarouselOffset] = useState(0);
@@ -453,11 +468,16 @@ export default function MealPlanScreen({
     let active = true;
     Promise.resolve().then(() => api.getMyPersonalization()).then(result => {
       if (!active) return;
-      const preferences = result?.preferences || {};
+      const preferences = result?.preferences;
+      if (!preferences || typeof preferences !== 'object' || Array.isArray(preferences)) {
+        throw new Error('API chưa trả về lựa chọn cá nhân hóa hợp lệ.');
+      }
       setMonthlyBudgetVnd(Number.isSafeInteger(preferences.monthlyBudgetVnd) ? preferences.monthlyBudgetVnd : null);
       setDietaryVariety(['simple', 'balanced', 'varied'].includes(preferences.dietaryVariety) ? preferences.dietaryVariety : 'balanced');
       setSpecialDiets(Array.isArray(preferences.specialDiets) ? preferences.specialDiets : []);
       setAvoidedIngredients(Array.isArray(preferences.avoidedIngredients) ? preferences.avoidedIngredients : []);
+      setIncludeSnack(preferences.includeSnack === true);
+      setPersonalizationLoaded(true);
     }).catch(error => {
       if (active) setBudgetError(error?.message || 'Không tải được ngân sách cá nhân hóa. Thực đơn chưa áp dụng ngân sách.');
     }).finally(() => {
@@ -472,25 +492,34 @@ export default function MealPlanScreen({
     || new Date(selectedDateKey + 'T00:00:00');
   const selectedIndex = weekdayIndex(selectedDate);
   const editable = isDateEditable(weekOffset, selectedDate, today);
-  const currentPlan = isCurrentAlgorithmPlan(weeklyMenus[selectedDateKey]) ? weeklyMenus[selectedDateKey] : null;
+  const currentPersonalizationFingerprint = personalizationFingerprint({
+    dietaryVariety,
+    includeSnack,
+    specialDiets,
+    avoidedIngredients,
+  });
+  const currentPlan = isCurrentAlgorithmPlan(weeklyMenus[selectedDateKey], currentPersonalizationFingerprint) ? weeklyMenus[selectedDateKey] : null;
   const activePlan = (editing && editDraftPlan) || currentPlan || SAMPLE_PLAN;
   const activeMeals = Array.isArray(activePlan?.plan) ? activePlan.plan : [];
-  const hasMeals = activeMeals.length > 0;
   const isSample = activePlan === SAMPLE_PLAN;
-  const canEdit = editable && hasMeals && !isSample && menuHistoryLoaded && !budgetLoading && !generatingWeek;
+  const activeMealItems = isSample
+    ? activeMeals.map((meal, index) => ({ id: getMenuItemId(meal, index), meal }))
+    : getMealDisplayItems(activeMeals);
+  const hasMeals = activeMeals.length > 0;
+  const canEdit = editable && hasMeals && !isSample && menuHistoryLoaded && personalizationLoaded && !budgetLoading && !generatingWeek;
   const carouselMax = Math.max(0, carouselContent - carouselViewport);
   const carouselProgress = carouselMax === 0 ? 1 : Math.min(1, (carouselOffset + carouselViewport) / carouselContent);
   const weekLabel = weekOffset === 0 ? 'TUẦN NÀY' : weekOffset === 1 ? 'TUẦN SAU' : `SAU ${weekOffset} TUẦN`;
   const dailyBudgetVnd = getDailyMealBudgetVnd(monthlyBudgetVnd, selectedDate);
   const generationOffsets = Array.from({ length: maxWeekOffset + 1 }, (_value, offset) => offset);
   const firstMissingWeekOffset = generationOffsets.find(offset => !getWeekDates(new Date(), offset)
-    .every(date => isSavedMealPlan(weeklyMenus[toDateKey(date)])));
+    .every(date => isSavedMealPlan(weeklyMenus[toDateKey(date)], currentPersonalizationFingerprint)));
   const firstMissingWeekStart = firstMissingWeekOffset === undefined
     ? null
     : toDateKey(getWeekDates(new Date(), firstMissingWeekOffset)[0]);
 
   useEffect(() => {
-    if (!menuHistoryLoaded || budgetLoading) return;
+    if (!menuHistoryLoaded || budgetLoading || !personalizationLoaded) return;
     if (firstMissingWeekOffset === undefined) return;
     if (generatingWeek || weekGenerationKeyRef.current.has(firstMissingWeekStart)) return;
 
@@ -501,7 +530,7 @@ export default function MealPlanScreen({
     const generateMissingWeeks = async () => {
       for (let offset = firstMissingWeekOffset; offset <= maxWeekOffset; offset += 1) {
         const dates = getWeekDates(new Date(), offset);
-        if (dates.every(date => isSavedMealPlan(menusForGeneration[toDateKey(date)]))) continue;
+        if (dates.every(date => isSavedMealPlan(menusForGeneration[toDateKey(date)], currentPersonalizationFingerprint))) continue;
 
         const weekStart = toDateKey(dates[0]);
         if (weekGenerationKeyRef.current.has(weekStart)) break;
@@ -515,25 +544,26 @@ export default function MealPlanScreen({
           ...(dailyBudget === null ? {} : { budgetVnd: dailyBudget }),
           ...(specialDiets.length ? { specialDiets } : {}),
           ...(avoidedIngredients.length ? { avoidedIngredients } : {}),
+          includeSnack,
         };
-        const requestKey = `week-${MEAL_PLANNER_ALGORITHM_VERSION}-${weekStart.replace(/-/g, '')}`;
+        const requestKey = getWeekGenerationRequestKey(MEAL_PLANNER_ALGORITHM_VERSION, payload);
         const result = await api.createMyMealPlanWeek(payload, requestKey);
         const proposedDays = result?.status === 'feasible' ? result.days : result?.completedDays;
         const expectedDates = new Set(dates.map(toDateKey));
         const savedByDate = new Map((Array.isArray(proposedDays) ? proposedDays : [])
-          .filter(day => expectedDates.has(day?.date) && isSavedMealPlan(day))
+          .filter(day => expectedDates.has(day?.date) && isSavedMealPlan(day, currentPersonalizationFingerprint))
           .map(day => [day.date, day]));
         const savedDays = [...savedByDate.values()];
         if (savedDays.length) {
-          const newDays = savedDays.filter(day => !isSavedMealPlan(menusForGeneration[day.date]));
+          const newDays = savedDays.filter(day => !isSavedMealPlan(menusForGeneration[day.date], currentPersonalizationFingerprint));
           Object.assign(menusForGeneration, Object.fromEntries(savedDays.map(day => [
             day.date,
-            isSavedMealPlan(menusForGeneration[day.date]) ? menusForGeneration[day.date] : day,
+            isSavedMealPlan(menusForGeneration[day.date], currentPersonalizationFingerprint) ? menusForGeneration[day.date] : day,
           ])));
           setWeeklyMenus(current => ({
             ...current,
             ...Object.fromEntries(newDays
-              .filter(day => !isSavedMealPlan(current[day.date]))
+              .filter(day => !isSavedMealPlan(current[day.date], currentPersonalizationFingerprint))
               .map(day => [day.date, day])),
           }));
         }
@@ -561,6 +591,9 @@ export default function MealPlanScreen({
     dietaryVariety,
     specialDiets,
     avoidedIngredients,
+    includeSnack,
+    personalizationLoaded,
+    currentPersonalizationFingerprint,
     firstMissingWeekOffset,
     firstMissingWeekStart,
     generatingWeek,
@@ -630,15 +663,17 @@ export default function MealPlanScreen({
     setSuggestionError('');
     setReplacementSuccess('');
     deletePlanIntentRef.current = null;
-    const ids = activeMeals.map((meal, index) => getMenuItemId(meal, index));
+    const ids = getMealDisplayItems(activeMeals).map(item => item.id);
     setSelectedForDeletion(current => current.length === ids.length ? [] : ids);
   }
 
   async function confirmDelete() {
     if (!editable || !selectedForDeletion.length || !editDraftPlan || regeneratingDay) return;
     const selectedIds = new Set(selectedForDeletion);
-    const deletedMeals = editDraftPlan.plan.filter((meal, index) => selectedIds.has(getMenuItemId(meal, index)));
-    const retainedMeals = editDraftPlan.plan.filter((meal, index) => !selectedIds.has(getMenuItemId(meal, index)));
+    const deletedMeals = getMealDisplayItems(editDraftPlan.plan)
+      .filter(item => selectedIds.has(item.id))
+      .map(item => item.meal);
+    const retainedMeals = removeMealDisplayItems(editDraftPlan.plan, selectedIds);
     const deletedMealSignatures = getMealSignatures({ plan: deletedMeals });
     const previouslyExcluded = Array.isArray(editDraftPlan.metadata?.excludedMealSignatures)
       ? editDraftPlan.metadata.excludedMealSignatures
@@ -671,6 +706,7 @@ export default function MealPlanScreen({
       ...(dailyBudgetVnd === null ? {} : { budgetVnd: dailyBudgetVnd }),
       ...(specialDiets.length ? { specialDiets } : {}),
       ...(avoidedIngredients.length ? { avoidedIngredients } : {}),
+      includeSnack,
     };
     if (!deletePlanIntentRef.current) {
       deletePlanIntentRef.current = {
@@ -850,11 +886,10 @@ export default function MealPlanScreen({
               onScroll={event => setCarouselOffset(event.nativeEvent.contentOffset.x)}
               contentContainerStyle={styles.mealCarousel}
             >
-              {activeMeals.map((meal, index) => {
-                const id = getMenuItemId(meal, index);
+              {activeMealItems.map(({ id, meal }) => {
                 return (
                   <MealCard
-                    key={String(meal.id || meal.slot || index) + ':' + index}
+                    key={id}
                     meal={meal}
                     editing={editing}
                     checked={selectedForDeletion.includes(id)}
@@ -925,11 +960,10 @@ export default function MealPlanScreen({
             <Text accessibilityRole="header" style={styles.dialogTitle}>Lập lại thực đơn ngày này?</Text>
             <Text style={styles.dialogCopy}>Chọn món muốn bỏ. Sau khi xác nhận, bộ lập thực đơn sẽ tạo và lưu đề xuất mới cho ngày đang xem.</Text>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Chọn tất cả món" onPress={toggleAllDeleteSelection} style={styles.selectAllButton}>
-              <Text style={styles.selectAllText}>{selectedForDeletion.length === activeMeals.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}</Text>
+              <Text style={styles.selectAllText}>{selectedForDeletion.length === activeMealItems.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}</Text>
             </TouchableOpacity>
             <ScrollView style={styles.deleteList} contentContainerStyle={styles.deleteListContent}>
-              {activeMeals.map((meal, index) => {
-                const id = getMenuItemId(meal, index);
+              {activeMealItems.map(({ id, meal }) => {
                 const checked = selectedForDeletion.includes(id);
                 return (
                   <TouchableOpacity

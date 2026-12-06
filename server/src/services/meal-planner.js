@@ -13,7 +13,7 @@ const { MEAL_PLANNER_ALGORITHM_VERSION } = require('../../../shared/domain/meal-
 
 const ALGORITHM_VERSION = MEAL_PLANNER_ALGORITHM_VERSION;
 const CORE_MEAL_SLOTS = ['Bữa sáng', 'Bữa trưa', 'Bữa tối'];
-const SNACK_MEAL_SLOTS = ['Bữa phụ sáng', 'Bữa phụ chiều'];
+const SNACK_MEAL_SLOTS = ['Bữa phụ'];
 const MEAL_SLOTS = [...CORE_MEAL_SLOTS, ...SNACK_MEAL_SLOTS];
 const MIN_PORTION_GRAMS = 20;
 const MAX_PORTION_GRAMS = 500;
@@ -45,7 +45,7 @@ const LIMITATIONS = [
   'Nguồn một số giá trị dinh dưỡng đối chiếu chưa giữ được mã bản ghi và phiên bản phát hành; xem provenance của từng thành phần.'
 ];
 const ALLOWED_REQUEST_FIELDS = new Set([
-  'contractVersion', 'budgetVnd', 'allergies', 'excludedFoodIds', 'recentMealSignatures', 'recentDaySignatures', 'fixedMeals', 'preferences', 'dietaryVariety', 'specialDiets', 'avoidedIngredients', 'targets', 'hardLimits'
+  'contractVersion', 'budgetVnd', 'allergies', 'excludedFoodIds', 'recentMealSignatures', 'recentDaySignatures', 'fixedMeals', 'preferences', 'dietaryVariety', 'includeSnack', 'specialDiets', 'avoidedIngredients', 'targets', 'hardLimits'
 ]);
 const MAX_RECENT_MEAL_SIGNATURES = 128;
 const DIETARY_VARIETY_VALUES = new Set(['simple', 'balanced', 'varied']);
@@ -324,6 +324,11 @@ function validateMealPlanRequest(input, { foods } = {}) {
     issues.push({ path: 'dietaryVariety', code: 'INVALID_ENUM', message: 'Mức độ phong phú thực đơn không hợp lệ.' });
   }
 
+  if (input.includeSnack !== undefined && typeof input.includeSnack !== 'boolean') {
+    issues.push({ path: 'includeSnack', code: 'INVALID_TYPE', message: 'Lựa chọn bữa phụ phải là true hoặc false.' });
+  }
+  const includeSnack = input.includeSnack === true;
+
   function validateEnumList(value, path, allowed, maximum) {
     if (value === undefined) return [];
     if (!Array.isArray(value)) {
@@ -350,7 +355,7 @@ function validateMealPlanRequest(input, { foods } = {}) {
   const targets = input.targets === undefined ? {} : validateRanges(input.targets, 'targets', issues);
   const hardLimits = input.hardLimits === undefined ? {} : validateRanges(input.hardLimits, 'hardLimits', issues);
   if (issues.length) throw new MealPlanValidationError(issues);
-  return { contractVersion: 1, ...(budgetVnd === undefined ? {} : { budgetVnd }), allergies, excludedFoodIds, recentMealSignatures, recentDaySignatures, fixedMeals, preferences, dietaryVariety, specialDiets, avoidedIngredients, targets, hardLimits };
+  return { contractVersion: 1, ...(budgetVnd === undefined ? {} : { budgetVnd }), allergies, excludedFoodIds, recentMealSignatures, recentDaySignatures, fixedMeals, preferences, dietaryVariety, includeSnack, specialDiets, avoidedIngredients, targets, hardLimits };
 }
 
 function registeredProvenance(provenance, sources) {
@@ -541,7 +546,7 @@ function buildMilp({ foods, request, goals, prices, includeHardLimits = true, in
       binaryVariables.push(selected);
       portionSelectionVariables.push(selected);
       const roles = food.mealRoles || {};
-      if (SNACK_MEAL_SLOTS.includes(slot) && roles.snack !== true) {
+      if (SNACK_MEAL_SLOTS.includes(slot) && (roles.snack !== true || request.includeSnack !== true)) {
         addConstraint(constraints, `snack_food_only_${foodIndex}_${mealIndex}`, [{ name: selected, coefficient: 1 }], '=', 0);
       } else if (CORE_MEAL_SLOTS.includes(slot) && roles.snack === true && roles.completeMeal !== true) {
         objective.push({ name: selected, coefficient: ROLE_FALLBACK_PENALTY / 10 });
@@ -590,6 +595,7 @@ function buildMilp({ foods, request, goals, prices, includeHardLimits = true, in
         [...accompanimentTerms, { name: comboMode, coefficient: -1 }], '>=', 0);
     } else {
       addConstraint(constraints, `meal_max_${mealIndex}`, selected, '<=', 1);
+      addConstraint(constraints, `meal_min_${mealIndex}`, selected, '>=', request.includeSnack ? 1 : 0);
     }
   }
 
@@ -718,6 +724,7 @@ function makeMeal(slot, selectedFoods, foodById, prices, sources, catalog, optim
       household: provenance.servingSource ? food.serving?.household || null : null,
       aliases: food.aliases || [],
       allergens: food.allergens || [],
+      nutrients: totalsForPortions([{ foodId: food.id, grams: item.grams }], foodById),
       provenance
     });
   }
@@ -822,6 +829,13 @@ function buildBaseResult(request, catalog, blockedFoodIds) {
       catalogVersion: catalog?.version || null,
       algorithmVersion: ALGORITHM_VERSION,
       dietaryVariety: request.dietaryVariety,
+      includeSnack: request.includeSnack,
+      personalizationFingerprint: JSON.stringify({
+        dietaryVariety: request.dietaryVariety,
+        includeSnack: request.includeSnack,
+        specialDiets: [...request.specialDiets].sort(),
+        avoidedIngredients: [...request.avoidedIngredients].sort(),
+      }),
       nutrientUnits: catalog?.nutrientUnits || Object.fromEntries(Object.entries(NUTRIENTS).map(([key, value]) => [key, value.unit]))
     }
   };
@@ -1092,7 +1106,7 @@ function selectionMeetsConstraints(selection, foods, request, prices) {
   if (!Array.isArray(selection) || selection.length !== MEAL_SLOTS.length) return false;
   if (selection.some((items, index) => !Array.isArray(items)
     || (CORE_MEAL_SLOTS.includes(MEAL_SLOTS[index]) && (items.length < 1 || items.length > MAX_PORTIONS_PER_MEAL))
-    || (SNACK_MEAL_SLOTS.includes(MEAL_SLOTS[index]) && items.length > 1))) return false;
+    || (SNACK_MEAL_SLOTS.includes(MEAL_SLOTS[index]) && items.length !== (request.includeSnack ? 1 : 0)))) return false;
   if (selection.reduce((count, items) => count + items.length, 0) > MAX_PORTIONS_PER_DAY) return false;
   const foodById = new Map(foods.map(food => [food.id, food]));
   const selectedDishNames = new Set();

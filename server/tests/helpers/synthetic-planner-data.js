@@ -2,7 +2,7 @@ const NUTRIENTS = ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 
 const UNITS = { energyKcal: 'kcal', proteinG: 'g', carbohydrateG: 'g', fatG: 'g', fiberG: 'g', sodiumMg: 'mg' };
 const SOURCE = { id: 'synthetic-fixture', name: 'Synthetic test fixture', kind: 'synthetic-fixture', url: null };
 const ALLERGEN_SOURCE = { id: 'synthetic-allergen-fixture', name: 'Synthetic test allergen fixture', kind: 'synthetic-fixture', url: null };
-const SUPPORTED_ALLERGENS = ['fish', 'crustaceans', 'molluscs', 'seafood', 'eggs', 'soy', 'peanuts', 'milk', 'wheat', 'sesame', 'tree_nuts'];
+const SUPPORTED_ALLERGENS = Object.keys(require('../../src/services/allergen-evidence').ALLERGEN_ALIASES);
 
 function makeFood(id, index, allergens = []) {
   const values = Object.fromEntries(NUTRIENTS.map((key, nutrientIndex) => [key, 10 + index * 5 + nutrientIndex]));

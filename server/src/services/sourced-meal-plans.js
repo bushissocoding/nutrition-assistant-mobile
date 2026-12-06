@@ -148,7 +148,7 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
 
   let request;
   try {
-    const allowedFields = ['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'scheduledDate', 'recentMealSignatures', 'recentDaySignatures', 'fixedMeals', 'excludedMealSignatures', 'specialDiets', 'avoidedIngredients'];
+    const allowedFields = ['contractVersion', 'preferences', 'dietaryVariety', 'includeSnack', 'budgetVnd', 'scheduledDate', 'recentMealSignatures', 'recentDaySignatures', 'fixedMeals', 'excludedMealSignatures', 'specialDiets', 'avoidedIngredients'];
     if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !allowedFields.includes(key))) {
       return unavailable('INVALID_MEAL_PLAN_REQUEST', 'Kế hoạch chỉ nhận sở thích, ngân sách theo ngày và phiên bản yêu cầu; dị ứng/giới hạn lấy từ hồ sơ tài khoản.', currentCatalogVersion);
     }
@@ -156,6 +156,7 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
       contractVersion: input.contractVersion,
       preferences: input.preferences,
       dietaryVariety: input.dietaryVariety,
+      includeSnack: input.includeSnack,
       budgetVnd: input.budgetVnd,
       recentMealSignatures: uniqueRecentFoodSignatures([
         ...(Array.isArray(input.recentMealSignatures) ? input.recentMealSignatures : []),
