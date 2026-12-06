@@ -1,255 +1,661 @@
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
 import ScreenHeader from '../../shared/components/ScreenHeader';
 import TextInput from '../../shared/components/ScalableTextInput';
-import * as ImagePicker from 'expo-image-picker';
 import { colors, radius } from '../../theme/tokens';
-import { calculateAdultBmi, normalizeProfile } from '../profile/profile-model.cjs';
 import { api } from '../../services/api';
-import { MAX_RECORD_SOURCE_BYTES, validateHealthRecordCandidates } from '../../services/health-record-ocr.cjs';
-import { recognizeLabImage } from '../../services/health-record-ocr';
-import { useConditionDisplayLabel } from '../profile/hospital-diet-display';
+import { getDailyMealBudgetVnd } from '../meal-planning/meal-plan-budget.cjs';
+import {
+  AVOIDED_INGREDIENTS,
+  BUDGET_PRESETS_VND,
+  SPECIAL_DIETS,
+  isValidMonthlyBudget,
+} from '../../../../shared/domain/personalization.cjs';
 
-const dietaryStyles = [{ value: 'simple', label: 'Đơn giản' }, { value: 'balanced', label: 'Cân bằng' }, { value: 'varied', label: 'Đa dạng' }];
-const foodPreferences = [
-  { value: 'vegetarian', label: 'Ăn chay' }, { value: 'low_sugar', label: 'Ít đường' },
-  { value: 'low_salt', label: 'Ít muối' }, { value: 'mild', label: 'Không cay' },
-  { value: 'Vietnamese', label: 'Món Việt' }, { value: 'easy_cook', label: 'Món dễ nấu' },
-];
-const defaultPreferences = { dietaryVariety: 'balanced', foodPreferences: ['Vietnamese'], allergyReminder: true, trackConfirmedTargets: false, monthlyBudgetVnd: null };
-function copyPreferences(value) { return { dietaryVariety: value.dietaryVariety, foodPreferences: [...value.foodPreferences], allergyReminder: value.allergyReminder, trackConfirmedTargets: value.trackConfirmedTargets, monthlyBudgetVnd: value.monthlyBudgetVnd === null || value.monthlyBudgetVnd === undefined || value.monthlyBudgetVnd === '' ? null : Number(value.monthlyBudgetVnd) }; }
-function preferenceSignature(value) { return JSON.stringify(copyPreferences(value)); }
-function localDate() { const value = new Date(); return value.getFullYear() + '-' + String(value.getMonth() + 1).padStart(2, '0') + '-' + String(value.getDate()).padStart(2, '0'); }
-function newRequestKey() { return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, char => { const value = Math.floor(Math.random() * 16); return (char === 'x' ? value : (value & 0x3) | 0x8).toString(16); }); }
+const DIET_IMAGES = {
+  dairy_free: require('../../../../assets/personalization/diet-dairy-free.jpg'),
+  gluten_free: require('../../../../assets/personalization/diet-gluten-free.jpg'),
+  vegan: require('../../../../assets/personalization/diet-vegan.jpg'),
+  vegetarian: require('../../../../assets/personalization/diet-vegetarian.jpg'),
+};
 
-export default function PersonalizationScreen({ profile, onBack, onOpenMedicalRecord, onEditProfile, healthRecordConsent = false, onEnableHealthRecordStorage }) {
-  const [screen, setScreen] = useState('preferences');
+const defaultPreferences = {
+  dietaryVariety: 'balanced',
+  foodPreferences: ['Vietnamese'],
+  allergyReminder: true,
+  trackConfirmedTargets: false,
+  monthlyBudgetVnd: null,
+  specialDiets: [],
+  avoidedIngredients: [],
+};
+
+function copyPreferences(value) {
+  return {
+    dietaryVariety: value?.dietaryVariety || 'balanced',
+    foodPreferences: Array.isArray(value?.foodPreferences) ? [...value.foodPreferences] : ['Vietnamese'],
+    allergyReminder: typeof value?.allergyReminder === 'boolean' ? value.allergyReminder : true,
+    trackConfirmedTargets: typeof value?.trackConfirmedTargets === 'boolean' ? value.trackConfirmedTargets : false,
+    monthlyBudgetVnd: value?.monthlyBudgetVnd === null || value?.monthlyBudgetVnd === undefined || value?.monthlyBudgetVnd === ''
+      ? null
+      : Number(value.monthlyBudgetVnd),
+    specialDiets: Array.isArray(value?.specialDiets) ? [...value.specialDiets] : [],
+    avoidedIngredients: Array.isArray(value?.avoidedIngredients) ? [...value.avoidedIngredients] : [],
+  };
+}
+
+function sameStringList(a, b) {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index += 1) {
+    if (a[index] !== b[index]) return false;
+  }
+  return true;
+}
+
+function hasPersonalizationChanges(current, saved) {
+  return current.monthlyBudgetVnd !== saved.monthlyBudgetVnd
+    || !sameStringList(current.specialDiets, saved.specialDiets)
+    || !sameStringList(current.avoidedIngredients, saved.avoidedIngredients);
+}
+
+function formatVnd(amount) {
+  return Number(amount).toLocaleString('vi-VN') + ' ₫';
+}
+
+function formatBudgetPreset(amount) {
+  return `${Math.round(amount / 1000000)} triệu`;
+}
+
+export default function PersonalizationScreen({ onBack }) {
   const [preferences, setPreferences] = useState(defaultPreferences);
   const [savedPreferences, setSavedPreferences] = useState(defaultPreferences);
   const [preferencesLoading, setPreferencesLoading] = useState(true);
   const [preferencesSaving, setPreferencesSaving] = useState(false);
   const [preferencesError, setPreferencesError] = useState('');
   const [preferencesNotice, setPreferencesNotice] = useState('');
-  const [photo, setPhoto] = useState(null);
-  const [candidates, setCandidates] = useState([]);
-  const [ocrBusy, setOcrBusy] = useState(false);
-  const [ocrError, setOcrError] = useState('');
-  const [recordTitle, setRecordTitle] = useState('Kết quả xét nghiệm');
-  const [recordDate, setRecordDate] = useState(localDate());
-  const [recordNote, setRecordNote] = useState('');
-  const [recordSaving, setRecordSaving] = useState(false);
-  const [recordError, setRecordError] = useState('');
-  const [recordSaved, setRecordSaved] = useState(false);
-  const [savedRecordId, setSavedRecordId] = useState(null);
-  const [pendingUpload, setPendingUpload] = useState(null);
-  const [consentBusy, setConsentBusy] = useState(false);
-  const requestKey = useRef(newRequestKey());
-  const normalized = normalizeProfile(profile);
-  const conditionLabel = useConditionDisplayLabel(normalized);
-  const bmi = calculateAdultBmi(normalized);
-  const preferencesDirty = preferenceSignature(preferences) !== preferenceSignature(savedPreferences);
+
+  const specialDietSet = useMemo(() => new Set(preferences.specialDiets), [preferences.specialDiets]);
+  const avoidedIngredientSet = useMemo(() => new Set(preferences.avoidedIngredients), [preferences.avoidedIngredients]);
+
+  const preferencesDirty = useMemo(
+    () => hasPersonalizationChanges(preferences, savedPreferences),
+    [preferences, savedPreferences],
+  );
+
   const monthlyBudgetValue = preferences.monthlyBudgetVnd;
   const monthlyBudgetNumber = monthlyBudgetValue === null ? null : Number(monthlyBudgetValue);
-  const monthlyBudgetValid = monthlyBudgetNumber === null || (Number.isSafeInteger(monthlyBudgetNumber) && monthlyBudgetNumber >= 100000 && monthlyBudgetNumber <= 280000000);
+  const monthlyBudgetValid = isValidMonthlyBudget(monthlyBudgetNumber);
+  const dailyBudgetPreview = useMemo(
+    () => (monthlyBudgetValid && monthlyBudgetNumber !== null ? getDailyMealBudgetVnd(monthlyBudgetNumber) : null),
+    [monthlyBudgetValid, monthlyBudgetNumber],
+  );
+  const perMealBudgetPreview = dailyBudgetPreview !== null ? Math.floor(dailyBudgetPreview / 3) : null;
 
-  async function loadPreferences() {
-    setPreferencesLoading(true); setPreferencesError(''); setPreferencesNotice('');
+  const loadPreferences = useCallback(async () => {
+    setPreferencesLoading(true);
+    setPreferencesError('');
+    setPreferencesNotice('');
     try {
       const result = await api.getMyPersonalization();
       const loaded = result?.preferences;
-      if (!loaded || !Array.isArray(loaded.foodPreferences)) throw new Error('API chưa trả về lựa chọn cá nhân hóa hợp lệ.');
+      if (!loaded || !Array.isArray(loaded.foodPreferences)) {
+        throw new Error('API chưa trả về lựa chọn cá nhân hóa hợp lệ.');
+      }
       const next = copyPreferences(loaded);
-      setPreferences(next); setSavedPreferences(next);
-    } catch (error) { setPreferencesError(error?.message || 'Không tải được lựa chọn cá nhân hóa.'); }
-    finally { setPreferencesLoading(false); }
-  }
+      setPreferences(next);
+      setSavedPreferences(next);
+    } catch (error) {
+      setPreferencesError(error?.message || 'Không tải được lựa chọn cá nhân hóa.');
+    } finally {
+      setPreferencesLoading(false);
+    }
+  }, []);
 
-  useEffect(() => { loadPreferences(); }, []);
+  useEffect(() => { loadPreferences(); }, [loadPreferences]);
 
-  function toggle(key) {
+  const toggleSpecialDiet = useCallback(dietId => {
     setPreferencesNotice('');
-    setPreferences(current => ({ ...current, [key]: !current[key] }));
-  }
-  function togglePreference(value) {
-    setPreferencesNotice('');
-    setPreferences(current => ({ ...current, foodPreferences: current.foodPreferences.includes(value) ? current.foodPreferences.filter(item => item !== value) : [...current.foodPreferences, value] }));
-  }
-  async function savePreferences() {
-    if (preferencesSaving || preferencesLoading || !preferencesDirty) return;
-    setPreferencesSaving(true); setPreferencesError(''); setPreferencesNotice('');
-    try {
-      const result = await api.saveMyPersonalization(copyPreferences(preferences));
-      const saved = result?.preferences || preferences;
-      const next = copyPreferences(saved);
-      setPreferences(next); setSavedPreferences(next); setPreferencesNotice('Lựa chọn cá nhân hóa đã được lưu vào tài khoản.');
-    } catch (error) { setPreferencesError(error?.message || 'Không lưu được lựa chọn. Các thay đổi vẫn còn để bạn thử lại.'); }
-    finally { setPreferencesSaving(false); }
-  }
-  function updateCandidate(id, key, value) { setCandidates(current => current.map(item => item.id === id ? { ...item, [key]: value } : item)); }
-
-  async function processImage(uri) {
-    setOcrBusy(true); setOcrError('');
-    try {
-      const result = await recognizeLabImage(uri);
-      setCandidates(result.candidates.map((item, index) => ({ ...item, id: 'candidate-' + (index + 1) })));
-    } catch (error) { setOcrError(error?.message || 'Không nhận diện được ảnh trên thiết bị. Ảnh vẫn còn để thử lại.'); }
-    finally { setOcrBusy(false); }
-  }
-
-  async function chooseImage(useCamera) {
-    if (!healthRecordConsent) { setOcrError('Hãy bật quyền lưu hồ sơ y tế trước khi chọn ảnh.'); return; }
-    setOcrError('');
-    try {
-      let result;
-      if (useCamera) {
-        const permission = await ImagePicker.requestCameraPermissionsAsync();
-        if (!permission.granted) { setOcrError('Bạn chưa cấp quyền camera. Có thể cho phép trong Cài đặt thiết bị hoặc chọn ảnh.'); return; }
-        result = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.85, allowsEditing: false, exif: false });
-      } else {
-        result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: false, quality: 0.85, exif: false, preferredAssetRepresentationMode: ImagePicker.UIImagePickerPreferredAssetRepresentationMode?.Compatible });
-      }
-      if (result.canceled) return;
-      const asset = result.assets?.[0];
-      if (!asset?.uri) { setOcrError('Không nhận được ảnh. Hãy thử chụp hoặc chọn lại.'); return; }
-      if (asset.fileSize && asset.fileSize > MAX_RECORD_SOURCE_BYTES) { setOcrError('Ảnh vượt quá giới hạn 8 MB. Chụp lại gần hơn hoặc chọn ảnh nhỏ hơn.'); return; }
-      setPhoto(asset); setCandidates([]); setRecordSaved(false); setSavedRecordId(null); setPendingUpload(null); setRecordError('');
-      requestKey.current = newRequestKey();
-      setRecordTitle(asset.fileName?.replace(/\.[^.]+$/, '').slice(0, 120) || 'Kết quả xét nghiệm');
-      setRecordDate(localDate()); setRecordNote('');
-      setScreen('result');
-      await processImage(asset.uri);
-    } catch (error) { setOcrError(error?.message || 'Không thể mở ảnh trên thiết bị. Hãy thử lại.'); }
-  }
-
-  async function enableRecordStorage() {
-    if (!onEnableHealthRecordStorage || consentBusy) return;
-    setConsentBusy(true); setOcrError('');
-    try { await onEnableHealthRecordStorage(); }
-    catch (error) { setOcrError(error?.message || 'Không lưu được lựa chọn dữ liệu. Hãy thử lại.'); }
-    finally { setConsentBusy(false); }
-  }
-
-  function addManualCandidate() {
-    if (candidates.length >= 50) return;
-    setCandidates(current => [...current, { id: 'manual-' + Date.now() + '-' + current.length, name: '', value: '', unit: '', referenceRange: '', confirmed: false }]);
-  }
-
-  async function readLocalImage() {
-    const response = await fetch(photo.uri);
-    const blob = await response.blob();
-    const mimeType = photo.mimeType || blob.type;
-    if (!blob.size || blob.size > MAX_RECORD_SOURCE_BYTES) throw new Error('Ảnh phải có kích thước tối đa 8 MB. Hãy chọn ảnh nhỏ hơn.');
-    if (!['image/jpeg', 'image/png'].includes(mimeType)) throw new Error('Chỉ hỗ trợ ảnh JPEG hoặc PNG. Hãy chọn ảnh tương thích.');
-    return { blob, mimeType };
-  }
-
-  async function saveReviewedRecord() {
-    if (recordSaving || !healthRecordConsent || !photo || !validateHealthRecordCandidates(candidates)) return;
-    setRecordSaving(true); setRecordError('');
-    try {
-      const source = pendingUpload || await readLocalImage();
-      const input = {
-        title: recordTitle.trim(), sourceDate: recordDate.trim() || null, note: recordNote,
-        results: candidates.map(({ name, value, unit, referenceRange }) => ({ name: name.trim(), value: value.trim(), unit: unit.trim(), referenceRange: referenceRange.trim(), confirmed: true })),
+    setPreferences(current => {
+      const exists = current.specialDiets.includes(dietId);
+      return {
+        ...current,
+        specialDiets: exists
+          ? current.specialDiets.filter(item => item !== dietId)
+          : [...current.specialDiets, dietId],
       };
-      const result = await api.saveMyHealthRecord(input, savedRecordId, requestKey.current);
-      const recordId = result?.record?.id;
-      if (!recordId) throw new Error('Máy chủ chưa xác nhận hồ sơ đã lưu. Hãy thử lại.');
-      setSavedRecordId(recordId); setPendingUpload(source);
-      try {
-        await api.uploadMyHealthRecordSource(recordId, source.blob, source.mimeType);
-        setPendingUpload(null); setRecordSaved(true); setRecordError(''); requestKey.current = newRequestKey();
-      } catch (error) {
-        setRecordSaved(true);
-        setRecordError((error?.message || 'Không tải được ảnh nguồn.') + ' Các giá trị đã lưu; có thể tải ảnh lên lại.');
-      }
-    } catch (error) { setRecordError(error?.message || 'Không lưu được hồ sơ. Dữ liệu đang sửa vẫn còn trên thiết bị.'); }
-    finally { setRecordSaving(false); }
-  }
+    });
+  }, []);
 
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-    <ScreenHeader
-      title={screen === 'preferences' ? 'Hồ sơ sức khỏe' : screen === 'scan' ? 'Quét xét nghiệm' : 'Rà soát kết quả'}
-      onBack={() => screen === 'preferences' ? onBack?.() : setScreen('preferences')}
-      style={styles.header}
-    />
-    {screen === 'preferences' && <>
-      <View style={styles.healthCard}>
-        <View style={styles.profileHeading}><View style={styles.profileAvatar}><AppIcon name="heart" size={20} /></View><View style={{ flex: 1 }}><Text style={styles.profileName}>{normalized.username || 'Hồ sơ sức khỏe'}</Text><Text style={styles.profileMeta}>Thông tin do bạn cung cấp</Text></View><TouchableOpacity accessibilityRole="button" style={styles.editIcon} onPress={onEditProfile}><Text style={styles.link}>Sửa</Text></TouchableOpacity></View>
-        <Text style={styles.sectionTitle}>Chỉ số nhân trắc</Text>
-        <View style={styles.measureRow}><Measure label="Chiều cao" value={normalized.heightCm || '—'} unit="cm" /><Measure label="Cân nặng" value={normalized.weightKg || '—'} unit="kg" /></View>
-        <View style={styles.bmiCard}><Text style={styles.bmiLabel}>Chỉ số BMI tham khảo</Text><Text style={styles.bmiValue}>{bmi ?? 'Chưa đủ dữ liệu'}</Text><Text style={styles.copy}>Chỉ số này không phải đánh giá hoặc chẩn đoán sức khỏe.</Text></View>
-        <Text style={styles.sectionTitle}>Tình trạng sức khỏe đã nhập</Text><Text style={styles.conditionText}>{conditionLabel}</Text>{normalized.hospitalDietCode ? <Text style={styles.copy}>Mã chế độ ăn tham khảo do bạn chọn: {normalized.hospitalDietCode} · Không phải chẩn đoán hoặc chỉ định.</Text> : null}
-        <TouchableOpacity accessibilityRole="button" style={styles.editProfileButton} onPress={onEditProfile}><Text style={styles.editProfileText}>Chỉnh sửa hồ sơ sức khỏe</Text></TouchableOpacity>
+  const toggleAvoidedIngredient = useCallback(ingredientId => {
+    setPreferencesNotice('');
+    setPreferences(current => {
+      const exists = current.avoidedIngredients.includes(ingredientId);
+      return {
+        ...current,
+        avoidedIngredients: exists
+          ? current.avoidedIngredients.filter(item => item !== ingredientId)
+          : [...current.avoidedIngredients, ingredientId],
+      };
+    });
+  }, []);
+
+  const clearAvoidedIngredients = useCallback(() => {
+    setPreferencesNotice('');
+    setPreferences(current => (current.avoidedIngredients.length ? { ...current, avoidedIngredients: [] } : current));
+  }, []);
+
+  const setBudgetValue = useCallback(value => {
+    setPreferencesNotice('');
+    setPreferences(current => (current.monthlyBudgetVnd === value ? current : { ...current, monthlyBudgetVnd: value }));
+  }, []);
+
+  const handleBudgetInputChange = useCallback(text => {
+    const digits = text.replace(/\D/g, '').slice(0, 9);
+    setBudgetValue(digits ? Number(digits) : null);
+  }, [setBudgetValue]);
+
+  const savePreferences = useCallback(async () => {
+    if (preferencesSaving || preferencesLoading || !preferencesDirty || !monthlyBudgetValid) return;
+    setPreferencesSaving(true);
+    setPreferencesError('');
+    setPreferencesNotice('');
+    try {
+      const payload = copyPreferences(preferences);
+      const result = await api.saveMyPersonalization(payload);
+      const next = copyPreferences(result?.preferences || payload);
+      setPreferences(next);
+      setSavedPreferences(next);
+      setPreferencesNotice('Lựa chọn cá nhân hóa đã được lưu vào tài khoản.');
+    } catch (error) {
+      setPreferencesError(error?.message || 'Không lưu được lựa chọn. Các thay đổi vẫn còn để bạn thử lại.');
+    } finally {
+      setPreferencesSaving(false);
+    }
+  }, [monthlyBudgetValid, preferences, preferencesDirty, preferencesLoading, preferencesSaving]);
+
+  const controlsDisabled = preferencesLoading || preferencesSaving;
+  const saveDisabled = !preferencesDirty || !monthlyBudgetValid || controlsDisabled;
+
+  return (
+    <ScrollView
+      style={styles.screen}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+    >
+      <ScreenHeader
+        title="Cá nhân hóa"
+        onBack={onBack}
+        style={styles.header}
+      />
+
+      <View style={styles.heroCard}>
+        <View style={styles.heroTopRow}>
+          <View style={styles.heroIconWrap}>
+            <AppIcon name="sliders-horizontal" size={20} color={colors.primary} />
+          </View>
+          <View style={styles.flexOne}>
+            <Text style={styles.heroTitle}>Cá nhân hóa thực đơn</Text>
+            <Text style={styles.heroCopy}>
+              Các lựa chọn dưới đây sẽ trực tiếp điều chỉnh thực đơn đề xuất của bạn. Dị ứng và giới hạn sức khỏe trong hồ sơ luôn được ưu tiên tuyệt đối.
+            </Text>
+          </View>
+        </View>
+        <View style={styles.summaryRow}>
+          <SummaryPill label={`${preferences.specialDiets.length} chế độ ăn`} active={preferences.specialDiets.length > 0} />
+          <SummaryPill label={`${preferences.avoidedIngredients.length} nguyên liệu tránh`} active={preferences.avoidedIngredients.length > 0} />
+          <SummaryPill
+            label={monthlyBudgetValid && monthlyBudgetNumber !== null ? formatVnd(monthlyBudgetNumber) + '/tháng' : 'Chưa đặt ngân sách'}
+            active={monthlyBudgetValid && monthlyBudgetNumber !== null}
+          />
+        </View>
       </View>
-      <Text style={styles.sectionTitle}>Cá nhân hóa thực đơn</Text>
-      <Text style={styles.copy}>Các lựa chọn này điều chỉnh cách bạn muốn xem gợi ý. Dị ứng và giới hạn cứng trong hồ sơ luôn được áp dụng.</Text>
-      {preferencesLoading && <View style={styles.loadingRow}><ActivityIndicator color={colors.primary} /><Text style={styles.copy}>Đang tải lựa chọn tài khoản…</Text></View>}
-      {!!preferencesError && <View accessibilityRole="alert" style={styles.notice}><Text style={styles.copy}>{preferencesError}</Text><TouchableOpacity accessibilityRole="button" disabled={preferencesLoading || preferencesSaving} onPress={loadPreferences}><Text style={styles.link}>Tải lại lựa chọn</Text></TouchableOpacity></View>}
-      <View pointerEvents={preferencesLoading || preferencesSaving ? 'none' : 'auto'} style={preferencesLoading || preferencesSaving ? styles.disabled : null}>
-        <View style={styles.resultCard}><Text style={styles.resultTitle}>Dị ứng và giới hạn sức khỏe</Text><Text style={styles.copy}>Luôn được áp dụng từ hồ sơ tài khoản khi API hỗ trợ đủ dữ liệu. Cài đặt nhắc nhở bên dưới không tắt hoặc thay đổi các giới hạn này. Dị ứng hiện có: {profile?.allergies?.length ? profile.allergies.join(', ') : 'chưa khai báo'}.</Text></View>
-        <Toggle label="Theo dõi mục tiêu đã xác nhận" hint="Hiện đối chiếu nhật ký với khoảng do bạn nhập; chỉ dành cho hồ sơ bệnh nhân đã xác nhận." value={preferences.trackConfirmedTargets} onPress={() => toggle('trackConfirmedTargets')} />
-        <Text style={styles.sectionTitle}>Mức độ phong phú thực đơn</Text><View style={styles.chipRow}>{dietaryStyles.map(item => <Chip key={item.value} label={item.label} selected={preferences.dietaryVariety === item.value} onPress={() => { setPreferencesNotice(''); setPreferences(current => ({ ...current, dietaryVariety: item.value })); }} />)}</View>
-        <Text style={styles.sectionTitle}>Ưu tiên món ăn</Text><View style={styles.preferenceGrid}>{foodPreferences.map(item => <Chip key={item.value} label={item.label} selected={preferences.foodPreferences.includes(item.value)} onPress={() => togglePreference(item.value)} />)}</View>
-        <Text style={styles.sectionTitle}>Ngân sách tháng</Text>
-        <Text style={styles.copy}>Được chia đều theo số ngày khi tạo thực đơn. Chỉ áp dụng khi có giá được cấp nguồn đầy đủ.</Text>
-        <TextInput accessibilityLabel="Ngân sách tháng (đồng)" value={monthlyBudgetValue == null ? '' : String(monthlyBudgetValue)} onChangeText={value => { setPreferencesNotice(''); setPreferences(current => ({ ...current, monthlyBudgetVnd: value.replace(/\D/g, '').slice(0, 9) || null })); }} keyboardType="number-pad" maxLength={9} style={styles.input} placeholder="Ví dụ: 5.000.000" />
-        {!monthlyBudgetValid ? <Text accessibilityRole="alert" style={styles.budgetError}>Nhập từ 100.000 đến 280.000.000 đồng hoặc để trống.</Text> : null}
-        <Toggle label="Nhắc kiểm tra thành phần gây dị ứng" hint="Kiểm tra nhãn, thành phần và nguy cơ nhiễm chéo trước khi dùng." value={preferences.allergyReminder} onPress={() => toggle('allergyReminder')} />
+
+      {preferencesLoading && (
+        <View style={styles.loadingRow}>
+          <ActivityIndicator color={colors.primary} />
+          <Text style={styles.copy}>Đang tải lựa chọn tài khoản…</Text>
+        </View>
+      )}
+
+      {!!preferencesError && (
+        <View accessibilityRole="alert" style={styles.notice}>
+          <Text style={styles.copy}>{preferencesError}</Text>
+          <TouchableOpacity accessibilityRole="button" disabled={controlsDisabled} onPress={loadPreferences}>
+            <Text style={styles.link}>Tải lại lựa chọn</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      <View pointerEvents={controlsDisabled ? 'none' : 'auto'} style={controlsDisabled ? styles.disabled : null}>
+        {/* Mục 1: Chế độ ăn đặc biệt */}
+        <View style={styles.sectionHeaderRow}>
+          <Text accessibilityRole="header" style={styles.mainSectionTitle}>Chế độ ăn đặc biệt</Text>
+          {preferences.specialDiets.length > 0 && (
+            <View style={styles.countBadge}>
+              <Text style={styles.countBadgeText}>Đã chọn {preferences.specialDiets.length}</Text>
+            </View>
+          )}
+        </View>
+        <Text style={styles.sectionSubcopy}>Chọn một hoặc nhiều chế độ ăn bạn muốn ưu tiên khi ứng dụng gợi ý thực đơn.</Text>
+        <View style={styles.dietList}>
+          {SPECIAL_DIETS.map(diet => (
+            <SpecialDietCard
+              key={diet.id}
+              diet={diet}
+              image={DIET_IMAGES[diet.id]}
+              selected={specialDietSet.has(diet.id)}
+              onToggle={toggleSpecialDiet}
+            />
+          ))}
+        </View>
+
+        {/* Mục 2: Nguyên liệu cần tránh */}
+        <View style={styles.sectionHeaderRow}>
+          <Text accessibilityRole="header" style={styles.mainSectionTitle}>Nguyên liệu cần tránh</Text>
+          {preferences.avoidedIngredients.length > 0 && (
+            <Pressable accessibilityRole="button" onPress={clearAvoidedIngredients} style={styles.clearButton}>
+              <Text style={styles.clearButtonText}>Xóa tất cả ({preferences.avoidedIngredients.length})</Text>
+            </Pressable>
+          )}
+        </View>
+        <Text style={styles.sectionSubcopy}>
+          Chọn các nguyên liệu bạn không muốn ăn trong thực đơn đề xuất (khác với dị ứng y tế trong hồ sơ).
+        </Text>
+        <View style={styles.ingredientWrap}>
+          {AVOIDED_INGREDIENTS.map(item => (
+            <AvoidedIngredientPill
+              key={item.id}
+              item={item}
+              selected={avoidedIngredientSet.has(item.id)}
+              onToggle={toggleAvoidedIngredient}
+            />
+          ))}
+        </View>
+
+        {/* Mục 3: Ngân sách chi tiêu mong muốn */}
+        <View style={styles.sectionHeaderRow}>
+          <Text accessibilityRole="header" style={styles.mainSectionTitle}>Ngân sách chi tiêu mong muốn</Text>
+        </View>
+        <View style={styles.budgetCard}>
+          <Text style={styles.budgetIntro}>
+            Chọn mức ngân sách tháng mong muốn. Ứng dụng sẽ chia đều theo số ngày khi tạo thực đơn (chỉ áp dụng khi có nguồn giá đầy đủ).
+          </Text>
+          <View style={styles.presetRow}>
+            {BUDGET_PRESETS_VND.map(amount => (
+              <BudgetPresetChip
+                key={amount}
+                label={formatBudgetPreset(amount)}
+                value={amount}
+                selected={monthlyBudgetNumber === amount}
+                onSelect={setBudgetValue}
+              />
+            ))}
+            <BudgetPresetChip
+              label="Không giới hạn"
+              value={null}
+              selected={monthlyBudgetNumber === null}
+              onSelect={setBudgetValue}
+            />
+          </View>
+
+          <Text style={styles.inputLabel}>Ngân sách tháng (VNĐ)</Text>
+          <View style={[styles.budgetInputWrap, !monthlyBudgetValid && styles.budgetInputErrorBorder]}>
+            <TextInput
+              accessibilityLabel="Ngân sách tháng (đồng)"
+              value={monthlyBudgetValue == null ? '' : String(monthlyBudgetValue)}
+              onChangeText={handleBudgetInputChange}
+              keyboardType="number-pad"
+              maxLength={9}
+              style={styles.budgetInput}
+              placeholder="Ví dụ: 5000000"
+            />
+            <Text style={styles.budgetCurrency}>₫ / tháng</Text>
+          </View>
+
+          {!monthlyBudgetValid ? (
+            <Text accessibilityRole="alert" style={styles.budgetError}>
+              Nhập từ 100.000 đến 280.000.000 đồng hoặc để trống.
+            </Text>
+          ) : dailyBudgetPreview !== null ? (
+            <View style={styles.budgetPreviewBox}>
+              <View style={styles.budgetPreviewItem}>
+                <Text style={styles.budgetPreviewLabel}>Ước tính mỗi ngày</Text>
+                <Text style={styles.budgetPreviewValue}>{formatVnd(dailyBudgetPreview)}</Text>
+              </View>
+              <View style={styles.budgetPreviewDivider} />
+              <View style={styles.budgetPreviewItem}>
+                <Text style={styles.budgetPreviewLabel}>Trung bình mỗi bữa</Text>
+                <Text style={styles.budgetPreviewValue}>{formatVnd(perMealBudgetPreview)}</Text>
+              </View>
+            </View>
+          ) : null}
+        </View>
       </View>
-      {!!preferencesNotice && <Text accessibilityLiveRegion="polite" style={styles.copy}>{preferencesNotice}</Text>}
-      <TouchableOpacity accessibilityRole="button" style={[styles.primary, (!preferencesDirty || !monthlyBudgetValid || preferencesSaving || preferencesLoading) && styles.disabled]} disabled={!preferencesDirty || !monthlyBudgetValid || preferencesSaving || preferencesLoading} onPress={savePreferences}>{preferencesSaving ? <ActivityIndicator color="white" /> : <Text style={styles.primaryText}>Lưu lựa chọn</Text>}</TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" style={styles.scanCard} onPress={() => { setOcrError(''); setScreen('scan'); }}><View style={styles.scanIcon}><AppIcon name="file-heart" size={19} color="#2FAACD" /></View><View style={{ flex: 1 }}><Text style={styles.infoTitle}>Thêm kết quả xét nghiệm</Text><Text style={styles.copy}>Chụp/chọn ảnh, nhận diện trên thiết bị và xác nhận trước khi lưu.</Text></View><AppIcon name="chevron-right" size={18} /></TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={onOpenMedicalRecord}><Text style={[styles.link, styles.secondaryLink]}>Xem hồ sơ y tế đã lưu</Text><AppIcon name="chevron-right" size={16} style={styles.secondaryChevron} /></TouchableOpacity>
-    </>}
-    {screen === 'scan' && <>
-      <View style={styles.resultCard}><Text style={styles.resultTitle}>Ảnh và hồ sơ sức khỏe là dữ liệu nhạy cảm</Text><Text style={styles.copy}>OCR chạy trên thiết bị. Ảnh và các giá trị nhận diện chưa được tải lên. Chỉ khi bạn xác nhận lưu, ứng dụng mới gửi các giá trị đã xem lại và ảnh nguồn tới tài khoản riêng tư của bạn.</Text></View>
-      {!healthRecordConsent ? <TouchableOpacity accessibilityRole="button" style={styles.primary} onPress={enableRecordStorage} disabled={consentBusy}>{consentBusy ? <ActivityIndicator color="white" /> : <Text style={styles.primaryText}>Đồng ý lưu hồ sơ xét nghiệm</Text>}</TouchableOpacity> : <>
-        <View style={styles.scanStage}><View style={styles.scanFrame}><View style={styles.cornerTL} /><View style={styles.cornerTR} /><View style={styles.paper}><Text style={styles.paperTitle}>KẾT QUẢ XÉT NGHIỆM</Text><View style={styles.paperLine} /><View style={styles.paperLine} /><View style={styles.paperLineShort} /><View style={styles.paperLine} /><Text style={styles.paperBlank}>Ảnh chỉ ở trên thiết bị trong lúc nhận diện</Text></View><View style={styles.cornerBL} /><View style={styles.cornerBR} /></View></View>
-        <View style={styles.scanControls}><TouchableOpacity accessibilityRole="button" accessibilityLabel="Chọn ảnh kết quả xét nghiệm" style={styles.scanSmall} onPress={() => chooseImage(false)}><AppIcon name="image" size={20} /><Text style={styles.scanControlLabel}>Chọn ảnh</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel="Chụp ảnh kết quả xét nghiệm" style={styles.capture} onPress={() => chooseImage(true)}><AppIcon name="camera" size={23} /></TouchableOpacity><TouchableOpacity accessibilityRole="button" style={styles.scanSmall} onPress={onOpenMedicalRecord}><AppIcon name="file-heart" size={20} /><Text style={styles.scanControlLabel}>Hồ sơ</Text></TouchableOpacity></View>
-      </>}
-      {!!ocrError && <View accessibilityRole="alert" style={styles.notice}><Text style={styles.copy}>{ocrError}</Text></View>}
-      <Text style={styles.scanHelp}>Ứng dụng không diễn giải kết quả y tế. Hãy đối chiếu từng giá trị với ảnh gốc.</Text>
-    </>}
-    {screen === 'result' && <>
-      <View style={styles.resultCard}><Text style={styles.resultTitle}>{recordSaved ? 'Hồ sơ đã được lưu vào tài khoản' : 'Rà soát nội dung trước khi lưu'}</Text><Text style={styles.copy}>Chỉ xác nhận từng giá trị sau khi đã đối chiếu với ảnh gốc. Các giá trị không được diễn giải y tế.</Text></View>
-      {photo?.uri && <Image accessibilityLabel="Ảnh xét nghiệm đang được rà soát trên thiết bị" source={{ uri: photo.uri }} style={styles.sourcePreview} resizeMode="contain" />}
-      {ocrBusy && <View style={styles.loadingRow}><ActivityIndicator color={colors.primary} /><Text style={styles.copy}>Đang nhận diện chữ trên thiết bị…</Text></View>}
-      {!!ocrError && <View accessibilityRole="alert" style={styles.notice}><Text style={styles.copy}>{ocrError}</Text>{photo?.uri && <TouchableOpacity accessibilityRole="button" onPress={() => processImage(photo.uri)}><Text style={styles.link}>Thử nhận diện lại</Text></TouchableOpacity>}</View>}
-      {!ocrBusy && candidates.length === 0 && <View style={styles.notice}><Text style={styles.copy}>Chưa trích xuất được dòng kết quả. Bạn có thể nhập từng dòng thủ công từ ảnh.</Text></View>}
-      <Text style={styles.inputLabel}>Tên hồ sơ</Text><TextInput accessibilityLabel="Tên hồ sơ xét nghiệm" value={recordTitle} onChangeText={setRecordTitle} maxLength={120} style={styles.input} />
-      <Text style={styles.inputLabel}>Ngày xét nghiệm (YYYY-MM-DD, tùy chọn)</Text><TextInput accessibilityLabel="Ngày xét nghiệm" value={recordDate} onChangeText={setRecordDate} placeholder="YYYY-MM-DD" autoCapitalize="none" style={styles.input} />
-      <Text style={styles.inputLabel}>Ghi chú</Text><TextInput accessibilityLabel="Ghi chú xét nghiệm" value={recordNote} onChangeText={setRecordNote} maxLength={1000} multiline style={[styles.input, styles.multiline]} />
-      <Text style={styles.sectionTitle}>Giá trị đã nhận diện · xác nhận từng dòng</Text>
-      {candidates.map((item, index) => <View key={item.id} style={styles.candidateCard}>
-        <TextInput accessibilityLabel={'Tên chỉ số ' + (index + 1)} value={item.name} onChangeText={value => updateCandidate(item.id, 'name', value)} placeholder="Tên chỉ số" maxLength={100} style={styles.input} />
-        <View style={styles.candidateFields}><TextInput accessibilityLabel={'Giá trị chỉ số ' + (index + 1)} value={item.value} onChangeText={value => updateCandidate(item.id, 'value', value)} placeholder="Giá trị" maxLength={100} style={[styles.input, styles.candidateInput]} /><TextInput accessibilityLabel={'Đơn vị chỉ số ' + (index + 1)} value={item.unit} onChangeText={value => updateCandidate(item.id, 'unit', value)} placeholder="Đơn vị" maxLength={40} style={[styles.input, styles.candidateInput]} /></View>
-        <TextInput accessibilityLabel={'Khoảng tham chiếu chỉ số ' + (index + 1)} value={item.referenceRange} onChangeText={value => updateCandidate(item.id, 'referenceRange', value)} placeholder="Khoảng tham chiếu (nếu có)" maxLength={80} style={styles.input} />
-        <TouchableOpacity accessibilityRole="checkbox" accessibilityLabel={'Xác nhận chỉ số ' + (index + 1)} accessibilityState={{ checked: item.confirmed }} style={styles.confirmRow} onPress={() => updateCandidate(item.id, 'confirmed', !item.confirmed)}><View style={[styles.confirmBox, item.confirmed && styles.confirmedBox]}>{item.confirmed && <AppIcon name="check" size={15} color="white" />}</View><Text style={styles.copy}>Đã đối chiếu với ảnh gốc</Text></TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Xóa chỉ số ' + (index + 1)} onPress={() => setCandidates(current => current.filter(row => row.id !== item.id))}><Text style={styles.link}>Xóa dòng</Text></TouchableOpacity>
-      </View>)}
-      <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={addManualCandidate}><Text style={styles.link}>Thêm dòng thủ công</Text></TouchableOpacity>
-      {recordSaved && <View style={styles.resultCard}><Text style={styles.resultTitle}>Các giá trị đã được lưu</Text>{pendingUpload && <><Text style={styles.copy}>Ảnh nguồn chưa tải lên. Các giá trị đã lưu; hãy thử tải ảnh lên lại.</Text><TouchableOpacity accessibilityRole="button" onPress={saveReviewedRecord}><Text style={styles.link}>Tải ảnh nguồn lên lại</Text></TouchableOpacity></>}</View>}
-      {!!recordError && <View accessibilityRole="alert" style={styles.notice}><Text style={styles.copy}>{recordError}</Text></View>}
-      {!recordSaved && <TouchableOpacity accessibilityRole="button" style={[styles.primary, (recordSaving || !photo || !healthRecordConsent || !validateHealthRecordCandidates(candidates)) && styles.disabled]} disabled={recordSaving || !photo || !healthRecordConsent || !validateHealthRecordCandidates(candidates)} onPress={saveReviewedRecord}>{recordSaving ? <ActivityIndicator color="white" /> : <Text style={styles.primaryText}>Xác nhận và lưu hồ sơ</Text>}</TouchableOpacity>}
-      {recordSaved && !pendingUpload && <TouchableOpacity accessibilityRole="button" style={styles.primary} onPress={onOpenMedicalRecord}><Text style={styles.primaryText}>Mở hồ sơ đã lưu</Text></TouchableOpacity>}
-      <TouchableOpacity accessibilityRole="button" style={styles.secondary} onPress={() => setScreen('scan')}><Text style={styles.link}>Quay lại quét</Text></TouchableOpacity>
-    </>}
-  </ScrollView>;
+
+      {!!preferencesNotice && (
+        <View style={styles.successBanner}>
+          <AppIcon name="check" size={16} color={colors.success} />
+          <Text accessibilityLiveRegion="polite" style={styles.successText}>{preferencesNotice}</Text>
+        </View>
+      )}
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ disabled: saveDisabled }}
+        style={({ pressed }) => [
+          styles.primary,
+          saveDisabled && styles.disabled,
+          pressed && !saveDisabled && styles.pressedFeedback,
+        ]}
+        disabled={saveDisabled}
+        onPress={savePreferences}
+      >
+        {preferencesSaving ? <ActivityIndicator color="white" /> : <Text style={styles.primaryText}>Lưu lựa chọn</Text>}
+      </Pressable>
+    </ScrollView>
+  );
 }
 
-function Measure({ label, value, unit }) { return <View style={styles.measure}><Text style={styles.measureLabel}>{label}</Text><Text style={styles.measureValue}>{value}<Text style={styles.measureUnit}> {unit}</Text></Text></View>; }
-function Toggle({ label, hint, value, onPress }) { return <TouchableOpacity accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value }} style={styles.toggleRow} onPress={onPress}><View style={{ flex: 1 }}><Text style={styles.infoTitle}>{label}</Text><Text style={styles.copy}>{hint}</Text></View><View style={[styles.toggleTrack, value && styles.toggleOn]}><View style={[styles.toggleThumb, value && styles.thumbOn]} /></View></TouchableOpacity>; }
-function Chip({ label, selected, onPress }) { return <TouchableOpacity accessibilityRole="button" accessibilityState={{ selected }} style={[styles.chip, selected && styles.chipOn]} onPress={onPress}><Text style={[styles.chipText, selected && styles.chipTextOn]}>{label}</Text></TouchableOpacity>; }
+const SummaryPill = memo(function SummaryPill({ label, active }) {
+  return (
+    <View style={[styles.summaryPill, active && styles.summaryPillActive]}>
+      <Text style={[styles.summaryPillText, active && styles.summaryPillTextActive]}>{label}</Text>
+    </View>
+  );
+});
+
+const SpecialDietCard = memo(function SpecialDietCard({ diet, image, selected, onToggle }) {
+  const handlePress = useCallback(() => onToggle(diet.id), [diet.id, onToggle]);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={diet.title}
+      accessibilityHint={diet.subtitle}
+      accessibilityState={{ selected }}
+      unstable_pressDelay={0}
+      style={({ pressed }) => [
+        styles.dietCard,
+        selected && styles.dietCardSelected,
+        pressed && styles.pressedFeedback,
+      ]}
+      onPress={handlePress}
+    >
+      <View style={styles.dietImageFrame}>
+        <Image source={image} style={styles.dietImage} resizeMode="cover" fadeDuration={0} />
+      </View>
+      <View style={styles.dietCopy}>
+        <Text style={styles.dietTitle}>{diet.title}</Text>
+        <Text style={styles.dietSubtitle}>{diet.subtitle}</Text>
+      </View>
+      <View style={[styles.dietCheckCircle, selected && styles.dietCheckCircleSelected]}>
+        {selected ? <AppIcon name="check" size={14} color="white" /> : null}
+      </View>
+    </Pressable>
+  );
+});
+
+const AvoidedIngredientPill = memo(function AvoidedIngredientPill({ item, selected, onToggle }) {
+  const handlePress = useCallback(() => onToggle(item.id), [item.id, onToggle]);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={item.label}
+      accessibilityState={{ selected }}
+      unstable_pressDelay={0}
+      style={({ pressed }) => [
+        styles.ingredientPill,
+        selected && styles.ingredientPillSelected,
+        pressed && styles.pressedFeedback,
+      ]}
+      onPress={handlePress}
+    >
+      <View
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[
+          styles.ingredientBadge,
+          { backgroundColor: item.badgeBg },
+          selected && styles.ingredientBadgeSelected,
+        ]}
+      >
+        <Text style={styles.ingredientEmoji}>{item.emoji}</Text>
+      </View>
+      <Text style={[styles.ingredientLabel, selected && styles.ingredientLabelSelected]}>{item.label}</Text>
+    </Pressable>
+  );
+});
+
+const BudgetPresetChip = memo(function BudgetPresetChip({ label, value, selected, onSelect }) {
+  const handlePress = useCallback(() => onSelect(value), [onSelect, value]);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      unstable_pressDelay={0}
+      style={({ pressed }) => [
+        styles.presetChip,
+        selected && styles.presetChipSelected,
+        pressed && styles.pressedFeedback,
+      ]}
+      onPress={handlePress}
+    >
+      <Text style={[styles.presetChipText, selected && styles.presetChipTextSelected]}>{label}</Text>
+    </Pressable>
+  );
+});
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.surface }, content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 112 }, header: { marginBottom: 4 },
-  healthCard: { padding: 15, marginTop: 7, borderRadius: 18, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }, profileHeading: { flexDirection: 'row', alignItems: 'center', gap: 11 }, profileAvatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#DDE8FF', alignItems: 'center', justifyContent: 'center' }, profileName: { color: colors.text, fontSize: 17, fontWeight: '800' }, profileMeta: { color: colors.muted, fontSize: 12, marginTop: 4 }, editIcon: { minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }, measureRow: { flexDirection: 'row', gap: 9 }, measure: { flex: 1, minHeight: 82, alignItems: 'center', justifyContent: 'center', backgroundColor: '#EEF3FF', borderRadius: 13 }, measureLabel: { color: colors.muted, fontSize: 13, fontWeight: '700' }, measureValue: { color: colors.primary, fontSize: 23, fontWeight: '900', marginTop: 5 }, measureUnit: { color: colors.muted, fontSize: 12, fontWeight: '500' }, bmiCard: { padding: 13, marginTop: 11, backgroundColor: '#EEF3FF', borderRadius: 13 }, bmiLabel: { color: colors.text, fontSize: 13, fontWeight: '700' }, bmiValue: { color: colors.primary, fontSize: 21, fontWeight: '900', marginTop: 4 }, conditionText: { color: colors.text, fontSize: 15, fontWeight: '700' }, editProfileButton: { minHeight: 54, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary, borderRadius: radius.pill, marginTop: 14 }, editProfileText: { color: 'white', fontSize: 15, fontWeight: '800' },
-  infoTitle: { color: colors.text, fontSize: 15, lineHeight: 21, fontWeight: '800' }, copy: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 5 }, toggleRow: { minHeight: 78, flexDirection: 'row', alignItems: 'center', gap: 12, borderBottomWidth: 1, borderColor: colors.border }, toggleTrack: { width: 50, height: 30, padding: 4, borderRadius: 16, backgroundColor: '#D7DFEE', justifyContent: 'center' }, toggleOn: { backgroundColor: colors.primary }, toggleThumb: { width: 22, height: 22, borderRadius: 12, backgroundColor: 'white' }, thumbOn: { alignSelf: 'flex-end' },
-  sectionTitle: { color: colors.text, fontSize: 16, fontWeight: '800', marginTop: 17, marginBottom: 8 }, chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, preferenceGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 }, chip: { minHeight: 50, paddingHorizontal: 14, borderRadius: 17, justifyContent: 'center', backgroundColor: '#E8EDFA' }, chipOn: { backgroundColor: colors.primary }, chipText: { color: colors.primaryDark, fontSize: 14, fontWeight: '700' }, chipTextOn: { color: 'white' },
-  scanCard: { minHeight: 70, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 13, marginTop: 15, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 13 }, scanIcon: { width: 43, height: 43, borderRadius: 12, backgroundColor: '#E9F4FF', alignItems: 'center', justifyContent: 'center' }, link: { color: colors.primary, fontSize: 14, fontWeight: '800', marginTop: 7 }, primary: { minHeight: 56, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, marginTop: 14, paddingHorizontal: 12 }, primaryText: { color: 'white', fontSize: 15, fontWeight: '800' }, secondary: { minHeight: 50, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5 }, secondaryLink: { marginTop: 0 }, secondaryChevron: { marginTop: 0 }, disabled: { opacity: 0.45 },
-  resultCard: { padding: 15, marginTop: 10, backgroundColor: '#E7F2FF', borderRadius: 14 }, resultTitle: { color: colors.primaryDark, fontSize: 14, fontWeight: '800' }, inputLabel: { color: colors.text, fontSize: 13, fontWeight: '700', marginTop: 13, marginBottom: 5 }, input: { minHeight: 47, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 11, color: colors.text, backgroundColor: 'white' }, budgetError: { color: colors.warning, fontSize: 12, lineHeight: 17, marginTop: 5 }, multiline: { minHeight: 72, paddingTop: 10, textAlignVertical: 'top' }, scanStage: { height: 260, backgroundColor: '#E5EBF5', borderRadius: 16, marginTop: 12, alignItems: 'center', justifyContent: 'center' }, scanFrame: { width: '82%', height: '79%', alignItems: 'center', justifyContent: 'center' }, paper: { width: '83%', height: '91%', backgroundColor: 'white', borderRadius: 5, padding: 17, elevation: 3, justifyContent: 'center' }, paperTitle: { color: '#8C97A9', fontSize: 11, textAlign: 'center', fontWeight: '800', marginBottom: 18 }, paperLine: { height: 4, borderRadius: 2, backgroundColor: '#E1E6EE', marginVertical: 7 }, paperLineShort: { width: '68%', height: 4, borderRadius: 2, backgroundColor: '#E1E6EE', marginVertical: 7 }, paperBlank: { color: '#AAB4C3', fontSize: 11, textAlign: 'center', marginTop: 17 }, cornerTL: { position: 'absolute', zIndex: 1, left: 0, top: 0, width: 35, height: 35, borderLeftWidth: 4, borderTopWidth: 4, borderColor: colors.primary }, cornerTR: { position: 'absolute', zIndex: 1, right: 0, top: 0, width: 35, height: 35, borderRightWidth: 4, borderTopWidth: 4, borderColor: colors.primary }, cornerBL: { position: 'absolute', zIndex: 1, left: 0, bottom: 0, width: 35, height: 35, borderLeftWidth: 4, borderBottomWidth: 4, borderColor: colors.primary }, cornerBR: { position: 'absolute', zIndex: 1, right: 0, bottom: 0, width: 35, height: 35, borderRightWidth: 4, borderBottomWidth: 4, borderColor: colors.primary },
-  scanControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', marginTop: 12 }, scanSmall: { minHeight: 54, alignItems: 'center', minWidth: 72 }, scanControlLabel: { color: colors.muted, fontSize: 12, marginTop: 3 }, capture: { width: 64, height: 64, borderRadius: 32, borderWidth: 4, borderColor: colors.primary, backgroundColor: 'white', alignItems: 'center', justifyContent: 'center' }, scanHelp: { color: colors.muted, fontSize: 13, lineHeight: 19, textAlign: 'center', marginTop: 12 }, notice: { padding: 12, backgroundColor: '#FFF7E6', borderRadius: 10, marginTop: 10 }, sourcePreview: { width: '100%', height: 210, marginTop: 10, backgroundColor: '#EDF1FA' }, loadingRow: { minHeight: 48, flexDirection: 'row', gap: 9, alignItems: 'center' }, candidateCard: { padding: 11, marginTop: 9, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, gap: 8 }, candidateFields: { flexDirection: 'row', gap: 8 }, candidateInput: { flex: 1 }, confirmRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }, confirmBox: { width: 24, height: 24, borderRadius: 5, borderWidth: 1, borderColor: colors.primary, alignItems: "center", justifyContent: "center" }, confirmedBox: { backgroundColor: colors.primary },
+  screen: { flex: 1, backgroundColor: colors.surface },
+  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 112 },
+  header: { marginBottom: 8 },
+  flexOne: { flex: 1 },
+  pressedFeedback: { opacity: 0.85 },
+  heroCard: {
+    padding: 15,
+    borderRadius: 18,
+    backgroundColor: colors.canvas,
+    borderWidth: 1,
+    borderColor: colors.selectionBorder,
+  },
+  heroTopRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
+  heroIconWrap: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: colors.selectionBorder,
+  },
+  heroTitle: { color: colors.text, fontSize: 16, fontWeight: '800' },
+  heroCopy: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 4 },
+  summaryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 12 },
+  summaryPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  summaryPillActive: {
+    backgroundColor: colors.softBlue,
+    borderColor: colors.selectionBorder,
+  },
+  summaryPillText: { color: colors.muted, fontSize: 12, fontWeight: '700' },
+  summaryPillTextActive: { color: colors.primaryDark },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 22,
+    marginBottom: 6,
+    gap: 8,
+  },
+  mainSectionTitle: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  sectionSubcopy: { color: colors.muted, fontSize: 13, lineHeight: 19, marginBottom: 12 },
+  countBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.softBlue,
+  },
+  countBadgeText: { color: colors.primary, fontSize: 12, fontWeight: '800' },
+  clearButton: { paddingVertical: 4, paddingHorizontal: 8 },
+  clearButtonText: { color: colors.primary, fontSize: 13, fontWeight: '700' },
+  dietList: { gap: 12 },
+  dietCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    minHeight: 84,
+    borderRadius: 18,
+    backgroundColor: '#F5F7FC',
+    borderWidth: 2,
+    borderColor: 'transparent',
+  },
+  dietCardSelected: {
+    backgroundColor: colors.selectionTint,
+    borderColor: colors.primary,
+  },
+  dietImageFrame: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.surface,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dietImage: { width: 56, height: 56 },
+  dietCopy: { flex: 1 },
+  dietTitle: { color: colors.text, fontSize: 17, fontWeight: '800' },
+  dietSubtitle: { color: colors.muted, fontSize: 13.5, lineHeight: 19, marginTop: 3 },
+  dietCheckCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: colors.checkboxBorder,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dietCheckCircleSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  ingredientWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  ingredientPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 9,
+    minHeight: 48,
+    paddingVertical: 5,
+    paddingLeft: 6,
+    paddingRight: 16,
+    borderRadius: radius.pill,
+    backgroundColor: '#F4F7FC',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  ingredientPillSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  ingredientBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ingredientBadgeSelected: {
+    borderWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+  },
+  ingredientEmoji: { fontSize: 18 },
+  ingredientLabel: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  ingredientLabelSelected: { color: colors.surface },
+  budgetCard: {
+    padding: 15,
+    borderRadius: 18,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  budgetIntro: { color: colors.muted, fontSize: 13, lineHeight: 19 },
+  presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  presetChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  presetChipSelected: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  presetChipText: { color: colors.text, fontSize: 13, fontWeight: '700' },
+  presetChipTextSelected: { color: colors.surface },
+  inputLabel: { color: colors.text, fontSize: 13, fontWeight: '700', marginTop: 13, marginBottom: 6 },
+  budgetInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 12,
+  },
+  budgetInputErrorBorder: { borderColor: colors.warning },
+  budgetInput: { flex: 1, color: colors.text, fontSize: 15, fontWeight: '700', paddingVertical: 10 },
+  budgetCurrency: { color: colors.muted, fontSize: 13, fontWeight: '700', marginLeft: 8 },
+  budgetError: { color: colors.warning, fontSize: 12, lineHeight: 17, marginTop: 6 },
+  budgetPreviewBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: colors.softBlue,
+  },
+  budgetPreviewItem: { flex: 1, alignItems: 'center' },
+  budgetPreviewDivider: { width: 1, height: 30, backgroundColor: colors.selectionBorder },
+  budgetPreviewLabel: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+  budgetPreviewValue: { color: colors.primaryDark, fontSize: 15, fontWeight: '800', marginTop: 3 },
+  successBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 16,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: colors.successSoft,
+  },
+  successText: { flex: 1, color: colors.success, fontSize: 13, fontWeight: '700', lineHeight: 19 },
+  copy: { color: colors.muted, fontSize: 13, lineHeight: 19, marginTop: 5 },
+  link: { color: colors.primary, fontSize: 14, fontWeight: '800', marginTop: 7 },
+  primary: {
+    minHeight: 56,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.pill,
+    marginTop: 18,
+    paddingHorizontal: 12,
+  },
+  primaryText: { color: 'white', fontSize: 15, fontWeight: '800' },
+  disabled: { opacity: 0.45 },
+  notice: { padding: 12, backgroundColor: '#FFF7E6', borderRadius: 10, marginTop: 10 },
+  loadingRow: { minHeight: 48, flexDirection: 'row', gap: 9, alignItems: 'center' },
 });

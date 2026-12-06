@@ -352,6 +352,33 @@ test('converts the saved monthly budget to a daily plan cap', async () => {
   ));
 });
 
+test('forwards saved special diets and avoided ingredients when creating a meal plan', async () => {
+  api.getMyPersonalization.mockResolvedValueOnce({
+    preferences: {
+      dietaryVariety: 'varied',
+      monthlyBudgetVnd: null,
+      specialDiets: ['dairy_free', 'vegetarian'],
+      avoidedIngredients: ['beef', 'mushroom'],
+    },
+  });
+  api.createMyMealPlan.mockResolvedValue(persistedPlan);
+  const screen = render(<MealPlanScreen profile={profile} />);
+
+  await waitFor(() => expect(screen.getByText(/Dairy Free, Vegetarian/)).toBeTruthy());
+  expect(screen.getByText(/Tránh: Thịt bò, Nấm/)).toBeTruthy();
+  await pressButton(screen, 'Tạo và lưu thực đơn');
+
+  await waitFor(() => expect(api.createMyMealPlan).toHaveBeenCalledWith(
+    {
+      contractVersion: 1,
+      dietaryVariety: 'varied',
+      specialDiets: ['dairy_free', 'vegetarian'],
+      avoidedIngredients: ['beef', 'mushroom'],
+    },
+    expect.any(String),
+  ));
+});
+
 test('retries plan creation with the same payload and idempotency key after a network error', async () => {
   api.createMyMealPlan.mockRejectedValueOnce(new Error('Mạng bị ngắt.')).mockResolvedValueOnce(persistedPlan);
   const screen = render(<MealPlanScreen profile={profile} />);

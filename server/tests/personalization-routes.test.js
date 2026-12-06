@@ -14,10 +14,12 @@ async function withServer(t, repository) {
 
 const preferences = { dietaryVariety: 'varied', foodPreferences: ['Vietnamese', 'easy_cook'], allergyReminder: true, trackConfirmedTargets: false };
 const preferencesWithBudget = { ...preferences, monthlyBudgetVnd: 5200000 };
+const fullPreferences = { ...preferencesWithBudget, specialDiets: ['dairy_free', 'vegan'], avoidedIngredients: ['beef', 'chili', 'tofu'] };
 
 test('accepts only finite, unique personalization options', () => {
   assert.deepEqual(normalizePersonalization(preferences), preferences);
   assert.deepEqual(normalizePersonalization(preferencesWithBudget), preferencesWithBudget);
+  assert.deepEqual(normalizePersonalization(fullPreferences), fullPreferences);
   for (const invalid of [
     { ...preferences, unknown: true },
     { ...preferences, dietaryVariety: 'medical' },
@@ -28,6 +30,10 @@ test('accepts only finite, unique personalization options', () => {
     { ...preferencesWithBudget, monthlyBudgetVnd: 99999 },
     { ...preferencesWithBudget, monthlyBudgetVnd: 280000001 },
     { ...preferencesWithBudget, monthlyBudgetVnd: 5200000.5 },
+    { ...fullPreferences, specialDiets: ['keto'] },
+    { ...fullPreferences, specialDiets: ['vegan', 'vegan'] },
+    { ...fullPreferences, avoidedIngredients: ['unknown_food'] },
+    { ...fullPreferences, avoidedIngredients: ['beef', 'beef'] },
   ]) assert.throws(() => normalizePersonalization(invalid), error => error.code === 'INVALID_PERSONALIZATION');
 });
 

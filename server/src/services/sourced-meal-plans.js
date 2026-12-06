@@ -72,15 +72,17 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
 
   let request;
   try {
-    const allowedFields = ['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd'];
+    const allowedFields = ['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'specialDiets', 'avoidedIngredients'];
     if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !allowedFields.includes(key))) {
-      return unavailable('INVALID_MEAL_PLAN_REQUEST', 'Kế hoạch chỉ nhận sở thích, ngân sách theo ngày và phiên bản yêu cầu; dị ứng/giới hạn lấy từ hồ sơ tài khoản.', currentCatalogVersion);
+      return unavailable('INVALID_MEAL_PLAN_REQUEST', 'Kế hoạch chỉ nhận sở thích, chế độ ăn đặc biệt, nguyên liệu tránh, ngân sách theo ngày và phiên bản yêu cầu; dị ứng/giới hạn lấy từ hồ sơ tài khoản.', currentCatalogVersion);
     }
     request = validateMealPlanRequest({
       contractVersion: input.contractVersion,
       preferences: input.preferences,
       dietaryVariety: input.dietaryVariety,
       budgetVnd: input.budgetVnd,
+      specialDiets: input.specialDiets,
+      avoidedIngredients: input.avoidedIngredients,
       allergies,
       hardLimits: profile.mode === 'patient' ? profile.hard_limits : {},
     }, { foods: [] });

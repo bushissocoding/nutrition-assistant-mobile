@@ -1,3 +1,11 @@
+const {
+  AVOIDED_INGREDIENT_BY_ID,
+  AVOIDED_INGREDIENT_SET,
+  SPECIAL_DIET_BY_ID,
+  SPECIAL_DIET_SET,
+  evaluatePlanPersonalization,
+} = require('../../../shared/domain/personalization.cjs');
+
 const ALGORITHM_VERSION = 'meal-planner-v2';
 const PORTION_SCALES = [0.75, 1, 1.25];
 const NUTRIENTS = {
@@ -25,7 +33,7 @@ const LIMITATIONS = [
   'Nguồn một số giá trị dinh dưỡng đối chiếu chưa giữ được mã bản ghi và phiên bản phát hành; xem provenance của từng thành phần.'
 ];
 const ALLOWED_REQUEST_FIELDS = new Set([
-  'contractVersion', 'budgetVnd', 'allergies', 'excludedFoodIds', 'preferences', 'dietaryVariety', 'targets', 'hardLimits'
+  'contractVersion', 'budgetVnd', 'allergies', 'excludedFoodIds', 'preferences', 'dietaryVariety', 'specialDiets', 'avoidedIngredients', 'targets', 'hardLimits'
 ]);
 const DIETARY_VARIETY_VALUES = new Set(['simple', 'balanced', 'varied']);
 
@@ -173,10 +181,55 @@ function validateMealPlanRequest(input, { foods } = {}) {
     issues.push({ path: 'dietaryVariety', code: 'INVALID_ENUM', message: 'Mức độ phong phú thực đơn không hợp lệ.' });
   }
 
+  const specialDiets = [];
+  if (input.specialDiets !== undefined) {
+    if (!Array.isArray(input.specialDiets)) {
+      issues.push({ path: 'specialDiets', code: 'INVALID_TYPE', message: 'Chế độ ăn đặc biệt phải là danh sách chuỗi.' });
+    } else if (input.specialDiets.length > SPECIAL_DIET_SET.size) {
+      issues.push({ path: 'specialDiets', code: 'TOO_MANY_ITEMS', message: `Không vượt quá ${SPECIAL_DIET_SET.size} chế độ ăn.` });
+    } else {
+      input.specialDiets.forEach((item, index) => {
+        if (typeof item !== 'string' || !SPECIAL_DIET_SET.has(item)) {
+          issues.push({ path: `specialDiets[${index}]`, code: 'INVALID_ENUM', message: 'Chế độ ăn đặc biệt không được hỗ trợ.' });
+        } else if (!specialDiets.includes(item)) {
+          specialDiets.push(item);
+        }
+      });
+    }
+  }
+
+  const avoidedIngredients = [];
+  if (input.avoidedIngredients !== undefined) {
+    if (!Array.isArray(input.avoidedIngredients)) {
+      issues.push({ path: 'avoidedIngredients', code: 'INVALID_TYPE', message: 'Nguyên liệu cần tránh phải là danh sách chuỗi.' });
+    } else if (input.avoidedIngredients.length > AVOIDED_INGREDIENT_SET.size) {
+      issues.push({ path: 'avoidedIngredients', code: 'TOO_MANY_ITEMS', message: `Không vượt quá ${AVOIDED_INGREDIENT_SET.size} nguyên liệu.` });
+    } else {
+      input.avoidedIngredients.forEach((item, index) => {
+        if (typeof item !== 'string' || !AVOIDED_INGREDIENT_SET.has(item)) {
+          issues.push({ path: `avoidedIngredients[${index}]`, code: 'INVALID_ENUM', message: 'Nguyên liệu cần tránh không được hỗ trợ.' });
+        } else if (!avoidedIngredients.includes(item)) {
+          avoidedIngredients.push(item);
+        }
+      });
+    }
+  }
+
   const targets = input.targets === undefined ? {} : validateRanges(input.targets, 'targets', issues);
   const hardLimits = input.hardLimits === undefined ? {} : validateRanges(input.hardLimits, 'hardLimits', issues);
   if (issues.length) throw new MealPlanValidationError(issues);
-  return { contractVersion: 1, ...(budgetVnd === undefined ? {} : { budgetVnd }), allergies, excludedFoodIds, preferences, dietaryVariety, targets, hardLimits };
+  return {
+    contractVersion: 1,
+    ...(budgetVnd === undefined ? {} : { budgetVnd }),
+    allergies,
+    excludedFoodIds,
+    preferences,
+    dietaryVariety,
+    specialDiets,
+    avoidedIngredients,
+    targets,
+    hardLimits,
+  };
 }
 
 function registeredProvenance(provenance, sources) {
@@ -367,7 +420,12 @@ function buildBaseResult(request, catalog, blockedFoodIds) {
     grocery: [],
     goals: targets,
     hardLimits: request.hardLimits,
-    constraintsApplied: { allergies: request.allergies, excludedFoodIds: [...new Set([...request.excludedFoodIds, ...blockedFoodIds])].sort() },
+    constraintsApplied: {
+      allergies: request.allergies,
+      excludedFoodIds: [...new Set([...request.excludedFoodIds, ...blockedFoodIds])].sort(),
+      specialDiets: [...request.specialDiets],
+      avoidedIngredients: [...request.avoidedIngredients],
+    },
     warnings: [],
     disclaimer: DISCLAIMER,
     limitations: [...LIMITATIONS],
@@ -463,6 +521,10 @@ function generatePlan(input) {
         dailyTotals,
         totalCost,
         score: targetPenalty(dailyTotals, base.goals),
+        personalization: evaluatePlanPersonalization(meals, {
+          specialDiets: request.specialDiets,
+          avoidedIngredients: request.avoidedIngredients,
+        }),
         preference: preferenceMatches(meals, request.preferences),
         varietyPenalty: dietaryVarietyPenalty(meals, request.dietaryVariety),
         stableKey: chosen.map(option => `${option.meal.id}:${option.scoreScale}`).join('|')
@@ -484,6 +546,8 @@ function generatePlan(input) {
   }
 
   budgetFeasiblePlans.sort((left, right) =>
+    left.personalization.dietViolationMeals - right.personalization.dietViolationMeals ||
+    left.personalization.avoidedViolationMeals - right.personalization.avoidedViolationMeals ||
     left.score - right.score ||
     right.preference.matched.length - left.preference.matched.length ||
     left.varietyPenalty - right.varietyPenalty ||
@@ -506,13 +570,29 @@ function generatePlan(input) {
       });
     }
   }
+  if (best.personalization.violatedDietIds.length) {
+    const names = best.personalization.violatedDietIds.map(id => SPECIAL_DIET_BY_ID[id]?.title || id);
+    warnings.push({
+      code: 'SPECIAL_DIET_UNMET',
+      diets: best.personalization.violatedDietIds,
+      message: `Danh mục hiện tại chưa đủ món đáp ứng hoàn toàn chế độ ăn: ${names.join(', ')}.`,
+    });
+  }
+  if (best.personalization.violatedIngredientIds.length) {
+    const names = best.personalization.violatedIngredientIds.map(id => AVOIDED_INGREDIENT_BY_ID[id]?.label || id);
+    warnings.push({
+      code: 'AVOIDED_INGREDIENT_UNMET',
+      ingredients: best.personalization.violatedIngredientIds,
+      message: `Danh mục hiện tại chưa thể tránh hoàn toàn nguyên liệu: ${names.join(', ')}.`,
+    });
+  }
   if (best.preference.words.length && best.preference.matched.length < best.preference.words.length) {
     const unmet = best.preference.words.filter(word => !best.preference.matched.includes(word));
     warnings.push({ code: 'PREFERENCE_UNMET', message: `Không thể áp dụng đầy đủ sở thích: ${unmet.join(', ')}.` });
   }
   const plan = best.meals.map(meal => ({
     ...meal,
-    warnings: [...meal.warnings, ...warnings.filter(warning => ['SOFT_TARGET_UNMET', 'PREFERENCE_UNMET'].includes(warning.code))]
+    warnings: [...meal.warnings, ...warnings.filter(warning => ['SOFT_TARGET_UNMET', 'PREFERENCE_UNMET', 'SPECIAL_DIET_UNMET', 'AVOIDED_INGREDIENT_UNMET'].includes(warning.code))]
   }));
   const groceryTotals = new Map();
   for (const meal of plan) for (const portion of meal.portions) groceryTotals.set(portion.foodId, (groceryTotals.get(portion.foodId) || 0) + portion.grams);
