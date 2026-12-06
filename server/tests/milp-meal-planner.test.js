@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { generatePlan } = require('../src/services/meal-planner');
+const { generatePlan, generatePlanWithRetainedMeals } = require('../src/services/meal-planner');
 const { createSyntheticPlannerFixture } = require('./helpers/synthetic-planner-data');
 
 const { foods, catalog } = createSyntheticPlannerFixture();
@@ -18,6 +18,51 @@ test('MILP planner builds three meals directly from foods without meal templates
   assert.equal(result.metadata.solver, 'HiGHS');
   assert.ok(result.plan.flatMap(meal => meal.portions).every(portion => Number.isInteger(portion.grams)));
   assert.ok(result.plan.flatMap(meal => meal.portions).some(portion => portion.grams !== 100));
+});
+
+test('MILP planner preserves the selected meal and its saved gram portions', async () => {
+  const fixedMeal = { slot: 'Bữa sáng', portions: [{ foodId: 'rice-steamed', grams: 320 }] };
+  const result = await generatePlan({ foods, catalog, fixedMeals: [fixedMeal] });
+
+  assert.equal(result.status, 'feasible');
+  assert.deepEqual(result.plan[0].portions.map(({ foodId, grams }) => ({ foodId, grams })), fixedMeal.portions);
+});
+
+test('daily hard limits are checked after summing unrounded meal nutrients', async () => {
+  const foodsWithFractionalFat = foods.slice(0, 3).map(food => ({
+    ...food,
+    per100g: { ...food.per100g, fatG: 0.06 },
+  }));
+  const result = await generatePlan({
+    foods: foodsWithFractionalFat,
+    catalog,
+    hardLimits: { fatG: { max: 0.2, unit: 'g' } },
+  }, {
+    solve: async () => ({
+      status: 'Optimal',
+      result: { Columns: Object.fromEntries([0, 1, 2].map(mealIndex => [
+        `g_${mealIndex}_${mealIndex}`,
+        { Primal: 100 },
+      ])) },
+    }),
+  });
+
+  assert.equal(result.status, 'feasible');
+  assert.equal(result.dailyTotals.fatG, 0.2);
+  assert.deepEqual(result.plan.map(meal => meal.nutrients.fatG), [0.1, 0.1, 0.1]);
+});
+
+test('MILP replans the full day only when retained meals cannot meet hard limits', async () => {
+  const result = await generatePlanWithRetainedMeals({
+    foods,
+    catalog,
+    fixedMeals: [{ slot: 'Bữa sáng', portions: [{ foodId: 'chicken-breast', grams: 500 }] }],
+    hardLimits: { energyKcal: { max: 700, unit: 'kcal' } },
+  });
+
+  assert.equal(result.status, 'feasible');
+  assert.equal(result.metadata.replacementMode, 'full-day-fallback');
+  assert.ok(result.plan.every(meal => meal.slot !== 'Bữa sáng' || !meal.portions.some(portion => portion.foodId === 'chicken-breast')));
 });
 
 test('MILP planner avoids previous meal signatures in their original meal slots', async () => {

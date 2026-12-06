@@ -1,5 +1,5 @@
 const { PENDING_DATASET_MESSAGE, parseFoodId } = require('./food-source');
-const { generatePlan, validateMealPlanRequest } = require('./meal-planner');
+const { generatePlanWithRetainedMeals, validateMealPlanRequest } = require('./meal-planner');
 
 function normalizeMatch(value) {
   return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
@@ -26,6 +26,15 @@ function unavailable(code, message, catalogVersion = null) {
     disclaimer: 'Không tạo được kế hoạch từ dữ liệu có nguồn đầy đủ. Nội dung không phải tư vấn y khoa.',
     metadata: { catalogVersion, algorithmVersion: 'meal-planner-milp-v2', nutrientUnits: {} },
   };
+}
+
+function uniqueMealSignatures(signatures) {
+  const byKey = new Map();
+  for (const signature of signatures) {
+    const foodIds = [...new Set(signature.foodIds)].sort();
+    byKey.set(`${signature.slot}:${foodIds.join(',')}`, { slot: signature.slot, foodIds });
+  }
+  return [...byKey.values()];
 }
 
 function toPlannerFood(foodRecord, sourcedFood) {
@@ -87,7 +96,7 @@ async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snap
 
   let request;
   try {
-    const allowedFields = ['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'scheduledDate', 'recentMealSignatures', 'recentDaySignatures'];
+    const allowedFields = ['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'scheduledDate', 'recentMealSignatures', 'recentDaySignatures', 'fixedMeals', 'excludedMealSignatures'];
     if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(key => !allowedFields.includes(key))) {
       return unavailable('INVALID_MEAL_PLAN_REQUEST', 'Kế hoạch chỉ nhận sở thích, ngân sách theo ngày và phiên bản yêu cầu; dị ứng/giới hạn lấy từ hồ sơ tài khoản.', currentCatalogVersion);
     }
@@ -96,8 +105,12 @@ async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snap
       preferences: input.preferences,
       dietaryVariety: input.dietaryVariety,
       budgetVnd: input.budgetVnd,
-      recentMealSignatures: input.recentMealSignatures,
+      recentMealSignatures: uniqueMealSignatures([
+        ...(Array.isArray(input.recentMealSignatures) ? input.recentMealSignatures : []),
+        ...(Array.isArray(input.excludedMealSignatures) ? input.excludedMealSignatures : []),
+      ]),
       recentDaySignatures: input.recentDaySignatures,
+      fixedMeals: input.fixedMeals,
       allergies,
       hardLimits: profile.mode === 'patient' ? profile.hard_limits : {},
     });
@@ -110,11 +123,15 @@ async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snap
     const availableIds = new Set(snapshotPlanner.foods.map(food => food.id));
     request.recentMealSignatures = request.recentMealSignatures.filter(signature => signature.foodIds.every(id => availableIds.has(id)));
     request.recentDaySignatures = request.recentDaySignatures.filter(day => day.meals.every(signature => signature.foodIds.every(id => availableIds.has(id))));
-    const result = await generatePlan({
+    const requestedFixedMeals = request.fixedMeals;
+    const retainedMealsAvailable = requestedFixedMeals.every(meal => meal.portions.every(portion => availableIds.has(portion.foodId)));
+    if (!retainedMealsAvailable) request.fixedMeals = [];
+    const result = await generatePlanWithRetainedMeals({
       foods: snapshotPlanner.foods,
       catalog: snapshotPlanner.catalog,
       request,
     });
+    if (!retainedMealsAvailable && requestedFixedMeals.length && result.status === 'feasible') result.metadata.replacementMode = 'full-day-fallback';
     if (result.status === 'feasible' && typeof snapshotPlanner.enrichMeal === 'function') {
       result.plan = result.plan.map(meal => snapshotPlanner.enrichMeal(meal));
     }
@@ -124,6 +141,9 @@ async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snap
     result.metadata.environmentScope = 'development-and-test-only';
     result.metadata.allergenEvidenceMode = 'synthetic-demo';
     if (scheduledDate) result.metadata.scheduledDate = scheduledDate;
+    if (Array.isArray(input.excludedMealSignatures) && input.excludedMealSignatures.length) {
+      result.metadata.excludedMealSignatures = input.excludedMealSignatures;
+    }
     if (allergies.length) {
       result.warnings = [
         ...(result.warnings || []),
@@ -179,11 +199,18 @@ async function createSourcedMealPlan({ foods, catalog, profile, foodSource, snap
   const availableIds = new Set(sourcedFoods.map(food => food.id));
   request.recentMealSignatures = request.recentMealSignatures.filter(signature => signature.foodIds.every(id => availableIds.has(id)));
   request.recentDaySignatures = request.recentDaySignatures.filter(day => day.meals.every(signature => signature.foodIds.every(id => availableIds.has(id))));
-  const result = await generatePlan({ foods: sourcedFoods, catalog: liveCatalog, request });
+  const requestedFixedMeals = request.fixedMeals;
+  const retainedMealsAvailable = requestedFixedMeals.every(meal => meal.portions.every(portion => availableIds.has(portion.foodId)));
+  if (!retainedMealsAvailable) request.fixedMeals = [];
+  const result = await generatePlanWithRetainedMeals({ foods: sourcedFoods, catalog: liveCatalog, request });
+  if (!retainedMealsAvailable && requestedFixedMeals.length && result.status === 'feasible') result.metadata.replacementMode = 'full-day-fallback';
   result.constraintsApplied.profileUpdatedAt = profile.updated_at || null;
   result.metadata.catalogVersion = currentCatalogVersion;
   result.metadata.profileUpdatedAt = profile.updated_at || null;
   if (scheduledDate) result.metadata.scheduledDate = scheduledDate;
+  if (Array.isArray(input.excludedMealSignatures) && input.excludedMealSignatures.length) {
+    result.metadata.excludedMealSignatures = input.excludedMealSignatures;
+  }
   result.limitations = [...(result.limitations || []), 'Nguồn dữ liệu không xác nhận nhiễm chéo dị ứng; không dùng kế hoạch này để điều trị bệnh.', 'Tổ hợp thực phẩm và khẩu phần do optimizer chọn chưa được chuyên gia dinh dưỡng thẩm định.'];
   return result;
 }

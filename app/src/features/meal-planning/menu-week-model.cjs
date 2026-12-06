@@ -25,15 +25,32 @@ function weekdayIndex(value) {
   return (asLocalDate(value).getDay() + 6) % 7;
 }
 
+function weekOffsetValue(mode) {
+  if (Number.isInteger(mode) && mode >= 0) return mode;
+  return mode === 'next' ? 1 : 0;
+}
+
 function getWeekDates(referenceDate, mode = 'current') {
   const date = asLocalDate(referenceDate);
   const monday = new Date(date);
-  monday.setDate(date.getDate() - weekdayIndex(date) + (mode === 'next' ? 7 : 0));
+  monday.setDate(date.getDate() - weekdayIndex(date) + weekOffsetValue(mode) * 7);
   return Array.from({ length: 7 }, (_value, index) => {
     const day = new Date(monday);
     day.setDate(monday.getDate() + index);
     return day;
   });
+}
+
+function getMaximumVisibleWeekOffset(referenceDate, leadDays = 24) {
+  if (!Number.isInteger(leadDays) || leadDays < 0 || leadDays > 90) {
+    throw new RangeError('Week visibility lead time must be between 0 and 90 days.');
+  }
+  const today = asLocalDate(referenceDate);
+  const monday = getWeekDates(today, 0)[0];
+  const latestVisibleDate = new Date(today);
+  latestVisibleDate.setDate(latestVisibleDate.getDate() + leadDays);
+  const utcDay = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.floor((utcDay(latestVisibleDate) - utcDay(monday)) / (7 * 24 * 60 * 60 * 1000));
 }
 
 function dateInWeek(referenceDate, mode, dayIndex) {
@@ -44,8 +61,7 @@ function dateInWeek(referenceDate, mode, dayIndex) {
 }
 
 function isDateEditable(mode, date, today = new Date()) {
-  if (mode === 'next') return true;
-  if (mode !== 'current') return false;
+  if (weekOffsetValue(mode) > 0) return true;
   return toDateKey(date) >= toDateKey(today);
 }
 
@@ -76,6 +92,21 @@ function getRecentMealDays(menus, date, numberOfDays = 2) {
     const dateKey = toDateKey(previousDate);
     return { date: dateKey, meals: getMealSignatures(menus?.[dateKey]) };
   });
+}
+
+function getMealDaysAroundDate(menus, date, numberOfDays = 13) {
+  const day = asLocalDate(date);
+  if (!Number.isInteger(numberOfDays) || numberOfDays < 1 || numberOfDays > 13) {
+    throw new RangeError('Surrounding menu history must include between 1 and 13 days.');
+  }
+  return Array.from({ length: numberOfDays * 2 }, (_value, index) => index - numberOfDays)
+    .map(offset => offset < 0 ? offset : offset + 1)
+    .map(offset => {
+      const nearbyDate = new Date(day);
+      nearbyDate.setDate(day.getDate() + offset);
+      const dateKey = toDateKey(nearbyDate);
+      return { date: dateKey, meals: getMealSignatures(menus?.[dateKey]) };
+    });
 }
 
 function getRecentMealSignatures(menus, date) {
@@ -170,6 +201,8 @@ module.exports = {
   dateInWeek,
   getMenuItemId,
   getMealSignatures,
+  getMealDaysAroundDate,
+  getMaximumVisibleWeekOffset,
   getAdjacentMealSignatures,
   getRecentMealDays,
   getWeekDates,

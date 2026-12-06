@@ -14,6 +14,18 @@ test('meal plan parser accepts only a bounded daily VND budget', () => {
   assert.equal(parsePlanInput({ contractVersion: 1, budgetVnd: 100000.5 }), null);
 });
 
+test('daily parser validates retained meal portions and same-day exclusions', () => {
+  const parsed = parsePlanInput({
+    contractVersion: 1,
+    fixedMeals: [{ slot: 'Bữa trưa', portions: [{ foodId: 'food-1', grams: 320 }] }],
+    excludedMealSignatures: [{ slot: 'Bữa sáng', foodIds: ['deleted-food'] }],
+  });
+  assert.deepEqual(parsed.fixedMeals, [{ slot: 'Bữa trưa', portions: [{ foodId: 'food-1', grams: 320 }] }]);
+  assert.deepEqual(parsed.excludedMealSignatures, [{ slot: 'Bữa sáng', foodIds: ['deleted-food'] }]);
+  assert.equal(parsePlanInput({ fixedMeals: [{ slot: 'Bữa trưa', portions: [{ foodId: 'food-1', grams: 10 }] }] }), null);
+  assert.equal(parsePlanInput({ fixedMeals: [{ slot: 'Bữa trưa', portions: [{ foodId: 'food-1', grams: 320, nutrient: 400 }] }] }), null);
+});
+
 test('weekly meal-plan parser requires a Monday start and accepts two dated history buckets', () => {
   const parsed = parseWeekInput({
     contractVersion: 1,
@@ -69,6 +81,45 @@ test('meal-plan route stores only feasible account-owned sourced snapshots with 
     assert.equal(stored.userId, profile.id);
     assert.deepEqual(stored.input, { contractVersion: 1, preferences: 'rice', dietaryVariety: 'balanced' });
     assert.equal(stored.plan.plan[0].portions[0].foodId, 'synthetic-test-source:12345');
+  });
+});
+
+test('meal-plan route forwards retained meals and persists same-day exclusions', async () => {
+  const { db } = requestContext();
+  let stored;
+  let generatedInput;
+  const repository = {
+    async replay() { return null; },
+    async create(input) {
+      stored = input;
+      return { replayed: false, record: { id: 'saved-replacement', plan: input.plan, createdAt: '2026-12-01T00:00:00.000Z', catalogVersion: input.catalogVersion, profileUpdatedAt: input.profileUpdatedAt } };
+    },
+  };
+  const router = createMealPlanRouter({
+    repository,
+    requireCurrentConsent: testConsent(db),
+    planGenerator: async ({ input }) => {
+      generatedInput = input;
+      return { status: 'feasible', planFeasible: true, plan: [], metadata: { catalogVersion: 'synthetic-test-v1' } };
+    },
+  });
+
+  await withServer(router, async base => {
+    const response = await fetch(base, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'replacement-intent-01' },
+      body: JSON.stringify({
+        contractVersion: 1,
+        scheduledDate: '2026-12-07',
+        fixedMeals: [{ slot: 'Bữa trưa', portions: [{ foodId: 'rice-steamed', grams: 320 }] }],
+        excludedMealSignatures: [{ slot: 'Bữa sáng', foodIds: ['deleted-food'] }],
+      }),
+    });
+    assert.equal(response.status, 201);
+    const result = await response.json();
+    assert.deepEqual(generatedInput.fixedMeals, [{ slot: 'Bữa trưa', portions: [{ foodId: 'rice-steamed', grams: 320 }] }]);
+    assert.deepEqual(stored.plan.metadata.excludedMealSignatures, [{ slot: 'Bữa sáng', foodIds: ['deleted-food'] }]);
+    assert.deepEqual(result.metadata.excludedMealSignatures, [{ slot: 'Bữa sáng', foodIds: ['deleted-food'] }]);
   });
 });
 
@@ -130,6 +181,56 @@ test('weekly route generates and saves seven dated plans with rolling two-day me
     ]);
     assert.equal(generated[0].recentDaySignatures.length, 2);
     assert.equal(generated[2].recentDaySignatures.length, 4);
+  });
+});
+
+test('weekly route fills missing client history from the account saved plans', async () => {
+  const { db } = requestContext();
+  const generated = [];
+  const repository = {
+    async replay() { return null; },
+    async list() {
+      return { items: [{ plan: {
+        metadata: { scheduledDate: '2026-12-06' },
+        plan: ['Bữa sáng', 'Bữa trưa', 'Bữa tối'].map((slot, index) => ({
+          slot,
+          portions: [{ foodId: `saved-previous-${index}` }],
+        })),
+      } }] };
+    },
+    async create(input) {
+      return { replayed: false, record: { id: `saved-${generated.length}`, plan: input.plan, createdAt: '2026-12-01T00:00:00.000Z', catalogVersion: input.catalogVersion, profileUpdatedAt: input.profileUpdatedAt } };
+    },
+  };
+  const planGenerator = async ({ input }) => {
+    generated.push(input);
+    return {
+      status: 'feasible',
+      planFeasible: true,
+      plan: ['Bữa sáng', 'Bữa trưa', 'Bữa tối'].map((slot, index) => ({
+        slot,
+        portions: [{ foodId: `${input.scheduledDate}-food-${index}` }],
+      })),
+      metadata: { catalogVersion: 'synthetic-test-v1', scheduledDate: input.scheduledDate },
+    };
+  };
+  const router = createMealPlanRouter({ repository, planGenerator, requireCurrentConsent: testConsent(db) });
+
+  await withServer(router, async base => {
+    const response = await fetch(`${base}/week`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'week-history-001' },
+      body: JSON.stringify({ contractVersion: 1, weekStart: '2026-12-07' }),
+    });
+    assert.equal(response.status, 201);
+    assert.equal(generated.length, 7);
+    assert.deepEqual(generated[0].recentMealSignatures.map(item => item.foodIds[0]), [
+      'saved-previous-0', 'saved-previous-1', 'saved-previous-2',
+    ]);
+    assert.deepEqual(generated[1].recentMealSignatures.map(item => item.foodIds[0]), [
+      'saved-previous-0', 'saved-previous-1', 'saved-previous-2',
+      '2026-12-07-food-0', '2026-12-07-food-1', '2026-12-07-food-2',
+    ]);
   });
 });
 

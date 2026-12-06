@@ -11,6 +11,8 @@ import {
   dateInWeek,
   getMenuItemId,
   getMealSignatures,
+  getMealDaysAroundDate,
+  getMaximumVisibleWeekOffset,
   getWeekDates,
   getRecentMealDays,
   getRecentMealSignatures,
@@ -224,26 +226,29 @@ function NutritionTracker({ plan, isSample }) {
   );
 }
 
-function WeekModeSelector({ mode, onChange }) {
+function WeekModeSelector({ weekOffset, maxWeekOffset, disabled, onChange }) {
   return (
-    <View accessibilityRole="tablist" accessibilityLabel="Chọn tuần" style={styles.weekSelector}>
-      {[
-        { value: 'current', label: 'Tuần này' },
-        { value: 'next', label: 'Tuần sau' },
-      ].map(option => (
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel={option.label}
-          accessibilityState={{ selected: mode === option.value }}
-          key={option.value}
-          onPress={() => onChange(option.value)}
-          style={[styles.weekOption, mode === option.value && styles.weekOptionSelected]}
-        >
-          <Text style={[styles.weekOptionText, mode === option.value && styles.weekOptionTextSelected]}>
-            {option.label}
-          </Text>
-        </TouchableOpacity>
-      ))}
+    <View accessibilityLabel="Điều hướng tuần" style={styles.weekSelector}>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Tuần trước"
+        accessibilityState={{ disabled: disabled || weekOffset === 0 }}
+        disabled={disabled || weekOffset === 0}
+        onPress={() => onChange(weekOffset - 1)}
+        style={[styles.weekOption, (disabled || weekOffset === 0) && styles.actionDisabled]}
+      >
+        <AppIcon name="chevron-left" size={18} color={colors.primaryDark} />
+      </TouchableOpacity>
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Tuần sau"
+        accessibilityState={{ disabled: disabled || weekOffset >= maxWeekOffset }}
+        disabled={disabled || weekOffset >= maxWeekOffset}
+        onPress={() => onChange(weekOffset + 1)}
+        style={[styles.weekOption, (disabled || weekOffset >= maxWeekOffset) && styles.actionDisabled]}
+      >
+        <AppIcon name="chevron-right" size={18} color={colors.primaryDark} />
+      </TouchableOpacity>
     </View>
   );
 }
@@ -313,7 +318,7 @@ export default function MealPlanScreen({
 }) {
   const today = new Date();
   const todayKey = toDateKey(today);
-  const [mode, setMode] = useState('current');
+  const [weekOffset, setWeekOffset] = useState(0);
   const [selectedDateKey, setSelectedDateKey] = useState(todayKey);
   const [weeklyMenus, setWeeklyMenus] = useState(() => {
     const menus = { ...(weeklyMenusFromShell || {}) };
@@ -332,15 +337,13 @@ export default function MealPlanScreen({
   const [selectedForDeletion, setSelectedForDeletion] = useState([]);
   const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
   const [restoreError, setRestoreError] = useState('');
-  const [createPlanError, setCreatePlanError] = useState('');
-  const [createPlanSuccess, setCreatePlanSuccess] = useState('');
-  const [creatingPlan, setCreatingPlan] = useState(false);
   const [suggestionError, setSuggestionError] = useState('');
   const [regeneratingDay, setRegeneratingDay] = useState(false);
   const [menuHistoryLoaded, setMenuHistoryLoaded] = useState(false);
   const [generatingWeek, setGeneratingWeek] = useState(false);
   const [weekGenerationError, setWeekGenerationError] = useState('');
   const [weekGenerationSuccess, setWeekGenerationSuccess] = useState('');
+  const [replacementSuccess, setReplacementSuccess] = useState('');
   const [weekRetryCount, setWeekRetryCount] = useState(0);
   const [monthlyBudgetVnd, setMonthlyBudgetVnd] = useState(null);
   const [budgetLoading, setBudgetLoading] = useState(true);
@@ -349,7 +352,6 @@ export default function MealPlanScreen({
   const [carouselViewport, setCarouselViewport] = useState(0);
   const [carouselContent, setCarouselContent] = useState(0);
   const carouselRef = useRef(null);
-  const createPlanIntentRef = useRef(null);
   const deletePlanIntentRef = useRef(null);
   const weekGenerationKeyRef = useRef(new Set());
   const previousMenusProp = useRef(weeklyMenusFromShell);
@@ -379,10 +381,10 @@ export default function MealPlanScreen({
       .then(() => api.getMyMealPlans({ limit: 50, offset: 0 }))
       .then(data => {
         if (!active) return;
-        const visibleDates = new Set([
-          ...getWeekDates(new Date(), 'current'),
-          ...getWeekDates(new Date(), 'next'),
-        ].map(toDateKey));
+        const maximumVisibleOffset = getMaximumVisibleWeekOffset(new Date());
+        const visibleDates = new Set(Array.from({ length: maximumVisibleOffset + 1 }, (_value, offset) => getWeekDates(new Date(), offset))
+          .flat()
+          .map(toDateKey));
         const restoredByDate = new Map();
         let legacyToday = null;
         for (const item of Array.isArray(data?.items) ? data.items : []) {
@@ -437,82 +439,101 @@ export default function MealPlanScreen({
     return () => { active = false; };
   }, []);
 
-  const weekDates = useMemo(() => getWeekDates(new Date(), mode), [mode, todayKey]);
+  const weekDates = useMemo(() => getWeekDates(new Date(), weekOffset), [weekOffset, todayKey]);
+  const maxWeekOffset = useMemo(() => getMaximumVisibleWeekOffset(new Date()), [todayKey]);
   const selectedDate = weekDates.find(date => toDateKey(date) === selectedDateKey)
     || new Date(selectedDateKey + 'T00:00:00');
   const selectedIndex = weekdayIndex(selectedDate);
-  const editable = isDateEditable(mode, selectedDate, today);
+  const editable = isDateEditable(weekOffset, selectedDate, today);
   const activePlan = (editing && editDraftPlan) || weeklyMenus[selectedDateKey] || SAMPLE_PLAN;
   const activeMeals = Array.isArray(activePlan?.plan) ? activePlan.plan : [];
   const hasMeals = activeMeals.length > 0;
   const isSample = activePlan === SAMPLE_PLAN;
+  const canEdit = editable && hasMeals && !isSample && menuHistoryLoaded && !budgetLoading && !generatingWeek;
   const carouselMax = Math.max(0, carouselContent - carouselViewport);
   const carouselProgress = carouselMax === 0 ? 1 : Math.min(1, (carouselOffset + carouselViewport) / carouselContent);
-  const weekLabel = mode === 'current' ? 'TUẦN NÀY' : 'TUẦN SAU';
+  const weekLabel = weekOffset === 0 ? 'TUẦN NÀY' : weekOffset === 1 ? 'TUẦN SAU' : `SAU ${weekOffset} TUẦN`;
   const dailyBudgetVnd = getDailyMealBudgetVnd(monthlyBudgetVnd, selectedDate);
-  const activeWeekStart = toDateKey(weekDates[0]);
-  const activeWeekHasSavedPlans = weekDates.every(date => isSavedMealPlan(weeklyMenus[toDateKey(date)]));
-  const currentWeekDates = useMemo(() => getWeekDates(new Date(), 'current'), [todayKey]);
-  const currentWeekHasSavedPlans = currentWeekDates.every(date => isSavedMealPlan(weeklyMenus[toDateKey(date)]));
+  const generationOffsets = Array.from({ length: maxWeekOffset + 1 }, (_value, offset) => offset);
+  const firstMissingWeekOffset = generationOffsets.find(offset => !getWeekDates(new Date(), offset)
+    .every(date => isSavedMealPlan(weeklyMenus[toDateKey(date)])));
+  const firstMissingWeekStart = firstMissingWeekOffset === undefined
+    ? null
+    : toDateKey(getWeekDates(new Date(), firstMissingWeekOffset)[0]);
 
   useEffect(() => {
     if (!menuHistoryLoaded || budgetLoading) return;
-    if (activeWeekHasSavedPlans) return;
-    if (mode === 'next' && !currentWeekHasSavedPlans) {
-      setWeekGenerationError('Hãy hoàn tất đề xuất tuần này trước khi tạo tuần sau để giữ đa dạng thực đơn trong 14 ngày.');
-      return;
-    }
-    if (generatingWeek || weekGenerationKeyRef.current.has(activeWeekStart)) return;
+    if (firstMissingWeekOffset === undefined) return;
+    if (generatingWeek || weekGenerationKeyRef.current.has(firstMissingWeekStart)) return;
 
-    weekGenerationKeyRef.current.add(activeWeekStart);
     setGeneratingWeek(true);
     setWeekGenerationError('');
     setWeekGenerationSuccess('');
-    const payload = {
-      contractVersion: 1,
-      dietaryVariety: 'balanced',
-      weekStart: activeWeekStart,
-      recentDays: getRecentMealDays(weeklyMenus, activeWeekStart, 13),
-      ...(getDailyMealBudgetVnd(monthlyBudgetVnd, weekDates[0]) === null
-        ? {}
-        : { budgetVnd: getDailyMealBudgetVnd(monthlyBudgetVnd, weekDates[0]) }),
-    };
-    const requestKey = `week-${activeWeekStart.replace(/-/g, '')}`;
+    const menusForGeneration = { ...weeklyMenus };
+    const generateMissingWeeks = async () => {
+      for (let offset = firstMissingWeekOffset; offset <= maxWeekOffset; offset += 1) {
+        const dates = getWeekDates(new Date(), offset);
+        if (dates.every(date => isSavedMealPlan(menusForGeneration[toDateKey(date)]))) continue;
 
-    Promise.resolve()
-      .then(() => api.createMyMealPlanWeek(payload, requestKey))
-      .then(result => {
+        const weekStart = toDateKey(dates[0]);
+        if (weekGenerationKeyRef.current.has(weekStart)) break;
+        weekGenerationKeyRef.current.add(weekStart);
+        const dailyBudget = getDailyMealBudgetVnd(monthlyBudgetVnd, dates[0]);
+        const payload = {
+          contractVersion: 1,
+          dietaryVariety: 'balanced',
+          weekStart,
+          recentDays: getRecentMealDays(menusForGeneration, weekStart, 13),
+          ...(dailyBudget === null ? {} : { budgetVnd: dailyBudget }),
+        };
+        const requestKey = `week-${weekStart.replace(/-/g, '')}`;
+        const result = await api.createMyMealPlanWeek(payload, requestKey);
         const proposedDays = result?.status === 'feasible' ? result.days : result?.completedDays;
-        const savedDays = (Array.isArray(proposedDays) ? proposedDays : [])
-          .filter(day => isSavedMealPlan(day) && typeof day.date === 'string');
+        const expectedDates = new Set(dates.map(toDateKey));
+        const savedByDate = new Map((Array.isArray(proposedDays) ? proposedDays : [])
+          .filter(day => expectedDates.has(day?.date) && isSavedMealPlan(day))
+          .map(day => [day.date, day]));
+        const savedDays = [...savedByDate.values()];
         if (savedDays.length) {
+          const newDays = savedDays.filter(day => !isSavedMealPlan(menusForGeneration[day.date]));
+          Object.assign(menusForGeneration, Object.fromEntries(savedDays.map(day => [
+            day.date,
+            isSavedMealPlan(menusForGeneration[day.date]) ? menusForGeneration[day.date] : day,
+          ])));
           setWeeklyMenus(current => ({
             ...current,
-            ...Object.fromEntries(savedDays.map(day => [day.date, day])),
+            ...Object.fromEntries(newDays
+              .filter(day => !isSavedMealPlan(current[day.date]))
+              .map(day => [day.date, day])),
           }));
         }
-        if (result?.status === 'feasible' && savedDays.length === 7) {
-          setWeekGenerationSuccess('Đã tạo và lưu đề xuất cho cả tuần.');
-          setWeekGenerationError('');
-          return;
+        if (result?.status !== 'feasible' || savedDays.length !== 7) {
+          throw new Error(result?.unavailability?.message
+            || result?.infeasibility?.message
+            || result?.error
+            || `Chưa thể tạo đủ thực đơn cho tuần bắt đầu ${weekStart}. Bạn có thể thử lại.`);
         }
-        setWeekGenerationError(result?.unavailability?.message
-          || result?.infeasibility?.message
-          || result?.error
-          || 'Chưa thể tạo đủ thực đơn cho tuần này. Bạn có thể thử lại.');
+      }
+    };
+
+    Promise.resolve()
+      .then(generateMissingWeeks)
+      .then(() => {
+        setWeekGenerationSuccess('Đã tạo và lưu đề xuất cho các tuần có thể xem.');
+        setWeekGenerationError('');
       })
-      .catch(error => setWeekGenerationError(error?.message || 'Không thể tạo đề xuất cho tuần này. Hãy thử lại.'))
+      .catch(error => {
+        setWeekGenerationError(error?.message || 'Không thể tạo đề xuất cho các tuần này. Hãy thử lại.');
+      })
       .finally(() => setGeneratingWeek(false));
   }, [
-    activeWeekHasSavedPlans,
-    activeWeekStart,
     budgetLoading,
-    currentWeekHasSavedPlans,
+    firstMissingWeekOffset,
+    firstMissingWeekStart,
     generatingWeek,
     menuHistoryLoaded,
-    mode,
     monthlyBudgetVnd,
-    weekDates,
+    maxWeekOffset,
     weekRetryCount,
     weeklyMenus,
   ]);
@@ -521,12 +542,15 @@ export default function MealPlanScreen({
     setWeeklyMenus(current => ({ ...current, [dateKey]: menu }));
   }
 
-  function changeMode(nextMode) {
-    if (nextMode === mode) return;
+  function changeMode(nextWeekOffset) {
+    if (nextWeekOffset < 0 || nextWeekOffset > maxWeekOffset || nextWeekOffset === weekOffset) return;
     const dayIndex = selectedIndex;
-    setMode(nextMode);
-    setSelectedDateKey(toDateKey(dateInWeek(new Date(), nextMode, dayIndex)));
+    setWeekOffset(nextWeekOffset);
+    setSelectedDateKey(toDateKey(dateInWeek(new Date(), nextWeekOffset, dayIndex)));
     cancelEditing();
+    setWeekGenerationError('');
+    setWeekGenerationSuccess('');
+    setReplacementSuccess('');
     setCarouselOffset(0);
     carouselRef.current?.scrollTo({ x: 0, animated: false });
   }
@@ -537,8 +561,10 @@ export default function MealPlanScreen({
   }
 
   function startEditing() {
+    if (!canEdit) return;
     setEditDraftPlan(activePlan);
     setSuggestionError('');
+    setReplacementSuccess('');
     setEditing(true);
   }
 
@@ -548,6 +574,7 @@ export default function MealPlanScreen({
     setSelectedForDeletion([]);
     setDeleteDialogVisible(false);
     setSuggestionError('');
+    setReplacementSuccess('');
     deletePlanIntentRef.current = null;
   }
 
@@ -557,51 +584,9 @@ export default function MealPlanScreen({
     cancelEditing();
   }
 
-  async function createAndSavePlan() {
-    if (!editable || creatingPlan || budgetLoading) return;
-    const targetDateKey = selectedDateKey;
-    const visibleDates = [...getWeekDates(new Date(), 'current'), ...getWeekDates(new Date(), 'next')];
-    const recentDaySignatures = visibleDates
-      .map(date => toDateKey(date))
-      .filter(dateKey => dateKey !== targetDateKey)
-      .map(dateKey => getCompleteDaySignature(weeklyMenus[dateKey]))
-      .filter(Boolean);
-    const payload = {
-      contractVersion: 1,
-      dietaryVariety: 'balanced',
-      scheduledDate: targetDateKey,
-      recentMealSignatures: getRecentMealSignatures(weeklyMenus, selectedDate),
-      recentDaySignatures,
-      ...(dailyBudgetVnd === null ? {} : { budgetVnd: dailyBudgetVnd }),
-    };
-    if (!createPlanIntentRef.current) {
-      createPlanIntentRef.current = {
-        payload,
-        idempotencyKey: `meal-plan-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`,
-      };
-    }
-    const intent = createPlanIntentRef.current;
-    setCreatingPlan(true);
-    setCreatePlanError('');
-    setCreatePlanSuccess('');
-    try {
-      const saved = await api.createMyMealPlan(intent.payload, intent.idempotencyKey);
-      if (!isDisplayablePlan(saved) || typeof saved.savedPlan?.id !== 'string') {
-        setCreatePlanError(saved?.unavailability?.message || saved?.infeasibility?.message || saved?.error || 'Máy chủ chưa tạo và lưu được thực đơn.');
-        return;
-      }
-      setWeeklyMenus(current => ({ ...current, [targetDateKey]: saved }));
-      createPlanIntentRef.current = null;
-      setCreatePlanSuccess('Thực đơn đã được lưu trên máy chủ.');
-    } catch (error) {
-      setCreatePlanError(error?.message || 'Không tạo được thực đơn. Hãy thử lại.');
-    } finally {
-      setCreatingPlan(false);
-    }
-  }
-
   function toggleDeleteSelection(id) {
     setSuggestionError('');
+    setReplacementSuccess('');
     deletePlanIntentRef.current = null;
     setSelectedForDeletion(current => current.includes(id)
       ? current.filter(selectedId => selectedId !== id)
@@ -610,6 +595,7 @@ export default function MealPlanScreen({
 
   function toggleAllDeleteSelection() {
     setSuggestionError('');
+    setReplacementSuccess('');
     deletePlanIntentRef.current = null;
     const ids = activeMeals.map((meal, index) => getMenuItemId(meal, index));
     setSelectedForDeletion(current => current.length === ids.length ? [] : ids);
@@ -617,12 +603,22 @@ export default function MealPlanScreen({
 
   async function confirmDelete() {
     if (!editable || !selectedForDeletion.length || !editDraftPlan || regeneratingDay) return;
-    const visibleDates = [...getWeekDates(new Date(), 'current'), ...getWeekDates(new Date(), 'next')];
-    const recentDaySignatures = visibleDates
-      .map(date => toDateKey(date))
-      .filter(dateKey => dateKey !== selectedDateKey)
-      .map(dateKey => getCompleteDaySignature(weeklyMenus[dateKey]))
-      .filter(Boolean);
+    const selectedIds = new Set(selectedForDeletion);
+    const deletedMeals = editDraftPlan.plan.filter((meal, index) => selectedIds.has(getMenuItemId(meal, index)));
+    const retainedMeals = editDraftPlan.plan.filter((meal, index) => !selectedIds.has(getMenuItemId(meal, index)));
+    const deletedMealSignatures = getMealSignatures({ plan: deletedMeals });
+    const previouslyExcluded = Array.isArray(editDraftPlan.metadata?.excludedMealSignatures)
+      ? editDraftPlan.metadata.excludedMealSignatures
+      : [];
+    const excludedByKey = new Map([...previouslyExcluded, ...deletedMealSignatures].map(signature => {
+      const foodIds = [...new Set(signature.foodIds)].sort();
+      return [`${signature.slot}:${foodIds.join(',')}`, { slot: signature.slot, foodIds }];
+    }));
+    const excludedMealSignatures = [...excludedByKey.values()];
+    const recentDaySignatures = getMealDaysAroundDate(weeklyMenus, selectedDate, 13)
+      .map(day => day.meals)
+      .filter(meals => meals.length === 3 && new Set(meals.map(meal => meal.slot)).size === 3)
+      .map(meals => ({ meals }));
     const sameDaySignature = getCompleteDaySignature(editDraftPlan);
     if (sameDaySignature) recentDaySignatures.push(sameDaySignature);
     const payload = {
@@ -631,9 +627,14 @@ export default function MealPlanScreen({
       scheduledDate: selectedDateKey,
       recentMealSignatures: [
         ...getAdjacentMealSignatures(weeklyMenus, selectedDate),
-        ...getMealSignatures(editDraftPlan),
+        ...deletedMealSignatures,
       ],
       recentDaySignatures,
+      fixedMeals: retainedMeals.map(meal => ({
+        slot: meal.slot,
+        portions: meal.portions.map(({ foodId, grams }) => ({ foodId, grams })),
+      })),
+      excludedMealSignatures,
       ...(dailyBudgetVnd === null ? {} : { budgetVnd: dailyBudgetVnd }),
     };
     if (!deletePlanIntentRef.current) {
@@ -659,7 +660,9 @@ export default function MealPlanScreen({
       setSelectedForDeletion([]);
       setDeleteDialogVisible(false);
       setSuggestionError('');
-      setWeekGenerationSuccess('Đã lập lại và lưu thực đơn cho ngày đã chọn.');
+      setReplacementSuccess(saved.metadata?.replacementMode === 'full-day-fallback'
+        ? 'Không thể giữ nguyên các món còn lại nên đã lập lại cả ngày; món đã xóa vẫn được loại trừ.'
+        : 'Đã thay món và giữ nguyên các món còn lại cho ngày đã chọn.');
       setCarouselOffset(0);
       carouselRef.current?.scrollTo({ x: 0, animated: false });
     } catch (error) {
@@ -682,7 +685,7 @@ export default function MealPlanScreen({
           onBack={onBack}
           backAccessibilityLabel="Quay lại trang chủ"
           titlePointerEvents="none"
-          right={<WeekModeSelector mode={mode} onChange={changeMode} />}
+          right={<WeekModeSelector weekOffset={weekOffset} maxWeekOffset={maxWeekOffset} disabled={generatingWeek} onChange={changeMode} />}
         />
 
         <View style={styles.weekHeading}>
@@ -697,7 +700,7 @@ export default function MealPlanScreen({
         >
           {weekDates.map((date, index) => {
             const key = toDateKey(date);
-            const past = mode === 'current' && key < todayKey;
+            const past = weekOffset === 0 && key < todayKey;
             return (
               <TouchableOpacity
                 key={key}
@@ -707,6 +710,7 @@ export default function MealPlanScreen({
                 onPress={() => {
                   setSelectedDateKey(key);
                   cancelEditing();
+                  setReplacementSuccess('');
                   setCarouselOffset(0);
                   carouselRef.current?.scrollTo({ x: 0, animated: false });
                 }}
@@ -729,10 +733,10 @@ export default function MealPlanScreen({
               <TouchableOpacity
                 accessibilityRole="button"
                 accessibilityLabel="Chỉnh sửa thực đơn"
-                accessibilityState={{ disabled: !editable || !hasMeals || isSample || generatingWeek }}
-                disabled={!editable || !hasMeals || isSample || generatingWeek}
+                accessibilityState={{ disabled: !canEdit }}
+                disabled={!canEdit}
                 onPress={startEditing}
-                style={[styles.editButton, (!editable || !hasMeals || isSample || generatingWeek) && styles.actionDisabled]}
+                style={[styles.editButton, !canEdit && styles.actionDisabled]}
               >
                 <Text style={styles.editButtonText}>Chỉnh sửa</Text>
               </TouchableOpacity>
@@ -751,16 +755,23 @@ export default function MealPlanScreen({
         {!editable && <View style={styles.readOnlyNotice}><AppIcon name="calendar-clock" size={17} color={colors.muted} /><Text style={styles.readOnlyText}>Ngày đã qua — chỉ xem, không thể chỉnh sửa thực đơn.</Text></View>}
         {restoreError ? <Text accessibilityRole="alert" style={styles.error}>{restoreError}</Text> : null}
         {budgetError ? <Text accessibilityRole="alert" style={styles.error}>{budgetError}</Text> : null}
-        {createPlanError ? <Text accessibilityRole="alert" style={styles.error}>{createPlanError}</Text> : null}
-        {createPlanSuccess ? <Text accessibilityLiveRegion="polite" style={styles.success}>{createPlanSuccess}</Text> : null}
         {weekGenerationSuccess ? <Text accessibilityLiveRegion="polite" style={styles.success}>{weekGenerationSuccess}</Text> : null}
-        {weekGenerationError ? <Text style={styles.error}>{weekGenerationError}</Text> : null}
+        {replacementSuccess ? <Text accessibilityLiveRegion="polite" style={styles.success}>{replacementSuccess}</Text> : null}
+        {weekGenerationError ? <Text accessibilityRole="alert" style={styles.error}>{weekGenerationError}</Text> : null}
         {suggestionError ? <Text accessibilityRole="alert" style={styles.error}>{suggestionError}</Text> : null}
 
         {generatingWeek ? (
           <View style={styles.createPlanPanel} accessibilityLiveRegion="polite">
             <ActivityIndicator color={colors.primary} />
-            <Text style={styles.disclaimer}>Đang tạo và lưu đề xuất cho 7 ngày. Các giới hạn hồ sơ và ngân sách được giữ nguyên.</Text>
+            <Text style={styles.disclaimer}>Đang chuẩn bị các tuần đến hạn xem. Các giới hạn hồ sơ và ngân sách được giữ nguyên.</Text>
+          </View>
+        ) : null}
+
+        {!generatingWeek && isSample ? (
+          <View style={styles.createPlanPanel}>
+            <Text style={styles.disclaimer}>Thực đơn đang xem chỉ là minh họa trên thiết bị; hệ thống sẽ tự tạo và lưu đề xuất khi tuần có thể xem.</Text>
+            {dailyBudgetVnd !== null ? <Text style={styles.dailyBudget}>Ngân sách thực đơn mỗi ngày: ~{dailyBudgetVnd.toLocaleString('vi-VN')} đồng</Text> : null}
+            <Text style={styles.disclaimer}>Dữ liệu dị ứng của bản demo là dữ liệu tổng hợp, không dựa trên nhãn hoặc kiểm nghiệm thực tế và không bảo đảm tránh nhiễm chéo. Không dùng thực đơn này để quyết định ăn uống.</Text>
           </View>
         ) : null}
 
@@ -768,39 +779,15 @@ export default function MealPlanScreen({
           <View style={styles.createPlanPanel}>
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Thử lại đề xuất tuần này"
+              accessibilityLabel="Thử lại đề xuất các tuần còn thiếu"
               onPress={() => {
-                if (mode === 'next' && !currentWeekHasSavedPlans) {
-                  weekGenerationKeyRef.current.delete(toDateKey(currentWeekDates[0]));
-                  setMode('current');
-                  setSelectedDateKey(todayKey);
-                } else {
-                  weekGenerationKeyRef.current.delete(activeWeekStart);
-                }
+                if (firstMissingWeekStart) weekGenerationKeyRef.current.delete(firstMissingWeekStart);
                 setWeekGenerationError('');
                 setWeekRetryCount(count => count + 1);
               }}
               style={styles.createPlanButton}
             >
-              <Text style={styles.createPlanButtonText}>Thử lại đề xuất tuần này</Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
-
-        {!generatingWeek && mode === 'current' && (isSample || !hasMeals) ? (
-          <View style={styles.createPlanPanel}>
-            {isSample && <Text style={styles.disclaimer}>Thực đơn đang xem chỉ là minh họa trên thiết bị; chưa được tạo hoặc lưu trên máy chủ.</Text>}
-            <Text style={styles.disclaimer}>Dữ liệu dị ứng của bản demo là dữ liệu tổng hợp, không dựa trên nhãn hoặc kiểm nghiệm thực tế và không bảo đảm tránh nhiễm chéo. Không dùng thực đơn này để quyết định ăn uống.</Text>
-            {budgetLoading ? <Text style={styles.disclaimer}>Đang tải ngân sách cá nhân hóa…</Text> : dailyBudgetVnd !== null ? <Text style={styles.dailyBudget}>Ngân sách thực đơn mỗi ngày: ~{dailyBudgetVnd.toLocaleString('vi-VN')} đồng</Text> : null}
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Tạo và lưu thực đơn"
-              accessibilityState={{ disabled: !editable || creatingPlan || budgetLoading }}
-              disabled={!editable || creatingPlan || budgetLoading}
-              onPress={createAndSavePlan}
-              style={[styles.createPlanButton, (!editable || creatingPlan || budgetLoading) && styles.actionDisabled]}
-            >
-              {creatingPlan || budgetLoading ? <ActivityIndicator color={colors.primary} /> : <Text style={styles.createPlanButtonText}>Tạo và lưu thực đơn</Text>}
+              <Text style={styles.createPlanButtonText}>Thử lại đề xuất các tuần còn thiếu</Text>
             </TouchableOpacity>
           </View>
         ) : null}

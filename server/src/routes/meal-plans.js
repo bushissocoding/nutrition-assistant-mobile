@@ -6,6 +6,7 @@ const { createCurrentConsentMiddleware } = require('../middleware/current-consen
 const { createSourcedMealPlan } = require('../services/sourced-meal-plans');
 
 const MEAL_SLOTS = ['Bữa sáng', 'Bữa trưa', 'Bữa tối'];
+const MAX_MEAL_SIGNATURES = 128;
 
 function isDateKey(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
@@ -19,7 +20,7 @@ function dateKeyOffset(value, offset) {
   return date.toISOString().slice(0, 10);
 }
 
-function parseMealSignatures(value, maximum = 18) {
+function parseMealSignatures(value, maximum = MAX_MEAL_SIGNATURES) {
   if (!Array.isArray(value) || value.length > maximum) return null;
   const result = [];
   for (const signature of value) {
@@ -33,8 +34,30 @@ function parseMealSignatures(value, maximum = 18) {
   return result;
 }
 
+function parseFixedMeals(value) {
+  if (!Array.isArray(value) || value.length > MEAL_SLOTS.length) return null;
+  const meals = [];
+  for (const meal of value) {
+    if (!meal || typeof meal !== 'object' || Array.isArray(meal)
+      || Object.keys(meal).some(key => !['slot', 'portions'].includes(key))
+      || !MEAL_SLOTS.includes(meal.slot) || meals.some(existing => existing.slot === meal.slot)
+      || !Array.isArray(meal.portions) || meal.portions.length < 1 || meal.portions.length > 5) return null;
+    const portions = [];
+    for (const portion of meal.portions) {
+      if (!portion || typeof portion !== 'object' || Array.isArray(portion)
+        || Object.keys(portion).some(key => !['foodId', 'grams'].includes(key))
+        || typeof portion.foodId !== 'string' || !portion.foodId.trim() || portion.foodId.length > 100
+        || !Number.isSafeInteger(portion.grams) || portion.grams < 20 || portion.grams > 500
+        || portions.some(existing => existing.foodId === portion.foodId)) return null;
+      portions.push({ foodId: portion.foodId, grams: portion.grams });
+    }
+    meals.push({ slot: meal.slot, portions: portions.sort((left, right) => left.foodId.localeCompare(right.foodId)) });
+  }
+  return meals;
+}
+
 function parseRecentDaySignatures(value) {
-  if (!Array.isArray(value) || value.length > 14) return null;
+  if (!Array.isArray(value) || value.length > 28) return null;
   const days = [];
   for (const day of value) {
     if (!day || typeof day !== 'object' || Array.isArray(day)
@@ -48,14 +71,16 @@ function parseRecentDaySignatures(value) {
 
 function parsePlanInput(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  if (Object.keys(input).some(key => !['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'scheduledDate', 'recentMealSignatures', 'recentDaySignatures'].includes(key))) return null;
+  if (Object.keys(input).some(key => !['contractVersion', 'preferences', 'dietaryVariety', 'budgetVnd', 'scheduledDate', 'recentMealSignatures', 'recentDaySignatures', 'fixedMeals', 'excludedMealSignatures'].includes(key))) return null;
   if (input.contractVersion !== undefined && input.contractVersion !== 1) return null;
   if (input.preferences !== undefined && (typeof input.preferences !== 'string' || input.preferences.length > 200)) return null;
   if (input.budgetVnd !== undefined && (!Number.isSafeInteger(input.budgetVnd) || input.budgetVnd < 0 || input.budgetVnd > 10000000)) return null;
   if (input.scheduledDate !== undefined && !isDateKey(input.scheduledDate)) return null;
   const recentMealSignatures = input.recentMealSignatures === undefined ? [] : parseMealSignatures(input.recentMealSignatures);
   const recentDaySignatures = input.recentDaySignatures === undefined ? [] : parseRecentDaySignatures(input.recentDaySignatures);
-  if (!recentMealSignatures || !recentDaySignatures) return null;
+  const fixedMeals = input.fixedMeals === undefined ? [] : parseFixedMeals(input.fixedMeals);
+  const excludedMealSignatures = input.excludedMealSignatures === undefined ? [] : parseMealSignatures(input.excludedMealSignatures, 100);
+  if (!recentMealSignatures || !recentDaySignatures || !fixedMeals || !excludedMealSignatures) return null;
   const dietaryVariety = input.dietaryVariety === undefined ? 'balanced' : input.dietaryVariety;
   if (!['simple', 'balanced', 'varied'].includes(dietaryVariety)) return null;
   return {
@@ -66,6 +91,8 @@ function parsePlanInput(input) {
     ...(input.scheduledDate === undefined ? {} : { scheduledDate: input.scheduledDate }),
     ...(input.recentMealSignatures === undefined ? {} : { recentMealSignatures }),
     ...(input.recentDaySignatures === undefined ? {} : { recentDaySignatures }),
+    ...(input.fixedMeals === undefined ? {} : { fixedMeals }),
+    ...(input.excludedMealSignatures === undefined ? {} : { excludedMealSignatures }),
   };
 }
 
@@ -130,6 +157,9 @@ function createMealPlanRouter({ foods, catalog, foodSource, snapshotPlanner = nu
 
     const result = await planGenerator({ foods, catalog, profile, foodSource, snapshotPlanner, input });
     if (result.status !== 'feasible' || result.planFeasible !== true) return { result };
+    if (Array.isArray(input.excludedMealSignatures) && input.excludedMealSignatures.length) {
+      result.metadata = { ...result.metadata, excludedMealSignatures: input.excludedMealSignatures };
+    }
     const saved = await repository.create({
       db: req.userDatabase,
       userId: req.auth.user.id,
@@ -163,6 +193,22 @@ function createMealPlanRouter({ foods, catalog, foodSource, snapshotPlanner = nu
 
     try {
       const recentByDate = new Map(input.recentDays.map(day => [day.date, day.meals]));
+      if (typeof repository.list === 'function') {
+        const savedHistory = await repository.list({
+          db: req.userDatabase,
+          userId: req.auth.user.id,
+          limit: 50,
+          offset: 0,
+        });
+        const minimumHistoryDate = dateKeyOffset(input.weekStart, -13);
+        const savedDates = new Set();
+        for (const item of Array.isArray(savedHistory?.items) ? savedHistory.items : []) {
+          const savedDate = item?.plan?.metadata?.scheduledDate;
+          if (!isDateKey(savedDate) || savedDate < minimumHistoryDate || savedDate >= input.weekStart || savedDates.has(savedDate)) continue;
+          savedDates.add(savedDate);
+          recentByDate.set(savedDate, mealSignaturesFromPlan(item.plan));
+        }
+      }
       const days = [];
       for (let index = 0; index < 7; index += 1) {
         const date = dateKeyOffset(input.weekStart, index);
@@ -233,4 +279,4 @@ function mealSignaturesFromPlan(plan) {
   });
 }
 
-module.exports = { createMealPlanRouter, parsePlanInput, parseWeekInput, pageValue };
+module.exports = { createMealPlanRouter, parseFixedMeals, parsePlanInput, parseWeekInput, pageValue };

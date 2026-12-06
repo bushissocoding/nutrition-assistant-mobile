@@ -2,7 +2,9 @@ import {
   dateInWeek,
   getMenuItemId,
   getWeekDates,
+  getMaximumVisibleWeekOffset,
   getRecentMealDays,
+  getMealDaysAroundDate,
   getRecentMealSignatures,
   isDateEditable,
   removeMenuItems,
@@ -29,6 +31,14 @@ describe('menu week model', () => {
     expect(toDateKey(dateInWeek(reference, 'current', weekdayIndex(reference)))).toBe('2026-12-02');
   });
 
+  test('makes a week selectable 24 days before its Monday start', () => {
+    const firstVisibleDay = new Date(2026, 10, 13);
+    const latestVisibleOffset = getMaximumVisibleWeekOffset(firstVisibleDay);
+
+    expect(latestVisibleOffset).toBe(4);
+    expect(toDateKey(getWeekDates(firstVisibleDay, latestVisibleOffset)[0])).toBe('2026-12-07');
+  });
+
   test('collects recipe signatures only from the two preceding calendar days', () => {
     const menus = {
       '2026-11-29': { plan: [{ slot: 'Bữa tối', portions: [{ foodId: 'old-food' }] }] },
@@ -49,6 +59,23 @@ describe('menu week model', () => {
       { date: '2026-12-05', meals: [] },
       { date: '2026-12-06', meals: [] },
     ]);
+  });
+
+  test('collects both prior and following day menus for edits without including the selected day', () => {
+    const menus = {};
+    for (let offset = -13; offset <= 13; offset += 1) {
+      if (!offset) continue;
+      const date = new Date(2026, 11, 2 + offset);
+      menus[toDateKey(date)] = { plan: [{ slot: 'Bữa sáng', portions: [{ foodId: `food-${offset}` }] }] };
+    }
+
+    const days = getMealDaysAroundDate(menus, '2026-12-02');
+    expect(days).toHaveLength(26);
+    expect(days[0].date).toBe('2026-11-19');
+    expect(days[12].date).toBe('2026-12-01');
+    expect(days[13].date).toBe('2026-12-03');
+    expect(days[25].date).toBe('2026-12-15');
+    expect(days.some(day => day.date === '2026-12-02')).toBe(false);
   });
 
   test('locks past days only in the current week', () => {
