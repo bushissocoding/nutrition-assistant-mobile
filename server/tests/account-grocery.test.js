@@ -104,6 +104,13 @@ test('batch shopping, mark-all, and sync-purchased normalizers validate strict s
   }), error => error.code === 'INCOMPATIBLE_MEASUREMENT_UNIT');
 
   assert.throws(() => normalizeShoppingBatchInput({ items: [] }), error => error.code === 'VALIDATION_ERROR');
+  assert.throws(() => normalizeShoppingBatchInput({
+    items: [
+      { customName: 'Hành lá', amount: 50, unit: 'g' },
+      { customName: 'Ngò rí', amount: 30, unit: 'g' },
+    ],
+  }), error => error.code === 'VALIDATION_ERROR');
+  assert.throws(() => normalizePantryMutation({ customName: 'Hành lá', amount: 50, unit: 'g' }, { allowCustom: false }), error => error.code === 'VALIDATION_ERROR');
   assert.deepEqual(normalizeMarkAllPatch({ purchased: true }), { purchased: true });
   assert.throws(() => normalizeMarkAllPatch({ purchased: 'yes' }), error => error.code === 'VALIDATION_ERROR');
   assert.deepEqual(normalizeSyncPurchasedInput(undefined), { overwriteIncompatible: false });

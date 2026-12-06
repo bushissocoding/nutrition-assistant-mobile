@@ -21,7 +21,7 @@ const { createDatabaseBrowserRouter, createDatabaseBrowserUnavailableRouter } = 
 const { PENDING_DATASET_MESSAGE } = require('../services/food-source');
 const { unavailable } = require('../services/sourced-meal-plans');
 
-function createApiRouter({ foods, mealTemplates, catalog }, demoContext, { authMiddleware, deleteAccount, foodSource, databaseBrowser, careBookingRepository, paymentRepository, payosGateway, payosConfig, requireCurrentConsent, chatRepository, assistantProvider, healthRecordRepository, notificationRepository, personalizationRepository } = {}) {
+function createApiRouter({ foods, mealTemplates, catalog }, demoContext, { authMiddleware, deleteAccount, foodSource, databaseBrowser, careBookingRepository, paymentRepository, payosGateway, payosConfig, requireCurrentConsent, chatRepository, assistantProvider, healthRecordRepository, labOcrService, notificationRepository, personalizationRepository, labelOcr, labelVlm } = {}) {
   const hasStoreMethods = ['readCollection', 'updateCollection', 'writeCollection']
     .every(method => typeof demoContext?.store?.[method] === 'function');
   if (!hasStoreMethods || typeof demoContext.requireScope !== 'function') {
@@ -43,12 +43,12 @@ function createApiRouter({ foods, mealTemplates, catalog }, demoContext, { authM
     router.use('/me/consent', authMiddleware, createConsentRouter());
     router.use('/me/profile', authMiddleware, createProfileRouter());
     router.use('/me/meal-plans', authMiddleware, createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, snapshotPlanner }));
-    router.use('/me/meal-entries', authMiddleware, createAccountMealEntryRouter({ foodSource }));
+    router.use('/me/meal-entries', authMiddleware, createAccountMealEntryRouter({ foodSource, labelOcr, labelVlm }));
     router.use('/me/nutrition-report', authMiddleware, createNutritionReportRouter());
     router.use('/me/grocery', authMiddleware, createAccountGroceryRouter({ foodSource, databaseBrowser }));
     router.use('/me/care', authMiddleware, createCareBookingRouter({ repository: careBookingRepository, paymentRepository, payosGateway, requireCurrentConsent }));
     router.use('/me/chat', authMiddleware, createChatRouter({ repository: chatRepository, assistantProvider, requireCurrentConsent }));
-    router.use('/me/health-records', authMiddleware, createHealthRecordRouter({ repository: healthRecordRepository }));
+    router.use('/me/health-records', authMiddleware, createHealthRecordRouter({ repository: healthRecordRepository, labOcrService }));
     router.use('/me/notifications', authMiddleware, createNotificationRouter({ repository: notificationRepository }));
     router.use('/me/personalization', authMiddleware, createPersonalizationRouter({ repository: personalizationRepository }));
   }

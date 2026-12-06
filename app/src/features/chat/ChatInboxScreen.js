@@ -4,6 +4,7 @@ import Text from '../../shared/components/ScalableText';
 import ScreenHeader from '../../shared/components/ScreenHeader';
 import { api } from '../../services/api';
 import { colors, radius } from '../../theme/tokens';
+import { formatAssistantPreviewText } from '../../../../shared/domain/assistant-text.cjs';
 
 const CHAT_ELIGIBLE_APPOINTMENT_STATUSES = new Set(['confirmed', 'completed']);
 
@@ -17,8 +18,11 @@ function formatConversationTime(value) {
 function assistantConversation(thread) {
   const turns = Array.isArray(thread?.turns) ? thread.turns : [];
   const latest = turns[turns.length - 1];
-  const hasReply = typeof latest?.assistantMessage === 'string' && latest.assistantMessage.trim();
-  const message = hasReply ? latest.assistantMessage : latest?.userMessage;
+  const cleanedReply = typeof latest?.assistantMessage === 'string'
+    ? formatAssistantPreviewText(latest.assistantMessage)
+    : '';
+  const hasReply = Boolean(cleanedReply);
+  const message = hasReply ? cleanedReply : latest?.userMessage?.trim();
   return {
     id: 'assistant',
     kind: 'assistant',

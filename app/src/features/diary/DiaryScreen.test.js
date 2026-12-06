@@ -159,6 +159,8 @@ test('reopens saved label details and updates the edited label through the accou
   const labelEntry = {
     ...savedEntry,
     foodName: 'Bánh gạo',
+    foodPriceVnd: 32000,
+    mealSource: null,
     source: { id: 'user-entered-label' },
     foodSnapshot: {
       ingredients: 'Gạo, muối',
@@ -178,6 +180,7 @@ test('reopens saved label details and updates the edited label through the accou
 
   await screen.findByText('Bánh gạo');
   expect(screen.getByText('Nhãn do người dùng nhập · chưa xác minh')).toBeTruthy();
+  expect(screen.queryByText(/Ăn ngoài|Tự nấu/)).toBeNull();
   await press(screen, 'Sửa');
   expect(screen.getByLabelText('Tên món từ nhãn').props.value).toBe('Bánh gạo');
   expect(screen.getByLabelText('Giá trị dinh dưỡng theo (g)').props.value).toBe('30');
@@ -188,7 +191,84 @@ test('reopens saved label details and updates the edited label through the accou
   const [entryId, payload] = api.updateMyMealEntry.mock.calls[0];
   expect(entryId).toBe(labelEntry.id);
   expect(payload.nutritionLabel).toEqual(expect.objectContaining({ ingredients: 'Gạo, muối, mè', basisAmountG: 30 }));
+  expect(payload.mealSource).toBeNull();
   expect(payload).not.toHaveProperty('foodId');
+});
+
+test('launches label scanning directly from the diary overview and returns to overview on back', async () => {
+  const screen = renderDiary();
+  await screen.findByLabelText('Quét nhãn dinh dưỡng');
+
+  await pressLabel(screen, 'Quét nhãn dinh dưỡng');
+  expect(screen.getByLabelText('Chụp ảnh nhãn từ máy ảnh')).toBeTruthy();
+  await pressLabel(screen, 'Chụp ảnh nhãn từ máy ảnh');
+
+  expect(await screen.findByLabelText('Tên món từ nhãn')).toBeTruthy();
+  expect(screen.getByLabelText('Ảnh nhãn dinh dưỡng đã chọn')).toBeTruthy();
+  expect(screen.getByText('Ước tính cho 120 g đã ăn')).toBeTruthy();
+  expect(screen.getByText(/400\s*kcal/)).toBeTruthy();
+
+  await pressLabel(screen, 'Quay lại nhật ký');
+  expect(screen.getByText('Nhật ký bữa ăn')).toBeTruthy();
+});
+
+test('opens scan options from the search-bar scan icon, updates live preview, retakes photo, and saves cost and notes', async () => {
+  api.createMyMealEntry.mockResolvedValue({ item: savedEntry });
+  const screen = renderDiary();
+  await openAddFood(screen);
+
+  await pressLabel(screen, 'Mở quét nhãn dinh dưỡng');
+  await pressLabel(screen, 'Chọn ảnh nhãn từ thư viện');
+
+  expect(await screen.findByLabelText('Tên món từ nhãn')).toBeTruthy();
+  expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledTimes(1);
+  expect(recognizeNutritionLabelImage).toHaveBeenCalledWith('file:///label-gallery.jpg');
+  expect(screen.getByLabelText('Ảnh nhãn dinh dưỡng đã chọn')).toBeTruthy();
+
+  await pressLabel(screen, 'Phóng to ảnh nhãn dinh dưỡng');
+  expect(screen.getByLabelText('Ảnh nhãn dinh dưỡng phóng to')).toBeTruthy();
+  await pressLabel(screen, 'Đóng ảnh nhãn phóng to');
+
+  fireEvent.changeText(screen.getByLabelText('Khối lượng đã ăn (g)'), '60');
+  expect(screen.getByText('Ước tính cho 60 g đã ăn')).toBeTruthy();
+  expect(screen.getByText(/200\s*kcal/)).toBeTruthy();
+
+  expect(screen.queryByRole('button', { name: 'Ăn ngoài' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Tự nấu' })).toBeNull();
+  fireEvent.changeText(screen.getByLabelText('Giá món ăn (đồng)'), '32000');
+  fireEvent.changeText(screen.getByLabelText('Ghi chú'), 'Bánh ăn nhẹ buổi chiều');
+
+  await pressLabel(screen, 'Chụp lại nhãn dinh dưỡng');
+  expect(ImagePicker.launchCameraAsync).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText('Giá món ăn (đồng)').props.value).toBe('32000');
+  expect(screen.getByLabelText('Ghi chú').props.value).toBe('Bánh ăn nhẹ buổi chiều');
+
+  fireEvent.press(screen.getByRole('button', { name: 'Xác nhận và lưu vào nhật ký' }));
+
+  await waitFor(() => expect(api.createMyMealEntry).toHaveBeenCalledTimes(1));
+  const [payload] = api.createMyMealEntry.mock.calls[0];
+  expect(payload.portion).toEqual({ amount: 60, unit: 'g' });
+  expect(payload.foodPriceVnd).toBe(32000);
+  expect(payload.mealSource).toBeNull();
+  expect(payload.notes).toBe('Bánh ăn nhẹ buổi chiều');
+  expect(payload).not.toHaveProperty('nutrients');
+  expect(payload).not.toHaveProperty('foodId');
+});
+
+test('validates label nutrient per-100g upper bounds before calling the API', async () => {
+  const screen = renderDiary();
+  await openAddFood(screen);
+  await pressLabel(screen, 'Nhập nhãn bằng tay');
+
+  fireEvent.changeText(screen.getByLabelText('Tên món từ nhãn'), 'Thanh năng lượng');
+  fireEvent.changeText(screen.getByLabelText('Khối lượng tịnh (g)'), '50');
+  fireEvent.changeText(screen.getByLabelText('Giá trị dinh dưỡng theo (g)'), '20');
+  fireEvent.changeText(screen.getByLabelText('Năng lượng trên nhãn (kcal)'), '100');
+  fireEvent.changeText(screen.getByLabelText('Đạm trên nhãn (g)'), '25');
+  await pressLabel(screen, 'Xác nhận và lưu vào nhật ký');
+
+  expect(screen.getByText(/vượt giới hạn hợp lệ trên 100 g/)).toBeTruthy();
+  expect(api.createMyMealEntry).not.toHaveBeenCalled();
 });
 
 async function changeText(screen, placeholder, value) {
@@ -241,15 +321,21 @@ test('shows the empty state and lets the user retry a failed day load', async ()
 });
 
 test('does not let the week strip select a future date', async () => {
-  const tomorrow = new Date();
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(tomorrow)}`;
-  const screen = renderDiary();
+  jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+  jest.setSystemTime(new Date(2026, 11, 2, 12, 0, 0));
+  try {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' }).format(tomorrow)}`;
+    const screen = renderDiary();
 
-  const futureDate = screen.getByLabelText(tomorrowLabel);
-  expect(futureDate.props.accessibilityState.disabled).toBe(true);
-  fireEvent.press(futureDate);
-  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenCalledTimes(1));
+    const futureDate = screen.getByLabelText(tomorrowLabel);
+    expect(futureDate.props.accessibilityState.disabled).toBe(true);
+    fireEvent.press(futureDate);
+    await waitFor(() => expect(api.getMyMealEntries).toHaveBeenCalledTimes(1));
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test('always shows Monday through Sunday, swipes right to the previous week, and left to the next', async () => {
@@ -615,4 +701,46 @@ test('allows adding another meal when entries already exist and shows linked rec
   } finally {
     delete api.browseSourcedFoods;
   }
+});
+
+test('forwards ImagePicker base64 and mimeType to OCR on initial scan and retry', async () => {
+  ImagePicker.launchImageLibraryAsync.mockResolvedValueOnce({
+    canceled: false,
+    assets: [{
+      uri: 'file:///cache/%2540anonymous%252Fapp/ImagePicker/label.jpeg',
+      fileSize: 2048,
+      base64: '/9j/4AAQSkZJRgABAQ==',
+      mimeType: 'image/jpeg',
+    }],
+  });
+  recognizeNutritionLabelImage
+    .mockRejectedValueOnce(new Error('Tạm thời chưa kết nối được máy chủ OCR.'))
+    .mockResolvedValueOnce({
+      name: 'Bánh gạo lứt',
+      ingredients: 'Gạo lứt, muối',
+      netWeightG: 200,
+      basisAmountG: 100,
+      nutrients: { energyKcal: 420, proteinG: 7.5, carbohydrateG: 68, fatG: 12, fiberG: 3.8, sodiumMg: 280 },
+      extractedAt: '2026-12-06T01:15:00.000Z',
+    });
+
+  const screen = renderDiary();
+  await openAddFood(screen);
+  await pressLabel(screen, 'Chọn ảnh nhãn dinh dưỡng');
+
+  expect(await screen.findByText('Tạm thời chưa kết nối được máy chủ OCR.')).toBeTruthy();
+  expect(ImagePicker.launchImageLibraryAsync).toHaveBeenCalledWith(expect.objectContaining({ base64: true }));
+  expect(recognizeNutritionLabelImage).toHaveBeenNthCalledWith(
+    1,
+    'file:///cache/%2540anonymous%252Fapp/ImagePicker/label.jpeg',
+    { base64: '/9j/4AAQSkZJRgABAQ==', mimeType: 'image/jpeg' },
+  );
+
+  await press(screen, 'Thử nhận diện lại ảnh');
+  await waitFor(() => expect(screen.getByLabelText('Tên món từ nhãn').props.value).toBe('Bánh gạo lứt'));
+  expect(recognizeNutritionLabelImage).toHaveBeenNthCalledWith(
+    2,
+    'file:///cache/%2540anonymous%252Fapp/ImagePicker/label.jpeg',
+    { base64: '/9j/4AAQSkZJRgABAQ==', mimeType: 'image/jpeg' },
+  );
 });

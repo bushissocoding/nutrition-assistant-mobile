@@ -31,8 +31,8 @@
     [
       "expo-image-picker",
       {
-        "photosPermission": "Cho phép Nutrition Assistant chọn ảnh kết quả xét nghiệm để nhận diện chữ trên thiết bị.",
-        "cameraPermission": "Cho phép Nutrition Assistant chụp ảnh kết quả xét nghiệm để nhận diện chữ trên thiết bị.",
+        "photosPermission": "Cho phép Nutrition Assistant chọn ảnh nhãn dinh dưỡng hoặc kết quả xét nghiệm để nhận diện chữ trên thiết bị.",
+        "cameraPermission": "Cho phép Nutrition Assistant chụp ảnh nhãn dinh dưỡng hoặc kết quả xét nghiệm để nhận diện chữ trên thiết bị.",
         "microphonePermission": false
       }
     ],

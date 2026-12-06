@@ -103,6 +103,8 @@ test('account diary and report methods require bearer authentication without dem
   await api.getMyMealEntry('entry/one');
   await api.updateMyMealEntry('entry/one', entry);
   await api.deleteMyMealEntry('entry/one');
+  const labelBytes = new Uint8Array([0xff, 0xd8, 0xff]);
+  await api.recognizeMyNutritionLabelImage(labelBytes, 'image/jpeg');
   await api.getMyNutritionReport({ date: '2026-11-24', timeZone: 'Asia/Saigon', days: 7 });
   await api.getMyNutritionReport({ month: '2026-11', timeZone: 'Asia/Saigon' });
   assert.deepEqual(calls, [
@@ -111,6 +113,7 @@ test('account diary and report methods require bearer authentication without dem
     { path: '/api/v1/me/meal-entries/entry%2Fone', options: { authenticated: true } },
     { path: '/api/v1/me/meal-entries/entry%2Fone', options: { method: 'PATCH', authenticated: true, body: JSON.stringify(entry) } },
     { path: '/api/v1/me/meal-entries/entry%2Fone', options: { method: 'DELETE', authenticated: true } },
+    { path: '/api/v1/me/meal-entries/recognize-label', options: { method: 'POST', authenticated: true, timeoutMs: 60000, headers: { 'Content-Type': 'application/octet-stream', 'X-Record-Content-Type': 'image/jpeg' }, body: labelBytes } },
     { path: '/api/v1/me/nutrition-report?date=2026-11-24&timeZone=Asia%2FSaigon&days=7', options: { authenticated: true } },
     { path: '/api/v1/me/nutrition-report?month=2026-11&timeZone=Asia%2FSaigon', options: { authenticated: true } },
   ]);
@@ -405,19 +408,23 @@ test('health record methods use private account routes and binary source upload 
   const payload = { title: 'Blood panel', sourceDate: '2026-11-24', note: '', results: [{ name: 'Glucose', value: '5.4', unit: 'mmol/L', referenceRange: '', confirmed: true }] };
   const bytes = new Uint8Array([0xff, 0xd8, 0xff]);
   await api.getMyHealthRecords({ limit: 10, offset: 20 });
+  await api.extractMyHealthRecordImage(bytes, 'image/jpeg');
   await api.saveMyHealthRecord(payload, null, '01380e6e-b95f-4bd5-8f38-a1391ae3bda1');
   await api.uploadMyHealthRecordSource('record-1', bytes, 'image/jpeg');
   await api.getMyHealthRecordSource('record-1');
   await api.deleteMyHealthRecord('record-1');
   assert.deepEqual(calls.map(call => new URL(call.url).pathname), [
-    '/api/v1/me/health-records', '/api/v1/me/health-records', '/api/v1/me/health-records/record-1/source',
+    '/api/v1/me/health-records', '/api/v1/me/health-records/ocr', '/api/v1/me/health-records', '/api/v1/me/health-records/record-1/source',
     '/api/v1/me/health-records/record-1/source', '/api/v1/me/health-records/record-1',
   ]);
-  assert.equal(calls[2].options.headers['Content-Type'], 'application/octet-stream');
-  assert.equal(calls[2].options.headers['X-Record-Content-Type'], 'image/jpeg');
-  assert.equal(calls[2].options.body, bytes);
-  assert.deepEqual(JSON.parse(calls[1].options.body), payload);
-  assert.equal(calls[1].options.headers['Idempotency-Key'], '01380e6e-b95f-4bd5-8f38-a1391ae3bda1');
+  assert.equal(calls[1].options.headers['Content-Type'], 'application/octet-stream');
+  assert.equal(calls[1].options.headers['X-Record-Content-Type'], 'image/jpeg');
+  assert.equal(calls[1].options.body, bytes);
+  assert.equal(calls[3].options.headers['Content-Type'], 'application/octet-stream');
+  assert.equal(calls[3].options.headers['X-Record-Content-Type'], 'image/jpeg');
+  assert.equal(calls[3].options.body, bytes);
+  assert.deepEqual(JSON.parse(calls[2].options.body), payload);
+  assert.equal(calls[2].options.headers['Idempotency-Key'], '01380e6e-b95f-4bd5-8f38-a1391ae3bda1');
   for (const call of calls) {
     assert.equal(call.options.headers.Authorization, 'Bearer synthetic-access-token');
     assert.equal(call.options.headers['X-Demo-Namespace'], undefined);

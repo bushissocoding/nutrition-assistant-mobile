@@ -34,9 +34,12 @@ function normalizeGroceryAmount(value) {
   return { amount, unit: value.unit };
 }
 
-function normalizePantryMutation(input) {
+function normalizePantryMutation(input, { allowCustom = true } = {}) {
   if (!isRecord(input)) throw new AccountGroceryValidationError('Nguyên liệu không hợp lệ.');
   if ('customName' in input) {
+    if (!allowCustom) {
+      throw new AccountGroceryValidationError('Chỉ được chọn thực phẩm có mã nguồn hợp lệ trong danh sách; nguồn và chủ sở hữu do máy chủ xác định.');
+    }
     if (Object.keys(input).sort().join(',') !== 'amount,customName,unit'
       || typeof input.customName !== 'string'
       || !input.customName.trim()
@@ -110,7 +113,7 @@ function normalizeShoppingBatchInput(input) {
   }
   const deduped = new Map();
   for (const raw of input.items) {
-    const normalized = normalizePantryMutation(raw);
+    const normalized = normalizePantryMutation(raw, { allowCustom: false });
     const existing = deduped.get(normalized.foodId);
     if (!existing) {
       deduped.set(normalized.foodId, normalized);

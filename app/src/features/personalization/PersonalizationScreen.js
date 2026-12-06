@@ -5,6 +5,7 @@ import AppIcon from '../../shared/components/AppIcon';
 import ModalTransitionView from '../../shared/components/ModalTransitionView';
 import ScreenHeader from '../../shared/components/ScreenHeader';
 import TextInput from '../../shared/components/ScalableTextInput';
+import LabScanFlow from './LabScanFlow';
 import { colors, radius } from '../../theme/tokens';
 import { api } from '../../services/api';
 import {
@@ -76,7 +77,27 @@ function estimateDailyBudgetVnd(monthlyBudgetVnd) {
   return Math.floor(monthlyBudgetVnd / daysInMonth);
 }
 
-export default function PersonalizationScreen({ onBack }) {
+export default function PersonalizationScreen({
+  onBack,
+  onOpenMedicalRecord,
+  healthRecordConsent = false,
+  onEnableHealthRecordStorage,
+  initialScreen = 'preferences',
+}) {
+  if (initialScreen === 'scan') {
+    return (
+      <LabScanFlow
+        onBack={onBack}
+        onOpenMedicalRecord={onOpenMedicalRecord}
+        healthRecordConsent={healthRecordConsent}
+        onEnableHealthRecordStorage={onEnableHealthRecordStorage}
+      />
+    );
+  }
+  return <PersonalizationPreferencesView onBack={onBack} />;
+}
+
+function PersonalizationPreferencesView({ onBack }) {
   const [preferences, setPreferences] = useState(defaultPreferences);
   const [savedPreferences, setSavedPreferences] = useState(defaultPreferences);
   const [preferencesLoading, setPreferencesLoading] = useState(true);

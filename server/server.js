@@ -17,10 +17,13 @@ const { createPayosGateway } = require('./src/services/payos-gateway');
 const { createPaymentRepository } = require('./src/repositories/payment-repository');
 const { createChatRepository } = require('./src/repositories/chat-repository');
 const { createAssistantProvider } = require('./src/services/assistant-provider');
+const { createLabImageOcrService } = require('./src/services/lab-image-ocr');
 const { createHealthRecordRepository } = require('./src/repositories/health-record-repository');
 const { createNotificationRepository } = require('./src/repositories/notification-repository');
 const { createPersonalizationRepository } = require('./src/repositories/personalization-repository');
 const { createHealthRecordSourceCleanupWorker } = require('./src/services/health-record-source-cleanup');
+const { createLocalVisionLabelOcr } = require('./src/services/label-vision-ocr');
+const { createLabelVlmExtractor } = require('./src/services/label-vlm-extractor');
 
 const app = express();
 app.disable('x-powered-by');
@@ -72,8 +75,17 @@ if (config.supabase) {
   personalizationRepository = createPersonalizationRepository();
 }
 const payosGateway = createPayosGateway({ config: config.payos });
-const assistantProvider = createAssistantProvider({ config: config.assistant });
-app.use('/api/v1', createApiRouter(catalog, demoContext, { authMiddleware, deleteAccount, foodSource, databaseBrowser, paymentRepository, payosGateway, payosConfig: config.payos, chatRepository, assistantProvider, healthRecordRepository, notificationRepository, personalizationRepository }));
+const assistantProvider = createAssistantProvider({
+  config: config.assistant,
+  databaseBrowser,
+  foodSource,
+  catalogFoods: catalog?.foods,
+});
+const labOcrService = createLabImageOcrService({ config: config.assistant });
+const labelOcr = createLocalVisionLabelOcr({ environment: config.environment });
+const labelVlm = createLabelVlmExtractor({ config: config.assistant, environment: config.environment });
+labelOcr.warmup();
+app.use('/api/v1', createApiRouter(catalog, demoContext, { authMiddleware, deleteAccount, foodSource, databaseBrowser, paymentRepository, payosGateway, payosConfig: config.payos, chatRepository, assistantProvider, healthRecordRepository, labOcrService, notificationRepository, personalizationRepository, labelOcr, labelVlm }));
 app.use((err, req, res, _next) => {
   const isMealEntryRequest = req.path.startsWith('/api/v1/meal-entries');
   const isShoppingListRequest = req.path.startsWith('/api/v1/shopping-lists');

@@ -105,6 +105,14 @@ test('user-confirmed label input rejects invalid weights, unsupported nutrients,
   assert.throws(() => normalizeAccountMealEntryInput({ ...candidate, nutritionLabel: { ...nutritionLabel, nutrients: { ...nutritionLabel.nutrients, addedSugarG: 5 } } }), error => error.code === 'VALIDATION_ERROR');
   assert.throws(() => normalizeAccountMealEntryInput({ ...candidate, nutritionLabel: { ...nutritionLabel, nutrients: { ...nutritionLabel.nutrients, energyKcal: null } } }), error => error.code === 'VALIDATION_ERROR');
   assert.throws(() => normalizeAccountMealEntryInput({ ...candidate, nutrients: { energyKcal: 999 } }), error => error.code === 'VALIDATION_ERROR');
+  assert.throws(() => normalizeAccountMealEntryInput({
+    ...candidate,
+    nutritionLabel: {
+      ...nutritionLabel,
+      basisAmountG: 0.0104,
+      nutrients: { energyKcal: 0.1039, proteinG: null, carbohydrateG: null, fatG: null, fiberG: null, sodiumMg: null },
+    },
+  }), error => error.code === 'VALIDATION_ERROR');
 });
 
 test('entry edits recalculate from the new server source record and ignore any supplied totals', () => {

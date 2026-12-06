@@ -46,6 +46,12 @@ function normalizeNutritionLabel(input) {
     || !Number.isFinite(basisAmountG) || basisAmountG < 0.001 || basisAmountG > 5000) {
     throw new AccountMealEntryValidationError('Khối lượng tịnh và cơ sở dinh dưỡng cần từ 0,001 đến 5000 g.');
   }
+  const round3 = value => Math.round((value + Number.EPSILON) * 1000) / 1000;
+  const roundedNetWeightG = round3(netWeightG);
+  const roundedBasisAmountG = round3(basisAmountG);
+  if (roundedNetWeightG < 0.001 || roundedNetWeightG > 5000 || roundedBasisAmountG < 0.001 || roundedBasisAmountG > 5000) {
+    throw new AccountMealEntryValidationError('Khối lượng tịnh và cơ sở dinh dưỡng cần từ 0,001 đến 5000 g.');
+  }
   if (!isRecord(input.nutrients) || Object.keys(input.nutrients).some(key => !LABEL_NUTRIENT_KEYS.includes(key))
     || LABEL_NUTRIENT_KEYS.some(key => !Object.hasOwn(input.nutrients, key))) {
     throw new AccountMealEntryValidationError('nutritionLabel.nutrients cần đủ các chỉ số được hỗ trợ.');
@@ -56,11 +62,12 @@ function normalizeNutritionLabel(input) {
     if (value !== null && (typeof value !== 'number' || !Number.isFinite(value) || value < 0)) {
       throw new AccountMealEntryValidationError(`nutritionLabel.nutrients.${key} cần là số không âm hoặc null.`);
     }
-    const per100g = value === null ? null : Math.round((value * 100 / basisAmountG + Number.EPSILON) * 1000) / 1000;
+    const roundedValue = value === null ? null : round3(value);
+    const per100g = roundedValue === null ? null : round3((roundedValue * 100) / roundedBasisAmountG);
     if (per100g !== null && per100g > NUTRIENTS[key].max) {
       throw new AccountMealEntryValidationError(`nutritionLabel.nutrients.${key} vượt giới hạn trên cơ sở 100 g.`);
     }
-    nutrients[key] = value === null ? null : Math.round((value + Number.EPSILON) * 1000) / 1000;
+    nutrients[key] = roundedValue;
   }
   if (nutrients.energyKcal === null) {
     throw new AccountMealEntryValidationError('nutritionLabel cần có năng lượng theo kcal hoặc kJ đã quy đổi.');
@@ -68,8 +75,8 @@ function normalizeNutritionLabel(input) {
   return {
     name,
     ingredients,
-    netWeightG: Math.round((netWeightG + Number.EPSILON) * 1000) / 1000,
-    basisAmountG: Math.round((basisAmountG + Number.EPSILON) * 1000) / 1000,
+    netWeightG: roundedNetWeightG,
+    basisAmountG: roundedBasisAmountG,
     nutrients,
   };
 }

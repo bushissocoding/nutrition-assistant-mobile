@@ -258,6 +258,16 @@ function createApiMethods(apiClient) {
     getMyMealEntry: id => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { authenticated: true }),
     updateMyMealEntry: (id, payload) => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { method: 'PATCH', authenticated: true, body: JSON.stringify(payload) }),
     deleteMyMealEntry: id => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { method: 'DELETE', authenticated: true }),
+    recognizeMyNutritionLabelImage: (bytes, mimeType, timeoutMs = 60000) => request('/api/v1/me/meal-entries/recognize-label', {
+      method: 'POST',
+      authenticated: true,
+      timeoutMs,
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        ...(mimeType ? { 'X-Record-Content-Type': mimeType } : {}),
+      },
+      body: bytes,
+    }),
     getMyNutritionReport: ({ date, month, timeZone, days = 7 }) => {
       const query = month ? { month, timeZone } : { date, timeZone, days: String(days) };
       return request(`/api/v1/me/nutrition-report?${new URLSearchParams(query)}`, { authenticated: true });
@@ -299,6 +309,7 @@ function createApiMethods(apiClient) {
     completeMyProviderAppointment: id => request(`/api/v1/me/care/provider/appointments/${encodeURIComponent(id)}/complete`, { method: 'POST', authenticated: true, body: '{}' }),
     cancelMyProviderAppointment: (id, payload) => request(`/api/v1/me/care/provider/appointments/${encodeURIComponent(id)}/cancel`, { method: 'POST', authenticated: true, body: JSON.stringify(payload) }),
     getMyHealthRecords: ({ limit = 50, offset = 0 } = {}) => request(`/api/v1/me/health-records?${new URLSearchParams({ limit: String(limit), offset: String(offset) })}`, { authenticated: true }),
+    extractMyHealthRecordImage: (bytes, mimeType, timeoutMs = 30000) => request('/api/v1/me/health-records/ocr', { method: 'POST', authenticated: true, timeoutMs, headers: { 'Content-Type': 'application/octet-stream', 'X-Record-Content-Type': mimeType }, body: bytes }),
     getMyHealthRecord: id => request(`/api/v1/me/health-records/${encodeURIComponent(id)}`, { authenticated: true }),
     saveMyHealthRecord: (payload, id, requestKey) => request(`/api/v1/me/health-records${id ? `/${encodeURIComponent(id)}` : ''}`, { method: id ? 'PUT' : 'POST', authenticated: true, ...(id ? {} : { headers: { 'Idempotency-Key': requestKey } }), body: JSON.stringify(payload) }),
     uploadMyHealthRecordSource: (id, bytes, mimeType, timeoutMs = 60000) => request(`/api/v1/me/health-records/${encodeURIComponent(id)}/source`, { method: 'PUT', authenticated: true, timeoutMs, headers: { 'Content-Type': 'application/octet-stream', 'X-Record-Content-Type': mimeType }, body: bytes }),
