@@ -78,3 +78,15 @@ test('the complete recipe catalog has reviewed ingredient names and the review i
   assert.equal(secondReview.correctionCount, 0);
 });
 
+test('corrects the obvious bok choy and mushroom OCR fragments while retaining source evidence', () => {
+  const recipe = readRecipes().records.find(row => row.nutritionFoodCode === 'VPF-000174');
+  const reviewed = reviewRecipeDocument({ records: [recipe] }).document.records[0];
+
+  assert.deepEqual(reviewed.ingredients.map(item => item.name), ['Cải chíp', 'Nấm', 'Dầu thực vật']);
+  assert.deepEqual(reviewed.ingredients.map(item => item.amount), [250, 30, 10]);
+  assert.equal(reviewed.ingredients[0].ocrCandidateName, 'Gi chíp');
+  assert.equal(reviewed.ingredients[0].sourceText, '-Gi chíp: 250g');
+  assert.equal(reviewed.ingredients[1].ocrCandidateName, 'ấm');
+  assert.equal(reviewed.ingredients[1].sourceText, '- ấm 30g');
+});
+

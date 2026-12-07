@@ -23666,7 +23666,7 @@
       "cookingTimeMinutes": 20,
       "ingredients": [
         {
-          "name": "Gi chíp",
+          "name": "Cải chíp",
           "amount": 250,
           "unit": "g",
           "role": "source-image-ocr-ingredient-candidate",
@@ -23680,7 +23680,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         },
         {
-          "name": "ấm",
+          "name": "Nấm",
           "amount": 30,
           "unit": "g",
           "role": "source-image-ocr-ingredient-candidate",
@@ -44786,7 +44786,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         },
         {
-          "name": "Gi chíp",
+          "name": "Cải chíp",
           "amount": 120,
           "unit": "g",
           "role": "source-image-ocr-ingredient-candidate",

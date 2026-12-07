@@ -32,6 +32,8 @@ addCorrection('Bột canh', 'Bộtanh', 'Bột anh', 'Bộtcanh');
 addCorrection('Dầu ăn', 'Dãuän/Oil', 'Dẩuăn/Oil', 'Dầu ăn/Oil', 'Dâuăn/il', 'Dầu ăn', 'Dầu tay ăn');
 
 addCorrection('Rau cải xoong', 'Gixoong');
+addCorrection('Cải chíp', 'Gi chíp');
+addCorrection('Nấm', 'ấm');
 addCorrection('Thịt ếch', 'Thịtếch');
 addCorrection('Bí xanh', '~Bíxanh', 'Bíxanh');
 addCorrection('Thịt tôm', 'Thịttôm');
