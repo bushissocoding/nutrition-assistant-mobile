@@ -181,7 +181,7 @@ test('matches the meal reference and opens the food detail layout', async () => 
   expect(screen.getByRole('button', { name: 'Tuần trước' }).props.accessibilityState.disabled).toBe(true);
   expect(screen.getByText('Trứng và bánh mì')).toBeTruthy();
   expect(screen.getByText('Tô salad')).toBeTruthy();
-  expect(screen.getByText('Tổng quan dinh dưỡng')).toBeTruthy();
+  expect(screen.getByText('Tổng trong ngày (ước tính)')).toBeTruthy();
   expect(screen.getByText('Dưỡng chất chính')).toBeTruthy();
   expect(screen.getByText('Chất đạm')).toBeTruthy();
   expect(screen.getByText('43 g')).toBeTruthy();
@@ -617,8 +617,8 @@ test('uses API-provided nutrient goals for generated plan progress bars', async 
 
   await waitFor(() => expect(screen.getByRole('button', { name: 'Xem công thức Cơm trứng và bắp cải' })).toBeTruthy());
 
-  expect(screen.getByLabelText('Tổng năng lượng, mốc từ API').props.accessibilityValue.max).toBe(2100);
-  expect(screen.getByLabelText('Chất đạm, mốc từ API').props.accessibilityValue.max).toBe(85);
+  expect(screen.getByLabelText('Tổng năng lượng, mốc chung, không phải mục tiêu cá nhân').props.accessibilityValue.max).toBe(2100);
+  expect(screen.getByLabelText('Chất đạm, mốc chung, không phải mục tiêu cá nhân').props.accessibilityValue.max).toBe(85);
   expect(screen.queryByLabelText(/mốc minh họa/)).toBeNull();
 });
 
@@ -673,6 +673,7 @@ test('retries the first incomplete week with the same payload and idempotency ke
 test('shows sourced reference prices on generated meals and their recipe details', async () => {
   const planWithReferencePrice = {
     ...persistedPlan,
+    estimatedCostVnd: 82500,
     plan: [{
       ...persistedPlan.plan[0],
       preparationTimeMinutes: 25,
@@ -695,11 +696,13 @@ test('shows sourced reference prices on generated meals and their recipe details
     profile={profile}
     weeklyMenus={savedWeekMenus('current', { [todayKey]: planWithReferencePrice })}
   />);
-  await waitFor(() => expect(screen.getAllByText(/Ước tính theo nhóm: 15\.000–26\.000 ₫ · midpoint dùng để xét ngân sách prototype/).length).toBeGreaterThan(0));
+  await waitFor(() => expect(screen.getAllByText('Giá tham khảo ~21.000 ₫').length).toBeGreaterThan(0));
+  expect(screen.getByText('Chi phí trong ngày (tham khảo): ~83.000 ₫')).toBeTruthy();
+  expect(screen.getByText(/Giá ước tính dùng trung bình hai đầu khoảng, làm tròn đến 500 đồng\/100 g; không phải báo giá cửa hàng/)).toBeTruthy();
 
   const mealName = planWithReferencePrice.plan[0].name;
   fireEvent.press(screen.getByRole('button', { name: `Xem công thức ${mealName}` }));
-  expect(screen.getByText(/Ước tính theo nhóm: 15\.000–26\.000 ₫ · midpoint dùng để xét ngân sách prototype/)).toBeTruthy();
+  expect(screen.getByText('Giá tham khảo ~21.000 ₫')).toBeTruthy();
   for (let index = 1; index <= 16; index += 1) {
     expect(screen.getByText(`Nguyên liệu ${index}`)).toBeTruthy();
   }

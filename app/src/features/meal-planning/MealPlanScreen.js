@@ -152,13 +152,13 @@ function visiblePlanWarnings(plan) {
 }
 
 function referencePriceText(summary) {
-  if (!summary || !Number.isFinite(summary.lowVnd) || !Number.isFinite(summary.highVnd)) return '';
-  const low = Math.round(summary.lowVnd).toLocaleString('vi-VN');
-  const high = Math.round(summary.highVnd).toLocaleString('vi-VN');
-  const budgetLabel = summary.budgetEligible
-    ? 'midpoint dùng để xét ngân sách prototype'
-    : 'không dùng để xét ngân sách';
-  return `Ước tính theo nhóm: ${low}–${high} ₫ · ${budgetLabel}, không phải báo giá cửa hàng`;
+  const midpoint = Number.isFinite(summary?.midpointVnd)
+    ? summary.midpointVnd
+    : Number.isFinite(summary?.lowVnd) && Number.isFinite(summary?.highVnd)
+      ? (summary.lowVnd + summary.highVnd) / 2
+      : null;
+  if (midpoint === null) return '';
+  return `Giá tham khảo ~${(Math.round(midpoint / 1000) * 1000).toLocaleString('vi-VN')} ₫`;
 }
 
 function mealIllustration(meal) {
@@ -280,16 +280,22 @@ function MetricBar({ label, value, unit, minimum, maximum, accessibilityLabel, i
 function NutritionTracker({ plan, isSample }) {
   const totals = plan.dailyTotals || {};
   const energy = { key: 'energyKcal', label: 'Năng lượng', unit: 'kcal', sampleMaximum: 1400 };
+  const referenceCost = Number.isFinite(plan.estimatedCostVnd)
+    ? (Math.round(plan.estimatedCostVnd / 1000) * 1000).toLocaleString('vi-VN')
+    : null;
   return (
     <View style={styles.trackerCard}>
-      <Text accessibilityRole="header" style={styles.trackerTitle}>Tổng quan dinh dưỡng</Text>
+      <Text accessibilityRole="header" style={styles.trackerTitle}>Tổng trong ngày (ước tính)</Text>
+      <Text style={styles.trackerNote}>Các mốc so sánh là mốc chung, không phải mục tiêu cá nhân.</Text>
+      {referenceCost ? <Text style={styles.referenceCost}>Chi phí trong ngày (tham khảo): ~{referenceCost} ₫</Text> : null}
+      <Text style={styles.trackerNote}>Giá ước tính dùng trung bình hai đầu khoảng, làm tròn đến 500 đồng/100 g; không phải báo giá cửa hàng.</Text>
       <MetricBar
         label={energy.label}
         value={totals[energy.key]}
         unit={energy.unit}
         minimum={isSample ? undefined : plan.goals?.[energy.key]?.min}
         maximum={isSample ? energy.sampleMaximum : plan.goals?.[energy.key]?.max}
-        accessibilityLabel={'Tổng năng lượng, ' + (isSample ? 'mốc minh họa' : 'mốc từ API')}
+        accessibilityLabel={'Tổng năng lượng, ' + (isSample ? 'mốc minh họa' : 'mốc chung, không phải mục tiêu cá nhân')}
         isSample={isSample}
       />
       <Text accessibilityRole="header" style={styles.macroTitle}>Dưỡng chất chính</Text>
@@ -301,7 +307,7 @@ function NutritionTracker({ plan, isSample }) {
           unit={item.unit}
           minimum={isSample ? undefined : plan.goals?.[item.key]?.min}
           maximum={isSample ? item.sampleMaximum : plan.goals?.[item.key]?.max}
-          accessibilityLabel={item.label + ', ' + (isSample ? 'mốc minh họa' : 'mốc từ API')}
+          accessibilityLabel={item.label + ', ' + (isSample ? 'mốc minh họa' : 'mốc chung, không phải mục tiêu cá nhân')}
           isSample={isSample}
         />
       ))}
@@ -953,6 +959,7 @@ export default function MealPlanScreen({
 
         {hasMeals ? (
           <>
+            <NutritionTracker plan={activePlan} isSample={isSample} />
             <View testID="meal-list" accessibilityLabel="Danh sách món ăn" style={styles.mealList}>
               {activeMealItems.map(({ id, meal, items }) => {
                 return (
@@ -988,10 +995,9 @@ export default function MealPlanScreen({
                 </TouchableOpacity>
               </View>
             )}
-            <NutritionTracker plan={activePlan} isSample={isSample} />
             {!isSample && activePlan?.limitations?.length > 0 && (
               <Text style={styles.disclaimer}>
-                {activePlan.limitations.join(' ')}
+                Số liệu dinh dưỡng và giá trong thực đơn chỉ mang tính tham khảo; thành phần, khẩu phần và giá thực tế có thể khác.
               </Text>
             )}
           </>
@@ -1133,6 +1139,8 @@ const styles = StyleSheet.create({
   mealEditItemText: { flex: 1, color: colors.text, fontSize: 12, fontWeight: '600' },
   trackerCard: { minHeight: 332, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, shadowColor: '#1D2C49', shadowOpacity: 0.1, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   trackerTitle: { color: colors.text, fontSize: 15, fontWeight: '800', marginBottom: spacing.sm },
+  trackerNote: { color: colors.muted, fontSize: 11, lineHeight: 15, marginBottom: spacing.xs },
+  referenceCost: { color: colors.primaryDark, fontSize: 13, lineHeight: 18, fontWeight: '800', marginBottom: spacing.xs },
   macroTitle: { color: colors.text, fontSize: 14, fontWeight: '800', marginTop: spacing.md, marginBottom: spacing.sm },
   metricRow: { marginBottom: spacing.sm },
   metricHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.xs },
