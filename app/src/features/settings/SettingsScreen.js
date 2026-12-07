@@ -14,13 +14,12 @@ const helpCategories = [['popular', 'Phổ biến'], ['common', 'Chung'], ['serv
 const helpQuestions = [
   { category: 'popular', question: 'Ứng dụng gợi ý thực đơn dựa trên những tiêu chí nào?', answer: 'Ứng dụng dùng lựa chọn và thông tin bạn nhập để đưa ra gợi ý tham khảo. Giá trị dinh dưỡng là ước tính, không phải chỉ định điều trị.' },
   { category: 'popular', question: 'Ứng dụng có tư vấn y tế không?', answer: 'Không. Ứng dụng theo dõi thông tin do bạn nhập và cung cấp gợi ý tham khảo; không chẩn đoán hoặc điều trị.' },
-  { category: 'popular', question: 'Trợ lý ảo AI có thể thay thế hoàn toàn bác sĩ dinh dưỡng không?', answer: 'Không. Trợ lý AI không thay thế bác sĩ hoặc chuyên gia dinh dưỡng. Hãy trao đổi với nhân viên y tế về quyết định chăm sóc sức khỏe.' },
+  { category: 'popular', question: 'Trợ lý ảo AI có đưa ra chỉ định sức khỏe không?', answer: 'Không. Trợ lý AI chỉ cung cấp thông tin tham khảo, không chẩn đoán hoặc điều trị. Hãy trao đổi với chuyên gia y tế về quyết định chăm sóc sức khỏe.' },
   { category: 'popular', question: 'Dữ liệu sức khỏe và nhật ký bữa ăn của tôi có được bảo mật không?', answer: 'Đây là bản mẫu thử nghiệm, chưa được phê duyệt cho dữ liệu sức khỏe thật và chưa có kiểm toán bảo mật. Chỉ sử dụng dữ liệu tổng hợp.' },
   { category: 'common', question: 'Dữ liệu nhật ký được lưu ở đâu?', answer: 'Khi dịch vụ tài khoản được cấu hình, nhật ký được lưu theo tài khoản qua API và cơ sở dữ liệu của đơn vị vận hành.' },
   { category: 'common', question: 'Dữ liệu thực phẩm có chính thức không?', answer: 'Hiện chưa có dữ liệu thành phần thực phẩm được tích hợp. Tra cứu đang chờ xác nhận quyền sử dụng và tái phân phối bảng của Viện Dinh dưỡng Quốc gia Việt Nam.' },
   { category: 'common', question: 'Làm thế nào để xuất hoặc xóa dữ liệu?', answer: 'Mở Cài đặt tài khoản, chọn xuất dữ liệu hoặc yêu cầu xóa. API chỉ xác nhận xóa sau khi các bước dọn dữ liệu hoàn tất.' },
   { category: 'common', question: 'Làm sao cập nhật tình trạng bệnh lý hoặc dị ứng thực phẩm?', answer: 'Mở hồ sơ cá nhân và chọn chỉnh sửa hồ sơ để cập nhật thông tin bạn đã nhập.' },
-  { category: 'services', question: 'Tôi có thể đặt lịch với nhà cung cấp không?', answer: 'Có, nếu có nhà cung cấp đã xác minh và dịch vụ được cấu hình. Lịch chỉ xác nhận sau khi máy chủ nhận webhook thanh toán hợp lệ.' },
   { category: 'services', question: 'Tôi có thể đổi món khác nếu không thích hoặc không mua được nguyên liệu không?', answer: 'Bạn có thể thay đổi lựa chọn và tạo lại gợi ý. Hãy tự kiểm tra thành phần, nguồn thực phẩm và dị ứng trước khi sử dụng.' },
   { category: 'services', question: 'Tôi có thể chụp ảnh kết quả xét nghiệm không?', answer: 'Ứng dụng có thể nhận ảnh để trích xuất văn bản trên thiết bị khi tính năng được hỗ trợ, nhưng không diễn giải hoặc đánh giá kết quả.' },
 ];
@@ -137,18 +136,9 @@ export default function SettingsScreen({ screen = 'settings', account, phone, co
       {!account?.id ? <View style={styles.notice}><Text>Hãy đăng nhập để quản lý tùy chọn thông báo theo tài khoản.</Text></View> : <>
         {notificationLoading && <Text accessibilityRole="text" style={styles.copy}>Đang tải tùy chọn đã lưu…</Text>}
         {!!notificationError && <Text accessibilityRole="alert" style={styles.feedback}>{notificationError}</Text>}
-        <Text style={styles.sectionHeading}>Thông báo trong ứng dụng</Text>
-        <SettingToggle label="Lịch hẹn" hint="Yêu cầu, xác nhận và thay đổi lịch hẹn" value={notificationPreferences.inAppAppointments} disabled={notificationLoading || !!notificationBusy} onPress={() => updateNotificationPreference('inAppAppointments', !notificationPreferences.inAppAppointments)} />
-        <SettingToggle label="Thanh toán" hint="Trạng thái thanh toán lịch khám" value={notificationPreferences.inAppPayments} disabled={notificationLoading || !!notificationBusy} onPress={() => updateNotificationPreference('inAppPayments', !notificationPreferences.inAppPayments)} />
-        <SettingToggle label="Tin nhắn bác sĩ" hint="Thông báo khi có tin nhắn mới trong hội thoại lịch hẹn" value={notificationPreferences.inAppMessages} disabled={notificationLoading || !!notificationBusy} onPress={() => updateNotificationPreference('inAppMessages', !notificationPreferences.inAppMessages)} />
         <Text style={styles.sectionHeading}>Thông báo đẩy</Text>
         <SettingToggle label="Gửi tới thiết bị này" hint="Chỉ bật sau khi bạn đồng ý quyền thông báo của hệ điều hành. Nội dung đẩy luôn ở dạng chung." value={notificationPreferences.pushEnabled} disabled={notificationLoading || !!notificationBusy} onPress={() => updateNotificationPreference('pushEnabled', !notificationPreferences.pushEnabled)} />
-        {notificationPreferences.pushEnabled && <>
-          <SettingToggle label="Lịch hẹn qua push" hint="Thông báo chung khi lịch hẹn có thay đổi" value={notificationPreferences.pushAppointments} disabled={notificationLoading || !!notificationBusy} onPress={() => updateNotificationPreference('pushAppointments', !notificationPreferences.pushAppointments)} />
-          <SettingToggle label="Thanh toán qua push" hint="Thông báo chung khi trạng thái thanh toán thay đổi" value={notificationPreferences.pushPayments} disabled={notificationLoading || !!notificationBusy} onPress={() => updateNotificationPreference('pushPayments', !notificationPreferences.pushPayments)} />
-          <SettingToggle label="Tin nhắn qua push" hint="Thông báo chung khi có tin nhắn mới" value={notificationPreferences.pushMessages} disabled={notificationLoading || !!notificationBusy} onPress={() => updateNotificationPreference('pushMessages', !notificationPreferences.pushMessages)} />
-        </>}
-        <Text style={styles.notice}>Thông báo đẩy cần ứng dụng iOS/Android đã cài, EAS Project ID, quyền hệ điều hành và dịch vụ push phía máy chủ. Khi dịch vụ chưa sẵn sàng, trạng thái lịch sử trong ứng dụng vẫn hoạt động.</Text>
+        <Text style={styles.notice}>Thông báo đẩy cần ứng dụng iOS/Android đã cài, EAS Project ID, quyền hệ điều hành và dịch vụ push phía máy chủ.</Text>
       </>}
     </>}
     {screen === 'settings-password' && <>
@@ -181,9 +171,9 @@ export default function SettingsScreen({ screen = 'settings', account, phone, co
       <Text style={styles.policyHeading}>Chính sách và quyền riêng tư</Text>
       <Text style={styles.policyCopy}>Ứng dụng chưa được phê duyệt để xử lý dữ liệu sức khỏe thật hoặc dùng như dịch vụ lâm sàng. Chỉ tiếp tục với dữ liệu tổng hợp cho đến khi đơn vị vận hành hoàn tất các điều kiện phát hành và thông báo quyền riêng tư chính thức.</Text>
       <Text style={styles.policyHeading}>Dữ liệu được dùng</Text>
-      <Text style={styles.policyCopy}>Khi các dịch vụ được cấu hình, tài khoản, hồ sơ, đồng ý, kế hoạch, nhật ký, danh sách đi chợ, lịch hẹn, tin nhắn, thông báo, lựa chọn cá nhân hóa và hồ sơ xét nghiệm được xử lý qua API/Postgres theo tài khoản. Phiên đăng nhập và token thông báo của thiết bị được giữ trong vùng lưu trữ bảo mật của thiết bị.</Text>
+      <Text style={styles.policyCopy}>Khi các dịch vụ được cấu hình, tài khoản, hồ sơ, đồng ý, kế hoạch, nhật ký, danh sách đi chợ, tin nhắn, thông báo, lựa chọn cá nhân hóa và hồ sơ xét nghiệm được xử lý qua API/Postgres theo tài khoản. Phiên đăng nhập và token thông báo của thiết bị được giữ trong vùng lưu trữ bảo mật của thiết bị.</Text>
       <Text style={styles.policyHeading}>Giới hạn dịch vụ</Text>
-      <Text style={styles.policyCopy}>Dịch vụ trực tuyến cần Supabase và cấu hình nhà cung cấp tương ứng. Thanh toán chỉ mở trên trang PayOS và chỉ xác nhận sau webhook đã kiểm tra chữ ký. Chat AI chỉ gửi nội dung bạn nhập sau khi đồng ý riêng; chat nhà cung cấp cần lịch hẹn hợp lệ. OCR chạy trên thiết bị và không diễn giải kết quả. Thực phẩm/dinh dưỡng chỉ là dữ liệu có nguồn tham khảo, không phải dữ liệu chính thức của Viện Dinh dưỡng hay tư vấn chẩn đoán/điều trị.</Text>
+      <Text style={styles.policyCopy}>Dịch vụ trực tuyến cần Supabase và cấu hình tương ứng. Chat AI chỉ gửi nội dung bạn nhập sau khi đồng ý riêng. OCR chạy trên thiết bị và không diễn giải kết quả. Thực phẩm/dinh dưỡng chỉ là dữ liệu có nguồn tham khảo, không phải dữ liệu chính thức của Viện Dinh dưỡng hay tư vấn chẩn đoán/điều trị.</Text>
       <Text style={styles.policyHeading}>Quyền của bạn</Text>
       <Text style={styles.policyCopy}>Bạn có thể xuất dữ liệu tài khoản hoặc yêu cầu xóa tài khoản trong Cài đặt. API chỉ xác nhận xóa khi các bước dọn dữ liệu đã hoàn tất. Rút đồng ý sẽ chặn các luồng yêu cầu quyền đó; việc xử lý bản sao lưu và thời hạn lưu do đơn vị vận hành công bố trước khi dịch vụ được phát hành.</Text>
       <Text style={styles.policyHeading}>Biên nhận đồng ý</Text>

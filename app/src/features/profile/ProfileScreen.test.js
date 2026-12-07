@@ -36,13 +36,9 @@ test('opens the personal details page from its menu row', () => {
   expect(screen.getByRole('button', { name: 'Cập nhật' })).toBeTruthy();
 });
 
-test('opens the profile payment methods screen from its menu row', () => {
-  const onNavigate = jest.fn();
-  const screen = render(<ProfileScreen profile={{ username: 'Khang' }} onNavigate={onNavigate} />);
-
-  fireEvent.press(screen.getByRole('button', { name: 'Phương thức thanh toán' }));
-
-  expect(onNavigate).toHaveBeenCalledWith('profile-payment-methods');
+test('does not show a payment methods action in the profile menu', () => {
+  const screen = render(<ProfileScreen profile={{ username: 'Khang' }} onNavigate={jest.fn()} />);
+  expect(screen.queryByRole('button', { name: 'Phương thức thanh toán' })).toBeNull();
 });
 
 test('labels the profile settings action as Cài đặt', () => {

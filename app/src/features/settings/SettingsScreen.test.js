@@ -16,14 +16,12 @@ beforeEach(() => {
   api.saveMyNotificationPreferences.mockImplementation(async value => ({ preferences: { ...value, updatedAt: '2026-11-24T00:00:00Z' } }));
 });
 
-test('notification preferences load from the account and save changes to the API', async () => {
+test('notification settings only expose the general device push option', async () => {
   const screen = render(<SettingsScreen screen="settings-notifications" account={{ id: 'account-1' }} />);
-  const appointments = await screen.findByRole('switch', { name: 'Lịch hẹn' });
-  await waitFor(() => expect(appointments.props.accessibilityState.disabled).toBe(false));
-  expect(appointments.props.accessibilityState.checked).toBe(true);
-  fireEvent.press(appointments);
-  await waitFor(() => expect(api.saveMyNotificationPreferences).toHaveBeenCalledWith({ ...notificationPreferences, inAppAppointments: false }));
-  expect(screen.getByRole('switch', { name: 'Lịch hẹn' }).props.accessibilityState.checked).toBe(false);
+  const push = await screen.findByRole('switch', { name: 'Gửi tới thiết bị này' });
+  await waitFor(() => expect(push.props.accessibilityState.disabled).toBe(false));
+  expect(screen.queryByText(/bác sĩ|đặt khám|lịch hẹn|thanh toán/i)).toBeNull();
+  expect(screen.queryByRole('switch', { name: 'Lịch hẹn' })).toBeNull();
 });
 
 test('enables push only after OS device registration succeeds and records the account choice', async () => {
@@ -158,7 +156,8 @@ test('shows help center tabs and FAQ categories without a search field', () => {
   expect(screen.getByRole('tab', { name: 'Hỏi đáp' }).props.accessibilityState.selected).toBe(true);
   expect(screen.getByRole('button', { name: 'Phổ biến' })).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Dịch vụ' }));
-  expect(screen.getByText('Tôi có thể đặt lịch với nhà cung cấp không?')).toBeTruthy();
+  expect(screen.getByText('Tôi có thể đổi món khác nếu không thích hoặc không mua được nguyên liệu không?')).toBeTruthy();
+  expect(screen.queryByText(/đặt lịch|bác sĩ|lịch hẹn/i)).toBeNull();
   expect(screen.queryByText('Ứng dụng có tư vấn y tế không?')).toBeNull();
 });
 

@@ -90,7 +90,7 @@ function validateProfile(profile, limitInputs = {}) {
     }
     const validLimits = Object.entries(profile.hardLimits || {}).filter(([key, range]) => NUTRIENTS.some(nutrient => nutrient.key === key) && range && ((Number.isFinite(range.min) && range.min >= 0) || (Number.isFinite(range.max) && range.max >= 0)) && (range.min === undefined || range.max === undefined || range.min <= range.max));
     if (Object.keys(profile.hardLimits || {}).length && validLimits.length !== Object.keys(profile.hardLimits).length) errors.medicalLimitsConfirmed = 'Các giới hạn chỉ tiêu không hợp lệ.';
-    else if (!profile.medicalLimitsConfirmed || validLimits.length === 0) errors.medicalLimitsConfirmed = 'Cần nhập ít nhất một giới hạn dinh dưỡng theo chỉ định và xác nhận đã đối chiếu với bác sĩ.';
+    else if (!profile.medicalLimitsConfirmed || validLimits.length === 0) errors.medicalLimitsConfirmed = 'Cần nhập ít nhất một giới hạn dinh dưỡng đã được xác nhận và đối chiếu.';
   }
   return errors;
 }
