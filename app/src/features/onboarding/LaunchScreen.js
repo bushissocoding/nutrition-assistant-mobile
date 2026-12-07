@@ -18,7 +18,7 @@ export default function LaunchScreen({ onComplete, ready = false }) {
 
   useEffect(() => {
     const loading = setTimeout(() => setPhase(1), 900);
-    const quote = setTimeout(() => setPhase(2), 2400);
+    const quote = setTimeout(() => setPhase(2), 3100);
     return () => {
       clearTimeout(loading);
       clearTimeout(quote);
@@ -27,7 +27,7 @@ export default function LaunchScreen({ onComplete, ready = false }) {
 
   useEffect(() => {
     if (phase !== 2 || !ready) return undefined;
-    const finish = setTimeout(onComplete, 900);
+    const finish = setTimeout(onComplete, 1500);
     return () => clearTimeout(finish);
   }, [onComplete, phase, ready]);
 
@@ -55,7 +55,7 @@ export default function LaunchScreen({ onComplete, ready = false }) {
     progressTranslate.setValue(-trackWidth * 0.88);
     const animation = Animated.timing(progressTranslate, {
       toValue: 0,
-      duration: 1400,
+      duration: 1900,
       easing: motionCurves.easeOut,
       useNativeDriver: true,
     });
