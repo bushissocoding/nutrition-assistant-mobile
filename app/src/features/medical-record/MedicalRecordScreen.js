@@ -1,25 +1,54 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
 import ScreenHeader from '../../shared/components/ScreenHeader';
+import TextInput from '../../shared/components/ScalableTextInput';
+import LabNutritionProposalCard, { applyConfirmedLabChangesToProfile, formatConstraintRange } from '../../shared/components/LabNutritionProposalCard';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { calculateAdultBmi, normalizeProfile } from '../profile/profile-model.cjs';
+import { calculateAdultBmi, normalizeProfile, NUTRIENTS } from '../profile/profile-model.cjs';
 import { colors, radius } from '../../theme/tokens';
 import { createAndShareMedicalRecord } from './medical-record-export';
 import { api } from '../../services/api';
-import { CONDITION_LABELS, useHospitalDietRecord } from '../profile/hospital-diet-display';
-import { calculateHospitalDietReference, formatNutrientRange } from '../../../../shared/domain/hospital-diet-scaling.cjs';
+import { cacheHospitalDiets, CONDITION_LABELS, formatHospitalDietDisplayName, useHospitalDietRecord } from '../profile/hospital-diet-display';
+import {
+  calculateHospitalDietReference,
+  classifyNormalHospitalDietCode,
+  formatNutrientRange,
+  isAdultNormalHospitalDietCode,
+} from '../../../../shared/domain/hospital-diet-scaling.cjs';
 
-function numberText(value, unit) { return value === '' || value == null ? 'Chưa nhập' : `${value} ${unit}`; }
+function numberText(value, unit) { return value === '' || value == null ? 'Chưa nhập' : `${value} ${unit}`.trim(); }
 const HEALTH_RECORD_PAGE_SIZE = 100;
+const HOSPITAL_DIET_PAGE_LIMIT = 100;
+const HOSPITAL_DIET_MAX_PAGES = 5;
+
+function normalizeSearchText(value) {
+  return String(value ?? '')
+    .replace(/[Đđ]/g, 'd')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
 
 function displayText(value, fallback) {
   if (typeof value === 'string') return value;
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   if (typeof value === 'boolean') return value ? 'Có' : 'Không';
   return fallback;
+}
+
+function buildEditDraft(normalizedProfile) {
+  return {
+    heightCm: normalizedProfile.heightCm === '' || normalizedProfile.heightCm == null ? '' : String(normalizedProfile.heightCm),
+    weightKg: normalizedProfile.weightKg === '' || normalizedProfile.weightKg == null ? '' : String(normalizedProfile.weightKg),
+    age: normalizedProfile.age === '' || normalizedProfile.age == null ? '' : String(normalizedProfile.age),
+    conditionType: normalizedProfile.conditionType || 'unspecified',
+    hospitalDietCode: normalizedProfile.hospitalDietCode || null,
+    allergies: (normalizedProfile.allergies || []).map((value, index) => ({ id: `allergy-${index + 1}`, value })),
+  };
 }
 
 function normalizeRecordForDisplay(record, index) {
@@ -40,6 +69,7 @@ function normalizeRecordForDisplay(record, index) {
     canAccess: Boolean(recordId),
     title: displayText(record.title, 'Hồ sơ xét nghiệm'),
     sourceDate: displayText(record.sourceDate, 'Chưa ghi ngày'),
+    note: displayText(record.note, ''),
     source: { available: record.source?.available === true },
     results,
   };
@@ -70,7 +100,26 @@ async function loadAllHealthRecords(isActive) {
   return records;
 }
 
-export default function MedicalRecordScreen({ profile, account, onBack, onNavigate, onScanBloodTest }) {
+export default function MedicalRecordScreen({ profile, account, onSaveProfile, onBack, onNavigate, onScanBloodTest }) {
+  const [savedProfile, setSavedProfile] = useState(profile || {});
+  const [editing, setEditing] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [draft, setDraft] = useState(() => buildEditDraft(normalizeProfile(profile)));
+  const [newAllergyText, setNewAllergyText] = useState('');
+  const [hospitalDiets, setHospitalDiets] = useState([]);
+  const [hospitalDietsLoaded, setHospitalDietsLoaded] = useState(false);
+  const [hospitalDietsLoading, setHospitalDietsLoading] = useState(false);
+  const [hospitalDietNotice, setHospitalDietNotice] = useState('');
+  const [diseaseQuery, setDiseaseQuery] = useState('');
+
+  // All collapsible sections start collapsed by default
+  const [expandedSections, setExpandedSections] = useState({
+    conditions: false,
+    allergies: false,
+    labs: false,
+  });
+
   const [showPreview, setShowPreview] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportFeedback, setExportFeedback] = useState(null);
@@ -78,21 +127,174 @@ export default function MedicalRecordScreen({ profile, account, onBack, onNaviga
   const [recordsLoading, setRecordsLoading] = useState(Boolean(account?.id));
   const [recordsError, setRecordsError] = useState('');
   const [recordsVersion, setRecordsVersion] = useState(0);
-  const [sourcePreview, setSourcePreview] = useState(null);
   const [recordActionBusy, setRecordActionBusy] = useState(null);
-  const normalized = normalizeProfile(profile);
-  const hospitalDietRecord = useHospitalDietRecord(normalized);
-  const conditionLabel = hospitalDietRecord?.displayName || CONDITION_LABELS[normalized.conditionType] || 'Chưa khai báo';
-  const dietReference = hospitalDietRecord ? calculateHospitalDietReference(hospitalDietRecord, normalized) : null;
-  const bmi = calculateAdultBmi(normalized);
+
+  const [analysisRecordId, setAnalysisRecordId] = useState(null);
+  const [analysisBusy, setAnalysisBusy] = useState(false);
+  const [analysisError, setAnalysisError] = useState('');
+  const [analysis, setAnalysis] = useState(null);
+  const [applyingChanges, setApplyingChanges] = useState(false);
+  const [changesApplied, setChangesApplied] = useState(false);
+  const [applyError, setApplyError] = useState('');
+
+  useEffect(() => {
+    setSavedProfile(profile || {});
+    if (!editing) {
+      setDraft(buildEditDraft(normalizeProfile(profile)));
+    }
+  }, [profile]);
+
+  function toggleSection(key) {
+    setExpandedSections(current => ({ ...current, [key]: !current[key] }));
+  }
+
+  const normalized = normalizeProfile(savedProfile);
+  const liveProfileForCalculation = editing
+    ? normalizeProfile({
+      ...savedProfile,
+      heightCm: draft.heightCm,
+      weightKg: draft.weightKg,
+      age: draft.age,
+      conditionType: draft.conditionType,
+      hospitalDietCode: draft.hospitalDietCode,
+      allergies: draft.allergies.map(item => item.value.trim()).filter(Boolean),
+    })
+    : normalized;
+
+  useEffect(() => {
+    if (!editing || hospitalDietsLoaded || typeof api?.searchDatasetHospitalDiets !== 'function') return undefined;
+    const controller = new AbortController();
+    let active = true;
+    setHospitalDietsLoading(true);
+    setHospitalDietNotice('');
+
+    (async () => {
+      const collected = [];
+      const seen = new Set();
+      let offset = 0;
+      for (let page = 0; page < HOSPITAL_DIET_MAX_PAGES; page += 1) {
+        const result = await api.searchDatasetHospitalDiets(
+          { limit: HOSPITAL_DIET_PAGE_LIMIT, offset },
+          { signal: controller.signal },
+        );
+        const items = Array.isArray(result?.items) ? result.items : [];
+        for (const item of items) {
+          const key = item?.id || item?.code;
+          if (!key || seen.has(key)) continue;
+          seen.add(key);
+          collected.push(item);
+        }
+        const hasMore = Boolean(result?.pagination?.hasMore);
+        if (!hasMore || items.length === 0) break;
+        offset += items.length;
+      }
+      if (!active) return;
+      cacheHospitalDiets(collected);
+      setHospitalDiets(collected);
+      setHospitalDietsLoaded(true);
+      setHospitalDietsLoading(false);
+    })().catch(() => {
+      if (!active) return;
+      setHospitalDiets([]);
+      setHospitalDietsLoading(false);
+      setHospitalDietNotice('Không tải được danh sách bệnh lúc này.');
+    });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [editing, hospitalDietsLoaded]);
+
+  const indexedHospitalDiets = useMemo(() => {
+    const entries = [];
+    let addedNormalAdult = false;
+    for (const record of hospitalDiets) {
+      if (record?.ageGroup !== 'pediatric' && isAdultNormalHospitalDietCode(record?.code)) {
+        if (addedNormalAdult) continue;
+        addedNormalAdult = true;
+        const label = 'Chế độ ăn thông thường';
+        entries.push({
+          key: '__normal_adult_diet__',
+          isNormalAdultDiet: true,
+          label,
+          searchName: normalizeSearchText(label),
+          searchCode: 'bt bt01-x bt02-x',
+        });
+        continue;
+      }
+      const displayName = formatHospitalDietDisplayName(record);
+      entries.push({
+        record,
+        key: record.id || record.code,
+        label: displayName,
+        searchName: normalizeSearchText(displayName),
+        searchCode: normalizeSearchText(record?.code),
+      });
+    }
+    return entries;
+  }, [hospitalDiets]);
+
+  const normalizedDiseaseQuery = useMemo(() => normalizeSearchText(diseaseQuery), [diseaseQuery]);
+  const diseaseOptions = useMemo(() => {
+    const rows = [];
+    const showUnspecified = !normalizedDiseaseQuery
+      || normalizeSearchText('Không khai báo bệnh lý').includes(normalizedDiseaseQuery)
+      || normalizeSearchText('Chưa có bệnh lý').includes(normalizedDiseaseQuery);
+    if (showUnspecified) {
+      rows.push({ key: '__unspecified__', isUnspecified: true, label: 'Không khai báo bệnh lý' });
+    }
+    for (const entry of indexedHospitalDiets) {
+      if (!normalizedDiseaseQuery || entry.searchName.includes(normalizedDiseaseQuery) || entry.searchCode.includes(normalizedDiseaseQuery)) {
+        rows.push(entry);
+      }
+    }
+    return rows;
+  }, [indexedHospitalDiets, normalizedDiseaseQuery]);
+
+  const [fallbackDietRecord, setFallbackDietRecord] = useState(null);
+  const directHospitalDietRecord = useHospitalDietRecord(liveProfileForCalculation);
+  const needsConditionDietLookup = !liveProfileForCalculation.hospitalDietCode
+    && liveProfileForCalculation.conditionType
+    && liveProfileForCalculation.conditionType !== 'unspecified'
+    && liveProfileForCalculation.conditionType !== 'other';
+
+  useEffect(() => {
+    if (!needsConditionDietLookup || typeof api?.searchDatasetHospitalDiets !== 'function') {
+      setFallbackDietRecord(null);
+      return undefined;
+    }
+    let active = true;
+    const controller = new AbortController();
+    Promise.resolve()
+      .then(() => api.searchDatasetHospitalDiets({ conditionType: liveProfileForCalculation.conditionType, limit: 10 }, { signal: controller.signal }))
+      .then(result => {
+        if (!active) return;
+        const items = Array.isArray(result?.items) ? result.items : [];
+        const preferPediatric = Number(liveProfileForCalculation.age) > 0 && Number(liveProfileForCalculation.age) < 18;
+        const match = items.find(item => (preferPediatric ? item?.ageGroup === 'pediatric' : item?.ageGroup !== 'pediatric')) || items[0] || null;
+        if (match) cacheHospitalDiets([match]);
+        setFallbackDietRecord(match);
+      })
+      .catch(() => { if (active) setFallbackDietRecord(null); });
+    return () => { active = false; controller.abort(); };
+  }, [needsConditionDietLookup, liveProfileForCalculation.conditionType, liveProfileForCalculation.age]);
+
+  const hospitalDietRecord = directHospitalDietRecord || (needsConditionDietLookup ? fallbackDietRecord : null);
+  const hasSelectedCondition = Boolean(liveProfileForCalculation.hospitalDietCode)
+    || (liveProfileForCalculation.conditionType && liveProfileForCalculation.conditionType !== 'unspecified');
+  const conditionLabel = hasSelectedCondition
+    ? (directHospitalDietRecord?.displayName || CONDITION_LABELS[liveProfileForCalculation.conditionType] || hospitalDietRecord?.displayName || 'Chưa có bệnh lý')
+    : 'Chưa có bệnh lý';
+  const dietReference = hospitalDietRecord ? calculateHospitalDietReference(hospitalDietRecord, liveProfileForCalculation) : null;
+  const bmi = calculateAdultBmi(liveProfileForCalculation);
   const dynamicReferenceRows = (dietReference?.dynamicNutrients || []).map(item => `${item.label}: ${formatNutrientRange(item)}`);
   const fixedReferenceRows = (dietReference?.fixedNutrients || []).map(item => `${item.label}: ${formatNutrientRange(item)}`);
-  const weightBasisSummary = dietReference
-    ? (dietReference.weightBasis.canScale
-      ? `Quy đổi theo ${dietReference.weightBasis.basisLabel}: ${dietReference.weightBasis.weightKg} kg (so với mức gốc 50–55 kg, hệ số ×${dietReference.weightBasis.scaleFactor}). Chỉ mang tính tham khảo, không phải chỉ định y tế.`
-      : dietReference.weightBasis.reason)
-    : null;
-  const allergyLabels = normalized.allergies.length ? normalized.allergies.join(', ') : 'Chưa có mục cần tránh được ghi nhận';
+  const appliedHardLimitRows = NUTRIENTS
+    .filter(nutrient => normalized.hardLimits?.[nutrient.key])
+    .map(nutrient => `${nutrient.label}: ${formatConstraintRange(normalized.hardLimits[nutrient.key], nutrient.unit)}`);
+  const showAppliedHardLimits = appliedHardLimitRows.length > 0 && (!dietReference || records.length > 0);
+
   useEffect(() => {
     if (!account?.id) { setRecordsLoading(false); return undefined; }
     let active = true;
@@ -105,43 +307,228 @@ export default function MedicalRecordScreen({ profile, account, onBack, onNaviga
     return () => { active = false; };
   }, [account?.id, recordsVersion]);
 
-  const healthResultLines = records.flatMap(record => [
-    `${record.title} · ${record.sourceDate || 'Chưa ghi ngày'}`,
-    ...(record.results || []).map(result => `  ${result.name}: ${result.value}${result.unit ? ` ${result.unit}` : ''}${result.referenceRange ? ` · khoảng tham chiếu do người dùng ghi: ${result.referenceRange}` : ''}`),
-  ]);
-  const preview = [
-    'HỒ SƠ SỨC KHỎE DO NGƯỜI DÙNG CUNG CẤP',
-    `Tuổi: ${numberText(normalized.age, 'tuổi')}`,
-    `Chiều cao: ${numberText(normalized.heightCm, 'cm')}`,
-    `Cân nặng: ${numberText(normalized.weightKg, 'kg')}`,
-    `BMI tham khảo: ${bmi ?? 'Chưa tính được'}`,
-    `Thực phẩm cần tránh: ${allergyLabels}`,
-    `Bệnh lý / tình trạng tự khai báo (không phải chẩn đoán): ${conditionLabel}`,
-    `Mã chế độ ăn bệnh viện tham khảo do người dùng chọn (không phải chẩn đoán hay chỉ định): ${normalized.hospitalDietCode || 'Chưa chọn'}`,
-    ...(dietReference?.tdeeClassification?.tdeeKcal != null ? [`Phân nhóm BT theo TDEE ước tính (Mifflin-St Jeor): ~${dietReference.tdeeClassification.tdeeKcal} kcal/ngày (${dietReference.tdeeClassification.code})`] : []),
-    ...(dynamicReferenceRows.length ? [`Chỉ số động tham khảo (QĐ 2879, quy đổi theo cân nặng): ${dynamicReferenceRows.join(' · ')}`] : []),
-    ...(fixedReferenceRows.length ? [`Chỉ số cố định tham khảo (QĐ 2879): ${fixedReferenceRows.join(' · ')}`] : []),
-    'Kết quả xét nghiệm đã lưu:',
-    ...(healthResultLines.length ? healthResultLines : ['Chưa có kết quả xét nghiệm đã lưu.']),
-    'Giá trị là nội dung người dùng xác nhận đã phiên âm, chưa được kiểm tra y tế; không phải chẩn đoán hay điều trị.',
-  ].join('\n');
-
-  async function previewSource(recordId) {
-    setRecordActionBusy(recordId); setRecordsError('');
-    try {
-      const result = await api.getMyHealthRecordSource(recordId);
-      if (!result?.source?.url) throw new Error('Máy chủ chưa cấp liên kết ảnh tạm thời.');
-      setSourcePreview({ recordId, url: result.source.url, mimeType: result.source.mimeType });
-    } catch (error) { setRecordsError(error?.message || 'Không tải được ảnh nguồn.'); }
-    finally { setRecordActionBusy(null); }
+  function startEditing() {
+    setDraft(buildEditDraft(normalizeProfile(savedProfile)));
+    setDiseaseQuery('');
+    setNewAllergyText('');
+    setEditError('');
+    setEditing(true);
   }
+
+  function cancelEditing() {
+    setDraft(buildEditDraft(normalizeProfile(savedProfile)));
+    setDiseaseQuery('');
+    setNewAllergyText('');
+    setEditError('');
+    setEditing(false);
+  }
+
+  function clearDiseaseSelection() {
+    setDraft(current => ({ ...current, hospitalDietCode: null, conditionType: 'unspecified' }));
+  }
+
+  function selectHospitalDiet(record) {
+    const nextCode = typeof record?.code === 'string' && /^[A-Z0-9-]{2,20}$/.test(record.code) ? record.code : null;
+    const nextCondition = Array.isArray(record?.conditionTypes) && record.conditionTypes.length > 0
+      ? record.conditionTypes[0]
+      : 'other';
+    setDraft(current => ({
+      ...current,
+      hospitalDietCode: nextCode,
+      conditionType: nextCode ? nextCondition : 'unspecified',
+    }));
+  }
+
+  function selectNormalAdultDiet() {
+    setDraft(current => {
+      const classified = classifyNormalHospitalDietCode({
+        ...savedProfile,
+        age: current.age,
+        heightCm: current.heightCm,
+        weightKg: current.weightKg,
+      });
+      return {
+        ...current,
+        hospitalDietCode: classified.code,
+        conditionType: 'other',
+      };
+    });
+  }
+
+  function addAllergyEntry() {
+    const value = newAllergyText.trim();
+    if (!value) return;
+    setDraft(current => {
+      if (current.allergies.length >= 20) return current;
+      const lower = value.toLocaleLowerCase('vi');
+      if (current.allergies.some(item => item.value.trim().toLocaleLowerCase('vi') === lower)) return current;
+      return {
+        ...current,
+        allergies: [...current.allergies, { id: `allergy-${Date.now()}-${current.allergies.length}`, value }],
+      };
+    });
+    setNewAllergyText('');
+  }
+
+  function updateAllergyEntry(id, value) {
+    setDraft(current => ({
+      ...current,
+      allergies: current.allergies.map(item => (item.id === id ? { ...item, value } : item)),
+    }));
+  }
+
+  function removeAllergyEntry(id) {
+    setDraft(current => ({
+      ...current,
+      allergies: current.allergies.filter(item => item.id !== id),
+    }));
+  }
+
+  async function saveInlineEdits() {
+    if (savingProfile) return;
+    const ageText = String(draft.age ?? '').trim();
+    const heightText = String(draft.heightCm ?? '').trim();
+    const weightText = String(draft.weightKg ?? '').trim();
+
+    if (!/^\d+$/.test(ageText) || Number(ageText) < 1 || Number(ageText) > 120) {
+      setEditError('Nhập tuổi hợp lệ từ 1 đến 120.');
+      return;
+    }
+    if (!heightText || !Number.isFinite(Number(heightText)) || Number(heightText) < 50 || Number(heightText) > 260) {
+      setEditError('Nhập chiều cao hợp lệ từ 50 đến 260 cm.');
+      return;
+    }
+    if (!weightText || !Number.isFinite(Number(weightText)) || Number(weightText) < 2 || Number(weightText) > 500) {
+      setEditError('Nhập cân nặng hợp lệ từ 2 đến 500 kg.');
+      return;
+    }
+
+    const pendingAllergies = [
+      ...draft.allergies.map(item => item.value.trim()),
+      ...(newAllergyText.trim() ? [newAllergyText.trim()] : []),
+    ].filter(Boolean);
+    const dedupedAllergies = [];
+    const seenAllergies = new Set();
+    for (const item of pendingAllergies) {
+      if (item.length > 80) {
+        setEditError('Mỗi mục dị ứng tối đa 80 ký tự.');
+        return;
+      }
+      const key = item.toLocaleLowerCase('vi');
+      if (seenAllergies.has(key)) continue;
+      seenAllergies.add(key);
+      dedupedAllergies.push(item);
+    }
+    if (dedupedAllergies.length > 20) {
+      setEditError('Nhập tối đa 20 mục dị ứng.');
+      return;
+    }
+
+    const resolvedHospitalDietCode = draft.hospitalDietCode
+      || (needsConditionDietLookup && fallbackDietRecord?.code ? fallbackDietRecord.code : null);
+
+    const updatedBase = normalizeProfile({
+      ...savedProfile,
+      age: Number(ageText),
+      heightCm: Number(heightText),
+      weightKg: Number(weightText),
+      conditionType: draft.conditionType,
+      hospitalDietCode: resolvedHospitalDietCode,
+      allergies: dedupedAllergies,
+    });
+    const nextProfile = isAdultNormalHospitalDietCode(updatedBase.hospitalDietCode)
+      ? { ...updatedBase, hospitalDietCode: classifyNormalHospitalDietCode(updatedBase).code }
+      : updatedBase;
+
+    setSavingProfile(true);
+    setEditError('');
+    try {
+      const persisted = onSaveProfile ? await onSaveProfile(nextProfile) : nextProfile;
+      const finalProfile = persisted || nextProfile;
+      setSavedProfile(finalProfile);
+      setDraft(buildEditDraft(normalizeProfile(finalProfile)));
+      setDiseaseQuery('');
+      setNewAllergyText('');
+      setEditing(false);
+    } catch (error) {
+      setEditError(error?.message || 'Không thể lưu thay đổi hồ sơ y tế lúc này. Hãy thử lại.');
+    } finally {
+      setSavingProfile(false);
+    }
+  }
+
+  async function analyzeSavedRecord(record) {
+    if (typeof api.analyzeMyHealthRecordNutrition !== 'function' || !record?.results?.length) return;
+    setAnalysisRecordId(record.id);
+    setAnalysisBusy(true);
+    setAnalysisError('');
+    setAnalysis(null);
+    setChangesApplied(false);
+    setApplyError('');
+    try {
+      const response = await api.analyzeMyHealthRecordNutrition({
+        recordId: record.canAccess ? record.id : undefined,
+        results: record.results.map(({ name, value, unit, referenceRange }) => ({ name, value, unit, referenceRange })),
+      });
+      if (!response?.analysis) throw new Error('Máy chủ chưa trả về kết quả phân tích dinh dưỡng.');
+      setAnalysis(response.analysis);
+    } catch (error) {
+      setAnalysisError(error?.message || 'Không thể phân tích AI cho kết quả xét nghiệm lúc này.');
+    } finally {
+      setAnalysisBusy(false);
+    }
+  }
+
+  async function confirmApplyNutritionChanges(selectedChanges) {
+    if (applyingChanges || !Array.isArray(selectedChanges) || selectedChanges.length === 0) return;
+    setApplyingChanges(true);
+    setApplyError('');
+    try {
+      const nextProfile = applyConfirmedLabChangesToProfile(savedProfile, selectedChanges);
+      const persisted = onSaveProfile ? await onSaveProfile(nextProfile) : nextProfile;
+      setSavedProfile(persisted || nextProfile);
+      setChangesApplied(true);
+    } catch (error) {
+      setApplyError(error?.message || 'Không lưu được thay đổi ràng buộc dinh dưỡng. Hãy thử lại.');
+    } finally {
+      setApplyingChanges(false);
+    }
+  }
+
+  const exportedDateLabel = (() => {
+    const now = new Date();
+    return `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
+  })();
+
+  const pdfDocumentData = {
+    personName: normalized.username || account?.email || 'Hồ sơ cá nhân',
+    exportedAt: exportedDateLabel,
+    metrics: {
+      height: numberText(normalized.heightCm, 'cm'),
+      weight: numberText(normalized.weightKg, 'kg'),
+      age: numberText(normalized.age, 'tuổi'),
+      bmi: bmi != null ? `${bmi} kg/m²` : '—',
+    },
+    conditionLabel,
+    hospitalDietCode: normalized.hospitalDietCode || null,
+    conditionEntries: [],
+    dynamicNutrients: dynamicReferenceRows,
+    fixedNutrients: fixedReferenceRows,
+    appliedHardLimits: showAppliedHardLimits ? appliedHardLimitRows : [],
+    allergies: normalized.allergies,
+    labRecords: records,
+  };
 
   function confirmDeleteRecord(record) {
     Alert.alert('Xóa hồ sơ xét nghiệm?', 'Ảnh nguồn và các giá trị của hồ sơ này sẽ bị xóa khỏi tài khoản.', [
       { text: 'Giữ lại', style: 'cancel' },
       { text: 'Xóa hồ sơ', style: 'destructive', onPress: async () => {
         setRecordActionBusy(record.id); setRecordsError('');
-        try { await api.deleteMyHealthRecord(record.id); setRecords(current => current.filter(item => item.id !== record.id)); if (sourcePreview?.recordId === record.id) setSourcePreview(null); }
+        try {
+          await api.deleteMyHealthRecord(record.id);
+          setRecords(current => current.filter(item => item.id !== record.id));
+          if (analysisRecordId === record.id) { setAnalysis(null); setAnalysisError(''); setAnalysisRecordId(null); }
+        }
         catch (error) { setRecordsError(error?.message || 'Không xóa được hồ sơ.'); }
         finally { setRecordActionBusy(null); }
       } },
@@ -158,7 +545,7 @@ export default function MedicalRecordScreen({ profile, account, onBack, onNaviga
         error.code = 'SHARING_UNAVAILABLE';
         throw error;
       }
-      await createAndShareMedicalRecord(preview, {
+      await createAndShareMedicalRecord(pdfDocumentData, {
         printToFileAsync: Print.printToFileAsync,
         isSharingAvailable: Sharing.isAvailableAsync,
         shareAsync: Sharing.shareAsync,
@@ -173,27 +560,166 @@ export default function MedicalRecordScreen({ profile, account, onBack, onNaviga
 
   const recordsUnavailable = recordsLoading || Boolean(account?.id && recordsError);
 
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+  return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <ScreenHeader title="Hồ sơ y tế" onBack={onBack} style={styles.header} />
-    <Text style={styles.disclaimer}>HỒ SƠ DO NGƯỜI DÙNG CUNG CẤP · Chỉ tài khoản của bạn mới có quyền truy cập.</Text>
-    <View style={styles.identity}><View style={styles.avatar}><AppIcon name="heart" size={19} /></View><View style={{ flex: 1 }}><Text style={styles.personName}>{normalized.username || account?.email || 'Hồ sơ cá nhân'}</Text><Text style={styles.personMeta}>Thông tin sức khỏe bạn đã nhập</Text></View><TouchableOpacity accessibilityRole="button" onPress={() => onNavigate?.('profile-setup')} style={{ minWidth: 54, minHeight: 54, justifyContent: 'center', alignItems: 'center' }}><Text style={styles.edit}>Sửa</Text></TouchableOpacity></View>
+
+    <View style={styles.identity}>
+      <View style={styles.avatar}><AppIcon name="heart" size={19} /></View>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.personName}>{normalized.username || account?.email || 'Hồ sơ cá nhân'}</Text>
+      </View>
+      {!editing ? (
+        <TouchableOpacity accessibilityRole="button" onPress={startEditing} style={styles.editTrigger}>
+          <Text style={styles.edit}>Sửa</Text>
+        </TouchableOpacity>
+      ) : (
+        <View style={styles.headerEditActions}>
+          <TouchableOpacity accessibilityRole="button" disabled={savingProfile} onPress={cancelEditing} style={styles.headerCancelButton}>
+            <Text style={styles.headerCancelText}>Hủy</Text>
+          </TouchableOpacity>
+          <TouchableOpacity accessibilityRole="button" disabled={savingProfile} onPress={saveInlineEdits} style={styles.headerSaveButton}>
+            {savingProfile ? <ActivityIndicator size="small" color="white" /> : <Text style={styles.headerSaveText}>Lưu</Text>}
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
+
+    {!!editError && <Text accessibilityRole="alert" style={styles.editError}>{editError}</Text>}
+
     <Section title="Chỉ số nhân trắc">
-      <View style={styles.metricRow}><Metric label="Chiều cao" value={numberText(normalized.heightCm, 'cm')} /><Metric label="Cân nặng" value={numberText(normalized.weightKg, 'kg')} /><Metric label="Tuổi" value={numberText(normalized.age, '')} /></View>
-      <View style={styles.bmiRow}><Text style={styles.bmiLabel}>BMI tham khảo</Text><Text style={styles.bmiValue}>{bmi ?? '—'}{bmi != null && <Text style={styles.bmiUnit}> kg/m²</Text>}</Text><View style={styles.bmiTrack}><View style={[styles.bmiFill, { width: `${Math.min(100, Math.max(8, (bmi || 0) / 40 * 100))}%` }]} /></View><Text style={styles.muted}>Chỉ số tham khảo, không phải kết luận sức khỏe.</Text></View>
+      {editing ? (
+        <View style={styles.metricRow}>
+          <View style={styles.metric}>
+            <Text style={styles.metricLabel}>Chiều cao (cm)</Text>
+            <TextInput
+              accessibilityLabel="Chiều cao (cm)"
+              value={draft.heightCm}
+              onChangeText={heightCm => setDraft(current => ({ ...current, heightCm }))}
+              keyboardType="decimal-pad"
+              placeholder="VD: 170"
+              style={styles.metricInput}
+            />
+          </View>
+          <View style={styles.metric}>
+            <Text style={styles.metricLabel}>Cân nặng (kg)</Text>
+            <TextInput
+              accessibilityLabel="Cân nặng (kg)"
+              value={draft.weightKg}
+              onChangeText={weightKg => setDraft(current => ({ ...current, weightKg }))}
+              keyboardType="decimal-pad"
+              placeholder="VD: 65"
+              style={styles.metricInput}
+            />
+          </View>
+          <View style={styles.metric}>
+            <Text style={styles.metricLabel}>Tuổi</Text>
+            <TextInput
+              accessibilityLabel="Tuổi"
+              value={draft.age}
+              onChangeText={age => setDraft(current => ({ ...current, age }))}
+              keyboardType="number-pad"
+              placeholder="VD: 30"
+              style={styles.metricInput}
+            />
+          </View>
+        </View>
+      ) : (
+        <View style={styles.metricRow}>
+          <Metric label="Chiều cao" value={numberText(normalized.heightCm, 'cm')} />
+          <Metric label="Cân nặng" value={numberText(normalized.weightKg, 'kg')} />
+          <Metric label="Tuổi" value={numberText(normalized.age, '')} />
+        </View>
+      )}
+      <View style={styles.bmiRow}>
+        <Text style={styles.bmiLabel}>BMI</Text>
+        <Text testID="medical-record-bmi-value" style={styles.bmiValue}>{bmi ?? '—'}{bmi != null && <Text style={styles.bmiUnit}> kg/m²</Text>}</Text>
+        <View style={styles.bmiTrack}><View style={[styles.bmiFill, { width: `${Math.min(100, Math.max(8, (bmi || 0) / 40 * 100))}%` }]} /></View>
+      </View>
     </Section>
-    <Section title="Bệnh lý / tình trạng đã nhập">
-      <Text style={styles.condition}>{conditionLabel}</Text>
-      <Text style={styles.muted}>Thông tin do người dùng tự khai báo, không phải chẩn đoán.</Text>
-      {normalized.hospitalDietCode ? <Text style={styles.muted}>Mã chế độ ăn bệnh viện tham khảo do bạn chọn: {normalized.hospitalDietCode} · Không phải chẩn đoán hoặc chỉ định.</Text> : null}
-      {dietReference?.tdeeClassification?.tdeeKcal != null ? (
-        <Text style={styles.muted}>
-          Phân nhóm tự động theo TDEE ước tính (Mifflin-St Jeor): ~{dietReference.tdeeClassification.tdeeKcal} kcal/ngày · {dietReference.tdeeClassification.tierLabel}.
-        </Text>
-      ) : null}
+
+    <AccordionSection
+      sectionKey="conditions"
+      title="Bệnh lý / tình trạng đã nhập"
+      expanded={expandedSections.conditions}
+      onToggle={() => toggleSection('conditions')}
+    >
+      {editing ? (
+        <View style={styles.editBlock}>
+          <View style={styles.searchBarRow}>
+            <TextInput
+              accessibilityLabel="Tìm kiếm bệnh lý"
+              value={diseaseQuery}
+              onChangeText={setDiseaseQuery}
+              placeholder="Tìm theo tên bệnh hoặc mã bệnh..."
+              placeholderTextColor="#8393AE"
+              returnKeyType="search"
+              autoCorrect={false}
+              style={styles.searchInput}
+            />
+            {diseaseQuery.length > 0 && (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Xóa từ khóa tìm kiếm bệnh lý"
+                style={styles.searchClearButton}
+                onPress={() => setDiseaseQuery('')}
+              >
+                <AppIcon name="x" size={16} color="#5F6F8D" />
+              </TouchableOpacity>
+            )}
+          </View>
+          {hospitalDietsLoading ? (
+            <View style={styles.loadingRow}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={styles.muted}>Đang tải danh sách bệnh…</Text>
+            </View>
+          ) : null}
+          {!!hospitalDietNotice && <Text style={styles.recordError}>{hospitalDietNotice}</Text>}
+          <ScrollView
+            accessibilityRole="radiogroup"
+            accessibilityLabel="Danh sách bệnh lý"
+            nestedScrollEnabled
+            keyboardShouldPersistTaps="handled"
+            style={styles.diseaseScrollList}
+            contentContainerStyle={styles.diseaseListContent}
+          >
+            {diseaseOptions.length === 0 && !hospitalDietsLoading ? (
+              <Text style={styles.muted}>Không tìm thấy bệnh phù hợp với từ khóa đã nhập.</Text>
+            ) : diseaseOptions.map(item => {
+              const selected = item.isUnspecified
+                ? (!draft.hospitalDietCode && draft.conditionType === 'unspecified')
+                : item.isNormalAdultDiet
+                  ? isAdultNormalHospitalDietCode(draft.hospitalDietCode)
+                  : Boolean(item.record?.code) && draft.hospitalDietCode === item.record.code;
+              const onSelect = item.isUnspecified
+                ? clearDiseaseSelection
+                : item.isNormalAdultDiet
+                  ? selectNormalAdultDiet
+                  : () => selectHospitalDiet(item.record);
+              return (
+                <TouchableOpacity
+                  key={item.key}
+                  accessibilityRole="radio"
+                  accessibilityLabel={item.label}
+                  accessibilityState={{ selected }}
+                  style={[styles.diseaseOptionRow, selected && styles.diseaseOptionRowSelected]}
+                  onPress={onSelect}
+                >
+                  <Text style={[styles.diseaseOptionText, selected && styles.diseaseOptionTextSelected]}>{item.label}</Text>
+                  <View style={[styles.diseaseCheckCircle, selected && styles.diseaseCheckCircleSelected]}>
+                    {selected && <AppIcon name="check" size={13} color="white" />}
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : (
+        <Text style={styles.condition}>{conditionLabel}</Text>
+      )}
+      {liveProfileForCalculation.hospitalDietCode ? <Text style={styles.metaCode}>Mã chế độ ăn: {liveProfileForCalculation.hospitalDietCode}</Text> : null}
       {(dynamicReferenceRows.length > 0 || fixedReferenceRows.length > 0) ? (
         <View style={styles.referenceBlock}>
           <Text style={styles.subHeading}>Chỉ số dinh dưỡng tham khảo (QĐ 2879/QĐ-BYT)</Text>
-          {weightBasisSummary ? <Text style={styles.muted}>{weightBasisSummary}</Text> : null}
           {dynamicReferenceRows.length > 0 ? (
             <View style={styles.targetGrid}>
               <Text style={styles.groupTag}>Chỉ số động (điều chỉnh theo cân nặng)</Text>
@@ -208,43 +734,448 @@ export default function MedicalRecordScreen({ profile, account, onBack, onNaviga
           ) : null}
         </View>
       ) : null}
-      {!dietReference ? <Text style={styles.muted}>Chưa có chỉ tiêu dinh dưỡng được ghi nhận.</Text> : null}
-      {normalized.mode === 'patient' && <Text style={styles.confirmed}>Đã xác nhận đối chiếu với bác sĩ: {normalized.medicalLimitsConfirmed ? 'Có' : 'Chưa'}</Text>}
-    </Section>
-    <Section title="Dị ứng thực phẩm"><View style={styles.allergyRow}>{normalized.allergies.length ? normalized.allergies.map(item => <Text key={item} style={styles.allergyChip}>{item}</Text>) : <Text style={styles.rowText}>Chưa khai báo dị ứng</Text>}</View><Text style={styles.muted}>Luôn kiểm tra nhãn và thành phần thực tế của thực phẩm.</Text></Section>
-    <Section title="Hồ sơ xét nghiệm">
+      {showAppliedHardLimits ? (
+        <View style={styles.referenceBlock}>
+          <Text style={styles.subHeading}>Ràng buộc dinh dưỡng đang áp dụng</Text>
+          <View style={styles.targetGrid}>
+            {appliedHardLimitRows.map(line => <Text key={line} style={styles.targetLine}>{line}</Text>)}
+          </View>
+        </View>
+      ) : null}
+    </AccordionSection>
+
+    <AccordionSection
+      sectionKey="allergies"
+      title="Dị ứng thực phẩm"
+      expanded={expandedSections.allergies}
+      onToggle={() => toggleSection('allergies')}
+    >
+      {editing ? (
+        <View style={styles.editBlock}>
+          {draft.allergies.map((item, index) => (
+            <View key={item.id} style={styles.inlineRowFooter}>
+              <TextInput
+                accessibilityLabel={`Dị ứng ${index + 1}`}
+                value={item.value}
+                onChangeText={value => updateAllergyEntry(item.id, value)}
+                placeholder="Tên thực phẩm dị ứng"
+                maxLength={80}
+                style={[styles.inlineInput, styles.flexInput]}
+              />
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Xóa dị ứng ${index + 1}`}
+                style={styles.deletePill}
+                onPress={() => removeAllergyEntry(item.id)}
+              >
+                <Text style={styles.deletePillText}>Xóa</Text>
+              </TouchableOpacity>
+            </View>
+          ))}
+          <View style={styles.inlineRowFooter}>
+            <TextInput
+              accessibilityLabel="Thêm dị ứng mới"
+              value={newAllergyText}
+              onChangeText={setNewAllergyText}
+              placeholder="Nhập thực phẩm dị ứng mới..."
+              maxLength={80}
+              style={[styles.inlineInput, styles.flexInput]}
+            />
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Thêm dị ứng"
+              style={styles.addPill}
+              onPress={addAllergyEntry}
+            >
+              <Text style={styles.addPillText}>+ Thêm</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.allergyRow}>
+          {normalized.allergies.length
+            ? normalized.allergies.map(item => <Text key={item} style={styles.allergyChip}>{item}</Text>)
+            : <Text style={styles.rowText}>Chưa khai báo dị ứng</Text>}
+        </View>
+      )}
+    </AccordionSection>
+
+    <AccordionSection
+      sectionKey="labs"
+      title="Hồ sơ xét nghiệm"
+      expanded={expandedSections.labs}
+      onToggle={() => toggleSection('labs')}
+    >
       {recordsLoading ? <View style={styles.loadingRow}><ActivityIndicator color={colors.primary} /><Text style={styles.muted}>Đang tải hồ sơ của bạn…</Text></View>
         : recordsError ? <View><Text accessibilityRole="alert" style={styles.recordError}>{recordsError}</Text><TouchableOpacity accessibilityRole="button" onPress={() => setRecordsVersion(value => value + 1)}><Text style={styles.outlineText}>Tải lại</Text></TouchableOpacity></View>
-          : records.length === 0 ? <View style={styles.emptyTest}><AppIcon name="file-heart" size={25} /><Text style={styles.rowText}>Chưa có kết quả xét nghiệm đã lưu</Text><Text style={styles.muted}>Ảnh OCR được xử lý trên thiết bị; chỉ các giá trị bạn xác nhận mới được lưu.</Text></View>
+          : records.length === 0 ? <View style={styles.emptyTest}><AppIcon name="file-heart" size={24} /><Text style={styles.rowText}>Chưa có kết quả xét nghiệm</Text></View>
             : records.map(record => <View key={record.id} style={styles.recordCard}>
-              <Text style={styles.personName}>{record.title}</Text><Text style={styles.muted}>{record.sourceDate || 'Chưa ghi ngày'} · {record.source?.available ? 'Có ảnh nguồn riêng tư' : 'Chưa có ảnh nguồn'}</Text>
-              {record.results.map(result => <Text key={result.id} style={styles.recordResult}>{result.name}: {result.value}{result.unit ? ' ' + result.unit : ''}{result.referenceRange ? ' · khoảng tham chiếu do người dùng ghi: ' + result.referenceRange : ''}</Text>)}
-              <View style={styles.recordActions}>
-                {record.canAccess && record.source?.available && <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Xem ảnh nguồn ' + record.title} disabled={recordActionBusy === record.id} onPress={() => previewSource(record.id)}><Text style={styles.outlineText}>{recordActionBusy === record.id ? 'Đang tải…' : 'Xem ảnh nguồn'}</Text></TouchableOpacity>}
-                {record.canAccess && <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Xóa hồ sơ ' + record.title} disabled={recordActionBusy === record.id} onPress={() => confirmDeleteRecord(record)}><Text style={styles.recordDelete}>{recordActionBusy === record.id ? 'Đang xóa…' : 'Xóa hồ sơ'}</Text></TouchableOpacity>}
+              <View style={styles.recordHeader}>
+                <Text style={styles.recordTitle}>{record.title}</Text>
+                <Text style={styles.recordDateBadge}>{record.sourceDate || 'Chưa ghi ngày'}</Text>
               </View>
-              {sourcePreview?.recordId === record.id && <View><Image accessibilityLabel={'Ảnh nguồn ' + record.title} source={{ uri: sourcePreview.url }} style={styles.sourcePreview} resizeMode="contain" /><TouchableOpacity accessibilityRole="button" onPress={() => setSourcePreview(null)}><Text style={styles.outlineText}>Đóng ảnh nguồn</Text></TouchableOpacity></View>}
+              {!!record.note && <Text style={styles.recordNote}>{record.note}</Text>}
+              {record.results.length > 0 ? (
+                <View style={styles.labTable}>
+                  <View style={styles.labTableHead}>
+                    <Text style={[styles.labTableHeadText, styles.labColName]}>Chỉ số</Text>
+                    <Text style={[styles.labTableHeadText, styles.labColVal]}>Kết quả</Text>
+                    <Text style={[styles.labTableHeadText, styles.labColRef]}>Tham chiếu</Text>
+                  </View>
+                  {record.results.map(result => (
+                    <View key={result.id} style={styles.labTableRow}>
+                      <Text style={[styles.labCellName, styles.labColName]}>{result.name}</Text>
+                      <Text style={[styles.labCellVal, styles.labColVal]}>{result.value}{result.unit ? ` ${result.unit}` : ''}</Text>
+                      <Text style={[styles.labCellRef, styles.labColRef]}>{result.referenceRange || '—'}</Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+              {record.results.length > 0 && typeof api.analyzeMyHealthRecordNutrition === 'function' && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  disabled={analysisBusy}
+                  style={styles.aiAnalyzeButton}
+                  onPress={() => analyzeSavedRecord(record)}
+                >
+                  <AppIcon name="sparkles" size={16} color="white" />
+                  <Text style={styles.aiAnalyzeButtonText}>AI phân tích & điều chỉnh dinh dưỡng</Text>
+                </TouchableOpacity>
+              )}
+              {record.canAccess && (
+                <View style={styles.recordActions}>
+                  <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Xóa hồ sơ ' + record.title} disabled={recordActionBusy === record.id} onPress={() => confirmDeleteRecord(record)}><Text style={styles.recordDelete}>{recordActionBusy === record.id ? 'Đang xóa…' : 'Xóa hồ sơ'}</Text></TouchableOpacity>
+                </View>
+              )}
+              {analysisRecordId === record.id && (
+                <LabNutritionProposalCard
+                  analysis={analysis}
+                  busy={analysisBusy}
+                  error={analysisError}
+                  applying={applyingChanges}
+                  applied={changesApplied}
+                  applyError={applyError}
+                  onRetry={() => analyzeSavedRecord(record)}
+                  onConfirm={confirmApplyNutritionChanges}
+                  onDismiss={() => { setAnalysis(null); setAnalysisRecordId(null); }}
+                />
+              )}
             </View>)}
       <TouchableOpacity accessibilityRole="button" style={styles.outlineButton} onPress={() => (onScanBloodTest ? onScanBloodTest() : onNavigate?.('personalization'))}><Text style={styles.outlineText}>Quét / thêm kết quả xét nghiệm máu</Text></TouchableOpacity>
-      <Text style={styles.muted}>Các giá trị được người dùng xác nhận đã phiên âm; chưa được kiểm tra y tế.</Text>
-    </Section>
+    </AccordionSection>
+
     <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: exporting || recordsUnavailable }} disabled={exporting || recordsUnavailable} style={styles.primary} onPress={exportPdf}>
       {exporting ? <ActivityIndicator color="white" /> : <Text style={styles.primaryText}>Xuất PDF cục bộ</Text>}
     </TouchableOpacity>
     {!!exportFeedback && <Text accessibilityRole={exportFeedback.type === 'error' ? 'alert' : 'text'} accessibilityLiveRegion="polite" style={[styles.exportFeedback, exportFeedback.type === 'error' ? styles.exportError : styles.exportSuccess]}>{exportFeedback.message}</Text>}
     <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: recordsUnavailable }} disabled={recordsUnavailable} style={styles.outlineButton} onPress={() => setShowPreview(value => !value)}><Text style={styles.outlineText}>{showPreview ? 'Đóng bản xem trước' : 'Xem trước nội dung PDF'}</Text></TouchableOpacity>
-    {showPreview && <View accessibilityLiveRegion="polite" style={styles.preview}><Text style={styles.previewHeading}>BẢN XEM TRƯỚC PDF</Text><Text style={styles.previewText}>{preview}</Text><Text style={styles.muted}>Tệp chưa được tạo. Dùng nút xuất để mở bảng chia sẻ trên thiết bị.</Text></View>}
-    <Text style={styles.footer}>Hồ sơ này không thay thế hồ sơ bệnh án hoặc tư vấn của nhân viên y tế.</Text>
+    {showPreview && (
+      <View accessibilityLiveRegion="polite" style={styles.previewSheet}>
+        <View style={styles.previewHeader}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.previewHeading}>BẢN XEM TRƯỚC PDF</Text>
+            <Text style={styles.previewPerson}>{pdfDocumentData.personName}</Text>
+          </View>
+          <Text style={styles.previewDate}>{pdfDocumentData.exportedAt}</Text>
+        </View>
+
+        <View style={styles.previewBlock}>
+          <Text style={styles.previewBlockTitle}>1. Chỉ số nhân trắc</Text>
+          <View style={styles.previewMetricGrid}>
+            <View style={styles.previewMetricBox}><Text style={styles.previewMetricLabel}>Chiều cao</Text><Text style={styles.previewMetricVal}>{pdfDocumentData.metrics.height}</Text></View>
+            <View style={styles.previewMetricBox}><Text style={styles.previewMetricLabel}>Cân nặng</Text><Text style={styles.previewMetricVal}>{pdfDocumentData.metrics.weight}</Text></View>
+            <View style={styles.previewMetricBox}><Text style={styles.previewMetricLabel}>Tuổi</Text><Text style={styles.previewMetricVal}>{pdfDocumentData.metrics.age}</Text></View>
+            <View style={styles.previewMetricBox}><Text style={styles.previewMetricLabel}>BMI</Text><Text style={styles.previewMetricVal}>{pdfDocumentData.metrics.bmi}</Text></View>
+          </View>
+        </View>
+
+        <View style={styles.previewBlock}>
+          <Text style={styles.previewBlockTitle}>2. Bệnh lý & tình trạng</Text>
+          <Text style={styles.previewHighlight}>{pdfDocumentData.conditionLabel}</Text>
+          {!!pdfDocumentData.hospitalDietCode && <Text style={styles.previewMeta}>Mã chế độ ăn tham khảo: {pdfDocumentData.hospitalDietCode}</Text>}
+          {pdfDocumentData.conditionEntries.map(item => (
+            <View key={item.id} style={styles.previewListRow}>
+              <Text style={styles.previewRowName}>{item.name}</Text>
+              {!!item.status && <Text style={styles.previewRowBadge}>{item.status}</Text>}
+            </View>
+          ))}
+        </View>
+
+        {(pdfDocumentData.dynamicNutrients.length > 0 || pdfDocumentData.fixedNutrients.length > 0 || pdfDocumentData.appliedHardLimits.length > 0) && (
+          <View style={styles.previewBlock}>
+            <Text style={styles.previewBlockTitle}>3. Chỉ số dinh dưỡng</Text>
+            {pdfDocumentData.dynamicNutrients.length > 0 && (
+              <View style={styles.previewSubGroup}>
+                <Text style={styles.previewSubLabel}>Chỉ số động (QĐ 2879)</Text>
+                {pdfDocumentData.dynamicNutrients.map(line => <Text key={line} style={styles.previewBullet}>• {line}</Text>)}
+              </View>
+            )}
+            {pdfDocumentData.fixedNutrients.length > 0 && (
+              <View style={styles.previewSubGroup}>
+                <Text style={styles.previewSubLabel}>Chỉ số cố định (QĐ 2879)</Text>
+                {pdfDocumentData.fixedNutrients.map(line => <Text key={line} style={styles.previewBullet}>• {line}</Text>)}
+              </View>
+            )}
+            {pdfDocumentData.appliedHardLimits.length > 0 && (
+              <View style={styles.previewSubGroup}>
+                <Text style={styles.previewSubLabel}>Ràng buộc dinh dưỡng đang áp dụng</Text>
+                {pdfDocumentData.appliedHardLimits.map(line => <Text key={line} style={styles.previewBullet}>• {line}</Text>)}
+              </View>
+            )}
+          </View>
+        )}
+
+        <View style={styles.previewBlock}>
+          <Text style={styles.previewBlockTitle}>Dị ứng thực phẩm</Text>
+          {pdfDocumentData.allergies.length > 0 ? (
+            <View style={styles.allergyRow}>
+              {pdfDocumentData.allergies.map(item => <Text key={item} style={styles.previewChip}>{item}</Text>)}
+            </View>
+          ) : (
+            <Text style={styles.previewMuted}>Chưa khai báo dị ứng thực phẩm.</Text>
+          )}
+        </View>
+
+        <View style={styles.previewBlock}>
+          <Text style={styles.previewBlockTitle}>Kết quả xét nghiệm</Text>
+          {pdfDocumentData.labRecords.length > 0 ? pdfDocumentData.labRecords.map(record => (
+            <View key={record.id} style={styles.previewLabCard}>
+              <View style={styles.previewLabHead}>
+                <Text style={styles.previewLabTitle}>{record.title}</Text>
+                <Text style={styles.previewLabDate}>{record.sourceDate || 'Chưa ghi ngày'}</Text>
+              </View>
+              {(record.results || []).map(result => (
+                <View key={result.id} style={styles.previewLabRow}>
+                  <Text style={styles.previewLabName}>{result.name}</Text>
+                  <Text style={styles.previewLabVal}>{result.value}{result.unit ? ` ${result.unit}` : ''}</Text>
+                  {!!result.referenceRange && <Text style={styles.previewLabRef}>({result.referenceRange})</Text>}
+                </View>
+              ))}
+            </View>
+          )) : (
+            <Text style={styles.previewMuted}>Chưa có kết quả xét nghiệm đã lưu.</Text>
+          )}
+        </View>
+
+        <Text style={styles.previewFooterNote}>Dữ liệu do người dùng cung cấp và xác nhận phiên âm, chưa được kiểm tra y tế; không phải chẩn đoán hay điều trị.</Text>
+      </View>
+    )}
   </ScrollView>;
 }
 
-function Section({ title, children }) { return <View style={styles.section}><Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>{children}</View>; }
-function Metric({ label, value }) { return <View style={styles.metric}><Text style={styles.metricLabel}>{label}</Text><Text style={styles.metricValue}>{value}</Text></View>; }
+function Section({ title, children }) {
+  return (
+    <View style={styles.section}>
+      <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+function AccordionSection({ sectionKey, title, expanded, onToggle, children }) {
+  return (
+    <View style={styles.section}>
+      <TouchableOpacity
+        testID={`accordion-toggle-${sectionKey}`}
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityState={{ expanded }}
+        style={styles.accordionHeader}
+        onPress={onToggle}
+      >
+        <Text style={styles.accordionTitle}>{title}</Text>
+        <AppIcon
+          testID={`accordion-icon-${sectionKey}`}
+          name={expanded ? 'chevron-up' : 'chevron-down'}
+          size={20}
+          color={colors.primaryDark}
+        />
+      </TouchableOpacity>
+      {expanded && <View style={styles.accordionBody}>{children}</View>}
+    </View>
+  );
+}
+
+function Metric({ label, value }) {
+  return (
+    <View style={styles.metric}>
+      <Text style={styles.metricLabel}>{label}</Text>
+      <Text style={styles.metricValue}>{value}</Text>
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.surface }, content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 112 }, header: { marginBottom: 4 },
-  disclaimer: { padding: 10, borderRadius: 11, color: colors.primaryDark, backgroundColor: '#EAF0FF', fontSize: 12, lineHeight: 18, marginTop: 5 }, identity: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 14, marginTop: 10 }, avatar: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#DCE7FF', alignItems: 'center', justifyContent: 'center' }, personName: { color: colors.text, fontSize: 16, fontWeight: '800' }, personMeta: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 4 }, edit: { color: colors.primary, fontSize: 14, fontWeight: '800' },
-  section: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 14, marginTop: 10 }, sectionTitle: { color: colors.text, fontSize: 16, fontWeight: '800', marginBottom: 11 }, metricRow: { flexDirection: 'row', gap: 8 }, metric: { flex: 1, minHeight: 60, padding: 9, backgroundColor: '#EEF3FF', borderRadius: 11 }, metricLabel: { color: colors.muted, fontSize: 12 }, metricValue: { color: colors.primaryDark, fontSize: 15, fontWeight: '800', marginTop: 6 }, bmiRow: { padding: 12, marginTop: 10, backgroundColor: '#F7F9FD', borderRadius: 11 }, bmiLabel: { color: colors.muted, fontSize: 12 }, bmiValue: { color: colors.primaryDark, fontSize: 21, fontWeight: '900', marginTop: 3 }, bmiUnit: { fontSize: 12 }, bmiTrack: { height: 8, backgroundColor: '#DDE5F2', borderRadius: 4, overflow: 'hidden', marginTop: 9 }, bmiFill: { height: '100%', backgroundColor: '#26AA82' },
-  rowText: { color: colors.text, fontSize: 14, lineHeight: 21 }, muted: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 6 }, condition: { color: colors.primaryDark, fontSize: 16, fontWeight: '800', backgroundColor: '#EEF3FF', padding: 12, borderRadius: 11 }, referenceBlock: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#E5ECF8' }, subHeading: { color: colors.primaryDark, fontSize: 13, fontWeight: '800', marginTop: 6 }, groupTag: { color: '#4E6288', fontSize: 12, fontWeight: '700', marginTop: 8 }, targetGrid: { gap: 4, marginTop: 4 }, targetLine: { color: colors.text, fontSize: 13, backgroundColor: '#EEF3FF', padding: 10, borderRadius: 9, marginTop: 6 }, fixedLine: { color: colors.text, fontSize: 13, backgroundColor: '#F3F6FA', padding: 10, borderRadius: 9, marginTop: 6 }, confirmed: { color: colors.primaryDark, fontSize: 13, marginTop: 8, fontWeight: '700' }, allergyRow: { flexDirection: 'row', gap: 7, flexWrap: 'wrap' }, allergyChip: { color: colors.primaryDark, backgroundColor: '#EEF3FF', paddingHorizontal: 12, paddingVertical: 9, borderRadius: 15, fontSize: 13, fontWeight: '700' }, emptyTest: { alignItems: 'center', padding: 15, borderRadius: 12, backgroundColor: '#F7F9FD' }, outlineButton: { alignSelf: 'stretch', minHeight: 50, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12, borderRadius: 17, borderColor: colors.primary, borderWidth: 1, marginTop: 10 }, outlineText: { color: colors.primary, fontSize: 14, fontWeight: '800' },
-  primary: { minHeight: 56, backgroundColor: colors.primary, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', marginTop: 13 }, primaryText: { color: 'white', fontSize: 16, fontWeight: '800' }, exportFeedback: { fontSize: 13, lineHeight: 19, marginTop: 8, textAlign: 'center' }, exportError: { color: colors.danger }, exportSuccess: { color: colors.success }, preview: { backgroundColor: '#EAF0FF', borderRadius: 12, padding: 14, marginTop: 10 }, previewHeading: { color: colors.primaryDark, fontSize: 13, fontWeight: '900' }, previewText: { color: colors.text, fontSize: 14, lineHeight: 21, marginTop: 8 }, footer: { color: colors.muted, textAlign: 'center', fontSize: 12, marginTop: 12 }, recordCard: { padding: 12, borderRadius: 12, backgroundColor: '#F7F9FD', marginTop: 9 }, recordResult: { color: colors.text, fontSize: 13, lineHeight: 19, marginTop: 7 }, recordActions: { flexDirection: 'row', justifyContent: 'space-between', minHeight: 44, alignItems: 'center', marginTop: 6 }, recordDelete: { color: colors.danger, fontSize: 13, fontWeight: '800' }, recordError: { color: colors.danger, fontSize: 12, lineHeight: 18, marginTop: 8 }, loadingRow: { minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: 8 }, sourcePreview: { width: '100%', height: 230, backgroundColor: '#EAF0FF', marginTop: 8 },
+  screen: { flex: 1, backgroundColor: colors.surface },
+  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 112 },
+  header: { marginBottom: 4 },
+  identity: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 14, marginTop: 8 },
+  avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#DCE7FF', alignItems: 'center', justifyContent: 'center' },
+  personName: { color: colors.text, fontSize: 16, fontWeight: '800' },
+  editTrigger: { minWidth: 50, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  edit: { color: colors.primary, fontSize: 14, fontWeight: '800' },
+  headerEditActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  headerCancelButton: { minHeight: 38, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: '#EEF3FF', justifyContent: 'center', alignItems: 'center' },
+  headerCancelText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
+  headerSaveButton: { minHeight: 38, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center' },
+  headerSaveText: { color: 'white', fontSize: 13, fontWeight: '800' },
+  editError: { color: colors.danger, backgroundColor: '#FFF0F0', padding: 10, borderRadius: 10, fontSize: 13, marginTop: 8 },
+  section: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 16, padding: 14, marginTop: 10 },
+  sectionTitle: { color: colors.text, fontSize: 16, fontWeight: '800', marginBottom: 10 },
+  accordionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 32 },
+  accordionTitle: { flex: 1, color: colors.text, fontSize: 16, fontWeight: '800', paddingRight: 8 },
+  accordionBody: { marginTop: 12 },
+  metricRow: { flexDirection: 'row', gap: 8 },
+  metric: { flex: 1, minHeight: 58, padding: 9, backgroundColor: '#EEF3FF', borderRadius: 11 },
+  metricLabel: { color: colors.muted, fontSize: 12 },
+  metricValue: { color: colors.primaryDark, fontSize: 15, fontWeight: '800', marginTop: 5 },
+  metricInput: { minHeight: 38, marginTop: 5, paddingHorizontal: 8, borderWidth: 1, borderColor: '#BDD4FF', borderRadius: 8, backgroundColor: 'white', color: colors.primaryDark, fontSize: 15, fontWeight: '800' },
+  bmiRow: { padding: 12, marginTop: 10, backgroundColor: '#F7F9FD', borderRadius: 11 },
+  bmiLabel: { color: colors.muted, fontSize: 12, fontWeight: '700' },
+  bmiValue: { color: colors.primaryDark, fontSize: 21, fontWeight: '900', marginTop: 2 },
+  bmiUnit: { fontSize: 12 },
+  bmiTrack: { height: 8, backgroundColor: '#DDE5F2', borderRadius: 4, overflow: 'hidden', marginTop: 8 },
+  bmiFill: { height: '100%', backgroundColor: '#26AA82' },
+  rowText: { color: colors.text, fontSize: 14, lineHeight: 20 },
+  muted: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  metaCode: { color: colors.muted, fontSize: 12, fontWeight: '600', marginTop: 8 },
+  condition: { color: colors.primaryDark, fontSize: 15, fontWeight: '800', backgroundColor: '#EEF3FF', padding: 11, borderRadius: 11 },
+  conditionList: { marginTop: 8, gap: 6 },
+  conditionItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: 10, borderRadius: 10, backgroundColor: '#F7F9FD', borderWidth: 1, borderColor: '#E5ECF8' },
+  conditionItemName: { flex: 1, color: colors.text, fontSize: 14, fontWeight: '700' },
+  conditionItemStatus: { color: colors.primaryDark, backgroundColor: '#E7F0FF', paddingHorizontal: 10, paddingVertical: 4, borderRadius: radius.pill, fontSize: 12, fontWeight: '700' },
+  editBlock: { gap: 10 },
+  searchBarRow: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 12, backgroundColor: '#FAFBFD', paddingHorizontal: 10 },
+  searchInput: { flex: 1, minHeight: 42, color: colors.text, fontSize: 14 },
+  searchClearButton: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  diseaseScrollList: { maxHeight: 260 },
+  diseaseListContent: { gap: 7, paddingVertical: 2 },
+  diseaseOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    minHeight: 46,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 11,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: '#FAFBFD',
+  },
+  diseaseOptionRowSelected: {
+    borderColor: colors.primary,
+    backgroundColor: '#EAF1FF',
+  },
+  diseaseOptionText: { flex: 1, color: colors.text, fontSize: 14, fontWeight: '600' },
+  diseaseOptionTextSelected: { color: colors.primaryDark, fontWeight: '800' },
+  diseaseCheckCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: '#B8C7E0',
+    backgroundColor: 'white',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  diseaseCheckCircleSelected: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  inlineInput: { minHeight: 42, borderWidth: 1, borderColor: colors.border, borderRadius: 9, paddingHorizontal: 10, backgroundColor: 'white', color: colors.text, fontSize: 14 },
+  flexInput: { flex: 1 },
+  inlineRowFooter: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  deletePill: { minHeight: 42, paddingHorizontal: 12, borderRadius: 9, backgroundColor: '#FFE8E8', justifyContent: 'center', alignItems: 'center' },
+  deletePillText: { color: colors.danger, fontSize: 13, fontWeight: '800' },
+  addPill: { minHeight: 42, paddingHorizontal: 14, borderRadius: 9, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center' },
+  addPillText: { color: 'white', fontSize: 13, fontWeight: '800' },
+  referenceBlock: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#E5ECF8' },
+  subHeading: { color: colors.primaryDark, fontSize: 13, fontWeight: '800', marginTop: 4 },
+  groupTag: { color: '#4E6288', fontSize: 12, fontWeight: '700', marginTop: 8 },
+  targetGrid: { gap: 4, marginTop: 4 },
+  targetLine: { color: colors.text, fontSize: 13, backgroundColor: '#EEF3FF', padding: 9, borderRadius: 9, marginTop: 4 },
+  fixedLine: { color: colors.text, fontSize: 13, backgroundColor: '#F3F6FA', padding: 9, borderRadius: 9, marginTop: 4 },
+  allergyRow: { flexDirection: 'row', gap: 7, flexWrap: 'wrap' },
+  allergyChip: { color: colors.primaryDark, backgroundColor: '#EEF3FF', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 15, fontSize: 13, fontWeight: '700' },
+  emptyTest: { alignItems: 'center', gap: 6, padding: 14, borderRadius: 12, backgroundColor: '#F7F9FD' },
+  outlineButton: { alignSelf: 'stretch', minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12, borderRadius: 16, borderColor: colors.primary, borderWidth: 1, marginTop: 10 },
+  outlineText: { color: colors.primary, fontSize: 14, fontWeight: '800' },
+  primary: { minHeight: 54, backgroundColor: colors.primary, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+  primaryText: { color: 'white', fontSize: 15, fontWeight: '800' },
+  aiAnalyzeButton: { minHeight: 44, marginTop: 10, borderRadius: radius.pill, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14 },
+  aiAnalyzeButtonText: { color: 'white', fontSize: 13, fontWeight: '800' },
+  exportFeedback: { fontSize: 13, lineHeight: 19, marginTop: 8, textAlign: 'center' },
+  exportError: { color: colors.danger },
+  exportSuccess: { color: colors.success },
+  previewSheet: {
+    backgroundColor: 'white',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#CBD8F0',
+    padding: 16,
+    marginTop: 12,
+    gap: 12,
+    elevation: 2,
+    shadowColor: '#0F1E3C',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+  },
+  previewHeader: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    borderBottomWidth: 2,
+    borderBottomColor: colors.primary,
+    paddingBottom: 10,
+    gap: 8,
+  },
+  previewHeading: { color: colors.primary, fontSize: 11, fontWeight: '900', letterSpacing: 0.8 },
+  previewPerson: { color: colors.text, fontSize: 17, fontWeight: '800', marginTop: 2 },
+  previewDate: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+  previewBlock: { gap: 6, paddingTop: 2 },
+  previewBlockTitle: { color: colors.primaryDark, fontSize: 13, fontWeight: '800', borderBottomWidth: 1, borderBottomColor: '#E5ECF8', paddingBottom: 4 },
+  previewMetricGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  previewMetricBox: { width: '48%', backgroundColor: '#F3F7FF', borderRadius: 10, padding: 9 },
+  previewMetricLabel: { color: colors.muted, fontSize: 11, fontWeight: '600' },
+  previewMetricVal: { color: colors.primaryDark, fontSize: 14, fontWeight: '800', marginTop: 2 },
+  previewHighlight: { color: colors.primaryDark, backgroundColor: '#EEF4FF', padding: 9, borderRadius: 9, fontSize: 14, fontWeight: '700' },
+  previewMeta: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+  previewListRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingVertical: 6, paddingHorizontal: 9, backgroundColor: '#F8FAFD', borderRadius: 8, borderWidth: 1, borderColor: '#E6EDF8' },
+  previewRowName: { flex: 1, color: colors.text, fontSize: 13, fontWeight: '700' },
+  previewRowBadge: { color: colors.primaryDark, backgroundColor: '#E5EEFF', paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill, fontSize: 11, fontWeight: '700' },
+  previewSubGroup: { gap: 3, marginTop: 4 },
+  previewSubLabel: { color: '#4E6288', fontSize: 12, fontWeight: '700' },
+  previewBullet: { color: colors.text, fontSize: 13, lineHeight: 19 },
+  previewChip: { color: colors.primaryDark, backgroundColor: '#EEF4FF', paddingHorizontal: 10, paddingVertical: 5, borderRadius: radius.pill, fontSize: 12, fontWeight: '700' },
+  previewMuted: { color: colors.muted, fontSize: 12 },
+  previewLabCard: { backgroundColor: '#F8FAFD', borderRadius: 10, borderWidth: 1, borderColor: '#E6EDF8', padding: 10, gap: 6 },
+  previewLabHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
+  previewLabTitle: { flex: 1, color: colors.text, fontSize: 13, fontWeight: '800' },
+  previewLabDate: { color: colors.muted, fontSize: 11, fontWeight: '600' },
+  previewLabRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 6, paddingTop: 4, borderTopWidth: 1, borderTopColor: '#EDF2F9' },
+  previewLabName: { color: colors.text, fontSize: 13, fontWeight: '700' },
+  previewLabVal: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
+  previewLabRef: { color: colors.muted, fontSize: 12 },
+  previewFooterNote: { color: colors.muted, fontSize: 11, lineHeight: 16, textAlign: 'center', borderTopWidth: 1, borderTopColor: '#E5ECF8', paddingTop: 8, marginTop: 2 },
+  recordCard: { padding: 12, borderRadius: 14, backgroundColor: '#FAFBFD', borderWidth: 1, borderColor: '#DFE8F6', marginBottom: 10, gap: 8 },
+  recordHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  recordTitle: { flex: 1, color: colors.text, fontSize: 15, fontWeight: '800' },
+  recordDateBadge: { color: colors.primaryDark, backgroundColor: '#E8F0FF', paddingHorizontal: 9, paddingVertical: 4, borderRadius: radius.pill, fontSize: 11, fontWeight: '700' },
+  recordNote: { color: colors.muted, fontSize: 12, lineHeight: 17 },
+  labTable: { borderRadius: 10, borderWidth: 1, borderColor: '#E2EAF6', overflow: 'hidden', backgroundColor: 'white' },
+  labTableHead: { flexDirection: 'row', backgroundColor: '#EEF4FF', paddingHorizontal: 10, paddingVertical: 8, gap: 6 },
+  labTableHeadText: { color: colors.primaryDark, fontSize: 11, fontWeight: '800' },
+  labTableRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 8, gap: 6, borderTopWidth: 1, borderTopColor: '#EDF2F9' },
+  labColName: { flex: 1.35 },
+  labColVal: { flex: 1, textAlign: 'right' },
+  labColRef: { flex: 0.95, textAlign: 'right' },
+  labCellName: { color: colors.text, fontSize: 13, fontWeight: '700' },
+  labCellVal: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
+  labCellRef: { color: colors.muted, fontSize: 12 },
+  recordActions: { flexDirection: 'row', justifyContent: 'flex-end', minHeight: 32, alignItems: 'center' },
+  recordDelete: { color: colors.danger, fontSize: 13, fontWeight: '800' },
+  recordError: { color: colors.danger, fontSize: 12, lineHeight: 18, marginTop: 6 },
+  loadingRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 },
 });

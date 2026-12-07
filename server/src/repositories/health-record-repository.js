@@ -14,6 +14,7 @@ function mapHealthRecordError(error) {
   if (error?.status && error?.code) return error;
   if (error?.code === '28000') return new HealthRecordError('Cần đăng nhập để tiếp tục.', 401, 'AUTHENTICATION_REQUIRED');
   if (error?.code === '42501' && String(error.message || '').includes('HEALTH_RECORD_CONSENT_REQUIRED')) return new HealthRecordError('Hãy bật quyền lưu hồ sơ xét nghiệm trước khi tiếp tục.', 403, 'HEALTH_RECORD_CONSENT_REQUIRED');
+  if (error?.code === '42501' && String(error.message || '').includes('CURRENT_CONSENT_REQUIRED')) return new HealthRecordError('Cần xác nhận quyền xử lý dữ liệu hiện tại trước khi lưu hồ sơ xét nghiệm.', 403, 'CURRENT_CONSENT_REQUIRED');
   if (error?.code === '42501') return new HealthRecordError('Không có quyền truy cập hồ sơ này.', 403, 'HEALTH_RECORD_FORBIDDEN');
   if (error?.code === '40001') return new HealthRecordError('Ảnh hồ sơ vừa được cập nhật ở nơi khác. Hãy tải lại hồ sơ trước khi thử lại.', 409, 'HEALTH_RECORD_SOURCE_CHANGED');
   if (error?.code === '54000' && String(error.message || '').includes('HEALTH_RECORD_SOURCE_UPLOAD_LIMIT')) return new HealthRecordError('Đang có quá nhiều yêu cầu tải ảnh. Hãy chờ hệ thống dọn ảnh cũ rồi thử lại.', 429, 'HEALTH_RECORD_SOURCE_UPLOAD_LIMIT');
@@ -185,6 +186,18 @@ function createHealthRecordRepository({ storageClient, signedUrlTtlSeconds = 60 
       if (error) throw mapHealthRecordError(error);
       const record = await this.get({ db, userId, recordId: id });
       if (!record) throw new HealthRecordError('Hồ sơ vừa lưu chưa thể tải lại.');
+      // Retain only the single latest blood test record for this user.
+      if (storageClient?.storage?.from && typeof storageClient.rpc === 'function') {
+        try {
+          const existing = await this.list({ db, userId, limit: 100, offset: 0 });
+          const olderRecords = (existing?.items || []).filter(item => item.id !== record.id);
+          for (const older of olderRecords) {
+            await this.delete({ db, userId, recordId: older.id });
+          }
+        } catch {
+          // Keep the newly saved record even if pruning an older record encounters a transient cleanup error.
+        }
+      }
       return record;
     },
 

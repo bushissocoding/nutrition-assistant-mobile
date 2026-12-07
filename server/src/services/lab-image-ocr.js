@@ -205,14 +205,14 @@ function createLabImageOcrService({
             generationConfig: {
               responseMimeType: 'application/json',
               temperature: 0.1,
-              maxOutputTokens: 2048,
+              maxOutputTokens: 4096,
             },
           }
         : {
             model: config.model,
             instructions: LAB_IMAGE_OCR_INSTRUCTIONS,
             store: false,
-            max_output_tokens: 1800,
+            max_output_tokens: 3000,
             text: { format: { type: 'json_object' } },
             input: [{
               role: 'user',

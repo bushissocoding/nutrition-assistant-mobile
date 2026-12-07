@@ -18,6 +18,7 @@ const { createPaymentRepository } = require('./src/repositories/payment-reposito
 const { createChatRepository } = require('./src/repositories/chat-repository');
 const { createAssistantProvider } = require('./src/services/assistant-provider');
 const { createLabImageOcrService } = require('./src/services/lab-image-ocr');
+const { createLabNutritionAnalyzer } = require('./src/services/lab-nutrition-analyzer');
 const { createHealthRecordRepository } = require('./src/repositories/health-record-repository');
 const { createNotificationRepository } = require('./src/repositories/notification-repository');
 const { createPersonalizationRepository } = require('./src/repositories/personalization-repository');
@@ -82,10 +83,11 @@ const assistantProvider = createAssistantProvider({
   catalogFoods: catalog?.foods,
 });
 const labOcrService = createLabImageOcrService({ config: config.assistant });
+const labNutritionAnalyzer = createLabNutritionAnalyzer({ config: config.assistant });
 const labelOcr = createLocalVisionLabelOcr({ environment: config.environment });
 const labelVlm = createLabelVlmExtractor({ config: config.assistant, environment: config.environment });
 labelOcr.warmup();
-app.use('/api/v1', createApiRouter(catalog, demoContext, { authMiddleware, deleteAccount, foodSource, databaseBrowser, paymentRepository, payosGateway, payosConfig: config.payos, chatRepository, assistantProvider, healthRecordRepository, labOcrService, notificationRepository, personalizationRepository, labelOcr, labelVlm }));
+app.use('/api/v1', createApiRouter(catalog, demoContext, { authMiddleware, deleteAccount, foodSource, databaseBrowser, paymentRepository, payosGateway, payosConfig: config.payos, chatRepository, assistantProvider, healthRecordRepository, labOcrService, labNutritionAnalyzer, notificationRepository, personalizationRepository, labelOcr, labelVlm }));
 app.use((err, req, res, _next) => {
   const isMealEntryRequest = req.path.startsWith('/api/v1/meal-entries');
   const isShoppingListRequest = req.path.startsWith('/api/v1/shopping-lists');

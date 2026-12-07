@@ -155,3 +155,58 @@ test('extracts lab candidates from a binary image via POST /ocr after consent wi
   assert.equal(unavailableResponse.status, 503);
   assert.equal((await unavailableResponse.json()).code, 'HEALTH_RECORD_OCR_UNAVAILABLE');
 });
+
+test('analyzes blood test results for nutrition constraint proposals via POST /analyze-nutrition without mutating profile', async t => {
+  const calls = [];
+  const baseUrl = await withServer(
+    t,
+    {},
+    {
+      loadProfile: async () => ({ age: 35, heightCm: 170, weightKg: 70, hardLimits: {} }),
+      labNutritionAnalyzer: {
+        configured: true,
+        async analyze(input) {
+          calls.push(input);
+          return {
+            summary: 'Đề xuất giảm tinh bột theo Glucose máu.',
+            changes: [{
+              nutrient: 'carbohydrateG',
+              label: 'Tinh bột (Glucid)',
+              unit: 'g',
+              before: null,
+              after: { min: 150, max: 210 },
+              reason: 'Glucose máu cao hơn khoảng tham chiếu.',
+              relatedMarkers: ['Glucose'],
+            }],
+            currentHardLimits: {},
+            proposedHardLimits: { carbohydrateG: { min: 150, max: 210 } },
+            applied: false,
+            disclaimer: 'Chỉ mang tính tham khảo.',
+            analyzedAt: '2026-12-07T08:00:00.000Z',
+          };
+        },
+      },
+    },
+  );
+
+  const response = await fetch(`${baseUrl}/analyze-nutrition`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ results: [{ name: 'Glucose', value: '7.4', unit: 'mmol/L', referenceRange: '3.9–6.4' }] }),
+  });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.analysis.applied, false);
+  assert.equal(body.analysis.changes.length, 1);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].profile.age, 35);
+
+  const unconfiguredUrl = await withServer(t, {});
+  const unavailableResponse = await fetch(`${unconfiguredUrl}/analyze-nutrition`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ results: [{ name: 'Glucose', value: '7.4', unit: 'mmol/L', referenceRange: '' }] }),
+  });
+  assert.equal(unavailableResponse.status, 503);
+  assert.equal((await unavailableResponse.json()).code, 'LAB_NUTRITION_ANALYSIS_UNAVAILABLE');
+});

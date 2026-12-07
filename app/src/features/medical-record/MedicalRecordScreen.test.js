@@ -9,7 +9,7 @@ import { clearHospitalDietCache } from '../profile/hospital-diet-display';
 
 jest.mock('expo-print', () => ({ printToFileAsync: jest.fn() }));
 jest.mock('expo-sharing', () => ({ isAvailableAsync: jest.fn(), shareAsync: jest.fn() }));
-jest.mock('../../services/api', () => ({ api: { getMyHealthRecords: jest.fn(), getMyHealthRecordSource: jest.fn(), deleteMyHealthRecord: jest.fn(), searchDatasetHospitalDiets: jest.fn() } }));
+jest.mock('../../services/api', () => ({ api: { getMyHealthRecords: jest.fn(), getMyHealthRecordSource: jest.fn(), deleteMyHealthRecord: jest.fn(), searchDatasetHospitalDiets: jest.fn(), analyzeMyHealthRecordNutrition: jest.fn() } }));
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -23,27 +23,79 @@ beforeEach(() => {
   api.searchDatasetHospitalDiets.mockResolvedValue({ items: [] });
 });
 
+test('keeps all accordion sections collapsed by default, toggles independently, and omits redundant notices', () => {
+  const screen = render(
+    <MedicalRecordScreen
+      profile={{
+        username: 'Nguyen An',
+        age: 30,
+        heightCm: 170,
+        weightKg: 70,
+        conditionType: 'diabetes',
+        diagnosisNotes: 'Tiểu đường type 2 — Ổn định',
+        allergies: ['Tôm'],
+        hardLimits: {},
+      }}
+    />,
+  );
+
+  // Removed redundant notices & updated BMI title
+  expect(screen.queryByText(/HỒ SƠ DO NGƯỜI DÙNG CUNG CẤP/)).toBeNull();
+  expect(screen.queryByText('Thông tin sức khỏe bạn đã nhập')).toBeNull();
+  expect(screen.queryByText('Chỉ số tham khảo, không phải kết luận sức khỏe.')).toBeNull();
+  expect(screen.getByText('BMI')).toBeTruthy();
+
+  // All 3 accordions start collapsed
+  expect(screen.getByTestId('accordion-toggle-conditions').props.accessibilityState.expanded).toBe(false);
+  expect(screen.getByTestId('accordion-toggle-allergies').props.accessibilityState.expanded).toBe(false);
+  expect(screen.getByTestId('accordion-toggle-labs').props.accessibilityState.expanded).toBe(false);
+  expect(screen.queryByText('Tiểu đường')).toBeNull();
+  expect(screen.queryByText('Tôm')).toBeNull();
+  expect(screen.queryByText('Quét / thêm kết quả xét nghiệm máu')).toBeNull();
+
+  // Expanding conditions does not expand allergies or labs
+  fireEvent.press(screen.getByTestId('accordion-toggle-conditions'));
+  expect(screen.getByTestId('accordion-toggle-conditions').props.accessibilityState.expanded).toBe(true);
+  expect(screen.getByTestId('accordion-toggle-allergies').props.accessibilityState.expanded).toBe(false);
+  expect(screen.getByText('Tiểu đường')).toBeTruthy();
+  expect(screen.queryByText('Thông tin do người dùng tự khai báo, không phải chẩn đoán.')).toBeNull();
+  expect(screen.queryByText('Tôm')).toBeNull();
+
+  // Expanding allergies independently
+  fireEvent.press(screen.getByTestId('accordion-toggle-allergies'));
+  expect(screen.getByText('Tôm')).toBeTruthy();
+
+  // Collapsing and re-expanding preserves all data
+  fireEvent.press(screen.getByTestId('accordion-toggle-conditions'));
+  expect(screen.queryByText('Tiểu đường')).toBeNull();
+  fireEvent.press(screen.getByTestId('accordion-toggle-conditions'));
+  expect(screen.getByText('Tiểu đường')).toBeTruthy();
+});
+
 test('resolves the selected hospital diet disease for display and PDF, with a Vietnamese fallback', async () => {
   const diseaseName = 'Viêm cầu thận cấp, thể urê máu cao';
   api.searchDatasetHospitalDiets.mockResolvedValueOnce({ items: [{ code: 'TN1-X', name: 'A substring result', ageGroup: 'adult' }, { code: 'TN01-X', name: diseaseName, ageGroup: 'adult' }] });
   const screen = render(<MedicalRecordScreen profile={{ conditionType: 'other', hospitalDietCode: 'TN01-X', allergies: [], hardLimits: {} }} />);
 
+  fireEvent.press(screen.getByTestId('accordion-toggle-conditions'));
   expect(await screen.findByText(diseaseName)).toBeTruthy();
   expect(screen.queryByText('Tình trạng khác')).toBeNull();
   fireEvent.press(screen.getByRole('button', { name: 'Xem trước nội dung PDF' }));
-  expect(screen.getByText(new RegExp(`Bệnh lý / tình trạng tự khai báo \\(không phải chẩn đoán\\): ${diseaseName}`))).toBeTruthy();
+  expect(screen.getAllByText(diseaseName).length).toBeGreaterThanOrEqual(2);
   fireEvent.press(screen.getByRole('button', { name: 'Xuất PDF cục bộ' }));
   await waitFor(() => expect(Print.printToFileAsync).toHaveBeenCalledWith(expect.objectContaining({ html: expect.stringContaining(diseaseName) })));
 
   api.searchDatasetHospitalDiets.mockRejectedValueOnce(new Error('lookup failed'));
   const fallbackScreen = render(<MedicalRecordScreen profile={{ conditionType: 'other', hospitalDietCode: 'TN02-X', allergies: [], hardLimits: {} }} />);
+  fireEvent.press(fallbackScreen.getByTestId('accordion-toggle-conditions'));
   expect(await fallbackScreen.findByText('Tình trạng khác')).toBeTruthy();
   await waitFor(() => expect(api.searchDatasetHospitalDiets).toHaveBeenCalledTimes(2));
 });
 
 test('exports the current demo record locally and opens the platform share sheet', async () => {
   const screen = render(<MedicalRecordScreen profile={{ mode: 'patient', age: 30, heightCm: 170, weightKg: 70, allergies: [], hardLimits: {}, hospitalDietCode: 'DD01-X' }} />);
-  expect(screen.getByText(/Mã chế độ ăn bệnh viện tham khảo do bạn chọn: DD01-X/)).toBeTruthy();
+  fireEvent.press(screen.getByTestId('accordion-toggle-conditions'));
+  expect(screen.getByText(/Mã chế độ ăn: DD01-X/)).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Xuất PDF cục bộ' }));
 
   await waitFor(() => expect(screen.getByText('Đã tạo PDF cục bộ và mở bảng chia sẻ.')).toBeTruthy());
@@ -71,14 +123,44 @@ test('keeps record preview separate from creating or sharing a PDF', () => {
   expect(Sharing.shareAsync).not.toHaveBeenCalled();
 });
 
-test('loads account-owned lab results, offers a short-lived private source preview and deletes the record', async () => {
-  api.getMyHealthRecords.mockResolvedValue({ items: [{ id: 'record-1', title: 'Blood panel', sourceDate: '2026-11-24', source: { available: true }, results: [{ id: 'result-1', name: 'Glucose', value: '5.4', unit: 'mmol/L', referenceRange: '3.9–5.5' }] }] });
-  const screen = render(<MedicalRecordScreen account={{ id: 'patient-1', email: 'patient@example.test' }} profile={{ age: 30, heightCm: 170, weightKg: 70, allergies: [], hardLimits: {} }} />);
+test('loads account-owned lab results without source preview button, supports AI nutrition analysis confirmation, and deletes the record', async () => {
+  api.getMyHealthRecords.mockResolvedValue({ items: [{ id: 'record-1', title: 'Blood panel', sourceDate: '2026-11-24', source: { available: true }, results: [{ id: 'result-1', name: 'Glucose', value: '7.5', unit: 'mmol/L', referenceRange: '3.9–5.5' }] }] });
+  api.analyzeMyHealthRecordNutrition.mockResolvedValueOnce({
+    analysis: {
+      summary: 'Glucose máu cao, gợi ý kiểm soát tinh bột.',
+      changes: [{
+        nutrient: 'carbohydrateG',
+        label: 'Tinh bột (Glucid)',
+        unit: 'g',
+        before: null,
+        after: { min: 150, max: 210 },
+        reason: 'Glucose 7.5 mmol/L cao hơn khoảng tham chiếu.',
+        relatedMarkers: ['Glucose'],
+      }],
+      currentHardLimits: {},
+      proposedHardLimits: { carbohydrateG: { min: 150, max: 210 } },
+      applied: false,
+      disclaimer: 'Gợi ý tham khảo từ AI.',
+    },
+  });
+  const onSaveProfile = jest.fn().mockImplementation(async next => next);
+  const screen = render(<MedicalRecordScreen account={{ id: 'patient-1', email: 'patient@example.test' }} profile={{ age: 30, heightCm: 170, weightKg: 70, allergies: [], hardLimits: {} }} onSaveProfile={onSaveProfile} />);
+  fireEvent.press(screen.getByTestId('accordion-toggle-labs'));
   await waitFor(() => expect(screen.getByText('Blood panel')).toBeTruthy());
   expect(screen.getAllByText(/Glucose/).length).toBeGreaterThan(0);
-  fireEvent.press(screen.getByLabelText('Xem ảnh nguồn Blood panel'));
-  await waitFor(() => expect(screen.getByLabelText('Ảnh nguồn Blood panel')).toBeTruthy());
-  expect(api.getMyHealthRecordSource).toHaveBeenCalledWith('record-1');
+  expect(screen.queryByText('Xem ảnh nguồn')).toBeNull();
+
+  // Trigger AI analysis from Hồ sơ xét nghiệm and confirm changes
+  fireEvent.press(screen.getByRole('button', { name: 'AI phân tích & điều chỉnh dinh dưỡng' }));
+  await waitFor(() => expect(screen.getByText('Tinh bột (Glucid)')).toBeTruthy());
+  expect(onSaveProfile).not.toHaveBeenCalled();
+  fireEvent.press(screen.getByRole('button', { name: 'Xác nhận áp dụng thay đổi' }));
+  await waitFor(() => expect(onSaveProfile).toHaveBeenCalledWith(expect.objectContaining({
+    mode: 'patient',
+    medicalLimitsConfirmed: true,
+    hardLimits: { carbohydrateG: { min: 150, max: 210 } },
+  })));
+
   let confirmationButtons;
   const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => { confirmationButtons = buttons; });
   fireEvent.press(screen.getByLabelText('Xóa hồ sơ Blood panel'));
@@ -95,16 +177,20 @@ test('keeps the health record page usable when one legacy result contains malfor
   }], total: 1 });
   const screen = render(<MedicalRecordScreen account={{ id: 'patient-1' }} profile={{ age: 30, allergies: [], hardLimits: {} }} />);
 
-  await waitFor(() => expect(screen.getByText(/Kết quả: Chưa có dữ liệu/)).toBeTruthy());
+  fireEvent.press(screen.getByTestId('accordion-toggle-labs'));
+  await waitFor(() => expect(screen.getByText('Chưa có dữ liệu')).toBeTruthy());
+  expect(screen.getAllByText('Kết quả').length).toBeGreaterThan(0);
   expect(screen.queryByText('[object Object]')).toBeNull();
 });
 
 test('exports account result values into the local PDF preview with a non-clinical note', async () => {
   api.getMyHealthRecords.mockResolvedValue({ items: [{ id: 'record-2', title: 'Panel', sourceDate: '2026-11-24', results: [{ id: 'result-2', name: '<Glucose>', value: '5.4', unit: 'mmol/L', referenceRange: '' }] }] });
   const screen = render(<MedicalRecordScreen account={{ id: 'patient-1' }} profile={{ age: 30, allergies: [], hardLimits: {} }} />);
+  fireEvent.press(screen.getByTestId('accordion-toggle-labs'));
   await waitFor(() => expect(screen.getByText('Panel')).toBeTruthy());
   fireEvent.press(screen.getByText('Xem trước nội dung PDF'));
-  expect(screen.getAllByText(/<Glucose>: 5.4 mmol\/L/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText('<Glucose>').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('5.4 mmol/L').length).toBeGreaterThan(0);
   expect(screen.getAllByText(/chưa được kiểm tra y tế/).length).toBeGreaterThan(0);
   expect(Print.printToFileAsync).not.toHaveBeenCalled();
 });
@@ -132,15 +218,20 @@ test('loads all pages of account lab records before showing and exporting them',
   const screen = render(<MedicalRecordScreen account={{ id: 'patient-1' }} profile={{ age: 30, allergies: [], hardLimits: {} }} />);
 
   await waitFor(() => expect(api.getMyHealthRecords).toHaveBeenCalledWith({ limit: 100, offset: 100 }));
+  fireEvent.press(screen.getByTestId('accordion-toggle-labs'));
   expect(screen.getByText('Synthetic panel 101')).toBeTruthy();
 
   fireEvent.press(screen.getByRole('button', { name: 'Xem trước nội dung PDF' }));
-  expect(screen.getAllByText(/Result 101: 5.2 mg\/L/).length).toBeGreaterThan(0);
+  expect(screen.getAllByText('Result 101').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('5.2 mg/L').length).toBeGreaterThan(0);
 
   fireEvent.press(screen.getByRole('button', { name: 'Xuất PDF cục bộ' }));
   await waitFor(() => expect(screen.getByText('Đã tạo PDF cục bộ và mở bảng chia sẻ.')).toBeTruthy());
   expect(Print.printToFileAsync).toHaveBeenCalledWith(expect.objectContaining({
-    html: expect.stringContaining('Result 101: 5.2 mg/L'),
+    html: expect.stringContaining('Result 101'),
+  }));
+  expect(Print.printToFileAsync).toHaveBeenCalledWith(expect.objectContaining({
+    html: expect.stringContaining('5.2 mg/L'),
   }));
 });
 
@@ -150,6 +241,7 @@ test('does not show or export a partial record list when a later page fails', as
     .mockRejectedValueOnce(new Error('Không thể tải trang hồ sơ tiếp theo.'));
   const screen = render(<MedicalRecordScreen account={{ id: 'patient-1' }} profile={{ age: 30, allergies: [], hardLimits: {} }} />);
 
+  fireEvent.press(screen.getByTestId('accordion-toggle-labs'));
   await waitFor(() => expect(screen.getByText('Không thể tải trang hồ sơ tiếp theo.')).toBeTruthy());
   expect(screen.queryByText('Partial synthetic panel')).toBeNull();
   expect(screen.getByRole('button', { name: 'Xuất PDF cục bộ' }).props.accessibilityState.disabled).toBe(true);
@@ -160,6 +252,7 @@ test('does not show or export a partial record list when a later page fails', as
 test('opens the blood test scanner directly from the lab section when provided', async () => {
   const onScanBloodTest = jest.fn();
   const screen = render(<MedicalRecordScreen profile={{ age: 30, allergies: [], hardLimits: {} }} onScanBloodTest={onScanBloodTest} />);
+  fireEvent.press(screen.getByTestId('accordion-toggle-labs'));
   fireEvent.press(screen.getByRole('button', { name: 'Quét / thêm kết quả xét nghiệm máu' }));
   expect(onScanBloodTest).toHaveBeenCalledTimes(1);
 });
@@ -203,9 +296,9 @@ test('renders weight-adjusted dynamic nutrients and fixed caps without showing d
     />,
   );
 
+  fireEvent.press(screen.getByTestId('accordion-toggle-conditions'));
   expect(await screen.findByText('Chế độ ăn thông thường (Mức năng lượng cao)')).toBeTruthy();
   expect(screen.getByText('Chỉ số dinh dưỡng tham khảo (QĐ 2879/QĐ-BYT)')).toBeTruthy();
-  expect(screen.getByText(/Phân nhóm tự động theo TDEE ước tính \(Mifflin-St Jeor\): ~2273 kcal\/ngày/)).toBeTruthy();
   expect(screen.getByText('Chỉ số động (điều chỉnh theo cân nặng)')).toBeTruthy();
   expect(screen.getByText('Năng lượng: 2720–2970 kcal')).toBeTruthy();
   expect(screen.getByText('Chỉ số cố định (giữ nguyên theo QĐ 2879)')).toBeTruthy();
@@ -252,6 +345,7 @@ test('updates dynamic nutrition values immediately when profile weight changes w
   };
 
   const screen = render(<MedicalRecordScreen profile={baseProfile} />);
+  fireEvent.press(screen.getByTestId('accordion-toggle-conditions'));
   expect(await screen.findByText('Năng lượng: 2310–2520 kcal')).toBeTruthy();
   expect(screen.getByText('Natri: ≤ 2400 mg')).toBeTruthy();
 
@@ -260,4 +354,91 @@ test('updates dynamic nutrition values immediately when profile weight changes w
   expect(screen.getByText('Đạm (Protein): 94–120 g/ngày')).toBeTruthy();
   expect(screen.getByText('Natri: ≤ 2400 mg')).toBeTruthy();
   expect(screen.getByText('Chất xơ: 15–25 g')).toBeTruthy();
+});
+
+test('supports inline editing of anthropometrics with live BMI, searchable single-select disease list from onboarding, allergies, save, and cancel', async () => {
+  api.searchDatasetHospitalDiets.mockResolvedValue({
+    items: [
+      { id: 'diet-1', code: 'DD01-X', name: 'Đái tháo đường', ageGroup: 'adult', conditionTypes: ['diabetes'] },
+      { id: 'diet-2', code: 'TM01-X', name: 'Tăng huyết áp', ageGroup: 'adult', conditionTypes: ['hypertension'] },
+    ],
+    pagination: { hasMore: false },
+  });
+  const onNavigate = jest.fn();
+  const onSaveProfile = jest.fn().mockImplementation(async next => next);
+  const initialProfile = {
+    username: 'Nguyen An',
+    mode: 'healthy',
+    gender: 'male',
+    age: 30,
+    heightCm: 170,
+    weightKg: 70,
+    activityLevel: 'moderate',
+    conditionType: 'unspecified',
+    hospitalDietCode: null,
+    allergies: ['Tôm'],
+    hardLimits: {},
+  };
+
+  const screen = render(<MedicalRecordScreen profile={initialProfile} onNavigate={onNavigate} onSaveProfile={onSaveProfile} />);
+
+  // View-only mode shows Chưa có bệnh lý when none selected
+  fireEvent.press(screen.getByTestId('accordion-toggle-conditions'));
+  expect(screen.getByText('Chưa có bệnh lý')).toBeTruthy();
+  expect(screen.queryByLabelText('Chiều cao (cm)')).toBeNull();
+  expect(screen.getByTestId('medical-record-bmi-value').props.children[0]).toBe(24.2);
+
+  // Enter inline edit mode without navigating and without custom "add disease" inputs
+  fireEvent.press(screen.getByRole('button', { name: 'Sửa' }));
+  expect(onNavigate).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Chiều cao (cm)')).toBeTruthy();
+  expect(screen.queryByLabelText('Thêm tên bệnh lý mới')).toBeNull();
+  expect(await screen.findByRole('radio', { name: 'Đái tháo đường' })).toBeTruthy();
+
+  // Case-insensitive search filters the list and clearing restores it
+  fireEvent.changeText(screen.getByLabelText('Tìm kiếm bệnh lý'), 'HUYẾT ÁP');
+  expect(screen.queryByRole('radio', { name: 'Đái tháo đường' })).toBeNull();
+  expect(screen.getByRole('radio', { name: 'Tăng huyết áp' })).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('Xóa từ khóa tìm kiếm bệnh lý'));
+  expect(screen.getByRole('radio', { name: 'Đái tháo đường' })).toBeTruthy();
+
+  // Edit weight and verify live BMI update immediately (80 / 1.7^2 = 27.7)
+  fireEvent.changeText(screen.getByLabelText('Cân nặng (kg)'), '80');
+  expect(screen.getByTestId('medical-record-bmi-value').props.children[0]).toBe(27.7);
+
+  // Cancel restores original data
+  fireEvent.press(screen.getByRole('button', { name: 'Hủy' }));
+  expect(screen.queryByLabelText('Cân nặng (kg)')).toBeNull();
+  expect(screen.getByTestId('medical-record-bmi-value').props.children[0]).toBe(24.2);
+  expect(onSaveProfile).not.toHaveBeenCalled();
+
+  // Enter edit mode again, select one disease then replace with another, edit allergies, and Save
+  fireEvent.press(screen.getByRole('button', { name: 'Sửa' }));
+  fireEvent.changeText(screen.getByLabelText('Chiều cao (cm)'), '175');
+  fireEvent.changeText(screen.getByLabelText('Cân nặng (kg)'), '75');
+  fireEvent.changeText(screen.getByLabelText('Tuổi'), '32');
+
+  fireEvent.press(await screen.findByRole('radio', { name: 'Đái tháo đường' }));
+  expect(screen.getByRole('radio', { name: 'Đái tháo đường' }).props.accessibilityState.selected).toBe(true);
+  fireEvent.press(screen.getByRole('radio', { name: 'Tăng huyết áp' }));
+  expect(screen.getByRole('radio', { name: 'Đái tháo đường' }).props.accessibilityState.selected).toBe(false);
+  expect(screen.getByRole('radio', { name: 'Tăng huyết áp' }).props.accessibilityState.selected).toBe(true);
+
+  fireEvent.press(screen.getByTestId('accordion-toggle-allergies'));
+  fireEvent.changeText(screen.getByLabelText('Dị ứng 1'), 'Hải sản');
+  fireEvent.changeText(screen.getByLabelText('Thêm dị ứng mới'), 'Đậu phộng');
+  fireEvent.press(screen.getByRole('button', { name: 'Thêm dị ứng' }));
+
+  fireEvent.press(screen.getByRole('button', { name: 'Lưu' }));
+  await waitFor(() => expect(onSaveProfile).toHaveBeenCalledWith(expect.objectContaining({
+    age: 32,
+    heightCm: 175,
+    weightKg: 75,
+    conditionType: 'hypertension',
+    hospitalDietCode: 'TM01-X',
+    allergies: ['Hải sản', 'Đậu phộng'],
+  })));
+  expect(screen.queryByLabelText('Chiều cao (cm)')).toBeNull();
+  expect(screen.getByText('Tăng huyết áp')).toBeTruthy();
+  expect(screen.getByText('Đậu phộng')).toBeTruthy();
 });
