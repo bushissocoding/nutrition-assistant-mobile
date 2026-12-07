@@ -57,3 +57,26 @@ test('does not mistake “thập cẩm” for the fruit “cam” or a snack', (
   assert.equal(result.protein, true);
   assert.equal(result.snack, false);
 });
+
+test('broth ingredients do not turn a side soup into a complete meal', () => {
+  const roles = classifyRecipeRoles({ name: 'Canh bầu nấu tôm', ingredients: [
+    { name: 'Bầu' }, { name: 'Tôm' }, { name: 'Nước dùng ninh gạo' },
+  ] });
+  assert.equal(roles.staple, false);
+  assert.equal(roles.completeMeal, false);
+  assert.equal(roles.vegetable, true);
+});
+
+test('savory noodle dishes are not desserts because of an ingredient label', () => {
+  const roles = classifyRecipeRoles({ name: 'Phở bò xào', ingredients: [{ name: 'Bánh phở' }, { name: 'Kem' }] });
+  assert.equal(roles.completeMeal, true);
+  assert.equal(roles.dessert, false);
+  assert.equal(roles.snack, false);
+});
+
+test('starch and garnish in a stir-fry recipe do not make it a standalone meal', () => {
+  const roles = classifyRecipeRoles({ name: 'Mực xào thập cẩm', ingredients: [
+    { name: 'Mực' }, { name: 'Ngô' }, { name: 'Cà rốt' },
+  ] });
+  assert.equal(roles.completeMeal, false);
+});

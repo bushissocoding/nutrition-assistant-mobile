@@ -1,5 +1,5 @@
 'use strict';
 
-const MEAL_PLANNER_ALGORITHM_VERSION = 'meal-planner-milp-v4';
+const MEAL_PLANNER_ALGORITHM_VERSION = 'meal-planner-milp-v5';
 
 module.exports = { MEAL_PLANNER_ALGORITHM_VERSION };

@@ -1,6 +1,7 @@
 const { PENDING_DATASET_MESSAGE, parseFoodId } = require('./food-source');
 const { generatePlanWithRetainedMeals, validateMealPlanRequest } = require('./meal-planner');
 const { MEAL_PLANNER_ALGORITHM_VERSION } = require('../../../shared/domain/meal-planner-version.cjs');
+const { classifyRecipeRoles } = require('../../../shared/domain/meal-roles.cjs');
 const {
   isEstimatedBasis,
   normalizeNutrientsToPer100g,
@@ -98,6 +99,7 @@ function toPlannerFood(foodRecord, sourcedFood) {
       note: 'Nguồn thực phẩm chưa cung cấp đánh giá dị ứng hoặc nhiễm chéo.',
     },
     tags: foodRecord.tags || [],
+    mealRoles: foodRecord.mealRoles || classifyRecipeRoles({ ...sourcedFood.recipeDraft, name: sourcedFood.name }),
     preparation: foodRecord.preparation,
     serving: { amount: 100, unit: 'g', household: '', conversions: [] },
     nutrition: { basis: { ...basis, ediblePortion: sourceBasis.ediblePortion === true }, values },

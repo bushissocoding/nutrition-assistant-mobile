@@ -28,6 +28,19 @@ test('CSV reader handles UTF-8 BOM, quoted commas, escaped quotes, and multiline
   assert.throws(() => parseCsv('id,text\n1,"unfinished'), /inside a quoted field/);
 });
 
+test('planner classifies the source dish name rather than generic draft categories or seasonings', () => {
+  const foods = loadDatabaseBrowser().createMealPlanningContext().foods;
+  const find = name => foods.find(food => food.name === name);
+  assert.equal(find('Canh bầu nấu tôm').mealRoles.completeMeal, false);
+  assert.equal(find('Canh rau cua').mealRoles.staple, false);
+  assert.equal(find('Rau cải ngồng xào tỏi').mealRoles.staple, false);
+  assert.equal(find('Mướp đắng xào trứng').mealRoles.completeMeal, false);
+  assert.equal(find('Mực xào thập cẩm').mealRoles.completeMeal, false);
+  assert.equal(find('Xôi thịt').mealRoles.completeMeal, true);
+  assert.equal(find('Xôi thịt').mealRoles.snack, false);
+  assert.equal(find('Cơm sườn').nutrition.basis.amount, 415);
+});
+
 test('database snapshots hash the same text across Windows and Unix line endings', () => {
   assert.equal(sha256(Buffer.from('name,value\r\nRice,1\r\n')), sha256(Buffer.from('name,value\nRice,1\n')));
 });

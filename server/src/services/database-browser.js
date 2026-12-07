@@ -620,7 +620,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
     const per100g = plannerProjection(values, detail.nutrition.basis);
     if (!per100g) return null;
     const cookingMinutes = detail.recipeDraft?.cookingTimeMinutes;
-    const recipeRoles = classifyRecipeRoles(detail.recipeDraft || { name: detail.name });
+    const recipeRoles = classifyRecipeRoles({ ...detail.recipeDraft, name: detail.name });
     const ingredientAliases = (detail.recipeDraft?.ingredients || []).map(item => item?.name).filter(name => typeof name === 'string' && name.trim());
     const demoAllergenRecord = allergenEvidenceByRecordId.get(recordId);
     const allergenEvidence = demoAllergenRecord ? {

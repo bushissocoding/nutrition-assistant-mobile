@@ -5,6 +5,7 @@ const { getProfile } = require('../repositories/profile-repository');
 const { createMealPlanRepository, MealPlanRepositoryError, validIdempotencyKey } = require('../repositories/meal-plan-repository');
 const { createCurrentConsentMiddleware } = require('../middleware/current-consent');
 const { createSourcedMealPlan } = require('../services/sourced-meal-plans');
+const { MAX_FIXED_SERVING_GRAMS } = require('../../../shared/domain/meal-roles.cjs');
 
 const CORE_MEAL_SLOTS = ['Bữa sáng', 'Bữa trưa', 'Bữa tối'];
 const SNACK_MEAL_SLOTS = ['Bữa phụ'];
@@ -53,7 +54,7 @@ function parseFixedMeals(value) {
       if (!portion || typeof portion !== 'object' || Array.isArray(portion)
         || Object.keys(portion).some(key => !['foodId', 'grams'].includes(key))
         || typeof portion.foodId !== 'string' || !portion.foodId.trim() || portion.foodId.length > 100
-        || !Number.isSafeInteger(portion.grams) || portion.grams < 20 || portion.grams > 500
+        || !Number.isSafeInteger(portion.grams) || portion.grams < 20 || portion.grams > MAX_FIXED_SERVING_GRAMS
         || portions.some(existing => existing.foodId === portion.foodId)) return null;
       portions.push({ foodId: portion.foodId, grams: portion.grams });
     }

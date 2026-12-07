@@ -37,6 +37,8 @@ test('daily and weekly plan parsers accept a boolean optional snack choice and r
 });
 
 test('daily parser validates retained meal portions and same-day exclusions', () => {
+  assert.ok(parsePlanInput({ fixedMeals: [{ slot: 'Bữa trưa', portions: [{ foodId: 'office-lunch', grams: 688 }] }] }));
+  assert.equal(parsePlanInput({ fixedMeals: [{ slot: 'Bữa trưa', portions: [{ foodId: 'office-lunch', grams: 10001 }] }] }), null);
   const parsed = parsePlanInput({
     contractVersion: 1,
     fixedMeals: [{ slot: 'Bữa trưa', portions: [{ foodId: 'food-1', grams: 320 }] }],
@@ -115,6 +117,8 @@ test('meal-plan route stores only feasible account-owned sourced snapshots with 
     id: record.id,
     name: record.name,
     sourceSearchTerm: record.name,
+    // This route fixture models synthetic complete dishes; composition is tested separately.
+    mealRoles: { completeMeal: true, staple: true, protein: true, vegetable: true },
   }));
   const router = createMealPlanRouter({ foods: candidates, catalog, foodSource, repository, requireCurrentConsent: testConsent(db) });
   await withServer(router, async base => {
