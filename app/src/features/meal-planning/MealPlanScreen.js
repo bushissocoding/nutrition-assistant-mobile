@@ -166,8 +166,11 @@ function MealCard({ meal, onPress, editing, items, selectedForDeletion, onToggle
   const portions = Array.isArray(meal.portions) ? meal.portions : [];
   const totalGrams = portions.reduce((total, portion) => total + (Number.isFinite(portion.grams) ? portion.grams : 0), 0);
   const fixedServing = portions.some(portion => portion.portionMode === 'fixed');
+  const estimatedFixedServing = fixedServing && portions.some(portion => portion.provenance?.reviewStatus === 'demo-estimate');
   const massLabel = !fixedServing ? 'Tổng khối lượng'
-    : portions.length === 1 ? 'Khẩu phần gốc' : 'Có món giữ khẩu phần gốc';
+    : estimatedFixedServing
+      ? portions.length === 1 ? 'Khẩu phần mẫu ước tính' : 'Có món giữ khẩu phần mẫu ước tính'
+      : portions.length === 1 ? 'Khẩu phần gốc' : 'Có món giữ khẩu phần gốc';
   return (
     <View testID="meal-card" style={[styles.mealCard, editing && styles.mealCardEditing]}>
       <TouchableOpacity
@@ -319,7 +322,12 @@ function RecipeView({ meal, onBack, isSample }) {
   const ingredients = portions.flatMap(portion => Array.isArray(portion.recipeIngredients)
     ? portion.recipeIngredients
     : [portion]);
+  const ingredientDraftReferences = [...new Set(ingredients
+    .map(ingredient => ingredient.source?.recordId)
+    .filter(reference => typeof reference === 'string' && reference.trim()))];
+  const hasRecipeIngredients = portions.some(portion => Array.isArray(portion.recipeIngredients) && portion.recipeIngredients.length > 0);
   const instructions = Array.isArray(meal.instructions) ? meal.instructions : [];
+  const ingredientsReviewed = portions.every(portion => portion.recipeIngredientReviewStatus === 'verified');
   const time = meal.preparationTimeMinutes || meal.cookTimeMinutes || '—';
   const energy = meal.nutrients?.energyKcal ?? '—';
   const refPrice = referencePriceText(meal.referencePriceSummary);
@@ -347,6 +355,16 @@ function RecipeView({ meal, onBack, isSample }) {
       </View>
       {!!refPrice && !isSample && <Text style={styles.recipeDisclaimer}>{refPrice}</Text>}
       <Text accessibilityRole="header" style={styles.recipeSectionTitle}>Nguyên liệu</Text>
+      {!isSample && hasRecipeIngredients && !ingredientsReviewed && (
+        <View>
+          <Text style={styles.recipeDisclaimer}>
+            Nguyên liệu là bản nháp chưa xác minh; khối lượng có thể là ước tính và bản nháp có thể thiếu gia vị, nước dùng hoặc thành phần theo quán. Hãy đối chiếu với nguồn/cửa hàng; danh sách này không xác nhận món phù hợp với thành phần bạn cần tránh.
+          </Text>
+          <Text style={styles.recipeDisclaimer}>
+            Mã bản nháp: {ingredientDraftReferences.length ? ingredientDraftReferences.join(', ') : 'chưa có mã bản ghi'}.
+          </Text>
+        </View>
+      )}
       {ingredients.length ? (
         <View style={styles.recipeIngredients}>
           {ingredients.map((ingredient, index) => (
@@ -800,6 +818,13 @@ export default function MealPlanScreen({
               Cá nhân hóa: {specialDiets.map(id => SPECIAL_DIET_BY_ID[id]?.title || id).join(', ')}
               {specialDiets.length && avoidedIngredients.length ? ' · ' : ''}
               {avoidedIngredients.length ? `Ưu tiên tránh: ${avoidedIngredients.map(id => AVOIDED_INGREDIENT_BY_ID[id]?.label || id).join(', ')}` : ''}
+            </Text>
+          </View>
+        ) : null}
+        {avoidedIngredients.includes('fish') ? (
+          <View style={styles.readOnlyNotice}>
+            <Text style={styles.readOnlyText}>
+              Lọc “Cá” chỉ áp dụng nhóm cá trong danh mục; tôm/cua là giáp xác, ốc/hến/ngao là nhuyễn thể. Chọn thêm Giáp xác, Nhuyễn thể hoặc Hải sản nếu muốn tránh các nhóm đó. Bộ lọc prototype không xác nhận an toàn dị ứng.
             </Text>
           </View>
         ) : null}

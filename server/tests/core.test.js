@@ -38,7 +38,7 @@ test('MILP planner selects foods directly and reports traceable gram portions fo
   assert.equal(result.status, 'feasible');
   assert.equal(result.planFeasible, true);
   assert.deepEqual(result.plan.map(meal => meal.slot), ['Bữa sáng', 'Bữa trưa', 'Bữa tối']);
-  assert.equal(result.metadata.algorithmVersion, 'meal-planner-milp-v11');
+  assert.equal(result.metadata.algorithmVersion, 'meal-planner-milp-v12');
   assert.equal(result.metadata.solver, 'HiGHS');
   assert.equal(result.metadata.solverStatus, 'Optimal');
   assert.equal(result.metadata.catalogVersion, catalog.version);

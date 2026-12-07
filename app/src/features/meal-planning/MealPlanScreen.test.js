@@ -49,7 +49,7 @@ const generatedPlan = {
   limitations: ['Gợi ý demo; không phải tư vấn điều trị.'],
   metadata: {
     catalogVersion: 'catalog-1',
-    algorithmVersion: 'meal-planner-milp-v11',
+    algorithmVersion: 'meal-planner-milp-v12',
     personalizationFingerprint: '{"dietaryVariety":"balanced","includeSnack":false,"specialDiets":[],"avoidedIngredients":[]}',
   },
 };
@@ -235,13 +235,35 @@ test('labels a mixed meal without implying the total mass is the original servin
   expect(screen.getByText('Có món giữ khẩu phần gốc 295 g')).toBeTruthy();
 });
 
+test('labels fixed servings from estimated mass as estimates', () => {
+  const todayKey = toDateKey(new Date());
+  const menu = savedPlanForDate(todayKey);
+  menu.plan = menu.plan.map((meal, index) => index === 0 ? {
+    ...meal,
+    name: 'Chè thưng',
+    portions: [{ foodId: 'dessert', food: 'Chè thưng', grams: 69, portionMode: 'fixed', provenance: { reviewStatus: 'demo-estimate' } }],
+  } : meal);
+  const screen = render(<MealPlanScreen profile={profile} weeklyMenus={savedWeekMenus('current', { [todayKey]: menu })} />);
+
+  expect(screen.getByText('Khẩu phần mẫu ước tính 69 g')).toBeTruthy();
+});
+
+test('explains that fish preference is separate from shellfish preferences', async () => {
+  api.getMyPersonalization.mockResolvedValueOnce({ preferences: { monthlyBudgetVnd: null, avoidedIngredients: ['fish'] } });
+  const screen = render(<MealPlanScreen profile={profile} weeklyMenus={savedWeekMenus()} />);
+
+  await waitFor(() => expect(screen.getByText(/Lọc “Cá” chỉ áp dụng nhóm cá/)).toBeTruthy());
+  expect(screen.getByText(/tôm\/cua là giáp xác, ốc\/hến\/ngao là nhuyễn thể/)).toBeTruthy();
+  expect(screen.getByText(/không xác nhận an toàn dị ứng/)).toBeTruthy();
+});
+
 test('does not show unverified generated cooking text as instructions', async () => {
   const todayKey = toDateKey(new Date());
   const menu = savedPlanForDate(todayKey);
   menu.plan = [{ ...menu.plan[0], name: 'Ngô chiên', cookingInstructionsVerified: false,
     instructions: ['Ngô chiên: cho sầu riêng vào chảo.'],
-    portions: [{ foodId: 'corn', food: 'Ngô chiên', grams: 140, recipeIngredients: [
-      { foodId: 'butter', name: 'Bơ', amount: 0.175, unit: 'g' },
+    portions: [{ foodId: 'corn', food: 'Ngô chiên', grams: 140, recipeIngredientReviewStatus: 'source-image-ocr-demo-estimate', recipeIngredients: [
+      { foodId: 'butter', name: 'Bơ', amount: 0.175, unit: 'g', source: { recordId: 'recipe-demo-1' } },
     ] }],
   }];
   const screen = render(<MealPlanScreen profile={profile} weeklyMenus={savedWeekMenus('current', { [todayKey]: menu })} />);
@@ -249,7 +271,20 @@ test('does not show unverified generated cooking text as instructions', async ()
   expect(screen.getByRole('header', { name: 'Chi tiết món ăn' })).toBeTruthy();
   expect(screen.queryByText(/cho sầu riêng vào chảo/)).toBeNull();
   expect(screen.getByText(/Hướng dẫn nấu chưa được xác minh/)).toBeTruthy();
+  expect(screen.getByText(/Nguyên liệu là bản nháp chưa xác minh/)).toBeTruthy();
+  expect(screen.getByText('Mã bản nháp: recipe-demo-1.')).toBeTruthy();
   expect(screen.getByText('dưới 1 g')).toBeTruthy();
+});
+
+test('does not call a food without recipe ingredients a draft recipe', () => {
+  const todayKey = toDateKey(new Date());
+  const menu = savedPlanForDate(todayKey);
+  const mealName = menu.plan[0].name;
+  const screen = render(<MealPlanScreen profile={profile} weeklyMenus={savedWeekMenus('current', { [todayKey]: menu })} />);
+
+  fireEvent.press(screen.getByRole('button', { name: 'Xem công thức ' + mealName }));
+
+  expect(screen.queryByText(/Nguyên liệu là bản nháp/)).toBeNull();
 });
 
 test('shows the saved hospital diet code as a read-only profile reference', async () => {
@@ -323,7 +358,7 @@ test('replaces cached week plans created by an older meal-planner algorithm vers
 
   await waitFor(() => expect(api.createMyMealPlanWeek).toHaveBeenCalledTimes(1));
   expect(api.createMyMealPlanWeek.mock.calls[0][0].weekStart).toBe(currentWeekDates[0]);
-  expect(api.createMyMealPlanWeek.mock.calls[0][1]).toContain('meal-planner-milp-v11');
+  expect(api.createMyMealPlanWeek.mock.calls[0][1]).toContain('meal-planner-milp-v12');
 });
 
 test('prepares a week as soon as it becomes visible 24 days in advance', async () => {

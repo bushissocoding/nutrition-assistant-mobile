@@ -344,6 +344,47 @@ test('meal planning generates three core meals with optional snacks from estimat
   assert.ok(avoidedPlan.plan.every(meal => !/bò|tôm|ốp la|trứng|nấm/i.test(meal.name)));
 });
 
+test('generated daily meals avoid one slot dominating the menu energy estimate', async () => {
+  const snapshot = loadDatabaseBrowser().createMealPlanningContext();
+  const foodById = new Map(snapshot.foods.map(food => [food.id, food]));
+  let recentMealSignatures = [];
+  for (let dayIndex = 0; dayIndex < 7; dayIndex += 1) {
+    const result = await createSourcedMealPlan({
+      foods: [], catalog: snapshot.catalog, snapshotPlanner: snapshot, profile,
+      input: {
+        contractVersion: 1,
+        includeSnack: true,
+        specialDiets: ['dairy_free'],
+        avoidedIngredients: ['fish'],
+        recentMealSignatures,
+      },
+    });
+
+    assert.equal(result.status, 'feasible', `week day ${dayIndex + 1} should have a feasible plan`);
+    const referenceEnergy = result.goals.energyKcal.min;
+    for (const meal of result.plan) {
+      const energy = meal.nutrients.energyKcal;
+      if (['Bữa sáng', 'Bữa trưa', 'Bữa tối'].includes(meal.slot)) {
+        assert.ok(energy >= referenceEnergy * 0.15, `day ${dayIndex + 1} ${meal.slot} should be a full meal (${energy} kcal)`);
+        assert.ok(energy <= referenceEnergy * 0.45, `day ${dayIndex + 1} ${meal.slot} should not dominate the day (${energy} kcal)`);
+      } else {
+        assert.ok(energy <= referenceEnergy * 0.2, `day ${dayIndex + 1} snack should remain smaller than a main meal (${energy} kcal)`);
+      }
+      const mealFoods = meal.portions.map(portion => foodById.get(portion.foodId));
+      if (['Bữa sáng', 'Bữa trưa', 'Bữa tối'].includes(meal.slot)
+        && !mealFoods.some(food => food.mealRoles?.completeMeal === true)) {
+        const stapleGrams = meal.portions.reduce((total, portion) =>
+          total + (foodById.get(portion.foodId)?.mealRoles?.staple ? portion.grams : 0), 0);
+        assert.ok(stapleGrams >= 80, `day ${dayIndex + 1} ${meal.slot} should have a substantial staple portion (${stapleGrams} g)`);
+      }
+    }
+    const noodleMeals = result.plan.filter(meal => ['Bữa sáng', 'Bữa trưa', 'Bữa tối'].includes(meal.slot)
+      && meal.portions.some(portion => foodById.get(portion.foodId)?.mealRoles?.noodleBased));
+    assert.ok(noodleMeals.length <= 2, `day ${dayIndex + 1} should not serve noodles for every main meal`);
+    recentMealSignatures.push(...result.plan.map(meal => ({ slot: meal.slot, foodIds: meal.portions.map(portion => portion.foodId) })));
+  }
+});
+
 test('recent composite meals block each dish individually during the two-day cooldown', async () => {
   const snapshotPlanner = createSyntheticPricedSnapshotPlanner();
   const recentlyServedIds = snapshotPlanner.foods.slice(0, 2).map(food => food.id);

@@ -176,6 +176,8 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
     throw error;
   }
 
+  const mealEnergyDistribution = snapshotPlanner?.foods?.some(food => isEstimatedBasis(food.nutrition?.basis)) === true;
+
   if (snapshotPlanner) {
     const availableIds = new Set(snapshotPlanner.foods.map(food => food.id));
     request.recentMealSignatures = request.recentMealSignatures.filter(signature => signature.foodIds.every(id => availableIds.has(id)));
@@ -187,7 +189,7 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
       foods: snapshotPlanner.foods,
       catalog: snapshotPlanner.catalog,
       request,
-    });
+    }, { mealEnergyDistribution });
     if (!retainedMealsAvailable && requestedFixedMeals.length && result.status === 'feasible') result.metadata.replacementMode = 'full-day-fallback';
     if (result.status === 'feasible' && typeof snapshotPlanner.enrichMeal === 'function') {
       result.plan = result.plan.map(meal => snapshotPlanner.enrichMeal(meal));

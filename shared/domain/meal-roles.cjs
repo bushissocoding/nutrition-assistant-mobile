@@ -43,6 +43,7 @@ const VEGETABLE_TERMS = Object.freeze([
 const SOUP_TERMS = Object.freeze([
   'canh', 'súp', 'soup', 'phở', 'bún nước', 'miến nước', 'hủ tiếu nước', 'cháo', 'lẩu', 'nước dùng', 'broth',
 ]);
+const NOODLE_MEAL_TERMS = Object.freeze(['bún', 'phở', 'miến', 'mì', 'mỳ', 'hủ tiếu', 'bánh canh', 'bánh đa']);
 const DESSERT_TERMS = Object.freeze([
   'chè', 'kem', 'tào phớ', 'sữa chua', 'bánh ngọt', 'bánh bông lan', 'bánh chocopie', 'bánh ngũ cốc cao năng lượng',
   'bánh rán đường', 'bánh trôi', 'bánh chay', 'bánh chuối', 'kẹo', 'hoa quả dầm',
@@ -67,22 +68,24 @@ function allowedMealSlots(name, roles) {
   if (roles.snack) return ['Bữa phụ'];
   if (/^com suat van phong( |$)/.test(normalizedName)) return ['Bữa trưa'];
   if (/^com nam( |$)/.test(normalizedName)) return ['Bữa trưa'];
+  if (/^com rang( |$)/.test(normalizedName)) return ['Bữa trưa', 'Bữa tối'];
   if (/^xoi( |$)/.test(normalizedName)) return ['Bữa sáng', 'Bữa trưa'];
   if (!roles.completeMeal && /\b(kho|rim|om)\b/.test(normalizedName)) return ['Bữa trưa', 'Bữa tối'];
   return ['Bữa sáng', 'Bữa trưa', 'Bữa tối', 'Bữa phụ'];
 }
 
 function classifyMealPolicy(food = {}) {
-  const fixed = isFixedServingDish(food.name);
   const roles = food.mealRoles || classifyRecipeRoles({
     name: food.name,
     ingredients: food.recipeIngredients || [],
   });
   const basis = food.nutrition?.basis;
-  // A per-100-g normalization basis is not an original prepared serving.
-  const fixedGrams = fixed && basis?.unit === 'g'
+  const hasPreparedServingBasis = basis?.unit === 'g'
     && ['estimated-prepared-mass', 'cooked-yield', 'measured-edible-portion'].includes(basis.kind)
-    && Number.isSafeInteger(basis.amount) && basis.amount >= 20 && basis.amount <= MAX_FIXED_SERVING_GRAMS
+    && Number.isSafeInteger(basis.amount) && basis.amount >= 20 && basis.amount <= MAX_FIXED_SERVING_GRAMS;
+  const fixed = isFixedServingDish(food.name) || (roles.dessert && hasPreparedServingBasis);
+  // A per-100-g normalization basis is not an original prepared serving.
+  const fixedGrams = fixed && hasPreparedServingBasis
     ? basis.amount : null;
   const maxGrams = fixedGrams ?? (roles.snack || roles.dessert ? 150
     : roles.staple ? 500
@@ -122,6 +125,7 @@ function classifyRecipeRoles(recipe = {}) {
   const vegetable = includesAny(text, VEGETABLE_TERMS) && fruitLabel !== 'mang cut';
   const soup = includesAny(name, SOUP_TERMS)
     || ingredients.some(item => /(?:nước dùng|nước canh|broth|stock)/iu.test(String(item?.name || '')));
+  const noodleBased = includesAny(name, NOODLE_MEAL_TERMS);
   const dessert = includesAny(name, DESSERT_TERMS);
   const fixedServingDish = isFixedServingDish(recipe.name);
   const plainStarch = /^(com nam|xoi trang mieng bat)( |$)/.test(name);
@@ -135,11 +139,12 @@ function classifyRecipeRoles(recipe = {}) {
     ...(protein ? ['protein'] : []),
     ...(vegetable ? ['vegetable'] : []),
     ...(soup ? ['soup'] : []),
+    ...(noodleBased ? ['noodle_based'] : []),
     ...(completeMeal ? ['complete_meal'] : []),
     ...(dessert ? ['dessert'] : []),
     ...(snack ? ['snack'] : []),
   ];
-  return { staple, protein, vegetable, soup, completeMeal, dessert, snack, roles };
+  return { staple, protein, vegetable, soup, noodleBased, completeMeal, dessert, snack, roles };
 }
 
 module.exports = { classifyRecipeRoles, classifyMealPolicy, MAX_FIXED_SERVING_GRAMS };

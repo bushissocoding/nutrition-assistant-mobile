@@ -47,6 +47,28 @@ test('routes chè to an optional snack role and does not treat it as a main meal
   assert.equal(result.completeMeal, false);
 });
 
+test('keeps prepared dessert portions at the source serving basis instead of scaling them', () => {
+  const policy = classifyMealPolicy({
+    name: 'Chè thưng',
+    nutrition: {
+      basis: {
+        status: 'estimated',
+        amount: 69,
+        unit: 'g',
+        kind: 'estimated-prepared-mass',
+        method: 'recipe-ingredient-mass-with-class-specific-water-v1',
+        confidence: 'low',
+        environmentScope: 'development-and-test-only',
+      },
+    },
+  });
+
+  assert.equal(policy.portionMode, 'fixed');
+  assert.equal(policy.fixedGrams, 69);
+  assert.equal(policy.minGrams, 69);
+  assert.equal(policy.maxGrams, 69);
+});
+
 test('does not mistake “thập cẩm” for the fruit “cam” or a snack', () => {
   const result = classifyRecipeRoles({
     name: 'Cơm rang thập cẩm',
@@ -146,4 +168,8 @@ test('keeps plain sticky rice and rice balls out of standalone evening meals', (
   const stickyRice = classifyMealPolicy({ name: 'Xôi sắn' });
   assert.equal(classifyRecipeRoles({ name: 'Xôi sắn' }).completeMeal, true);
   assert.deepEqual(stickyRice.allowedSlots, ['Bữa sáng', 'Bữa trưa']);
+  assert.equal(classifyRecipeRoles({ name: 'Bún bò Nam Bộ' }).noodleBased, true);
+  assert.equal(classifyRecipeRoles({ name: 'Bánh đa trộn' }).noodleBased, true);
+  assert.equal(classifyRecipeRoles({ name: 'Cơm hến' }).noodleBased, false);
+  assert.deepEqual(classifyMealPolicy({ name: 'Cơm rang thập cẩm' }).allowedSlots, ['Bữa trưa', 'Bữa tối']);
 });

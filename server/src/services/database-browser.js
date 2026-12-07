@@ -791,7 +791,11 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
           },
         };
       });
-      return { ...portion, recipeIngredients };
+      return {
+        ...portion,
+        recipeIngredients,
+        recipeIngredientReviewStatus: recipe?.ingredientReviewStatus || 'unverified',
+      };
     });
     const selectedFoods = portions.map(portion => {
       const recordId = String(portion.foodId || '').startsWith('vietnam-nin:')

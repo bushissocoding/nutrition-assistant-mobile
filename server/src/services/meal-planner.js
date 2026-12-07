@@ -20,6 +20,7 @@ const MIN_PORTION_GRAMS = 20;
 const MAX_PORTION_GRAMS = 500;
 const MAX_PORTIONS_PER_MEAL = 5;
 const MAX_PORTIONS_PER_DAY = 12;
+const MIN_COMBO_STAPLE_GRAMS = 80;
 const NUTRIENTS = {
   energyKcal: { unit: 'kcal', maximum: 100000 },
   proteinG: { unit: 'g', maximum: 10000 },
@@ -37,12 +38,16 @@ const DEFAULT_TARGETS = {
   fiberG: { min: 25, max: 35 },
   sodiumMg: { min: 0, max: 2000 }
 };
+const CORE_MEAL_MIN_ENERGY_SHARE = 0.15;
+const CORE_MEAL_MAX_ENERGY_SHARE = 0.45;
+const SNACK_MAX_ENERGY_SHARE = 0.2;
 const DISCLAIMER = 'Ước tính minh họa từ dữ liệu mẫu có ghi nguồn; không chẩn đoán, điều trị hoặc thay thế chỉ định của chuyên gia y tế.';
 const LIMITATIONS = [
   'Đây là gợi ý prototype, không phải thực đơn điều trị hay tư vấn dinh dưỡng cá nhân.',
   'Giá ngân sách là midpoint của khoảng ước tính độ tin cậy thấp theo từng thực phẩm, chỉ bật trong prototype phát triển/kiểm thử; không phải báo giá cửa hàng.',
   'Danh sách dị ứng chỉ phản ánh nhãn trong catalog và không bảo đảm loại trừ nhiễm chéo.',
-  'Nguồn một số giá trị dinh dưỡng đối chiếu chưa giữ được mã bản ghi và phiên bản phát hành; xem provenance của từng thành phần.'
+  'Nguồn một số giá trị dinh dưỡng đối chiếu chưa giữ được mã bản ghi và phiên bản phát hành; xem provenance của từng thành phần.',
+  'Phân bổ năng lượng theo bữa dùng giới hạn sàng lọc chung của prototype, không phải mục tiêu cá nhân; món có khẩu phần cố định vượt giới hạn sẽ không được chọn thay vì bị chia nhỏ.'
 ];
 const ALLOWED_REQUEST_FIELDS = new Set([
   'contractVersion', 'budgetVnd', 'allergies', 'excludedFoodIds', 'recentMealSignatures', 'recentDaySignatures', 'fixedMeals', 'preferences', 'dietaryVariety', 'includeSnack', 'specialDiets', 'avoidedIngredients', 'targets', 'hardLimits'
@@ -505,6 +510,18 @@ function addConstraint(lines, name, terms, operator, bound) {
   lines.push(` ${name}: ${lpExpression(terms)} ${operator} ${lpNumber(bound)}`);
 }
 
+function mealEnergyBounds(slot, request) {
+  if (request.mealEnergyDistribution !== true || request.hardLimits?.energyKcal) return {};
+  const dailyReferenceMinimum = request.targets.energyKcal?.min ?? DEFAULT_TARGETS.energyKcal.min;
+  if (CORE_MEAL_SLOTS.includes(slot)) {
+    return {
+      min: dailyReferenceMinimum * CORE_MEAL_MIN_ENERGY_SHARE,
+      max: dailyReferenceMinimum * CORE_MEAL_MAX_ENERGY_SHARE,
+    };
+  }
+  return { max: dailyReferenceMinimum * SNACK_MAX_ENERGY_SHARE };
+}
+
 function canonicalDishName(food) {
   return normalizeLabel(food?.name) || normalizeLabel(food?.id);
 }
@@ -571,6 +588,13 @@ function buildMilp({ foods, request, goals, prices, includeHardLimits = true, in
   for (let mealIndex = 0; mealIndex < MEAL_SLOTS.length; mealIndex += 1) {
     const selected = foods.map((_food, foodIndex) => ({ name: `y_${foodIndex}_${mealIndex}`, coefficient: 1 }));
     const slot = MEAL_SLOTS[mealIndex];
+    const energyBounds = mealEnergyBounds(slot, request);
+    const energyTerms = foods.map((food, foodIndex) => ({
+      name: `g_${foodIndex}_${mealIndex}`,
+      coefficient: food.per100g.energyKcal / 100,
+    }));
+    if (energyBounds.min !== undefined) addConstraint(constraints, `meal_energy_min_${mealIndex}`, energyTerms, '>=', energyBounds.min);
+    if (energyBounds.max !== undefined) addConstraint(constraints, `meal_energy_max_${mealIndex}`, energyTerms, '<=', energyBounds.max);
     if (CORE_MEAL_SLOTS.includes(slot)) {
       addConstraint(constraints, `meal_min_${mealIndex}`, selected, '>=', 1);
       addConstraint(constraints, `meal_max_${mealIndex}`, selected, '<=', MAX_PORTIONS_PER_MEAL);
@@ -602,6 +626,10 @@ function buildMilp({ foods, request, goals, prices, includeHardLimits = true, in
           { name: comboMode, coefficient: -650 }], '<=', 0);
       addConstraint(constraints, `meal_combo_staple_${mealIndex}`,
         [...roleSelection('staple'), { name: comboMode, coefficient: -1 }], '>=', 0);
+      addConstraint(constraints, `meal_combo_staple_portion_${mealIndex}`,
+        [...foods.flatMap((food, foodIndex) => food.mealRoles?.staple === true ? [{
+          name: `g_${foodIndex}_${mealIndex}`, coefficient: 1,
+        }] : []), { name: comboMode, coefficient: -MIN_COMBO_STAPLE_GRAMS }], '>=', 0);
       addConstraint(constraints, `meal_combo_protein_${mealIndex}`,
         [...roleSelection('protein'), { name: comboMode, coefficient: -1 }], '>=', 0);
       const accompanimentTerms = foods.map((food, foodIndex) => ({
@@ -666,6 +694,10 @@ function buildMilp({ foods, request, goals, prices, includeHardLimits = true, in
     if (dishSelections.length) addConstraint(constraints, `recent_day_${dayIndex}`, terms, '<=', dishSelections.length - 1);
   });
   addConstraint(constraints, 'day_max_portions', portionSelectionVariables.map(name => ({ name, coefficient: 1 })), '<=', MAX_PORTIONS_PER_DAY);
+  const noodleMealSelections = foods.flatMap((food, foodIndex) => food.mealRoles?.noodleBased === true
+    ? CORE_MEAL_SLOTS.map(slot => ({ name: `y_${foodIndex}_${MEAL_SLOTS.indexOf(slot)}`, coefficient: 1 }))
+    : []);
+  addConstraint(constraints, 'day_max_noodle_based_meals', noodleMealSelections, '<=', 2);
 
   for (const nutrient of NUTRIENT_KEYS) {
     const nutrientTerms = foods.flatMap((food, foodIndex) => MEAL_SLOTS.map((_slot, mealIndex) => ({
@@ -860,7 +892,7 @@ function buildBaseResult(request, catalog, blockedFoodIds) {
   };
 }
 
-async function generatePlan(input, { solve = solveMilp } = {}) {
+async function generatePlan(input, { solve = solveMilp, mealEnergyDistribution = false } = {}) {
   const foods = Array.isArray(input?.foods) ? input.foods.map(food => ({
     ...food,
     mealRoles: food.mealRoles || classifyRecipeRoles(food),
@@ -870,6 +902,7 @@ async function generatePlan(input, { solve = solveMilp } = {}) {
     [...ALLOWED_REQUEST_FIELDS].filter(field => Object.hasOwn(input || {}, field)).map(field => [field, input[field]])
   );
   const request = validateMealPlanRequest(rawRequest, { foods });
+  request.mealEnergyDistribution = mealEnergyDistribution === true;
   const catalog = input?.catalog;
   const sources = Array.isArray(catalog?.sources) ? catalog.sources : [];
   const foodById = new Map((foods || []).filter(food => typeof food?.id === 'string').map(food => [food.id, food]));
@@ -1139,6 +1172,8 @@ function selectionMeetsConstraints(selection, foods, request, prices) {
         if (items.length !== 1) return false;
       } else if (items.length < 2 || !roles.some(role => role.staple) || !roles.some(role => role.protein)
         || !roles.some(role => role.vegetable || role.soup)) return false;
+      if (!roles.some(role => role.completeMeal)
+        && items.reduce((total, item) => total + (foodById.get(item.foodId)?.mealRoles?.staple ? item.grams : 0), 0) < MIN_COMBO_STAPLE_GRAMS) return false;
       if (roles.some(role => role.snack && !role.completeMeal)) return false;
     }
     for (const item of items) {
@@ -1179,18 +1214,24 @@ function selectionMeetsConstraints(selection, foods, request, prices) {
 
   const totals = emptyTotals();
   let totalCost = 0;
+  let noodleBasedMealCount = 0;
   for (const [mealIndex, items] of selection.entries()) {
+    let mealEnergy = 0;
+    let mealHasNoodles = false;
     for (const item of items) {
       const food = foodById.get(item.foodId);
       if (!food || !Number.isSafeInteger(item.grams) || item.grams < food.mealPolicy.minGrams) return false;
       const policy = food.mealPolicy;
       if (!policy.allowedSlots.includes(MEAL_SLOTS[mealIndex])) return false;
+      if (CORE_MEAL_SLOTS.includes(MEAL_SLOTS[mealIndex]) && food.mealRoles?.noodleBased === true) mealHasNoodles = true;
       if (policy.portionMode === 'fixed' ? item.grams !== policy.fixedGrams : item.grams > policy.maxGrams) return false;
       if (SNACK_MEAL_SLOTS.includes(MEAL_SLOTS[mealIndex]) && food.mealRoles?.snack !== true) return false;
       for (const nutrient of NUTRIENT_KEYS) {
         const value = food.per100g?.[nutrient];
         if (!Number.isFinite(value)) return false;
-        totals[nutrient] += value * item.grams / 100;
+        const amount = value * item.grams / 100;
+        totals[nutrient] += amount;
+        if (nutrient === 'energyKcal') mealEnergy += amount;
       }
       if (request.budgetVnd !== undefined) {
         const price = prices.get(item.foodId)?.value;
@@ -1198,8 +1239,13 @@ function selectionMeetsConstraints(selection, foods, request, prices) {
         totalCost += price * item.grams / 100;
       }
     }
+    const bounds = mealEnergyBounds(MEAL_SLOTS[mealIndex], request);
+    if (bounds.min !== undefined && mealEnergy < bounds.min) return false;
+    if (bounds.max !== undefined && mealEnergy > bounds.max) return false;
+    if (mealHasNoodles) noodleBasedMealCount += 1;
   }
 
+  if (noodleBasedMealCount > 2) return false;
   if (!compareLimits(finishTotals(totals), request.hardLimits)) return false;
   if (request.budgetVnd !== undefined && totalCost > request.budgetVnd) return false;
   return true;
