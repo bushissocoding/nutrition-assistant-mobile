@@ -186,6 +186,9 @@ function MealCard({ meal, onPress, editing, items, selectedForDeletion, onToggle
   const totalGrams = portions.reduce((total, portion) => total + (Number.isFinite(portion.grams) ? portion.grams : 0), 0);
   const fixedServing = portions.some(portion => portion.portionMode === 'fixed');
   const estimatedFixedServing = fixedServing && portions.some(portion => portion.provenance?.reviewStatus === 'demo-estimate');
+  const cookingTime = Number.isFinite(meal.preparationTimeMinutes) && meal.preparationTimeMinutes > 0
+    ? `${meal.preparationTimeEstimate?.status === 'estimated' || meal.cookingInstructionBasis === 'generated-reference' ? '~' : ''}${meal.preparationTimeMinutes}`
+    : null;
   const massLabel = !fixedServing ? 'Tổng khối lượng'
     : estimatedFixedServing
       ? portions.length === 1 ? 'Khẩu phần mẫu ước tính' : 'Có món giữ khẩu phần mẫu ước tính'
@@ -207,7 +210,7 @@ function MealCard({ meal, onPress, editing, items, selectedForDeletion, onToggle
           <Text style={styles.mealName}>{meal.name}</Text>
           <View style={styles.mealFacts}>
             <Text style={styles.mealFact}>Năng lượng <Text style={styles.mealFactValue}>{Math.round(meal.nutrients?.energyKcal) || '—'} kcal</Text></Text>
-            <Text style={styles.mealFact}>Thời gian <Text style={styles.mealFactValue}>{meal.preparationTimeMinutes || meal.cookTimeMinutes || '—'} phút</Text></Text>
+            {cookingTime && <Text style={styles.mealFact}>Thời gian <Text style={styles.mealFactValue}>{cookingTime} phút</Text></Text>}
             {totalGrams > 0 && <Text style={styles.mealFact}>{massLabel} <Text style={styles.mealFactValue}>{Math.round(totalGrams)} g</Text></Text>}
           </View>
           {!!refPrice && <Text style={styles.mealFact}>{refPrice}</Text>}
@@ -347,21 +350,26 @@ function RecipeView({ meal, onBack, isSample }) {
   const ingredients = portions.flatMap(portion => Array.isArray(portion.recipeIngredients)
     ? portion.recipeIngredients
     : [portion]);
-  const ingredientDraftReferences = [...new Set(ingredients
-    .map(ingredient => ingredient.source?.recordId)
-    .filter(reference => typeof reference === 'string' && reference.trim()))];
   const hasRecipeIngredients = portions.some(portion => Array.isArray(portion.recipeIngredients) && portion.recipeIngredients.length > 0);
   const instructions = Array.isArray(meal.instructions) ? meal.instructions : [];
   const ingredientsReviewed = portions.every(portion => portion.recipeIngredientReviewStatus === 'verified');
-  const time = meal.preparationTimeMinutes || meal.cookTimeMinutes || '—';
+  const instructionsAreReference = meal.cookingInstructionBasis === 'generated-reference';
+  const preparedServing = meal.cookingInstructionBasis === 'prepared-serving'
+    || (portions.length > 0 && portions.every(portion => portion.portionMode === 'fixed'));
+  const rawTime = Number.isFinite(meal.preparationTimeMinutes) ? meal.preparationTimeMinutes : meal.cookTimeMinutes;
+  const estimatedTime = meal.preparationTimeEstimate?.status === 'estimated' || instructionsAreReference;
+  const time = Number.isFinite(rawTime) && rawTime > 0 ? `${estimatedTime ? '~' : ''}${rawTime}` : null;
   const energy = meal.nutrients?.energyKcal ?? '—';
   const refPrice = referencePriceText(meal.referencePriceSummary);
   const instructionsVerified = isSample || meal.cookingInstructionsVerified === true;
-  const description = instructionsVerified && instructions.length
+  const canShowInstructions = instructions.length > 0 && (instructionsVerified || instructionsAreReference);
+  const description = canShowInstructions
     ? instructions
-    : [instructionsVerified
+    : [preparedServing
+      ? 'Món này thường đã được chế biến sẵn. Dùng theo khẩu phần gốc đã ghi; không chia nhỏ.'
+      : instructionsVerified
       ? (meal.explanation || 'Chưa có hướng dẫn nấu cho món ăn này.')
-      : 'Hướng dẫn nấu chưa được xác minh. Nguyên liệu và khối lượng là dữ liệu ước tính; hãy kiểm tra trước khi nấu.'];
+      : 'Chưa có bước nấu đã được xác minh; dữ liệu nguyên liệu hiện chưa đủ để đưa ra cách làm đáng tin cậy.'];
 
   return (
     <ScrollView style={styles.recipeScreen} contentContainerStyle={styles.recipeContent}>
@@ -374,21 +382,16 @@ function RecipeView({ meal, onBack, isSample }) {
         <AppIcon name={mealIllustration(meal)} size={78} color={colors.primary} />
       </View>
       <View style={styles.recipeFacts}>
-        <View style={styles.recipeFact}><AppIcon name="clock" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Thời gian {time} phút</Text></View>
+        {time && <View style={styles.recipeFact}><AppIcon name="clock" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Thời gian {time} phút</Text></View>}
         <View style={styles.recipeFact}><AppIcon name="zap" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Năng lượng {Math.round(energy) || '—'} kcal</Text></View>
         <View style={styles.recipeFact}><AppIcon name="user-round" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>1 phần</Text></View>
       </View>
       {!!refPrice && !isSample && <Text style={styles.recipeDisclaimer}>{refPrice}</Text>}
       <Text accessibilityRole="header" style={styles.recipeSectionTitle}>Nguyên liệu</Text>
       {!isSample && hasRecipeIngredients && !ingredientsReviewed && (
-        <View>
-          <Text style={styles.recipeDisclaimer}>
-            Nguyên liệu là bản nháp chưa xác minh; khối lượng có thể là ước tính và bản nháp có thể thiếu gia vị, nước dùng hoặc thành phần theo quán. Hãy đối chiếu với nguồn/cửa hàng; danh sách này không xác nhận món phù hợp với thành phần bạn cần tránh.
-          </Text>
-          <Text style={styles.recipeDisclaimer}>
-            Mã bản nháp: {ingredientDraftReferences.length ? ingredientDraftReferences.join(', ') : 'chưa có mã bản ghi'}.
-          </Text>
-        </View>
+        <Text style={styles.recipeDisclaimer}>
+          Nguyên liệu chưa được xác minh và có thể thiếu gia vị hoặc thành phần theo quán. Hãy kiểm tra nhãn/cửa hàng nếu cần tránh một thành phần.
+        </Text>
       )}
       {ingredients.length ? (
         <View style={styles.recipeIngredients}>
@@ -407,11 +410,12 @@ function RecipeView({ meal, onBack, isSample }) {
       ) : (
         <Text style={styles.recipeEmptyIngredients}>Chưa có dữ liệu nguyên liệu cho món này.</Text>
       )}
-      <Text accessibilityRole="header" style={styles.recipeSectionTitle}>Hướng dẫn nấu</Text>
+      {instructionsAreReference && <Text style={styles.recipeDisclaimer}>Các bước dưới đây chỉ là gợi ý tham khảo từ nguyên liệu có trong dữ liệu; chưa được xác minh hoặc thử nghiệm.</Text>}
+      <Text accessibilityRole="header" style={styles.recipeSectionTitle}>{preparedServing ? 'Cách dùng khẩu phần' : instructionsAreReference ? 'Cách làm tham khảo' : 'Hướng dẫn nấu'}</Text>
       <View style={styles.recipeDescription}>
         {description.map((line, index) => (
           <Text key={'recipe-description-' + index} style={styles.recipeDescriptionText}>
-            {instructionsVerified && instructions.length ? (index + 1) + '. ' : ''}{line}
+            {canShowInstructions ? (index + 1) + '. ' : ''}{line}
           </Text>
         ))}
       </View>

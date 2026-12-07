@@ -257,7 +257,7 @@ test('explains that fish preference is separate from shellfish preferences', asy
   expect(screen.getByText(/không xác nhận an toàn dị ứng/)).toBeTruthy();
 });
 
-test('does not show unverified generated cooking text as instructions', async () => {
+test('hides unverified cooking text and internal record IDs from recipe details', async () => {
   const todayKey = toDateKey(new Date());
   const menu = savedPlanForDate(todayKey);
   menu.plan = [{ ...menu.plan[0], name: 'Ngô chiên', cookingInstructionsVerified: false,
@@ -270,10 +270,57 @@ test('does not show unverified generated cooking text as instructions', async ()
   fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Ngô chiên' }));
   expect(screen.getByRole('header', { name: 'Chi tiết món ăn' })).toBeTruthy();
   expect(screen.queryByText(/cho sầu riêng vào chảo/)).toBeNull();
-  expect(screen.getByText(/Hướng dẫn nấu chưa được xác minh/)).toBeTruthy();
-  expect(screen.getByText(/Nguyên liệu là bản nháp chưa xác minh/)).toBeTruthy();
-  expect(screen.getByText('Mã bản nháp: recipe-demo-1.')).toBeTruthy();
+  expect(screen.getByText(/Chưa có bước nấu đã được xác minh/)).toBeTruthy();
+  expect(screen.getByText(/Nguyên liệu chưa được xác minh và có thể thiếu/)).toBeTruthy();
+  expect(screen.queryByText(/recipe-demo-1/)).toBeNull();
   expect(screen.getByText('dưới 1 g')).toBeTruthy();
+});
+
+test('labels generated cooking steps and time as estimates', () => {
+  const todayKey = toDateKey(new Date());
+  const menu = savedPlanForDate(todayKey);
+  menu.plan = [{
+    ...menu.plan[0],
+    name: 'Rau cải chíp xào nấm',
+    cookingInstructionsVerified: false,
+    cookingInstructionBasis: 'generated-reference',
+    preparationTimeMinutes: 20,
+    preparationTimeEstimate: { status: 'estimated', confidence: 'low' },
+    instructions: ['Gợi ý tham khảo: Rau cải chíp xào nấm: sơ chế rau và nấm rồi xào chín.'],
+    portions: [{
+      foodId: 'bok-choy-mushroom', food: 'Rau cải chíp xào nấm', grams: 150, portionMode: 'scalable',
+      recipeIngredientReviewStatus: 'unverified',
+      recipeIngredients: [{ foodId: 'bok-choy', name: 'Cải chíp', amount: 100, unit: 'g' }, { foodId: 'mushroom', name: 'Nấm', amount: 50, unit: 'g' }],
+    }],
+  }];
+  const screen = render(<MealPlanScreen profile={profile} weeklyMenus={savedWeekMenus('current', { [todayKey]: menu })} />);
+
+  expect(screen.getByText('Thời gian ~20 phút')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Rau cải chíp xào nấm' }));
+  expect(screen.getByRole('header', { name: 'Cách làm tham khảo' })).toBeTruthy();
+  expect(screen.getByText(/chưa được xác minh hoặc thử nghiệm/)).toBeTruthy();
+  expect(screen.getByText(/Gợi ý tham khảo: Rau cải chíp xào nấm/)).toBeTruthy();
+});
+
+test('shows fixed prepared meals as ready to serve without an invented cooking time', () => {
+  const todayKey = toDateKey(new Date());
+  const menu = savedPlanForDate(todayKey);
+  menu.plan = [{
+    ...menu.plan[0],
+    name: 'Cơm sườn',
+    cookingInstructionsVerified: false,
+    cookingInstructionBasis: 'prepared-serving',
+    preparationTimeMinutes: null,
+    instructions: [],
+    portions: [{ foodId: 'pork-rice', food: 'Cơm sườn', grams: 415, portionMode: 'fixed' }],
+  }];
+  const screen = render(<MealPlanScreen profile={profile} weeklyMenus={savedWeekMenus('current', { [todayKey]: menu })} />);
+
+  expect(screen.queryByText(/Thời gian/)).toBeNull();
+  expect(screen.getByText('Khẩu phần gốc 415 g')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Cơm sườn' }));
+  expect(screen.getByRole('header', { name: 'Cách dùng khẩu phần' })).toBeTruthy();
+  expect(screen.getByText(/Dùng theo khẩu phần gốc đã ghi; không chia nhỏ/)).toBeTruthy();
 });
 
 test('does not call a food without recipe ingredients a draft recipe', () => {

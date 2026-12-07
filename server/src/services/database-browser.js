@@ -12,6 +12,7 @@ const {
 } = require('./nutrition-basis');
 const { validateNutritionEvidenceDataset } = require('./nutrition-evidence');
 const { estimateRecipeMass, liquidDensityEstimate } = require('./recipe-mass-estimator');
+const { generateRecipeCookingDraft } = require('./recipe-cooking-generator');
 const { classifyRecipeRoles } = require('../../../shared/domain/meal-roles.cjs');
 
 const DEFAULT_DATA_DIRECTORY = path.resolve(__dirname, '../../..', 'database/data');
@@ -802,7 +803,8 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       const recordId = String(portion.foodId || '').startsWith('vietnam-nin:')
         ? String(portion.foodId).slice('vietnam-nin:'.length)
         : '';
-      return recordId ? nutritionBySourceRecordId.get(recordId) : null;
+      const food = recordId ? nutritionBySourceRecordId.get(recordId) : null;
+      return food ? { food, portion } : null;
     }).filter(Boolean);
     let low = 0;
     let midpoint = 0;
@@ -832,19 +834,42 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       estimateType: 'category-range-midpoint',
       note: 'Giá tham khảo prototype lấy trung bình hai đầu khoảng giá theo nhóm, làm tròn đến 500 VND/100 g rồi dùng để tính; không phải báo giá cửa hàng.',
     } : null;
-    const cookingMinutes = selectedFoods.map(food => food.recipeDraft?.cookingTimeMinutes).filter(Number.isFinite);
+    const cookingMinutes = selectedFoods.map(({ food, portion }) => {
+      if (portion.portionMode === 'fixed') return null;
+      const ingredients = food.recipeDraft?.ingredients || [];
+      if (!ingredients.length) return null;
+      return generateRecipeCookingDraft({ name: food.name, ingredients }).cookingTimeMinutes;
+    }).filter(Number.isFinite);
     const cookingInstructionsVerified = selectedFoods.length > 0
-      && selectedFoods.every(food => food.recipeDraft?.cookingMethodReviewed === true);
-    const instructions = cookingInstructionsVerified ? selectedFoods.map(food => {
+      && selectedFoods.every(({ food }) => food.recipeDraft?.cookingMethodReviewed === true);
+    const allServingsPrepared = selectedFoods.length > 0
+      && selectedFoods.every(({ portion }) => portion.portionMode === 'fixed');
+    const instructions = selectedFoods.map(({ food, portion }) => {
+      if (portion.portionMode === 'fixed') return null;
+      const ingredients = food.recipeDraft?.ingredients || [];
+      if (!ingredients.length) return null;
+      const generated = generateRecipeCookingDraft({ name: food.name, ingredients });
+      if (!cookingInstructionsVerified) return `Gợi ý tham khảo: ${food.name}: ${generated.cookingMethod}`;
       const method = food.recipeDraft?.cookingMethod;
       return typeof method === 'string' && method.trim() ? `${food.name}: ${method.trim()}` : null;
-    }).filter(Boolean) : [];
+    }).filter(Boolean);
+    const cookingInstructionBasis = cookingInstructionsVerified ? 'source-reviewed'
+      : allServingsPrepared ? 'prepared-serving'
+        : 'generated-reference';
     return {
       ...meal,
       portions: enrichedPortions,
       instructions,
       cookingInstructionsVerified,
-      preparationTimeMinutes: cookingMinutes.length ? Math.max(...cookingMinutes) : 15,
+      cookingInstructionBasis,
+      preparationTimeMinutes: allServingsPrepared ? null : cookingMinutes.length ? Math.max(...cookingMinutes) : null,
+      ...(!cookingInstructionsVerified && !allServingsPrepared ? {
+        preparationTimeEstimate: {
+          status: 'estimated',
+          confidence: 'low',
+          note: 'Thời gian chỉ là ước tính minh họa theo kiểu nấu và số nguyên liệu.',
+        },
+      } : {}),
       ...(referencePriceSummary ? { referencePriceSummary } : {}),
     };
   }

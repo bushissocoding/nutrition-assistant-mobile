@@ -47,7 +47,7 @@ test('planner classifies the source dish name rather than generic draft categori
   assert.equal(find('Trạch tẩm bột chiên').mealRoles.protein, true);
 });
 
-test('planner hides draft cooking methods unless the recipe has been reviewed', () => {
+test('planner provides ingredient-specific reference steps without marking draft methods as verified', () => {
   const context = loadDatabaseBrowser().createMealPlanningContext();
   const corn = context.foods.find(food => food.name === 'Ngô chiên');
   assert.ok(corn);
@@ -56,7 +56,24 @@ test('planner hides draft cooking methods unless the recipe has been reviewed', 
     portions: [{ foodId: corn.id, food: corn.name, grams: 100 }],
   });
   assert.equal(enriched.cookingInstructionsVerified, false);
+  assert.equal(enriched.cookingInstructionBasis, 'generated-reference');
+  assert.equal(enriched.preparationTimeEstimate.status, 'estimated');
+  assert.ok(enriched.instructions.length > 0);
+  assert.match(enriched.instructions[0], /Ngô chiên/);
+  assert.match(enriched.instructions[0], /tham khảo/i);
+});
+
+test('preparation-ready fixed servings do not receive invented home-cooking steps or durations', () => {
+  const context = loadDatabaseBrowser().createMealPlanningContext();
+  const porkRice = context.foods.find(food => food.name === 'Cơm sườn');
+  assert.ok(porkRice);
+  const enriched = context.enrichMeal({
+    slot: 'Bữa trưa',
+    portions: [{ foodId: porkRice.id, food: porkRice.name, grams: 415, portionMode: 'fixed' }],
+  });
+  assert.equal(enriched.cookingInstructionBasis, 'prepared-serving');
   assert.deepEqual(enriched.instructions, []);
+  assert.equal(enriched.preparationTimeMinutes, null);
 });
 
 test('database snapshots hash the same text across Windows and Unix line endings', () => {
