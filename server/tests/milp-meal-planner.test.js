@@ -14,7 +14,7 @@ test('MILP planner builds three meals directly from foods without meal templates
   for (const meal of result.plan) {
     assert.equal(meal.name, meal.portions.map(portion => portion.food).join(' · '));
   }
-  assert.equal(result.metadata.algorithmVersion, 'meal-planner-milp-v12');
+  assert.equal(result.metadata.algorithmVersion, 'meal-planner-milp-v13');
   assert.equal(result.metadata.solver, 'HiGHS');
   assert.ok(result.plan.flatMap(meal => meal.portions).every(portion => Number.isInteger(portion.grams)));
   assert.ok(result.plan.flatMap(meal => meal.portions).some(portion => portion.grams !== 100));
