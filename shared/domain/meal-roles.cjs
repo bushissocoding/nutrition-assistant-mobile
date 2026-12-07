@@ -59,8 +59,9 @@ const FRUIT_NAMES = Object.freeze([
 // Product conventions for prepared dishes, not a nutritional completeness claim.
 function isFixedServingDish(name) {
   const label = normalize(name);
+  if (label === 'banh bot loc') return true;
   if (/^(bun|pho|mien|mi|my|hu tieu) (tuoi|kho|song|kho nguyen lieu)$/.test(label)) return false;
-  if (/^(pho|bun|mien|mi|my|hu tieu|banh canh|banh da|chao|xoi|banh mi|banh my|banh cuon|banh uot|lau|sushi)\s+/.test(label)) return true;
+  if (/^(pho|bun|mien|mi|my|hu tieu|banh canh|banh da|banh bot loc|chao|xoi|banh mi|banh my|banh cuon|banh uot|lau|sushi)\s+/.test(label)) return true;
   return /^com\s+/.test(label) && !/^com (trang|gao|nep|te|nau|chin|hap)( |$)/.test(label);
 }
 
@@ -68,6 +69,7 @@ function allowedMealSlots(name, roles) {
   const normalizedName = normalize(name);
   if (normalizedName === 'con hen') return [];
   if (roles.snack) return ['Bữa phụ'];
+  if (/^(nom|goi)\s+/.test(normalizedName)) return ['Bữa trưa', 'Bữa tối'];
   if (/^com suat van phong( |$)/.test(normalizedName)) return ['Bữa trưa'];
   if (/^com nam( |$)/.test(normalizedName)) return ['Bữa trưa'];
   if (/^com rang( |$)/.test(normalizedName)) return ['Bữa trưa', 'Bữa tối'];
@@ -118,7 +120,8 @@ function classifyRecipeRoles(recipe = {}) {
     .filter(item => !includesAny(normalize(item?.name), ['nước dùng', 'broth', 'stock', 'mì chính', 'mỳ chính']))
     .map(item => item?.name)].join(' ')), STAPLE_TERMS)
     || /^(khoai lang|khoai mì|ngô luộc|bắp luộc|ngô nếp|bắp nếp)( |$)/.test(name);
-  const protein = includesAny(text, PROTEIN_TERMS);
+  const protein = includesAny(text, PROTEIN_TERMS)
+    || (includesAny(text, ['chả']) && !includesAny(text, ['chả chay']));
   const fruitLabel = name.replace(/^(qua|trai) /, '').split(' (')[0];
   const fruit = FRUIT_NAMES.some(term => {
     const normalizedTerm = normalize(term);

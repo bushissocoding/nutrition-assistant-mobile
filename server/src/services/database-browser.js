@@ -445,6 +445,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       estimatedNutritionBases: recipes.filter(recipe => isEstimatedBasis(recipe.massAccounting?.basis)).length,
       sourceImageTranscribedPilotRecipes: recipes.filter(recipe => recipe.ingredientReviewStatus === 'source-image-transcribed-demo-estimate').length,
       sourceImageOcrCandidateRecipes: recipes.filter(recipe => recipe.ingredientReviewStatus === 'source-image-ocr-demo-estimate').length,
+      sourceDocumentTranscribedRecipes: recipes.filter(recipe => recipe.ingredientReviewStatus === 'source-document-transcribed-demo-estimate').length,
       generatedRecipeMassEstimates: recipes.filter(recipe => recipe.ingredientReviewStatus === 'generated-demo-estimate').length,
       recipes: recipes.length,
       prices: prices.length,
@@ -542,6 +543,9 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
         cookedYieldGrams: massAccounting.cookedYieldGrams,
         massAccounting: recipeRecord.massAccounting || null,
         ingredientReviewStatus: recipeRecord.ingredientReviewStatus || null,
+        ingredientSource: recipeRecord.ingredientSource || null,
+        plannerEligibility: recipeRecord.plannerEligibility || 'eligible',
+        plannerExclusion: recipeRecord.plannerExclusion || null,
         portionMassStatus: massAccounting.status,
         cookingMethod: recipeRecord.cookingMethod || '',
         nutritionUsage: recipeRecord.nutritionUsage || '',
@@ -618,13 +622,17 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
 
   const snapshotPlannerFoods = completeRecordIds.map(recordId => {
     const detail = nutritionBySourceRecordId.get(recordId);
+    if (detail.recipeDraft?.plannerEligibility === 'excluded') return null;
     const values = detail.nutrition.values;
     const per100g = plannerProjection(values, detail.nutrition.basis);
     if (!per100g) return null;
     const cookingMinutes = detail.recipeDraft?.cookingTimeMinutes;
-    // Imported recipe ingredients are OCR/demo drafts and can contain name confusions.
-    // Keep meal-slot roles tied to the dish name until those ingredients are reviewed.
-    const recipeRoles = classifyRecipeRoles({ name: detail.name });
+    // OCR/generated drafts can contain name confusions. Use manually transcribed image
+    // components and NIN document transcriptions for meal roles.
+    const roleIngredients = (detail.recipeDraft?.ingredients || []).filter(item => [
+      'source-image-listed-ingredient', 'source-document-transcribed-ingredient',
+    ].includes(item?.role));
+    const recipeRoles = classifyRecipeRoles({ name: detail.name, ingredients: roleIngredients });
     const ingredientAliases = (detail.recipeDraft?.ingredients || []).map(item => item?.name).filter(name => typeof name === 'string' && name.trim());
     const demoAllergenRecord = allergenEvidenceByRecordId.get(recordId);
     const allergenEvidence = demoAllergenRecord ? {
@@ -797,6 +805,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
         ...portion,
         recipeIngredients,
         recipeIngredientReviewStatus: recipe?.ingredientReviewStatus || 'unverified',
+        recipeIngredientSource: recipe?.ingredientSource || null,
       };
     });
     const selectedFoods = portions.map(portion => {

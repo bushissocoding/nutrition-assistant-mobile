@@ -9,6 +9,7 @@ const { mapSnapshotNutrition } = require('../src/services/database-browser');
 const { normalizeIngredientName } = require('../src/services/ingredient-catalog');
 const { expandCompositeRecipeIngredients } = require('../src/services/recipe-composition');
 const { generateRecipeCookingDraft } = require('../src/services/recipe-cooking-generator');
+const { auditRecipeDocument, reviewRecipeDocument } = require('./review-recipe-ingredient-names');
 const { normalizeNutrientsToPer100gForDemo, sumSourceIngredientMass } = require('../src/services/nutrition-basis');
 const { validateNutritionEvidenceDataset } = require('../src/services/nutrition-evidence');
 
@@ -26,6 +27,60 @@ const PILOT_RECIPE_CODES = new Set(['VPF-000432', 'VPF-000013', 'VPF-000178', 'V
 const NUTRIENT_KEYS = ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'];
 const MASS_METHOD = 'recipe-ingredient-mass-with-class-specific-water-v1';
 const MAX_OCR_INPUT_MASS_GRAMS = 3000;
+const NIN_RECIPE_TRANSCRIPTIONS = new Map([
+  ['VPF-000288', {
+    documentTitle: 'Tài liệu Viện Dinh dưỡng về bánh hấp, luộc',
+    sourceReference: 'https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2816%29%20Banh%20hap%20luoc.PDF#page=3',
+    page: 3,
+    ingredients: [
+      { name: 'Bột năng', amount: 60, unit: 'g', sourceText: 'Bột năng: 60g' },
+      { name: 'Tôm', amount: 46, unit: 'g', sourceText: 'Tôm: 46g' },
+      { name: 'Thịt lợn mỡ', amount: 10, unit: 'g', sourceText: 'Thịt lợn mỡ: 10g' },
+    ],
+  }],
+  ['VPF-000348', {
+    documentTitle: 'Tài liệu Viện Dinh dưỡng về món xôi',
+    sourceReference: 'https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2821%29%20Xoi.PDF#page=1',
+    page: 1,
+    ingredients: [
+      { name: 'Gạo nếp', amount: 70, unit: 'g', sourceText: 'Gạo nếp: 70g' },
+      { name: 'Đỗ xanh', amount: 17, unit: 'g', sourceText: 'Đỗ xanh: 17g' },
+      { name: 'Thịt lợn mỡ', amount: 4, unit: 'g', sourceText: 'Thịt lợn mỡ: 4g' },
+      { name: 'Bột gạo nếp', amount: 5, unit: 'g', sourceText: 'Bột gạo nếp: 5g' },
+      { name: 'Rau khúc', amount: 5, unit: 'g', sourceText: 'Rau khúc: 5g' },
+      { name: 'Bột canh', amount: 1, unit: 'g', sourceText: 'Bột canh: 1g' },
+    ],
+  }],
+  ['VPF-000251', {
+    documentTitle: '500 món ăn thông dụng · Cháo, súp',
+    sourceReference: 'https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2812%29%20Chao%2C%20sup.PDF#page=15',
+    page: 15,
+    ingredients: [
+      { name: 'Gạo tẻ', amount: 45, unit: 'g', sourceText: 'Gạo tẻ: 45g' },
+      { name: 'Thịt vịt', amount: 35, unit: 'g', sourceText: 'Thịt vịt: 35g' },
+      { name: 'Hành lá', amount: 3, unit: 'g', sourceText: 'Hành lá: 3g' },
+      { name: 'Rau thơm', amount: 3, unit: 'g', sourceText: 'Rau thơm: 3g' },
+    ],
+  }],
+  ['VPF-000349', {
+    documentTitle: 'Tài liệu Viện Dinh dưỡng về món xôi',
+    sourceReference: 'https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2821%29%20Xoi.PDF#page=2',
+    page: 2,
+    ingredients: [
+      { name: 'Gạo nếp', amount: 130, unit: 'g', sourceText: 'Gạo nếp: 130g' },
+      { name: 'Chả quế', amount: 47, unit: 'g', sourceText: 'Chả quế: 47g' },
+    ],
+  }],
+  ['VPF-000300', {
+    documentTitle: 'Tài liệu Viện Dinh dưỡng về bánh hấp, luộc',
+    sourceReference: 'https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2816%29%20Banh%20hap%20luoc.PDF#page=16',
+    page: 16,
+    ingredients: [
+      { name: 'Bánh tẻ', amount: 40, unit: 'g', sourceText: 'Bánh tẻ: 40g' },
+    ],
+    plannerExclusionReason: 'Nguồn liệt kê riêng 40 g bánh tẻ nhưng ghi 251 kcal cho món; thành phần và mẫu số khối lượng chưa giải thích được số liệu, nên tạm không dùng món này để lập thực đơn cho đến khi được rà soát chuyên môn.',
+  }],
+]);
 const OCR_INGREDIENT_ALIASES = new Map([
   ['dauiv', 'Dầu TV'],
   ['hatnem', 'Hạt nêm'],
@@ -246,6 +301,44 @@ function restoreSourceRecipeIngredients(recipe) {
   return restored;
 }
 
+function applyNinRecipeTranscription(recipe, transcription) {
+  recipe.ingredients = transcription.ingredients.map(ingredient => ({
+    ...ingredient,
+    role: 'source-document-transcribed-ingredient',
+    ingredientEvidenceStatus: 'source-document-transcribed-awaiting-independent-review',
+    sourceReference: transcription.sourceReference,
+    sourcePage: transcription.page,
+  }));
+  recipe.ingredientSource = {
+    sourceId: 'vietnam-nin-recipe-book',
+    sourceName: 'Viện Dinh dưỡng Quốc gia',
+    documentTitle: transcription.documentTitle,
+    sourceReference: transcription.sourceReference,
+    page: transcription.page,
+    accessedOn: '2026-12-08',
+    reviewStatus: 'transcribed-awaiting-independent-review',
+    note: 'Tên và lượng được chép từ thành phần trong tài liệu; không hàm ý đã được chuyên gia độc lập rà soát. Nước nấu và khối lượng thành phẩm được ước tính riêng cho bản demo.',
+  };
+  recipe.source = {
+    id: 'vietnam-nin-recipe-book',
+    name: 'Viện Dinh dưỡng Quốc gia',
+    url: transcription.sourceReference,
+    createdOn: '2026-12-08',
+  };
+  recipe.creationMethod = 'source-document-manual-transcription-v1';
+  if (transcription.plannerExclusionReason) {
+    recipe.plannerEligibility = 'excluded';
+    recipe.plannerExclusion = {
+      reason: transcription.plannerExclusionReason,
+      sourceReference: transcription.sourceReference,
+      status: 'needs-source-basis-review',
+    };
+  } else {
+    recipe.plannerEligibility = 'eligible';
+    delete recipe.plannerExclusion;
+  }
+}
+
 function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvidenceDocument, nutritionBytes, sourceIngredientSnapshot = null }) {
   const sourceIngredientsByRecipeId = new Map((Array.isArray(sourceIngredientSnapshot) ? sourceIngredientSnapshot : [])
     .filter(item => typeof item?.recipeId === 'string' && Array.isArray(item.ingredients))
@@ -290,13 +383,17 @@ function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvi
     const pilot = pilotByCode.get(nutritionRow.code);
     const imageEvidence = evidenceBySourceRow.get(rowIndex + 1);
     const imageOcrIngredients = !pilot ? prepareImageOcrIngredients(imageEvidence, nutritionRow, ingredientNameIndex) : null;
+    const ninRecipeTranscription = !pilot ? NIN_RECIPE_TRANSCRIPTIONS.get(nutritionRow.code) : null;
     const sourceIngredients = structuredClone(recipe.ingredients);
     const sourceType = pilot ? 'source-image-manual-transcription-plus-estimated-prepared-mass'
-      : imageOcrIngredients ? 'source-image-ocr-candidate-plus-estimated-prepared-mass'
+      : ninRecipeTranscription ? 'source-document-manual-transcription-plus-estimated-prepared-mass'
+        : imageOcrIngredients ? 'source-image-ocr-candidate-plus-estimated-prepared-mass'
         : 'project-generated-recipe-draft-plus-estimated-prepared-mass';
     if (pilot) recipe.ingredients = preparePilotIngredients(pilot, recipe, nutritionRow);
+    else if (ninRecipeTranscription) applyNinRecipeTranscription(recipe, ninRecipeTranscription);
     else if (imageOcrIngredients) recipe.ingredients = imageOcrIngredients;
-    else recipe.ingredients = recipe.ingredients.filter(ingredient => ingredient.role !== 'estimated-cooking-water');
+    else recipe.ingredients = recipe.ingredients.filter(ingredient => ingredient.role !== 'estimated-cooking-water'
+      && !/trà ấm không đường dùng kèm/i.test(String(ingredient.name || '')));
     const composition = expandCompositeRecipeIngredients({
       ingredients: recipe.ingredients,
       parentRecipe: recipe,
@@ -305,10 +402,12 @@ function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvi
     recipe.ingredients = composition.ingredients;
     expandedCompositeIngredientCount += composition.expandedCompositeCount;
     skippedAmbiguousCompositeCount += composition.skippedAmbiguousCount;
+    recipe.ingredients = reviewRecipeDocument({ records: [recipe] }).document.records[0].ingredients;
     const estimate = estimateRecipeMass(recipe);
     recipe.ingredients = [...recipe.ingredients, ...estimate.additions];
     Object.assign(recipe, generateRecipeCookingDraft(recipe));
     recipe.ingredientReviewStatus = pilot ? 'source-image-transcribed-demo-estimate'
+      : ninRecipeTranscription ? 'source-document-transcribed-demo-estimate'
       : imageOcrIngredients ? 'source-image-ocr-demo-estimate' : 'generated-demo-estimate';
     recipe.massAccounting = makeMassAccounting(estimate, sourceType);
     recipe.servingSize = `1 phần minh họa · khối lượng thành phẩm ước tính ${estimate.estimatedPreparedMassGrams} g`;
@@ -317,6 +416,8 @@ function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvi
       ? 'Nguyên liệu ghi nguồn ảnh được chép tay cho pilot; lượng nước nấu và khối lượng thành phẩm là ước tính demo.'
       : imageOcrIngredients
         ? `Tên và lượng nguyên liệu là ứng viên OCR từ ảnh nguồn, chờ rà soát thủ công${imageEvidence.unparsedQuantityLines?.length ? `; còn ${imageEvidence.unparsedQuantityLines.length} dòng OCR chưa ghép được` : ''}; nước nấu và khối lượng thành phẩm là ước tính demo.`
+        : ninRecipeTranscription
+          ? 'Tên và lượng thành phần được chép từ tài liệu nguồn và chưa được rà soát độc lập; nước nấu/khối lượng thành phẩm là ước tính demo.'
         : 'Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo.';
 
     const sourceValues = mapSnapshotNutrition(nutritionRow.nutritional_components, `sha256:source-row-${rowIndex + 1}`).values;
@@ -341,6 +442,10 @@ function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvi
   }
 
   recipeDocument.records = nutritionRows.map((row, index) => recordsByRow.get(index + 1).recipe);
+  const ingredientAudit = auditRecipeDocument(recipeDocument);
+  if (ingredientAudit.unreviewedRecipeCount > 0 || ingredientAudit.unresolvedNames.length > 0) {
+    throw new Error(`Recipe ingredient names remain unresolved after canonicalization: ${ingredientAudit.unresolvedNames.slice(0, 10).map(item => `${item.sourceCode}: ${item.ingredientName}`).join(', ')}`);
+  }
   recipeDocument.counts = {
     ...recipeDocument.counts,
     nutritionFoods: nutritionRows.length,

@@ -174,7 +174,7 @@ test('meal-plan route forwards retained meals and persists same-day exclusions',
   });
 });
 
-test('weekly route generates and saves seven dated plans without repeating earlier dishes in that week', async () => {
+test('weekly route generates seven dated plans with a two-day meal cooldown', async () => {
   const { db } = requestContext();
   const stored = [];
   const generated = [];
@@ -233,6 +233,11 @@ test('weekly route generates and saves seven dated plans without repeating earli
       'sat-0', 'sat-1', 'sat-2', 'sun-0', 'sun-1', 'sun-2',
       '2026-12-07-food-0', '2026-12-07-food-1', '2026-12-07-food-2',
       '2026-12-08-food-0', '2026-12-08-food-1', '2026-12-08-food-2',
+    ]);
+    assert.deepEqual(generated[3].recentMealSignatures.map(item => item.foodIds[0]), [
+      'sat-0', 'sat-1', 'sat-2', 'sun-0', 'sun-1', 'sun-2',
+      '2026-12-08-food-0', '2026-12-08-food-1', '2026-12-08-food-2',
+      '2026-12-09-food-0', '2026-12-09-food-1', '2026-12-09-food-2',
     ]);
     assert.equal(generated[0].recentDaySignatures.length, 2);
     assert.equal(generated[2].recentDaySignatures.length, 4);

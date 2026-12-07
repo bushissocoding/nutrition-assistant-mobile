@@ -84,7 +84,7 @@ function toPlannerFood(foodRecord, sourcedFood) {
     id: sourcedFood.id,
     version: `${sourceRecordId}-${source.edition}`,
     name: sourcedFood.name,
-    aliases: [],
+    aliases: Array.isArray(foodRecord?.aliases) ? foodRecord.aliases : [],
     category: foodRecord.category,
     allergens: Array.isArray(sourcedFood.allergens) ? sourcedFood.allergens : [],
     mayContainAllergens: Array.isArray(sourcedFood.mayContainAllergens) ? sourcedFood.mayContainAllergens : [],

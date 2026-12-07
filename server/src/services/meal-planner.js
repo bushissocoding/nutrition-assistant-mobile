@@ -22,6 +22,7 @@ const MAX_PORTIONS_PER_MEAL = 5;
 const MAX_PORTIONS_PER_DAY = 12;
 const MIN_COMBO_STAPLE_GRAMS = 80;
 const MAX_BREAKFAST_COMBO_DISHES = 2;
+const MAX_NOODLE_BASED_MAIN_MEALS = 1;
 const NUTRIENTS = {
   energyKcal: { unit: 'kcal', maximum: 100000 },
   proteinG: { unit: 'g', maximum: 10000 },
@@ -59,7 +60,7 @@ let highsPromise;
 
 function isCompleteMealForSlot(food, slot) {
   const roles = food?.mealRoles || {};
-  return roles.completeMeal === true && (slot !== 'Bữa sáng' || roles.protein === true);
+  return roles.completeMeal === true && (slot !== 'Bữa sáng' || roles.protein === true || roles.noodleBased === true);
 }
 
 function getHighs() {
@@ -703,7 +704,7 @@ function buildMilp({ foods, request, goals, prices, includeHardLimits = true, in
   const noodleMealSelections = foods.flatMap((food, foodIndex) => food.mealRoles?.noodleBased === true
     ? CORE_MEAL_SLOTS.map(slot => ({ name: `y_${foodIndex}_${MEAL_SLOTS.indexOf(slot)}`, coefficient: 1 }))
     : []);
-  addConstraint(constraints, 'day_max_noodle_based_meals', noodleMealSelections, '<=', 2);
+  addConstraint(constraints, 'day_max_noodle_based_meals', noodleMealSelections, '<=', MAX_NOODLE_BASED_MAIN_MEALS);
 
   for (const nutrient of NUTRIENT_KEYS) {
     const nutrientTerms = foods.flatMap((food, foodIndex) => MEAL_SLOTS.map((_slot, mealIndex) => ({
@@ -1306,7 +1307,7 @@ function selectionMeetsConstraints(selection, foods, request, prices) {
     if (mealHasNoodles) noodleBasedMealCount += 1;
   }
 
-  if (noodleBasedMealCount > 2) return false;
+  if (noodleBasedMealCount > MAX_NOODLE_BASED_MAIN_MEALS) return false;
   if (!compareLimits(finishTotals(totals), request.hardLimits)) return false;
   if (request.budgetVnd !== undefined && totalCost > request.budgetVnd) return false;
   return true;

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "createdOn": "2026-12-06",
+  "createdOn": "2026-12-07",
   "status": "development-and-test-demo-estimates",
   "source": {
     "nutritionFile": "database/data/Nutrition/vdd_mon_an.json",
@@ -8,7 +8,7 @@
     "recipeFile": "database/data/recipe/food_recipes.json",
     "massMethod": "recipe-ingredient-mass-with-class-specific-water-v1",
     "reuseScope": "course-project-demo-only",
-    "recipeSnapshotSha256": "a70436553c3beea44e950cb1c88b2e85c00c50a2ba1080c1fad5c9716ee8dad8"
+    "recipeSnapshotSha256": "bf131b976412f778ea1eeaa0e5b06340e01347063412c8b1b078a19b90fcdf01"
   },
   "notice": "Source nutrient amounts are retained. Per-100-g candidates divide those values by estimated prepared mass. Generated recipe quantities, water, and volume density conversions are low-confidence demo estimates; none is marked as clinically reviewed or source-verified.",
   "counts": {
@@ -16,7 +16,7 @@
     "estimatedMassBases": 1024,
     "sourceImageTranscribedPilots": 5,
     "sourceImageOcrCandidates": 806,
-    "generatedRecipeEstimates": 213,
+    "generatedRecipeEstimates": 208,
     "recordsNeedingReview": 1024,
     "sourceNutrientHashes": 1024
   },
@@ -4548,8 +4548,8 @@
       "sourceRow": 84,
       "recipeId": "recipe-VPF-000349-84",
       "name": "Xôi chả",
-      "sourceType": "project-generated-recipe-draft-plus-estimated-prepared-mass",
-      "ingredientReviewStatus": "generated-demo-estimate",
+      "sourceType": "source-document-manual-transcription-plus-estimated-prepared-mass",
+      "ingredientReviewStatus": "source-document-transcribed-demo-estimate",
       "sourceImageUrl": null,
       "sourceImageSha256": null,
       "sourceIngredients": [
@@ -4568,13 +4568,13 @@
         }
       ],
       "sourceNutrientComponentsSha256": "2210e3d9ace7184621e3e05762af098e39d36445e0bddadef6754448e0b5251c",
-      "explicitIngredientMassGrams": 180,
+      "explicitIngredientMassGrams": 177,
       "existingWaterMl": 0,
-      "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 180,
+      "estimatedAddedWaterMl": 176,
+      "estimatedPreparedMassGrams": 353,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 180,
+        "amount": 353,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -4590,12 +4590,12 @@
         "sodiumMg": 546
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 361.111,
-        "proteinG": 10.278,
-        "carbohydrateG": 54.444,
-        "fatG": 11.333,
-        "fiberG": 0.389,
-        "sodiumMg": 303.333
+        "energyKcal": 184.136,
+        "proteinG": 5.241,
+        "carbohydrateG": 27.762,
+        "fatG": 5.779,
+        "fiberG": 0.198,
+        "sodiumMg": 154.674
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -4605,8 +4605,8 @@
       "sourceRow": 85,
       "recipeId": "recipe-VPF-000348-85",
       "name": "Xôi bánh khúc",
-      "sourceType": "project-generated-recipe-draft-plus-estimated-prepared-mass",
-      "ingredientReviewStatus": "generated-demo-estimate",
+      "sourceType": "source-document-manual-transcription-plus-estimated-prepared-mass",
+      "ingredientReviewStatus": "source-document-transcribed-demo-estimate",
       "sourceImageUrl": null,
       "sourceImageSha256": null,
       "sourceIngredients": [
@@ -4625,13 +4625,13 @@
         }
       ],
       "sourceNutrientComponentsSha256": "10c60a34635d10c2e2a6fc15699dfc61285615837931ae284f7333824f2d479a",
-      "explicitIngredientMassGrams": 180,
+      "explicitIngredientMassGrams": 102,
       "existingWaterMl": 0,
-      "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 180,
+      "estimatedAddedWaterMl": 101,
+      "estimatedPreparedMassGrams": 203,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 180,
+        "amount": 203,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -4647,12 +4647,12 @@
         "sodiumMg": 248.2
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 189.444,
-        "proteinG": 6.222,
-        "carbohydrateG": 37.444,
-        "fatG": 1.722,
+        "energyKcal": 167.98,
+        "proteinG": 5.517,
+        "carbohydrateG": 33.202,
+        "fatG": 1.527,
         "fiberG": 0.001,
-        "sodiumMg": 137.889
+        "sodiumMg": 122.266
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -4742,10 +4742,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -4761,10 +4761,10 @@
         "sodiumMg": 0
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 116.5,
-        "proteinG": 1.05,
-        "carbohydrateG": 13.45,
-        "fatG": 6.55,
+        "energyKcal": 466,
+        "proteinG": 4.2,
+        "carbohydrateG": 53.8,
+        "fatG": 26.2,
         "fiberG": 0,
         "sodiumMg": 0
       },
@@ -4913,10 +4913,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -4932,12 +4932,12 @@
         "sodiumMg": 120.5
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 17.5,
-        "proteinG": 0.6,
-        "carbohydrateG": 4.95,
-        "fatG": 2.55,
+        "energyKcal": 70,
+        "proteinG": 2.4,
+        "carbohydrateG": 19.8,
+        "fatG": 10.2,
         "fiberG": null,
-        "sodiumMg": 60.25
+        "sodiumMg": 241
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -4970,10 +4970,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -4989,12 +4989,12 @@
         "sodiumMg": 15
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 15,
+        "energyKcal": 60,
         "proteinG": 0,
-        "carbohydrateG": 3.5,
+        "carbohydrateG": 14,
         "fatG": 0,
         "fiberG": null,
-        "sodiumMg": 7.5
+        "sodiumMg": 30
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -5027,10 +5027,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -5046,12 +5046,12 @@
         "sodiumMg": 63
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 13.5,
-        "proteinG": 3.1,
-        "carbohydrateG": 27.65,
-        "fatG": 15.35,
+        "energyKcal": 54,
+        "proteinG": 12.4,
+        "carbohydrateG": 110.6,
+        "fatG": 61.4,
         "fiberG": 0,
-        "sodiumMg": 31.5
+        "sodiumMg": 126
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -5084,10 +5084,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -5103,11 +5103,11 @@
         "sodiumMg": 0
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 10,
+        "energyKcal": 40,
         "proteinG": 0,
-        "carbohydrateG": 1.85,
-        "fatG": 0.3,
-        "fiberG": 0.05,
+        "carbohydrateG": 7.4,
+        "fatG": 1.2,
+        "fiberG": 0.2,
         "sodiumMg": 0
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
@@ -5141,10 +5141,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -5160,9 +5160,9 @@
         "sodiumMg": 0
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 5.5,
+        "energyKcal": 22,
         "proteinG": 0,
-        "carbohydrateG": 1.35,
+        "carbohydrateG": 5.4,
         "fatG": 0,
         "fiberG": 0,
         "sodiumMg": 0
@@ -5198,10 +5198,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -5217,9 +5217,9 @@
         "sodiumMg": 0
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 2,
+        "energyKcal": 8,
         "proteinG": 0,
-        "carbohydrateG": 0.5,
+        "carbohydrateG": 2,
         "fatG": 0,
         "fiberG": 0,
         "sodiumMg": 0
@@ -5312,10 +5312,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -5331,12 +5331,12 @@
         "sodiumMg": 411.9
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 153,
-        "proteinG": 10.35,
-        "carbohydrateG": 24.75,
-        "fatG": 1.45,
+        "energyKcal": 612,
+        "proteinG": 41.4,
+        "carbohydrateG": 99,
+        "fatG": 5.8,
         "fiberG": null,
-        "sodiumMg": 205.95
+        "sodiumMg": 823.8
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -5369,10 +5369,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -5388,12 +5388,12 @@
         "sodiumMg": 40.3
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 117,
-        "proteinG": 1.7,
-        "carbohydrateG": 11.9,
-        "fatG": 6.95,
-        "fiberG": 0.1,
-        "sodiumMg": 20.15
+        "energyKcal": 468,
+        "proteinG": 6.8,
+        "carbohydrateG": 47.6,
+        "fatG": 27.8,
+        "fiberG": 0.4,
+        "sodiumMg": 80.6
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -5597,10 +5597,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -5616,10 +5616,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 98,
-        "proteinG": 2.9,
-        "carbohydrateG": 6.9,
-        "fatG": 6.5,
+        "energyKcal": 392,
+        "proteinG": 11.6,
+        "carbohydrateG": 27.6,
+        "fatG": 26,
         "fiberG": null,
         "sodiumMg": null
       },
@@ -5654,10 +5654,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -5673,12 +5673,12 @@
         "sodiumMg": 0.6
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 99,
-        "proteinG": 19.65,
-        "carbohydrateG": 5.1,
-        "fatG": 1.2,
-        "fiberG": 12,
-        "sodiumMg": 0.3
+        "energyKcal": 396,
+        "proteinG": 78.6,
+        "carbohydrateG": 20.4,
+        "fatG": 4.8,
+        "fiberG": 48,
+        "sodiumMg": 1.2
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -5711,10 +5711,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -5730,12 +5730,12 @@
         "sodiumMg": 1.5
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 58.5,
-        "proteinG": 0.5,
-        "carbohydrateG": 6.25,
-        "fatG": 3,
+        "energyKcal": 234,
+        "proteinG": 2,
+        "carbohydrateG": 25,
+        "fatG": 12,
         "fiberG": null,
-        "sodiumMg": 0.75
+        "sodiumMg": 3
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -5768,10 +5768,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -5787,12 +5787,12 @@
         "sodiumMg": 180
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 70,
-        "proteinG": 1,
-        "carbohydrateG": 8,
-        "fatG": 3.5,
+        "energyKcal": 280,
+        "proteinG": 4,
+        "carbohydrateG": 32,
+        "fatG": 14,
         "fiberG": 0,
-        "sodiumMg": 90
+        "sodiumMg": 360
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -5825,10 +5825,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -5844,10 +5844,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 65,
-        "proteinG": 1.5,
-        "carbohydrateG": 13,
-        "fatG": 0.8,
+        "energyKcal": 260,
+        "proteinG": 6,
+        "carbohydrateG": 52,
+        "fatG": 3.2,
         "fiberG": 0,
         "sodiumMg": null
       },
@@ -5882,10 +5882,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -5901,12 +5901,12 @@
         "sodiumMg": 9
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 14,
-        "proteinG": 0.25,
-        "carbohydrateG": 2.3,
-        "fatG": 0.45,
+        "energyKcal": 56,
+        "proteinG": 1,
+        "carbohydrateG": 9.2,
+        "fatG": 1.8,
         "fiberG": null,
-        "sodiumMg": 4.5
+        "sodiumMg": 18
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -6053,10 +6053,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6072,12 +6072,12 @@
         "sodiumMg": 40
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 55,
-        "proteinG": 1.5,
-        "carbohydrateG": 8,
-        "fatG": 2.5,
-        "fiberG": 0.5,
-        "sodiumMg": 20
+        "energyKcal": 220,
+        "proteinG": 6,
+        "carbohydrateG": 32,
+        "fatG": 10,
+        "fiberG": 2,
+        "sodiumMg": 80
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -6110,10 +6110,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6129,10 +6129,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 54.5,
-        "proteinG": 6.7,
-        "carbohydrateG": 7.5,
-        "fatG": 2.45,
+        "energyKcal": 218,
+        "proteinG": 26.8,
+        "carbohydrateG": 30,
+        "fatG": 9.8,
         "fiberG": null,
         "sodiumMg": null
       },
@@ -6167,10 +6167,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6186,12 +6186,12 @@
         "sodiumMg": 112
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 78.5,
-        "proteinG": 1,
-        "carbohydrateG": 10,
-        "fatG": 4,
+        "energyKcal": 314,
+        "proteinG": 4,
+        "carbohydrateG": 40,
+        "fatG": 16,
         "fiberG": null,
-        "sodiumMg": 56
+        "sodiumMg": 224
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -6224,10 +6224,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 68,
-      "estimatedPreparedMassGrams": 268,
+      "estimatedPreparedMassGrams": 118,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 268,
+        "amount": 118,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6243,12 +6243,12 @@
         "sodiumMg": 389.6
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 28.358,
+        "energyKcal": 64.407,
         "proteinG": 0,
         "carbohydrateG": null,
-        "fatG": 1.119,
+        "fatG": 2.542,
         "fiberG": 0,
-        "sodiumMg": 145.373
+        "sodiumMg": 330.169
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -6281,10 +6281,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6300,10 +6300,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 62,
-        "proteinG": 1.95,
-        "carbohydrateG": 12.3,
-        "fatG": 0.55,
+        "energyKcal": 248,
+        "proteinG": 7.8,
+        "carbohydrateG": 49.2,
+        "fatG": 2.2,
         "fiberG": null,
         "sodiumMg": null
       },
@@ -6338,10 +6338,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6357,10 +6357,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 78,
-        "proteinG": 2.5,
-        "carbohydrateG": 15.5,
-        "fatG": 0.7,
+        "energyKcal": 312,
+        "proteinG": 10,
+        "carbohydrateG": 62,
+        "fatG": 2.8,
         "fiberG": null,
         "sodiumMg": null
       },
@@ -6395,10 +6395,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6414,10 +6414,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 56.5,
-        "proteinG": 1.75,
+        "energyKcal": 226,
+        "proteinG": 7,
         "carbohydrateG": null,
-        "fatG": 2.7,
+        "fatG": 10.8,
         "fiberG": null,
         "sodiumMg": null
       },
@@ -6452,10 +6452,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6471,10 +6471,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 324,
-        "proteinG": 9.75,
-        "carbohydrateG": 40.3,
-        "fatG": 13.75,
+        "energyKcal": 1296,
+        "proteinG": 39,
+        "carbohydrateG": 161.2,
+        "fatG": 55,
         "fiberG": null,
         "sodiumMg": null
       },
@@ -6509,10 +6509,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6528,10 +6528,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 283,
-        "proteinG": 8.15,
-        "carbohydrateG": 55.1,
-        "fatG": 3.3,
+        "energyKcal": 1132,
+        "proteinG": 32.6,
+        "carbohydrateG": 220.4,
+        "fatG": 13.2,
         "fiberG": null,
         "sodiumMg": null
       },
@@ -6566,10 +6566,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6585,12 +6585,12 @@
         "sodiumMg": 80
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 70,
-        "proteinG": 1,
-        "carbohydrateG": 11,
-        "fatG": 2.5,
-        "fiberG": 0.5,
-        "sodiumMg": 40
+        "energyKcal": 280,
+        "proteinG": 4,
+        "carbohydrateG": 44,
+        "fatG": 10,
+        "fiberG": 2,
+        "sodiumMg": 160
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -6623,10 +6623,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6642,12 +6642,12 @@
         "sodiumMg": 7
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 58.5,
-        "proteinG": 0.5,
-        "carbohydrateG": 6.25,
-        "fatG": 2.75,
-        "fiberG": 1.3,
-        "sodiumMg": 3.5
+        "energyKcal": 234,
+        "proteinG": 2,
+        "carbohydrateG": 25,
+        "fatG": 11,
+        "fiberG": 5.2,
+        "sodiumMg": 14
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -6680,10 +6680,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6699,12 +6699,12 @@
         "sodiumMg": 464.6
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 191,
-        "proteinG": 9.65,
-        "carbohydrateG": 20.8,
-        "fatG": 6.3,
-        "fiberG": 0.75,
-        "sodiumMg": 232.3
+        "energyKcal": 764,
+        "proteinG": 38.6,
+        "carbohydrateG": 83.2,
+        "fatG": 25.2,
+        "fiberG": 3,
+        "sodiumMg": 929.2
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -6737,10 +6737,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6756,12 +6756,12 @@
         "sodiumMg": 12.6
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 64.5,
-        "proteinG": 1.5,
-        "carbohydrateG": 10.2,
-        "fatG": 1,
+        "energyKcal": 258,
+        "proteinG": 6,
+        "carbohydrateG": 40.8,
+        "fatG": 4,
         "fiberG": 0,
-        "sodiumMg": 6.3
+        "sodiumMg": 25.2
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -6794,10 +6794,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6813,12 +6813,12 @@
         "sodiumMg": 284
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 180.5,
-        "proteinG": 9.65,
-        "carbohydrateG": 18.75,
-        "fatG": 7.4,
-        "fiberG": 0.1,
-        "sodiumMg": 142
+        "energyKcal": 722,
+        "proteinG": 38.6,
+        "carbohydrateG": 75,
+        "fatG": 29.6,
+        "fiberG": 0.4,
+        "sodiumMg": 568
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -6851,10 +6851,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6870,12 +6870,12 @@
         "sodiumMg": 199.2
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 214,
-        "proteinG": 8.25,
-        "carbohydrateG": 20.75,
-        "fatG": 10.85,
-        "fiberG": 0.05,
-        "sodiumMg": 99.6
+        "energyKcal": 856,
+        "proteinG": 33,
+        "carbohydrateG": 83,
+        "fatG": 43.4,
+        "fiberG": 0.2,
+        "sodiumMg": 398.4
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -6908,10 +6908,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6927,12 +6927,12 @@
         "sodiumMg": 117.6
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 119.5,
+        "energyKcal": 478,
         "proteinG": null,
-        "carbohydrateG": 14.9,
-        "fatG": 5.45,
+        "carbohydrateG": 59.6,
+        "fatG": 21.8,
         "fiberG": null,
-        "sodiumMg": 58.8
+        "sodiumMg": 235.2
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -6965,10 +6965,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -6984,12 +6984,12 @@
         "sodiumMg": 880.4
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 279,
-        "proteinG": 11.9,
-        "carbohydrateG": 14.2,
-        "fatG": 19.35,
-        "fiberG": 0.1,
-        "sodiumMg": 440.2
+        "energyKcal": 1116,
+        "proteinG": 47.6,
+        "carbohydrateG": 56.8,
+        "fatG": 77.4,
+        "fiberG": 0.4,
+        "sodiumMg": 1760.8
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -7022,10 +7022,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7041,12 +7041,12 @@
         "sodiumMg": 533
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 195.5,
-        "proteinG": 7.05,
-        "carbohydrateG": 17.15,
-        "fatG": 11,
-        "fiberG": 0.1,
-        "sodiumMg": 266.5
+        "energyKcal": 782,
+        "proteinG": 28.2,
+        "carbohydrateG": 68.6,
+        "fatG": 44,
+        "fiberG": 0.4,
+        "sodiumMg": 1066
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -7079,10 +7079,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7098,12 +7098,12 @@
         "sodiumMg": 30.2
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 166,
-        "proteinG": 6.05,
-        "carbohydrateG": 17.2,
-        "fatG": 8.15,
-        "fiberG": 0.1,
-        "sodiumMg": 15.1
+        "energyKcal": 664,
+        "proteinG": 24.2,
+        "carbohydrateG": 68.8,
+        "fatG": 32.6,
+        "fiberG": 0.4,
+        "sodiumMg": 60.4
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -7136,10 +7136,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7155,10 +7155,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 27.5,
-        "proteinG": 0.85,
-        "carbohydrateG": 5.8,
-        "fatG": 0.1,
+        "energyKcal": 110,
+        "proteinG": 3.4,
+        "carbohydrateG": 23.2,
+        "fatG": 0.4,
         "fiberG": 0,
         "sodiumMg": null
       },
@@ -7193,10 +7193,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7212,11 +7212,11 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 47.5,
-        "proteinG": 1.5,
-        "carbohydrateG": 10,
-        "fatG": 0.15,
-        "fiberG": 0.05,
+        "energyKcal": 190,
+        "proteinG": 6,
+        "carbohydrateG": 40,
+        "fatG": 0.6,
+        "fiberG": 0.2,
         "sodiumMg": null
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
@@ -7250,10 +7250,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7269,10 +7269,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 55,
-        "proteinG": 0.6,
+        "energyKcal": 220,
+        "proteinG": 2.4,
         "carbohydrateG": null,
-        "fatG": 0.45,
+        "fatG": 1.8,
         "fiberG": null,
         "sodiumMg": null
       },
@@ -7346,8 +7346,8 @@
       "sourceRow": 133,
       "recipeId": "recipe-VPF-000300-133",
       "name": "Bánh tẻ",
-      "sourceType": "project-generated-recipe-draft-plus-estimated-prepared-mass",
-      "ingredientReviewStatus": "generated-demo-estimate",
+      "sourceType": "source-document-manual-transcription-plus-estimated-prepared-mass",
+      "ingredientReviewStatus": "source-document-transcribed-demo-estimate",
       "sourceImageUrl": null,
       "sourceImageSha256": null,
       "sourceIngredients": [
@@ -7366,13 +7366,13 @@
         }
       ],
       "sourceNutrientComponentsSha256": "5e220f64a3cfa780aa737045c0cf1157ac8c3a5093275ecffd63a2d6c9ec14a0",
-      "explicitIngredientMassGrams": 50,
+      "explicitIngredientMassGrams": 40,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 40,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 40,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7388,12 +7388,12 @@
         "sodiumMg": 2.4
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 125.5,
-        "proteinG": 1.95,
-        "carbohydrateG": 23.5,
-        "fatG": 2.6,
-        "fiberG": 0.15,
-        "sodiumMg": 1.2
+        "energyKcal": 627.5,
+        "proteinG": 9.75,
+        "carbohydrateG": 117.5,
+        "fatG": 13,
+        "fiberG": 0.75,
+        "sodiumMg": 6
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -7426,10 +7426,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7445,11 +7445,11 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 288,
-        "proteinG": 8.15,
-        "carbohydrateG": 54.8,
-        "fatG": 4,
-        "fiberG": 1.15,
+        "energyKcal": 1152,
+        "proteinG": 32.6,
+        "carbohydrateG": 219.2,
+        "fatG": 16,
+        "fiberG": 4.6,
         "sodiumMg": null
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
@@ -7483,10 +7483,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7502,10 +7502,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 218.5,
-        "proteinG": 2.565,
-        "carbohydrateG": 14.35,
-        "fatG": 16.8,
+        "energyKcal": 874,
+        "proteinG": 10.26,
+        "carbohydrateG": 57.4,
+        "fatG": 67.2,
         "fiberG": null,
         "sodiumMg": null
       },
@@ -7540,10 +7540,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7559,10 +7559,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 180.5,
-        "proteinG": 4.65,
-        "carbohydrateG": 35.7,
-        "fatG": 2.1,
+        "energyKcal": 722,
+        "proteinG": 18.6,
+        "carbohydrateG": 142.8,
+        "fatG": 8.4,
         "fiberG": null,
         "sodiumMg": null
       },
@@ -7597,10 +7597,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7616,10 +7616,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 55,
-        "proteinG": 1.35,
-        "carbohydrateG": 9.45,
-        "fatG": 1.35,
+        "energyKcal": 220,
+        "proteinG": 5.4,
+        "carbohydrateG": 37.8,
+        "fatG": 5.4,
         "fiberG": null,
         "sodiumMg": null
       },
@@ -7654,10 +7654,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7673,10 +7673,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 25,
-        "proteinG": 0.9,
-        "carbohydrateG": 4.6,
-        "fatG": 0.35,
+        "energyKcal": 100,
+        "proteinG": 3.6,
+        "carbohydrateG": 18.4,
+        "fatG": 1.4,
         "fiberG": null,
         "sodiumMg": null
       },
@@ -7711,10 +7711,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7730,11 +7730,11 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 177,
-        "proteinG": 9,
-        "carbohydrateG": 10,
-        "fatG": 11.25,
-        "fiberG": 0.35,
+        "energyKcal": 708,
+        "proteinG": 36,
+        "carbohydrateG": 40,
+        "fatG": 45,
+        "fiberG": 1.4,
         "sodiumMg": null
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
@@ -7768,10 +7768,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7787,12 +7787,12 @@
         "sodiumMg": 45.8
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 220,
-        "proteinG": 8.35,
-        "carbohydrateG": 25.75,
-        "fatG": 9.25,
-        "fiberG": 0.2,
-        "sodiumMg": 22.9
+        "energyKcal": 880,
+        "proteinG": 33.4,
+        "carbohydrateG": 103,
+        "fatG": 37,
+        "fiberG": 0.8,
+        "sodiumMg": 91.6
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -7825,10 +7825,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7844,12 +7844,12 @@
         "sodiumMg": 1053
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 176.5,
-        "proteinG": 5.05,
-        "carbohydrateG": 17.15,
-        "fatG": 9.7,
+        "energyKcal": 706,
+        "proteinG": 20.2,
+        "carbohydrateG": 68.6,
+        "fatG": 38.8,
         "fiberG": null,
-        "sodiumMg": 526.5
+        "sodiumMg": 2106
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -7882,10 +7882,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7901,10 +7901,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 84,
-        "proteinG": 1.45,
-        "carbohydrateG": 19.2,
-        "fatG": 0.15,
+        "energyKcal": 336,
+        "proteinG": 5.8,
+        "carbohydrateG": 76.8,
+        "fatG": 0.6,
         "fiberG": null,
         "sodiumMg": null
       },
@@ -7939,10 +7939,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7958,10 +7958,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 102,
-        "proteinG": 2.35,
-        "carbohydrateG": 16.95,
-        "fatG": 2.8,
+        "energyKcal": 408,
+        "proteinG": 9.4,
+        "carbohydrateG": 67.8,
+        "fatG": 11.2,
         "fiberG": null,
         "sodiumMg": null
       },
@@ -8035,8 +8035,8 @@
       "sourceRow": 145,
       "recipeId": "recipe-VPF-000288-145",
       "name": "Bánh bột lọc",
-      "sourceType": "project-generated-recipe-draft-plus-estimated-prepared-mass",
-      "ingredientReviewStatus": "generated-demo-estimate",
+      "sourceType": "source-document-manual-transcription-plus-estimated-prepared-mass",
+      "ingredientReviewStatus": "source-document-transcribed-demo-estimate",
       "sourceImageUrl": null,
       "sourceImageSha256": null,
       "sourceIngredients": [
@@ -8055,13 +8055,13 @@
         }
       ],
       "sourceNutrientComponentsSha256": "b0b7435562ea7020ac9a06d8b687c6d20dcd4829676ccfcbfc3b3b9eb4064cae",
-      "explicitIngredientMassGrams": 50,
+      "explicitIngredientMassGrams": 116,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 116,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 116,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -8077,12 +8077,12 @@
         "sodiumMg": 206.6
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 149,
-        "proteinG": 7.45,
-        "carbohydrateG": 23.65,
-        "fatG": 2.75,
-        "fiberG": 0.2,
-        "sodiumMg": 103.3
+        "energyKcal": 256.897,
+        "proteinG": 12.845,
+        "carbohydrateG": 40.776,
+        "fatG": 4.741,
+        "fiberG": 0.345,
+        "sodiumMg": 178.103
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -8115,10 +8115,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -8134,11 +8134,11 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 204.5,
-        "proteinG": 5.7,
-        "carbohydrateG": 44.4,
-        "fatG": 0.45,
-        "fiberG": 0.45,
+        "energyKcal": 818,
+        "proteinG": 22.8,
+        "carbohydrateG": 177.6,
+        "fatG": 1.8,
+        "fiberG": 1.8,
         "sodiumMg": null
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
@@ -8172,10 +8172,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -8191,11 +8191,11 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 16.5,
-        "proteinG": 0.45,
-        "carbohydrateG": 3.55,
-        "fatG": 0.05,
-        "fiberG": 0.05,
+        "energyKcal": 66,
+        "proteinG": 1.8,
+        "carbohydrateG": 14.2,
+        "fatG": 0.2,
+        "fiberG": 0.2,
         "sodiumMg": null
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
@@ -10539,8 +10539,8 @@
       "sourceRow": 182,
       "recipeId": "recipe-VPF-000251-182",
       "name": "Cháo vịt",
-      "sourceType": "project-generated-recipe-draft-plus-estimated-prepared-mass",
-      "ingredientReviewStatus": "generated-demo-estimate",
+      "sourceType": "source-document-manual-transcription-plus-estimated-prepared-mass",
+      "ingredientReviewStatus": "source-document-transcribed-demo-estimate",
       "sourceImageUrl": null,
       "sourceImageSha256": null,
       "sourceIngredients": [
@@ -10569,13 +10569,13 @@
         }
       ],
       "sourceNutrientComponentsSha256": "4fedf3118da27555fa414e7aa3f71d1f4103405b7505ed7aa8f9715c5f9bf033",
-      "explicitIngredientMassGrams": 268,
-      "existingWaterMl": 300,
-      "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 568,
+      "explicitIngredientMassGrams": 86,
+      "existingWaterMl": 0,
+      "estimatedAddedWaterMl": 411,
+      "estimatedPreparedMassGrams": 497,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 568,
+        "amount": 497,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -10591,12 +10591,12 @@
         "sodiumMg": 28
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 52.113,
-        "proteinG": 1.32,
-        "carbohydrateG": 6.074,
-        "fatG": 2.5,
-        "fiberG": 0.053,
-        "sodiumMg": 4.93
+        "energyKcal": 59.557,
+        "proteinG": 1.509,
+        "carbohydrateG": 6.942,
+        "fatG": 2.857,
+        "fiberG": 0.06,
+        "sodiumMg": 5.634
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -53634,7 +53634,7 @@
       ],
       "sourceNutrientComponentsSha256": "dfafa65dcc861d47de71aeb632f3375d6ab49e6de29bb88d8bfb81fd85f767f2",
       "explicitIngredientMassGrams": 751.5,
-      "existingWaterMl": 0,
+      "existingWaterMl": 171,
       "estimatedAddedWaterMl": 0,
       "estimatedPreparedMassGrams": 751.5,
       "nutritionBasis": {
@@ -57893,7 +57893,7 @@
       ],
       "sourceNutrientComponentsSha256": "da2996214d44fb5646f132b82dea5036428c319cf5323f9f867ea65382bf4f7a",
       "explicitIngredientMassGrams": 634,
-      "existingWaterMl": 0,
+      "existingWaterMl": 198,
       "estimatedAddedWaterMl": 0,
       "estimatedPreparedMassGrams": 634,
       "nutritionBasis": {
@@ -57955,7 +57955,7 @@
       ],
       "sourceNutrientComponentsSha256": "8501ecf2006ba869df665013f19ec088ad8ae1e9a6afef1644d1a6a785fe5a65",
       "explicitIngredientMassGrams": 623.8,
-      "existingWaterMl": 0,
+      "existingWaterMl": 145,
       "estimatedAddedWaterMl": 0,
       "estimatedPreparedMassGrams": 623.8,
       "nutritionBasis": {
@@ -58706,10 +58706,10 @@
       "explicitIngredientMassGrams": 50,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 200,
+      "estimatedPreparedMassGrams": 50,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 200,
+        "amount": 50,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -58725,10 +58725,10 @@
         "sodiumMg": null
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 1496,
-        "proteinG": 30.5,
-        "carbohydrateG": 334.5,
-        "fatG": 4,
+        "energyKcal": 5984,
+        "proteinG": 122,
+        "carbohydrateG": 1338,
+        "fatG": 16,
         "fiberG": null,
         "sodiumMg": null
       },
@@ -61967,7 +61967,7 @@
       ],
       "sourceNutrientComponentsSha256": "838d8de4124f0201b65640f185879e064315fe46e37e3bb18c52bdf3b8300547",
       "explicitIngredientMassGrams": 632.3,
-      "existingWaterMl": 0,
+      "existingWaterMl": 380,
       "estimatedAddedWaterMl": 0,
       "estimatedPreparedMassGrams": 632.3,
       "nutritionBasis": {

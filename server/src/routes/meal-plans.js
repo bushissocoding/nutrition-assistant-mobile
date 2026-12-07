@@ -237,7 +237,7 @@ function createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, snaps
           ...(recentByDate.get(dateKeyOffset(input.weekStart, -2)) || []),
           ...(recentByDate.get(dateKeyOffset(input.weekStart, -1)) || []),
         ];
-        for (let previousIndex = 0; previousIndex < index; previousIndex += 1) {
+        for (let previousIndex = Math.max(0, index - 2); previousIndex < index; previousIndex += 1) {
           recentMealSignatures.push(...(recentByDate.get(dateKeyOffset(input.weekStart, previousIndex)) || []));
         }
         const recentDaySignatures = Array.from({ length: 13 }, (_value, historyIndex) => dateKeyOffset(date, historyIndex - 13))

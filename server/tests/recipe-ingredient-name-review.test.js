@@ -72,7 +72,7 @@ test('the complete recipe catalog has reviewed ingredient names and the review i
   const secondReview = reviewRecipeDocument(result.document);
 
   assert.equal(audit.recipeCount, 1024);
-  assert.equal(audit.ingredientCount, 5344);
+  assert.equal(audit.ingredientCount, 5307);
   assert.equal(audit.unreviewedRecipeCount, 0);
   assert.deepEqual(audit.unresolvedNames, []);
   assert.equal(secondReview.correctionCount, 0);

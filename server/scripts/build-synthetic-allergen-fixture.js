@@ -76,7 +76,7 @@ function buildFixture() {
 
   return {
     schemaVersion: 1,
-    version: 'school-project-allergen-demo-v2-recipe-ingredient-index',
+    version: 'school-project-allergen-demo-v3-reviewed-recipe-ingredient-index',
     status: 'synthetic-demo-only',
     environmentScope: 'development-and-test-only',
     notice: 'Dữ liệu tổng hợp chỉ để minh họa bộ lọc demo, suy ra từ tên nguyên liệu công thức trong catalog và một số rủi ro giả lập cũ. Không lấy từ nhãn, nhà sản xuất, xét nghiệm hay thẩm định y tế; không xác nhận an toàn hoặc nhiễm chéo và không dùng để quyết định ăn uống.',

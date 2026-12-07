@@ -133,6 +133,8 @@ test('caps a vegetable side to a kitchen-sized amount and keeps braised meat out
   assert.equal(vegetable.maxGrams, 200);
   assert.equal(vegetable.minGrams, 50);
   assert.equal(classifyMealPolicy({ name: 'Thịt mông sấn kho củ cải' }).allowedSlots.includes('Bữa sáng'), false);
+  assert.deepEqual(classifyMealPolicy({ name: 'Nộm hoa chuối thịt gà' }).allowedSlots, ['Bữa trưa', 'Bữa tối']);
+  assert.deepEqual(classifyMealPolicy({ name: 'Gỏi cuốn tôm thịt' }).allowedSlots, ['Bữa trưa', 'Bữa tối']);
 });
 
 test('separates dish roles from accent collisions, OCR sides, sweets and fruit', () => {
@@ -158,10 +160,23 @@ test('plain fried rice remains scalable while restaurant rice stays fixed', () =
   assert.equal(classifyMealPolicy({ name: 'Cơm sườn', nutrition: { basis: { ...rice, amount: 415 } } }).portionMode, 'fixed');
 });
 
+test('fixes a source-listed bánh bột lọc plate to its complete serving mass', () => {
+  const policy = classifyMealPolicy({
+    name: 'Bánh bột lọc',
+    nutrition: { basis: { amount: 116, unit: 'g', kind: 'estimated-prepared-mass' } },
+  });
+  assert.equal(policy.portionMode, 'fixed');
+  assert.equal(policy.fixedGrams, 116);
+  assert.equal(policy.minGrams, 116);
+  assert.equal(policy.maxGrams, 116);
+});
+
 test('recognizes protein in common breakfast toppings without treating vegetarian sausage as animal protein', () => {
   assert.equal(classifyRecipeRoles({ name: 'Xôi ngô' }).protein, false);
   assert.equal(classifyRecipeRoles({ name: 'Xôi lạp xưởng' }).protein, true);
   assert.equal(classifyRecipeRoles({ name: 'Bánh mì pa tê' }).protein, true);
+  assert.equal(classifyRecipeRoles({ name: 'Bún chả' }).protein, true);
+  assert.equal(classifyRecipeRoles({ name: 'Bánh mỳ kẹp chả' }).protein, true);
   assert.equal(classifyRecipeRoles({ name: 'Bánh mì chả chay' }).protein, false);
 });
 

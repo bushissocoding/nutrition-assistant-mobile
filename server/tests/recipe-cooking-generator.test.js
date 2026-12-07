@@ -44,3 +44,14 @@ test('uses a safe reheat method for canned food', () => {
   assert.match(result.cookingMethod, /hâm nóng/i);
   assert.match(result.cookingMethod, /Không hâm nóng hộp còn kín/i);
 });
+
+test('gives fresh fruit preparation steps without telling the user to cook it', () => {
+  const result = generateRecipeCookingDraft({
+    name: 'Hồng xiêm (sapochê)',
+    ingredients: [{ name: 'Hồng xiêm (sapochê)', amount: 100, unit: 'g' }],
+  });
+
+  assert.match(result.cookingMethod, /Rửa sạch/);
+  assert.match(result.cookingMethod, /gọt vỏ|bỏ hạt/i);
+  assert.doesNotMatch(result.cookingMethod, /nấu|đun sôi|chiên|luộc/i);
+});

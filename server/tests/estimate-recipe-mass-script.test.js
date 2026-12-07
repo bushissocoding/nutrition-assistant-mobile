@@ -28,6 +28,13 @@ test('demo dataset expands HAP-213075 to the exact 93 g ingredient ratio and ret
   const xoiThit = result.recordsByCode.get('HAP-213075');
   const porkIngredients = xoiThit.recipe.ingredients.filter(item => item.role === 'expanded-composite-ingredient');
   const banhDaCua = result.recordsByCode.get('HAP-211045').recipe;
+  const chaoVit = result.recordsByCode.get('VPF-000251').recipe;
+  const xoiCha = result.recordsByCode.get('VPF-000349').recipe;
+  const xoiBanhKhuc = result.recordsByCode.get('VPF-000348').recipe;
+  const banhTe = result.recordsByCode.get('VPF-000300').recipe;
+  const banhBotLoc = result.recordsByCode.get('VPF-000288').recipe;
+  const banhChuoi = result.recordsByCode.get('VPF-000330').recipe;
+  const bokChoyMushroom = result.recordsByCode.get('VPF-000174').recipe;
 
   assert.deepEqual(porkIngredients.map(item => item.name), ['Thịt ba chỉ', 'Đường', 'Nước mắm', 'Muối']);
   assert.equal(porkIngredients.reduce((total, item) => total + item.amount, 0), 93);
@@ -36,6 +43,40 @@ test('demo dataset expands HAP-213075 to the exact 93 g ingredient ratio and ret
   assert.ok(Number.isInteger(banhDaCua.cookingTimeMinutes));
   assert.ok(banhDaCua.cookingMethod.includes('Cua đồng'));
   assert.equal(xoiThit.sourceNutrients.energyKcal, 785);
+  assert.deepEqual(chaoVit.ingredients.filter(item => item.role !== 'estimated-cooking-water').map(({ name, amount }) => ({ name, amount })), [
+    { name: 'Gạo tẻ', amount: 45 },
+    { name: 'Thịt vịt', amount: 35 },
+    { name: 'Hành lá', amount: 3 },
+    { name: 'Rau thơm', amount: 3 },
+  ]);
+  assert.equal(chaoVit.ingredientSource.sourceReference, 'https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2812%29%20Chao%2C%20sup.PDF#page=15');
+  assert.deepEqual(xoiCha.ingredients.filter(item => item.role !== 'estimated-cooking-water').map(({ name, amount }) => ({ name, amount })), [
+    { name: 'Gạo nếp', amount: 130 },
+    { name: 'Chả quế', amount: 47 },
+  ]);
+  assert.equal(xoiCha.ingredientSource.sourceReference, 'https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2821%29%20Xoi.PDF#page=2');
+  assert.deepEqual(xoiBanhKhuc.ingredients.filter(item => item.role !== 'estimated-cooking-water').map(({ name, amount }) => ({ name, amount })), [
+    { name: 'Gạo nếp', amount: 70 },
+    { name: 'Đỗ xanh', amount: 17 },
+    { name: 'Thịt lợn mỡ', amount: 4 },
+    { name: 'Bột gạo nếp', amount: 5 },
+    { name: 'Rau khúc', amount: 5 },
+    { name: 'Bột canh', amount: 1 },
+  ]);
+  assert.equal(xoiBanhKhuc.ingredientSource.sourceReference, 'https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2821%29%20Xoi.PDF#page=1');
+  assert.equal(xoiBanhKhuc.massAccounting.estimatedPreparedMassGrams, 203);
+  assert.equal(banhTe.plannerEligibility, 'excluded');
+  assert.match(banhTe.plannerExclusion.reason, /40 g|40g/);
+  assert.deepEqual(banhBotLoc.ingredients.map(({ name, amount }) => ({ name, amount })), [
+    { name: 'Bột năng', amount: 60 },
+    { name: 'Tôm', amount: 46 },
+    { name: 'Thịt lợn mỡ', amount: 10 },
+  ]);
+  assert.equal(banhBotLoc.ingredientSource.sourceReference, 'https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2816%29%20Banh%20hap%20luoc.PDF#page=3');
+  assert.equal(banhBotLoc.massAccounting.estimatedPreparedMassGrams, 116);
+  assert.ok(banhChuoi.ingredients.every(item => !/trà ấm/i.test(item.name)));
+  assert.deepEqual(bokChoyMushroom.ingredients.map(item => item.name), ['Cải chíp', 'Nấm', 'Dầu thực vật']);
+  assert.deepEqual(bokChoyMushroom.ingredients.map(item => item.ocrCandidateName), ['Gi chíp', 'ấm', 'DáuTV']);
 
   const rerun = prepareDataset({
     nutritionRows: JSON.parse(nutritionBytes.toString('utf8')),

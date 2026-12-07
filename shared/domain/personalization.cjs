@@ -31,7 +31,7 @@ const SPECIAL_DIETS = Object.freeze([
     title: 'Vegan',
     subtitle: 'Ăn thuần chay (không trứng, không sữa)',
     keywords: Object.freeze([
-      'thịt', 'sườn', 'bò', 'heo', 'lợn', 'gà', 'vịt', 'ngan', 'ngỗng', 'cừu', 'dê', 'xúc xích', 'giò', 'chả lụa', 'chả quế', 'xôi chả', 'pate', 'ruốc', 'chà bông',
+      'thịt', 'sườn', 'bò', 'heo', 'lợn', 'gà', 'vịt', 'ngan', 'ngỗng', 'cừu', 'dê', 'chim câu', 'chim cút', 'bồ câu', 'pigeon', 'quail', 'lạp xưởng', 'xúc xích', 'giò', 'chả lụa', 'chả quế', 'xôi chả', 'bánh mỳ kẹp chả', 'bánh mì kẹp chả', 'sốt vang', 'pate', 'ruốc', 'chà bông',
       'cá', 'tôm', 'cua', 'mực', 'hến', 'ngao', 'nghêu', 'sò', 'ốc', 'hàu', 'bạch tuộc', 'hải sản', 'nước mắm', 'mắm tôm',
       'trứng', 'ốp la', 'hột vịt', 'hột gà',
       'sữa', 'sữa chua', 'phô mai', 'phomai', 'váng sữa', 'kem sữa', 'bơ sữa', 'mật ong',
@@ -43,7 +43,7 @@ const SPECIAL_DIETS = Object.freeze([
     title: 'Vegetarian',
     subtitle: 'Ăn chay thường',
     keywords: Object.freeze([
-      'thịt', 'sườn', 'bò', 'heo', 'lợn', 'gà', 'vịt', 'ngan', 'ngỗng', 'cừu', 'dê', 'xúc xích', 'giò', 'chả lụa', 'chả quế', 'xôi chả', 'pate', 'ruốc', 'chà bông',
+      'thịt', 'sườn', 'bò', 'heo', 'lợn', 'gà', 'vịt', 'ngan', 'ngỗng', 'cừu', 'dê', 'chim câu', 'chim cút', 'bồ câu', 'pigeon', 'quail', 'lạp xưởng', 'xúc xích', 'giò', 'chả lụa', 'chả quế', 'xôi chả', 'bánh mỳ kẹp chả', 'bánh mì kẹp chả', 'sốt vang', 'pate', 'ruốc', 'chà bông',
       'cá', 'tôm', 'cua', 'mực', 'hến', 'ngao', 'nghêu', 'sò', 'ốc', 'hàu', 'bạch tuộc', 'hải sản', 'nước mắm', 'mắm tôm',
       'meat', 'beef', 'pork', 'chicken', 'duck', 'fish', 'shrimp', 'prawn', 'crab', 'squid', 'clam', 'seafood',
     ]),
@@ -52,7 +52,7 @@ const SPECIAL_DIETS = Object.freeze([
 
 const AVOIDED_INGREDIENTS = Object.freeze([
   Object.freeze({ id: 'alcohol', label: 'Rượu', badgeBg: '#F4D8DF', emoji: '🍷', keywords: Object.freeze(['rượu', 'bia', 'alcohol', 'wine', 'beer']) }),
-  Object.freeze({ id: 'beef', label: 'Thịt bò', badgeBg: '#F5C4BE', emoji: '🥩', keywords: Object.freeze(['thịt bò', 'bò', 'beef']) }),
+  Object.freeze({ id: 'beef', label: 'Thịt bò', badgeBg: '#F5C4BE', emoji: '🥩', keywords: Object.freeze(['thịt bò', 'bò', 'beef', 'sốt vang']) }),
   Object.freeze({ id: 'caffeine', label: 'Caffeine', badgeBg: '#DFC7B6', emoji: '☕', keywords: Object.freeze(['caffeine', 'cà phê', 'cafe', 'trà đặc', 'coffee', 'espresso']) }),
   Object.freeze({ id: 'celery', label: 'Cần tây', badgeBg: '#CBE6D3', emoji: '🥬', keywords: Object.freeze(['cần tây', 'celery']) }),
   Object.freeze({ id: 'chicken', label: 'Thịt gà', badgeBg: '#F6E6A9', emoji: '🍗', keywords: Object.freeze(['thịt gà', 'gà', 'chicken']) }),
@@ -69,7 +69,7 @@ const AVOIDED_INGREDIENTS = Object.freeze([
   Object.freeze({ id: 'molluscs', label: 'Nhuyễn thể (mực, sò, ốc)', badgeBg: '#C5DDEA', emoji: '🐚', keywords: Object.freeze(['mực', 'hến', 'ngao', 'nghêu', 'sò', 'ốc', 'hàu', 'bạch tuộc', 'squid', 'clam', 'mollusc']) }),
   Object.freeze({ id: 'nuts', label: 'Các loại hạt', badgeBg: '#E3D5C3', emoji: '🥜', keywords: Object.freeze(['hạt điều', 'hạnh nhân', 'óc chó', 'lạc', 'đậu phộng', 'hạt dẻ', 'macca', 'hạt chia', 'hạt bí', 'hạt hướng dương', 'nuts', 'peanut', 'almond', 'walnut', 'cashew']) }),
   Object.freeze({ id: 'onion', label: 'Hành', badgeBg: '#DFCBE8', emoji: '🧅', keywords: Object.freeze(['hành', 'hành tây', 'hành lá', 'hành tím', 'onion', 'shallot', 'scallion']) }),
-  Object.freeze({ id: 'pork', label: 'Thịt lợn', badgeBg: '#F4C9CE', emoji: '🥓', keywords: Object.freeze(['thịt lợn', 'thịt heo', 'sườn', 'ba chỉ', 'nạc vai', 'giò lụa', 'chả lụa', 'chả quế', 'xôi chả', 'pork', 'bacon', 'ham']) }),
+  Object.freeze({ id: 'pork', label: 'Thịt lợn', badgeBg: '#F4C9CE', emoji: '🥓', keywords: Object.freeze(['thịt lợn', 'thịt heo', 'sườn', 'ba chỉ', 'nạc vai', 'giò lụa', 'chả lụa', 'chả quế', 'xôi chả', 'bánh mỳ kẹp chả', 'bánh mì kẹp chả', 'xôi bánh khúc', 'lạp xưởng', 'pork', 'bacon', 'ham']) }),
   Object.freeze({ id: 'sesame', label: 'Mè', badgeBg: '#ECE0C6', emoji: '🌱', keywords: Object.freeze(['mè', 'vừng', 'sesame']) }),
   Object.freeze({ id: 'seafood', label: 'Hải sản', badgeBg: '#BFE4EE', emoji: '🦐', keywords: Object.freeze(['hải sản', 'cá', 'tôm', 'tép', 'cua', 'mực', 'hến', 'ngao', 'nghêu', 'sò', 'ốc', 'hàu', 'bạch tuộc', 'seafood', 'fish', 'shrimp', 'prawn', 'crab', 'squid', 'clam', 'mollusc']) }),
   Object.freeze({ id: 'shrimp', label: 'Tôm', badgeBg: '#F6C6B8', emoji: '🦐', keywords: Object.freeze(['tôm', 'tép', 'shrimp', 'prawn']) }),

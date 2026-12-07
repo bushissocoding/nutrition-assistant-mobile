@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "school-project-allergen-demo-v2-recipe-ingredient-index",
+  "version": "school-project-allergen-demo-v3-reviewed-recipe-ingredient-index",
   "status": "synthetic-demo-only",
   "environmentScope": "development-and-test-only",
   "notice": "Dữ liệu tổng hợp chỉ để minh họa bộ lọc demo, suy ra từ tên nguyên liệu công thức trong catalog và một số rủi ro giả lập cũ. Không lấy từ nhãn, nhà sản xuất, xét nghiệm hay thẩm định y tế; không xác nhận an toàn hoặc nhiễm chéo và không dùng để quyết định ăn uống.",
@@ -490,7 +490,9 @@
       "crossContactRisks": []
     },
     "VPF-000357-76": {
-      "contains": [],
+      "contains": [
+        "pork"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -542,7 +544,9 @@
       "crossContactRisks": []
     },
     "VPF-000348-85": {
-      "contains": [],
+      "contains": [
+        "pork"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -751,6 +755,7 @@
     },
     "VPF-000312-121": {
       "contains": [
+        "beef",
         "wheat"
       ],
       "mayContain": [],
@@ -794,6 +799,7 @@
     },
     "VPF-000306-127": {
       "contains": [
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -897,7 +903,12 @@
       "crossContactRisks": []
     },
     "VPF-000288-145": {
-      "contains": [],
+      "contains": [
+        "crustaceans",
+        "pork",
+        "seafood",
+        "shrimp"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -3089,6 +3100,7 @@
     },
     "HAP-213024-428": {
       "contains": [
+        "beef",
         "chili",
         "cilantro",
         "wheat"
@@ -4064,7 +4076,11 @@
     },
     "HAP-213049-554": {
       "contains": [
-        "onion"
+        "crustaceans",
+        "onion",
+        "pork",
+        "seafood",
+        "shrimp"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -4072,7 +4088,11 @@
     "HAP-211065-555": {
       "contains": [
         "chili",
-        "cilantro"
+        "cilantro",
+        "crustaceans",
+        "pork",
+        "seafood",
+        "shrimp"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -4364,6 +4384,7 @@
       "contains": [
         "chili",
         "cilantro",
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -4472,8 +4493,12 @@
     },
     "HAN-123045-618": {
       "contains": [
+        "crustaceans",
         "nuts",
-        "peanuts"
+        "peanuts",
+        "pork",
+        "seafood",
+        "shrimp"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -6333,6 +6358,7 @@
       "contains": [
         "chicken",
         "eggs",
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -6342,6 +6368,7 @@
       "contains": [
         "chicken",
         "eggs",
+        "pork",
         "wheat"
       ],
       "mayContain": [],

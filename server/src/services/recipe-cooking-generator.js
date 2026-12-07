@@ -20,8 +20,20 @@ function roundFive(value) {
   return Math.max(10, Math.min(90, Math.round(value / 5) * 5));
 }
 
+function isFreshFruitName(value) {
+  const name = normalize(value);
+  if (/\b(banh|che|dam|xao|chien|ran|nuong|goi|nom|kem|sinh to)\b/.test(name)) return false;
+  return [
+    'tao', 'sau rieng', 'kiwi', 'mang cut', 'hong xiem', 'chom chom', 'vai', 'nhan',
+    'xoai', 'chuoi', 'cam', 'buoi', 'dua', 'mit', 'le', 'nho', 'oi', 'na', 'dau tay',
+    'thanh long', 'du du', 'dua hau', 'man', 'dao', 'bo',
+  ].some(term => name === term || name.startsWith(`${term} `))
+    || /^qua (?:tao|kiwi|xoai|chuoi|cam|buoi|dua|mit|le|nho|oi|na|man|dao)\b/.test(name);
+}
+
 function cookingTechnique(recipe) {
   const name = normalize(`${recipe.name || ''} ${recipe.dishType || ''}`);
+  if (isFreshFruitName(recipe.name)) return 'fresh';
   if (hasTerm(name, ['chè', 'kem', 'tào phớ', 'sữa chua'])) return 'dessert';
   if (hasTerm(name, ['canh', 'súp', 'soup', 'phở', 'bún nước', 'miến nước', 'hủ tiếu', 'cháo', 'lẩu'])) return 'soup';
   if (hasTerm(name, ['đóng hộp', 'hộp', 'ăn liền'])) return 'reheat';
@@ -39,6 +51,7 @@ function cookingTechnique(recipe) {
 function estimatedCookingTime(technique, ingredientCount) {
   const baseMinutes = {
     dessert: 25,
+    fresh: 5,
     reheat: 10,
     soup: 30,
     braise: 35,
@@ -67,6 +80,7 @@ function cookingInstructions(technique, ingredients) {
   const proteinText = proteins.length ? proteins.map(item => item.name).join(', ') : list;
   const vegetableText = vegetables.length ? vegetables.map(item => item.name).join(', ') : list;
   const method = {
+    fresh: `Rửa sạch ${list}; gọt vỏ, bỏ hạt nếu cần và cắt miếng vừa ăn. Dùng tươi ngay sau khi sơ chế.`,
     dessert: `Sơ chế các nguyên liệu ${list} theo trạng thái ghi trong công thức. Nấu hoặc làm lạnh chúng theo dạng món ${list} được mô tả; khuấy đều để nguyên liệu hòa quyện và kiểm tra độ chín trước khi dùng.`,
     reheat: `Mở hộp và chuyển ${list} sang nồi hoặc dụng cụ phù hợp; hâm nóng đến khi phần ăn nóng đều. Không hâm nóng hộp còn kín.${seasoningText} Dùng ngay sau khi hâm.`,
     soup: `Rửa và sơ chế ${list}. Đun nóng ${water.length ? water.map(item => item.name).join(', ') : 'phần chất lỏng đã liệt kê trong công thức'}; cho ${proteinText} vào nấu chín, sau đó thêm ${vegetableText} và nấu vừa mềm.${seasoningText} Dùng nóng.`,
