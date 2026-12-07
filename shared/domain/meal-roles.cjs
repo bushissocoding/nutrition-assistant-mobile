@@ -33,7 +33,9 @@ const STAPLE_TERMS = Object.freeze([
 const PROTEIN_TERMS = Object.freeze([
   'thịt', 'bò', 'heo', 'lợn', 'gà', 'vịt', 'ngan', 'cừu', 'dê', 'cá', 'tôm', 'cua', 'mực', 'trạch', 'lươn', 'ốc', 'ngao', 'hải sản',
   'hến', 'sò', 'trứng', 'đậu phụ', 'đậu hũ', 'tàu hũ', 'đỗ xanh', 'đỗ đen', 'đỗ tương', 'đậu xanh', 'đậu đen', 'đậu nành', 'đậu tương',
-  'lạc', 'đậu phộng', 'tofu', 'tempeh', 'lentil', 'chickpea',
+  'lạc', 'đậu phộng', 'tofu', 'tempeh', 'lentil', 'chickpea', 'chả lụa', 'chả cá', 'chả mực', 'chả quế', 'chả bò',
+  'giò lụa', 'giò thủ', 'giò sống', 'lạp xưởng', 'xúc xích', 'pa tê', 'pate', 'tim lợn', 'tim heo', 'tim bò', 'tim gà',
+  'lòng lợn', 'lòng heo', 'lòng bò', 'lòng gà', 'chim câu', 'bầu dục',
 ]);
 const VEGETABLE_TERMS = Object.freeze([
   'rau', 'cải', 'xà lách', 'rau nhút', 'rau muống', 'rau ngót', 'mồng tơi', 'rau dền', 'ngải cứu', 'giá đỗ',

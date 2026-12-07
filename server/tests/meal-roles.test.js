@@ -158,6 +158,13 @@ test('plain fried rice remains scalable while restaurant rice stays fixed', () =
   assert.equal(classifyMealPolicy({ name: 'Cơm sườn', nutrition: { basis: { ...rice, amount: 415 } } }).portionMode, 'fixed');
 });
 
+test('recognizes protein in common breakfast toppings without treating vegetarian sausage as animal protein', () => {
+  assert.equal(classifyRecipeRoles({ name: 'Xôi ngô' }).protein, false);
+  assert.equal(classifyRecipeRoles({ name: 'Xôi lạp xưởng' }).protein, true);
+  assert.equal(classifyRecipeRoles({ name: 'Bánh mì pa tê' }).protein, true);
+  assert.equal(classifyRecipeRoles({ name: 'Bánh mì chả chay' }).protein, false);
+});
+
 test('keeps plain sticky rice and rice balls out of standalone evening meals', () => {
   const riceBall = classifyRecipeRoles({ name: 'Cơm nắm' });
   assert.equal(riceBall.staple, true);
