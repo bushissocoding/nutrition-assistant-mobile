@@ -411,6 +411,11 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
     const hasEntries = day.current ? hasTodayEntries : history.byDate[day.date]?.hasEntries === true;
     return hasEntries && valueOutsideRange(value, confirmedRange);
   });
+  const rangeNoticeText = `${hasOutOfRangeValue
+    ? 'Cột vàng: vượt giới hạn đã xác nhận trong hồ sơ.'
+    : hasRecordedNutrientValue
+      ? 'Đang đối chiếu theo giới hạn bạn đã xác nhận trong hồ sơ.'
+      : 'Giới hạn chỉ được đối chiếu với ngày có dữ liệu nhật ký.'}${profile?.hospitalDietCode ? ` Mã chế độ ăn: ${profile.hospitalDietCode}.` : ''} Đây là đối chiếu nhật ký, không phải đánh giá y tế.`;
   const historyFailedDays = Object.keys(history.errorsByDate).length + (diaryError ? 1 : 0);
   const hasAnyEntries = hasTodayEntries || week.slice(0, -1).some(day => history.byDate[day.date]?.hasEntries);
   const spending = monthReport.month === activeMonth ? monthReport.current : null;
@@ -575,10 +580,12 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
           </View>
         </View>
       </View>
-      {confirmedRange && <Text style={hasOutOfRangeValue ? styles.rangeNoticeWarning : styles.rangeNotice}>
-        {hasOutOfRangeValue ? 'Cột vàng: vượt giới hạn đã xác nhận trong hồ sơ.' : hasRecordedNutrientValue ? 'Đang đối chiếu theo giới hạn bạn đã xác nhận trong hồ sơ.' : 'Giới hạn chỉ được đối chiếu với ngày có dữ liệu nhật ký.'}
-        {profile?.hospitalDietCode ? ` Mã chế độ ăn: ${profile.hospitalDietCode}.` : ''} Đây là đối chiếu nhật ký, không phải đánh giá y tế.
-      </Text>}
+      {confirmedRange && (hasOutOfRangeValue
+        ? <View testID="chart-range-warning" accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.rangeNoticeWarning}>
+          <AppIcon name="triangle-alert" size={18} color={colors.warning} style={styles.rangeNoticeWarningIcon} />
+          <Text style={styles.rangeNoticeWarningText}>{rangeNoticeText}</Text>
+        </View>
+        : <Text style={styles.rangeNotice}>{rangeNoticeText}</Text>)}
       {historyLoading || diaryLoading ? <Text accessibilityLiveRegion="polite" style={styles.chartNotice}>Đang tải nhật ký 7 ngày gần nhất…</Text> : null}
       {!historyLoading && !diaryLoading && historyFailedDays > 0 ? <View>
         <Text accessibilityRole="alert" style={styles.chartNotice}>Không tải được dữ liệu của {historyFailedDays} ngày. Các ngày đã tải vẫn được giữ lại.</Text>
@@ -738,6 +745,8 @@ const styles = StyleSheet.create({
   dateLabel: { color: colors.text, fontSize: 9, lineHeight: 12, fontWeight: '700', textAlign: 'center' },
   dayLabelTextCurrent: { color: colors.primaryDark, fontWeight: '800' },
   rangeNotice: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 7 },
-  rangeNoticeWarning: { color: colors.warning, fontSize: 10, lineHeight: 14, fontWeight: '700', marginTop: 7 },
+  rangeNoticeWarning: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 10, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: '#F3CF7D', borderLeftWidth: 4, borderLeftColor: colors.warning, backgroundColor: '#FFF3D9' },
+  rangeNoticeWarningIcon: { marginTop: 1 },
+  rangeNoticeWarningText: { flex: 1, color: '#5B4000', fontSize: 13, lineHeight: 19, fontWeight: '800' },
   chartNotice: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 7 },
 });
