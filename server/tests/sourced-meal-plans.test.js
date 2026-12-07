@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createSourcedMealPlan } = require('../src/services/sourced-meal-plans');
 const { loadDatabaseBrowser } = require('../src/services/database-browser');
+const { isValidImageCrop } = require('../src/services/food-image-crop');
 
 const profile = { mode: 'healthy', allergies: [], red_flags: [], hard_limits: {}, updated_at: '2026-11-24T00:00:00.000Z' };
 
@@ -46,6 +47,9 @@ test('development snapshot planner generates feasible Vietnamese plans while kee
   assert.equal(balanced.metadata.catalogVersion, browser.index.version);
   assert.equal(balanced.metadata.environmentScope, 'development-and-test-only');
   assert.ok(balanced.plan.every(meal => meal.portions.every(portion => portion.foodId.startsWith('vietnam-nin:'))));
+  assert.ok(balanced.plan.every(meal => typeof meal.imageUrl === 'string' && meal.imageUrl.startsWith('https://viendinhduong.vn/storage/app/uploads/public/')));
+  assert.ok(balanced.plan.every(meal => isValidImageCrop(meal.imageCrop)));
+  assert.ok(balanced.plan.every(meal => meal.portions.every(portion => typeof portion.imageUrl === 'string' && isValidImageCrop(portion.imageCrop))));
   assert.ok(balanced.plan.every(meal => Number.isFinite(meal.preparationTimeMinutes) && meal.instructions.length > 0));
   assert.ok(balanced.plan.every(meal => meal.referencePriceSummary?.budgetEligible === false && Number.isFinite(meal.referencePriceSummary?.lowVnd)));
 

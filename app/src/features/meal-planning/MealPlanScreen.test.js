@@ -402,3 +402,77 @@ test('keeps the example labeled when the server cannot produce a source-verified
   expect(screen.getByText('Thực đơn đang xem chỉ là minh họa trên thiết bị; chưa được tạo hoặc lưu trên máy chủ.')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Xem công thức Trứng và bánh mì' })).toBeTruthy();
 });
+
+test('renders smart-cropped circular food avatars on meal cards, recipe hero, and ingredients', async () => {
+  const imageCrop = { width: 938, height: 533, cx: 0.2562, cy: 0.4286, diameterW: 0.4817, safe: [0, 0.1099, 0.5125, 0.6374] };
+  const croppedPlan = {
+    ...persistedPlan,
+    plan: [{
+      id: 'vn-lunch-com-suon',
+      slot: 'Bữa trưa',
+      name: 'Cơm sườn và rau cải',
+      imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/11/screenshot_127.webp',
+      imageCrop,
+      instructions: ['Dùng nóng.'],
+      portions: [{
+        foodId: 'vietnam-nin:VPF-000013-420',
+        food: 'Cơm sườn',
+        grams: 120,
+        imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/11/screenshot_127.webp',
+        imageCrop,
+      }],
+      nutrients: { energyKcal: 420, proteinG: 24, carbohydrateG: 48, fatG: 14, fiberG: 3 },
+    }],
+  };
+
+  const screen = render(<MealPlanScreen profile={profile} initialPlan={croppedPlan} />);
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+  const hidden = { includeHiddenElements: true };
+  const cardAvatar = screen.getByTestId('meal-avatar-vn-lunch-com-suon', hidden);
+  expect(cardAvatar.props.style).toEqual(expect.arrayContaining([
+    expect.objectContaining({ width: 112, height: 112, borderRadius: 56 }),
+  ]));
+  const cardMask = screen.getByTestId('meal-avatar-vn-lunch-com-suon-mask', hidden);
+  const cardImage = screen.getByTestId('meal-avatar-vn-lunch-com-suon-image', hidden);
+  expect(cardImage.props.source).toEqual({ uri: croppedPlan.plan[0].imageUrl });
+  expect(cardMask.props.style).toEqual(expect.arrayContaining([
+    expect.objectContaining({ width: expect.any(Number), height: expect.any(Number) }),
+  ]));
+
+  fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Cơm sườn và rau cải' }));
+  const heroAvatar = screen.getByTestId('recipe-hero-avatar');
+  expect(heroAvatar.props.accessibilityLabel).toBe('Hình minh họa Cơm sườn và rau cải');
+  expect(screen.getByTestId('recipe-hero-avatar-image').props.source).toEqual({ uri: croppedPlan.plan[0].imageUrl });
+  expect(screen.getByTestId('ingredient-avatar-vietnam-nin:VPF-000013-420-image', hidden).props.source).toEqual({ uri: croppedPlan.plan[0].imageUrl });
+});
+
+test('adapts heuristic circular crop on image load when imageCrop is omitted and falls back to icon on error', async () => {
+  const uncroppedPlan = {
+    ...persistedPlan,
+    plan: [{
+      id: 'meal-wide-fallback',
+      slot: 'Bữa tối',
+      name: 'Bún cá hải sản',
+      imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/10/22/bun_ca_cay_chu_kho.png',
+      instructions: ['Dùng nóng.'],
+      portions: [{ foodId: 'custom-fish', food: 'Cá', grams: 100 }],
+      nutrients: { energyKcal: 380, proteinG: 22, carbohydrateG: 42, fatG: 12, fiberG: 2 },
+    }],
+  };
+
+  const screen = render(<MealPlanScreen profile={profile} initialPlan={uncroppedPlan} />);
+  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+
+  const hidden = { includeHiddenElements: true };
+  const beforeImage = screen.getByTestId('meal-avatar-meal-wide-fallback-image', hidden);
+  const initialWidth = beforeImage.props.style[1].width;
+
+  fireEvent(beforeImage, 'load', { nativeEvent: { source: { width: 938, height: 533 } } });
+  const afterWidth = screen.getByTestId('meal-avatar-meal-wide-fallback-image', hidden).props.style[1].width;
+  expect(afterWidth).toBeGreaterThan(initialWidth);
+
+  fireEvent(screen.getByTestId('meal-avatar-meal-wide-fallback-image', hidden), 'error');
+  expect(screen.queryByTestId('meal-avatar-meal-wide-fallback-image', hidden)).toBeNull();
+  expect(screen.getByTestId('meal-avatar-meal-wide-fallback', hidden)).toBeTruthy();
+});

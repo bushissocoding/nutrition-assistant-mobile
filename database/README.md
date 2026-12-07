@@ -16,6 +16,7 @@ The inventory reads JSON and CSV, records SHA-256 checksums, row counts, headers
 | Input | Role | Prerequisite before calculations, recommendations, or redistribution |
 |---|---|---|
 | `data/Nutrition/vdd_mon_an.json` | Primary nutrition input; CSV is a flattened companion | Local development/test calculation is covered by a user-directed exception. Production/catalog use still requires rights evidence, exact source identity/release, confirmed basis and reviewed row mappings |
+| `data/Nutrition/food_image_crops.json` | Precomputed normalized main-dish circle crop boxes keyed by NIN image path (`scripts/compute-food-image-crops.py`) | Linked to `vdd_mon_an.json` by SHA-256 without storing image binaries; strips badges/text/side bowls for circular avatars in `Thực đơn` |
 | `data/recipe/food_recipes.json` / `.csv` | Original recipe drafts, one per nutrition source row | Check ingredients and methods; drafts remain display-only until reviewed |
 | `data/price/food_prices.json` / `.csv` | Price rows keyed to nutrition source-row IDs | Retains two exact-name WinMart observations inline (undated, redistribution rights unestablished) plus 1,022 category estimate ranges; nonmatching WinMart price/category snapshots were removed; none are budget-enabled |
 

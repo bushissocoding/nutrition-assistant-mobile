@@ -4,6 +4,7 @@ import { ActivityIndicator, Modal, ScrollView, StyleSheet, TouchableOpacity, Vie
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
 import ScreenHeader from '../../shared/components/ScreenHeader';
+import FoodCircleAvatar from './FoodCircleAvatar';
 import { api } from '../../services/api';
 import { getDailyMealBudgetVnd } from './meal-plan-budget.cjs';
 import { colors, radius, spacing } from '../../theme/tokens';
@@ -104,6 +105,80 @@ const SUGGESTED_MEALS_BY_SLOT = {
 };
 
 const EMPTY_WEEKLY_MENUS = Object.freeze({});
+const SAMPLE_FOOD_MEDIA = Object.freeze({
+  'reference-breakfast': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/22/screenshot_134.webp',
+    imageCrop: { width: 495, height: 366, cx: 0.3781, cy: 0.4068, diameterW: 0.6521, safe: [0.0312, 0, 0.6937, 0.8136] },
+  },
+  'sample-egg': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2026/02/06/screenshot_336.webp',
+    imageCrop: { width: 650, height: 571, cx: 0.4406, cy: 0.3369, diameterW: 0.5464, safe: [0.15, 0.0496, 0.5812, 0.5745] },
+  },
+  'sample-bread': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/22/screenshot_135.webp',
+    imageCrop: { width: 589, height: 402, cx: 0.4344, cy: 0.4633, diameterW: 0.6874, safe: [0.0688, 0.055, 0.7313, 0.8165] },
+  },
+  'sample-tomato': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/17/screenshot_20.webp',
+    imageCrop: { width: 873, height: 536, cx: 0.4781, cy: 0.4082, diameterW: 0.6521, safe: [0.1313, 0.0102, 0.6937, 0.7959] },
+  },
+  'reference-lunch': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/19/screenshot_35.webp',
+    imageCrop: { width: 783, height: 548, cx: 0.4344, cy: 0.4688, diameterW: 0.7344, safe: [0.0437, 0.0536, 0.7812, 0.8304] },
+  },
+  'suggestion-breakfast-oatmeal': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/21/screenshot_64.webp',
+    imageCrop: { width: 838, height: 557, cx: 0.4688, cy: 0.4764, diameterW: 0.705, safe: [0.0938, 0.066, 0.75, 0.8208] },
+  },
+  'sample-oats': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/21/screenshot_64.webp',
+    imageCrop: { width: 838, height: 557, cx: 0.4688, cy: 0.4764, diameterW: 0.705, safe: [0.0938, 0.066, 0.75, 0.8208] },
+  },
+  'sample-banana': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2026/02/06/screenshot_312.webp',
+    imageCrop: { width: 640, height: 508, cx: 0.4844, cy: 0.3504, diameterW: 0.6051, safe: [0.1625, 0.0236, 0.6438, 0.6535] },
+  },
+  'suggestion-breakfast-yogurt': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2026/02/06/screenshot_327.webp',
+    imageCrop: { width: 657, height: 507, cx: 0.5188, cy: 0.3496, diameterW: 0.564, safe: [0.2188, 0.0488, 0.6, 0.6016] },
+  },
+  'sample-yogurt': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2026/02/06/screenshot_327.webp',
+    imageCrop: { width: 657, height: 507, cx: 0.5188, cy: 0.3496, diameterW: 0.564, safe: [0.2188, 0.0488, 0.6, 0.6016] },
+  },
+  'sample-fruit': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2026/02/06/screenshot_290.webp',
+    imageCrop: { width: 684, height: 511, cx: 0.4562, cy: 0.35, diameterW: 0.6697, safe: [0.1, 0.0417, 0.7125, 0.6167] },
+  },
+  'suggestion-lunch-tofu': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/11/screenshot_162.webp',
+    imageCrop: { width: 703, height: 634, cx: 0.4875, cy: 0.3785, diameterW: 0.705, safe: [0.1125, 0.1042, 0.75, 0.5486] },
+  },
+  'sample-tofu': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/11/screenshot_162.webp',
+    imageCrop: { width: 703, height: 634, cx: 0.4875, cy: 0.3785, diameterW: 0.705, safe: [0.1125, 0.1042, 0.75, 0.5486] },
+  },
+  'sample-vegetables': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/12/screenshot_289.webp',
+    imageCrop: { width: 658, height: 567, cx: 0.5969, cy: 0.3406, diameterW: 0.6991, safe: [0.225, 0.0435, 0.7438, 0.5942] },
+  },
+  'suggestion-lunch-fish': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/11/screenshot_159.webp',
+    imageCrop: { width: 670, height: 606, cx: 0.5031, cy: 0.3, diameterW: 0.6521, safe: [0.1562, 0.0552, 0.6937, 0.4897] },
+  },
+  'sample-fish': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/11/screenshot_159.webp',
+    imageCrop: { width: 670, height: 606, cx: 0.5031, cy: 0.3, diameterW: 0.6521, safe: [0.1562, 0.0552, 0.6937, 0.4897] },
+  },
+  'sample-rice': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/11/screenshot_127.webp',
+    imageCrop: { width: 736, height: 653, cx: 0.4937, cy: 0.331, diameterW: 0.564, safe: [0.1938, 0.0352, 0.6, 0.5915] },
+  },
+  'sample-greens': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/11/screenshot_200.webp',
+    imageCrop: { width: 603, height: 500, cx: 0.5125, cy: 0.3647, diameterW: 0.566, safe: [0.2375, 0.0301, 0.55, 0.6692] },
+  },
+});
 const WEEKDAY_SHORT = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 const MACRONUTRIENTS = [
   { key: 'proteinG', label: 'Protein', unit: 'g', displayMaximum: 60 },
@@ -174,8 +249,31 @@ function ingredientIllustration(portion) {
   return 'soup';
 }
 
+function resolvePortionMedia(portion) {
+  if (typeof portion?.imageUrl === 'string' && portion.imageUrl) {
+    return { imageUrl: portion.imageUrl, imageCrop: portion.imageCrop || null };
+  }
+  const fallback = portion?.foodId ? SAMPLE_FOOD_MEDIA[portion.foodId] : null;
+  return fallback || { imageUrl: null, imageCrop: null };
+}
+
+function resolveMealMedia(meal) {
+  if (typeof meal?.imageUrl === 'string' && meal.imageUrl) {
+    return { imageUrl: meal.imageUrl, imageCrop: meal.imageCrop || null };
+  }
+  const sampleFallback = meal?.id ? SAMPLE_FOOD_MEDIA[meal.id] : null;
+  if (sampleFallback) return sampleFallback;
+  const portions = Array.isArray(meal?.portions) ? meal.portions : [];
+  for (const portion of portions) {
+    const portionMedia = resolvePortionMedia(portion);
+    if (portionMedia.imageUrl) return portionMedia;
+  }
+  return { imageUrl: null, imageCrop: null };
+}
+
 function MealCard({ meal, onPress, editing, checked, onToggleSelection }) {
   const refPrice = referencePriceText(meal.referencePriceSummary);
+  const media = resolveMealMedia(meal);
   return (
     <View style={[styles.mealCard, editing && styles.mealCardEditing]}>
       <TouchableOpacity
@@ -185,9 +283,17 @@ function MealCard({ meal, onPress, editing, checked, onToggleSelection }) {
         onPress={onPress}
         activeOpacity={0.86}
       >
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.mealPhoto}>
-          <AppIcon name={mealIllustration(meal)} size={38} color={colors.primary} />
-        </View>
+        <FoodCircleAvatar
+          size={112}
+          imageUrl={media.imageUrl}
+          imageCrop={media.imageCrop}
+          fallbackIcon={mealIllustration(meal)}
+          iconSize={38}
+          style={styles.mealPhoto}
+          testID={'meal-avatar-' + (meal.id || meal.slot || 'item')}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        />
         <Text style={styles.mealSlot} numberOfLines={1}>{meal.slot || 'Bữa ăn'}</Text>
         <Text style={styles.mealName} numberOfLines={2}>{meal.name}</Text>
         <View style={styles.mealFacts}>
@@ -284,6 +390,7 @@ function RecipeView({ meal, onBack, isSample }) {
   const time = meal.preparationTimeMinutes || meal.cookTimeMinutes || '—';
   const energy = meal.nutrients?.energyKcal ?? '—';
   const refPrice = referencePriceText(meal.referencePriceSummary);
+  const heroMedia = resolveMealMedia(meal);
   const description = instructions.length
     ? instructions
     : [meal.explanation || (isSample
@@ -297,9 +404,17 @@ function RecipeView({ meal, onBack, isSample }) {
         onBack={onBack}
         backAccessibilityLabel="Quay lại lịch ăn"
       />
-      <View accessibilityLabel={'Hình minh họa ' + meal.name} style={styles.recipeHero}>
-        <AppIcon name={mealIllustration(meal)} size={78} color={colors.primary} />
-      </View>
+      <FoodCircleAvatar
+        size={190}
+        imageUrl={heroMedia.imageUrl}
+        imageCrop={heroMedia.imageCrop}
+        fallbackIcon={mealIllustration(meal)}
+        iconSize={78}
+        style={styles.recipeHero}
+        testID="recipe-hero-avatar"
+        accessible
+        accessibilityLabel={'Hình minh họa ' + meal.name}
+      />
       <View style={styles.recipeFacts}>
         <View style={styles.recipeFact}><AppIcon name="clock" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>{time} phút</Text></View>
         <View style={styles.recipeFact}><AppIcon name="zap" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>{energy} kcal</Text></View>
@@ -309,13 +424,27 @@ function RecipeView({ meal, onBack, isSample }) {
       <Text accessibilityRole="header" style={styles.recipeSectionTitle}>Nguyên liệu</Text>
       {portions.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.recipeIngredients}>
-          {portions.map((portion, index) => (
-            <View key={String(portion.foodId || portion.food || index) + ':' + index} style={styles.recipeIngredient}>
-              <View style={styles.ingredientIcon}><AppIcon name={ingredientIllustration(portion)} size={38} color={colors.primary} /></View>
-              <Text style={styles.ingredientName} numberOfLines={2}>{portion.food || 'Thực phẩm'}</Text>
-              <Text style={styles.ingredientAmount}>{portion.grams ?? '—'} grams</Text>
-            </View>
-          ))}
+          {portions.map((portion, index) => {
+            const portionMedia = resolvePortionMedia(portion);
+            return (
+              <View key={String(portion.foodId || portion.food || index) + ':' + index} style={styles.recipeIngredient}>
+                <View style={styles.ingredientIcon}>
+                  <FoodCircleAvatar
+                    size={68}
+                    imageUrl={portionMedia.imageUrl}
+                    imageCrop={portionMedia.imageCrop}
+                    fallbackIcon={ingredientIllustration(portion)}
+                    iconSize={34}
+                    testID={'ingredient-avatar-' + (portion.foodId || index)}
+                    accessibilityElementsHidden
+                    importantForAccessibility="no-hide-descendants"
+                  />
+                </View>
+                <Text style={styles.ingredientName} numberOfLines={2}>{portion.food || 'Thực phẩm'}</Text>
+                <Text style={styles.ingredientAmount}>{portion.grams ?? '—'} grams</Text>
+              </View>
+            );
+          })}
         </ScrollView>
       ) : (
         <Text style={styles.recipeEmptyIngredients}>Chưa có dữ liệu nguyên liệu cho món này.</Text>
