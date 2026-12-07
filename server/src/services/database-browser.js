@@ -620,7 +620,9 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
     const per100g = plannerProjection(values, detail.nutrition.basis);
     if (!per100g) return null;
     const cookingMinutes = detail.recipeDraft?.cookingTimeMinutes;
-    const recipeRoles = classifyRecipeRoles({ ...detail.recipeDraft, name: detail.name });
+    // Imported recipe ingredients are OCR/demo drafts and can contain name confusions.
+    // Keep meal-slot roles tied to the dish name until those ingredients are reviewed.
+    const recipeRoles = classifyRecipeRoles({ name: detail.name });
     const ingredientAliases = (detail.recipeDraft?.ingredients || []).map(item => item?.name).filter(name => typeof name === 'string' && name.trim());
     const demoAllergenRecord = allergenEvidenceByRecordId.get(recordId);
     const allergenEvidence = demoAllergenRecord ? {
@@ -826,14 +828,17 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       note: 'Ước tính prototype từ midpoint từng khoảng giá theo nhóm; không phải báo giá cửa hàng.',
     } : null;
     const cookingMinutes = selectedFoods.map(food => food.recipeDraft?.cookingTimeMinutes).filter(Number.isFinite);
-    const instructions = selectedFoods.map(food => {
+    const cookingInstructionsVerified = selectedFoods.length > 0
+      && selectedFoods.every(food => food.recipeDraft?.cookingMethodReviewed === true);
+    const instructions = cookingInstructionsVerified ? selectedFoods.map(food => {
       const method = food.recipeDraft?.cookingMethod;
       return typeof method === 'string' && method.trim() ? `${food.name}: ${method.trim()}` : null;
-    }).filter(Boolean);
+    }).filter(Boolean) : [];
     return {
       ...meal,
       portions: enrichedPortions,
       instructions,
+      cookingInstructionsVerified,
       preparationTimeMinutes: cookingMinutes.length ? Math.max(...cookingMinutes) : 15,
       ...(referencePriceSummary ? { referencePriceSummary } : {}),
     };

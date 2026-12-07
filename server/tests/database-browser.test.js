@@ -39,6 +39,24 @@ test('planner classifies the source dish name rather than generic draft categori
   assert.equal(find('Xôi thịt').mealRoles.completeMeal, true);
   assert.equal(find('Xôi thịt').mealRoles.snack, false);
   assert.equal(find('Cơm sườn').nutrition.basis.amount, 415);
+  assert.equal(find('Thịt mông sấn kho cùi dừa').mealRoles.staple, false);
+  assert.equal(find('Măng cụt').mealRoles.snack, true);
+  assert.equal(find('Măng cụt').mealRoles.vegetable, false);
+  assert.equal(find('Bánh Chocopie').mealRoles.snack, true);
+  assert.equal(find('Đậu đũa luộc').mealRoles.vegetable, true);
+  assert.equal(find('Trạch tẩm bột chiên').mealRoles.protein, true);
+});
+
+test('planner hides draft cooking methods unless the recipe has been reviewed', () => {
+  const context = loadDatabaseBrowser().createMealPlanningContext();
+  const corn = context.foods.find(food => food.name === 'Ngô chiên');
+  assert.ok(corn);
+  const enriched = context.enrichMeal({
+    slot: 'Bữa phụ',
+    portions: [{ foodId: corn.id, food: corn.name, grams: 100 }],
+  });
+  assert.equal(enriched.cookingInstructionsVerified, false);
+  assert.deepEqual(enriched.instructions, []);
 });
 
 test('database snapshots hash the same text across Windows and Unix line endings', () => {

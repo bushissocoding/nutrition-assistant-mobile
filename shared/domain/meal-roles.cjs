@@ -3,7 +3,14 @@
 const MAX_FIXED_SERVING_GRAMS = 10000;
 
 function normalize(value) {
-  return String(value || '')
+  return String(value || '').replace(/bơ/giu, 'butter')
+    .replace(/cà chua/giu, 'tomato')
+    .replace(/cà rốt/giu, 'carrot')
+    .replace(/cà tím/giu, 'eggplant')
+    .replace(/cà phê/giu, 'coffee')
+    .replace(/tào phớ/giu, 'tofu pudding')
+    .replace(/cốm/giu, 'young rice')
+    .replace(/phô mai/giu, 'cheese')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/đ/g, 'd')
@@ -20,47 +27,77 @@ function includesAny(text, terms) {
 
 const STAPLE_TERMS = Object.freeze([
   'cơm', 'gạo', 'xôi', 'nếp', 'bún', 'phở', 'miến', 'mì', 'mỳ', 'hủ tiếu', 'bánh canh', 'cháo',
-  'ngô', 'bắp', 'khoai', 'sắn', 'yến mạch', 'bột gạo', 'bánh mì', 'bánh mỳ', 'bánh cuốn', 'bánh ướt',
+  'yến mạch', 'bột gạo', 'bánh đa',
+  'bánh mì', 'bánh mỳ', 'bánh cuốn', 'bánh ướt', 'bánh bột lọc', 'bánh tẻ', 'bánh chưng', 'bánh giò',
 ]);
 const PROTEIN_TERMS = Object.freeze([
-  'thịt', 'bò', 'heo', 'lợn', 'gà', 'vịt', 'ngan', 'cừu', 'dê', 'cá', 'tôm', 'cua', 'mực', 'ốc', 'ngao',
-  'hến', 'sò', 'trứng', 'đậu phụ', 'đậu hũ', 'tàu hũ', 'đỗ', 'đậu xanh', 'đậu đen', 'đậu nành', 'đậu tương',
+  'thịt', 'bò', 'heo', 'lợn', 'gà', 'vịt', 'ngan', 'cừu', 'dê', 'cá', 'tôm', 'cua', 'mực', 'trạch', 'lươn', 'ốc', 'ngao', 'hải sản',
+  'hến', 'sò', 'trứng', 'đậu phụ', 'đậu hũ', 'tàu hũ', 'đỗ xanh', 'đỗ đen', 'đỗ tương', 'đậu xanh', 'đậu đen', 'đậu nành', 'đậu tương',
   'lạc', 'đậu phộng', 'tofu', 'tempeh', 'lentil', 'chickpea',
 ]);
 const VEGETABLE_TERMS = Object.freeze([
   'rau', 'cải', 'xà lách', 'rau nhút', 'rau muống', 'rau ngót', 'mồng tơi', 'rau dền', 'ngải cứu', 'giá đỗ',
   'rau thơm', 'ngò', 'rau mùi', 'cà chua', 'cà rốt', 'bắp cải', 'su hào', 'su su', 'bí', 'mướp', 'nấm',
-  'măng', 'bầu', 'dưa chuột', 'dưa leo', 'củ cải', 'hành lá', 'cần tây', 'vegetable', 'greens', 'lettuce',
+  'măng', 'bầu', 'dưa chuột', 'dưa leo', 'củ cải', 'hành lá', 'cần tây', 'đậu đũa', 'khoai tây', 'cà tím', 'ớt', 'gỏi', 'nộm', 'salad', 'vegetable', 'greens', 'lettuce',
 ]);
 const SOUP_TERMS = Object.freeze([
   'canh', 'súp', 'soup', 'phở', 'bún nước', 'miến nước', 'hủ tiếu nước', 'cháo', 'lẩu', 'nước dùng', 'broth',
 ]);
 const DESSERT_TERMS = Object.freeze([
-  'chè', 'kem', 'tào phớ', 'sữa chua', 'bánh ngọt', 'bánh rán đường', 'bánh trôi', 'bánh chay', 'hoa quả dầm',
+  'chè', 'kem', 'tào phớ', 'sữa chua', 'bánh ngọt', 'bánh bông lan', 'bánh chocopie', 'bánh ngũ cốc cao năng lượng',
+  'bánh rán đường', 'bánh trôi', 'bánh chay', 'bánh chuối', 'kẹo', 'hoa quả dầm',
   'trái cây', 'fruit salad', 'pudding', 'sweet', 'dessert',
+]);
+const FRUIT_NAMES = Object.freeze([
+  'xoài', 'chuối', 'táo', 'cam', 'quýt', 'nhãn', 'mít', 'ổi', 'nho', 'lê', 'na', 'bưởi', 'thanh long',
+  'đu đủ', 'dưa hấu', 'đào', 'kiwi', 'măng cụt', 'hồng xiêm', 'sapochê', 'sapoche', 'sầu riêng', 'bơ vỏ xanh',
 ]);
 
 // Product conventions for prepared dishes, not a nutritional completeness claim.
 function isFixedServingDish(name) {
   const label = normalize(name);
   if (/^(bun|pho|mien|mi|my|hu tieu) (tuoi|kho|song|kho nguyen lieu)$/.test(label)) return false;
-  if (/^(pho|bun|mien|mi|my|hu tieu|banh canh|chao|xoi|banh mi|banh my|banh cuon|banh uot|lau|sushi)\s+/.test(label)) return true;
+  if (/^(pho|bun|mien|mi|my|hu tieu|banh canh|banh da|chao|xoi|banh mi|banh my|banh cuon|banh uot|lau|sushi)\s+/.test(label)) return true;
   return /^com\s+/.test(label) && !/^com (trang|gao|nep|te|nau|chin|hap)( |$)/.test(label);
+}
+
+function allowedMealSlots(name, roles) {
+  const normalizedName = normalize(name);
+  if (normalizedName === 'con hen') return [];
+  if (roles.snack) return ['Bữa phụ'];
+  if (/^com suat van phong( |$)/.test(normalizedName)) return ['Bữa trưa'];
+  if (/^com nam( |$)/.test(normalizedName)) return ['Bữa trưa'];
+  if (/^xoi( |$)/.test(normalizedName)) return ['Bữa sáng', 'Bữa trưa'];
+  if (!roles.completeMeal && /\b(kho|rim|om)\b/.test(normalizedName)) return ['Bữa trưa', 'Bữa tối'];
+  return ['Bữa sáng', 'Bữa trưa', 'Bữa tối', 'Bữa phụ'];
 }
 
 function classifyMealPolicy(food = {}) {
   const fixed = isFixedServingDish(food.name);
+  const roles = food.mealRoles || classifyRecipeRoles({
+    name: food.name,
+    ingredients: food.recipeIngredients || [],
+  });
   const basis = food.nutrition?.basis;
   // A per-100-g normalization basis is not an original prepared serving.
   const fixedGrams = fixed && basis?.unit === 'g'
     && ['estimated-prepared-mass', 'cooked-yield', 'measured-edible-portion'].includes(basis.kind)
     && Number.isSafeInteger(basis.amount) && basis.amount >= 20 && basis.amount <= MAX_FIXED_SERVING_GRAMS
     ? basis.amount : null;
+  const maxGrams = fixedGrams ?? (roles.snack || roles.dessert ? 150
+    : roles.staple ? 500
+      : roles.soup ? 300
+        : roles.vegetable || roles.protein ? 200 : 200);
+  const minGrams = fixedGrams ?? (roles.staple ? 30
+    : roles.protein ? 70
+      : roles.soup ? 100
+        : roles.vegetable ? 50 : 50);
   return {
-    allowedSlots: /^com suat van phong( |$)/.test(normalize(food.name))
-      ? ['Bữa trưa'] : ['Bữa sáng', 'Bữa trưa', 'Bữa tối', 'Bữa phụ'],
+    allowedSlots: allowedMealSlots(food.name, roles),
     portionMode: fixed ? 'fixed' : 'scalable',
     fixedGrams,
+    minGrams,
+    maxGrams,
   };
 }
 
@@ -74,19 +111,25 @@ function classifyRecipeRoles(recipe = {}) {
   const sideSoup = /^(canh|sup|soup)( |$)/.test(name);
   const staple = !sideSoup && includesAny(normalize([recipe.name, ...ingredients
     .filter(item => !includesAny(normalize(item?.name), ['nước dùng', 'broth', 'stock', 'mì chính', 'mỳ chính']))
-    .map(item => item?.name)].join(' ')), STAPLE_TERMS);
+    .map(item => item?.name)].join(' ')), STAPLE_TERMS)
+    || /^(khoai lang|khoai mì|ngô luộc|bắp luộc|ngô nếp|bắp nếp)( |$)/.test(name);
   const protein = includesAny(text, PROTEIN_TERMS);
-  const vegetable = includesAny(text, VEGETABLE_TERMS);
+  const fruitLabel = name.replace(/^(qua|trai) /, '').split(' (')[0];
+  const fruit = FRUIT_NAMES.some(term => {
+    const normalizedTerm = normalize(term);
+    return fruitLabel === normalizedTerm || fruitLabel.startsWith(normalizedTerm + ' ');
+  });
+  const vegetable = includesAny(text, VEGETABLE_TERMS) && fruitLabel !== 'mang cut';
   const soup = includesAny(name, SOUP_TERMS)
     || ingredients.some(item => /(?:nước dùng|nước canh|broth|stock)/iu.test(String(item?.name || '')));
   const dessert = includesAny(name, DESSERT_TERMS);
-  const fruitText = name.replace(/\bthap cam\b/g, 'thap-composite');
-  const fruit = includesAny(fruitText, ['xoài', 'chuối', 'táo', 'cam', 'quýt', 'nhãn', 'mít', 'ổi', 'nho', 'lê', 'na', 'bưởi', 'thanh long', 'đu đủ', 'dưa hấu']);
   const fixedServingDish = isFixedServingDish(recipe.name);
-  const snack = dessert || (!fixedServingDish && fruit) || includesAny(name, ['bữa phụ', 'đồ ăn vặt', 'snack']);
+  const plainStarch = /^(com nam|xoi trang mieng bat)( |$)/.test(name);
+  const snack = dessert || (!fixedServingDish && fruit)
+    || includesAny(name, ['ngô chiên', 'bữa phụ', 'đồ ăn vặt', 'snack']);
   // Draft ingredients can contain starch or garnishes without making a side dish
   // (e.g. squid stir-fry) a standalone meal. Dish identity decides this role.
-  const completeMeal = !dessert && !sideSoup && fixedServingDish;
+  const completeMeal = !dessert && !sideSoup && !plainStarch && fixedServingDish;
   const roles = [
     ...(staple ? ['staple'] : []),
     ...(protein ? ['protein'] : []),

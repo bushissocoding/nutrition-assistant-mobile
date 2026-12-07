@@ -560,10 +560,10 @@ function buildMilp({ foods, request, goals, prices, includeHardLimits = true, in
         : personalizationPenalty + (objectiveMode === 'feasibility' ? 0.000001 : selectionPenalty - matchedWords * 0.02) + foodIndex * 0.000001 });
       if (objectiveMode === 'cost' && price) objective.push({ name: portion, coefficient: price.value / 100 });
       addConstraint(constraints, `portion_min_${foodIndex}_${mealIndex}`, [
-        { name: portion, coefficient: 1 }, { name: selected, coefficient: -(policy.fixedGrams ?? MIN_PORTION_GRAMS) }
+        { name: portion, coefficient: 1 }, { name: selected, coefficient: -policy.minGrams }
       ], '>=', 0);
       addConstraint(constraints, `portion_max_${foodIndex}_${mealIndex}`, [
-        { name: portion, coefficient: 1 }, { name: selected, coefficient: -(policy.fixedGrams ?? MAX_PORTION_GRAMS) }
+        { name: portion, coefficient: 1 }, { name: selected, coefficient: -policy.maxGrams }
       ], '<=', 0);
     });
   });
@@ -579,6 +579,10 @@ function buildMilp({ foods, request, goals, prices, includeHardLimits = true, in
       binaryVariables.push(bowlMode, comboMode);
       addConstraint(constraints, `meal_mode_${mealIndex}`,
         [bowlMode, comboMode].map(name => ({ name, coefficient: 1 })), '=', 1);
+      if (slot === 'Bữa sáng') {
+        addConstraint(constraints, `breakfast_single_prepared_dish_${mealIndex}`,
+          [{ name: comboMode, coefficient: 1 }], '=', 0);
+      }
       const roleSelection = role => foods.map((food, foodIndex) => ({
         name: `y_${foodIndex}_${mealIndex}`,
         coefficient: food.mealRoles?.[role] === true ? 1 : 0,
@@ -589,6 +593,13 @@ function buildMilp({ foods, request, goals, prices, includeHardLimits = true, in
         [...selected, { name: bowlMode, coefficient: MAX_PORTIONS_PER_MEAL - 1 }], '<=', MAX_PORTIONS_PER_MEAL);
       addConstraint(constraints, `meal_combo_multiple_dishes_${mealIndex}`,
         [...selected, { name: comboMode, coefficient: -2 }], '>=', 0);
+      addConstraint(constraints, `meal_combo_max_three_dishes_${mealIndex}`,
+        [...selected, { name: comboMode, coefficient: 2 }], '<=', MAX_PORTIONS_PER_MEAL);
+      addConstraint(constraints, `meal_combo_total_mass_${mealIndex}`,
+        [...foods.flatMap((food, foodIndex) => food.mealRoles?.completeMeal === true ? [] : [{
+          name: `g_${foodIndex}_${mealIndex}`, coefficient: 1,
+        }]),
+          { name: comboMode, coefficient: -650 }], '<=', 0);
       addConstraint(constraints, `meal_combo_staple_${mealIndex}`,
         [...roleSelection('staple'), { name: comboMode, coefficient: -1 }], '>=', 0);
       addConstraint(constraints, `meal_combo_protein_${mealIndex}`,
@@ -717,8 +728,8 @@ function makeMeal(slot, selectedFoods, foodById, prices, sources, catalog, optim
   const portions = [];
   for (const item of selectedFoods) {
     const food = foodById.get(item.foodId);
-    if (!food || !Number.isSafeInteger(item.grams) || item.grams < MIN_PORTION_GRAMS
-      || (food.mealPolicy.portionMode === 'fixed' ? item.grams !== food.mealPolicy.fixedGrams : item.grams > MAX_PORTION_GRAMS)) return { unavailableCode: 'PLANNER_SOLUTION_INVALID' };
+    if (!food || !Number.isSafeInteger(item.grams) || item.grams < food.mealPolicy.minGrams
+      || (food.mealPolicy.portionMode === 'fixed' ? item.grams !== food.mealPolicy.fixedGrams : item.grams > food.mealPolicy.maxGrams)) return { unavailableCode: 'PLANNER_SOLUTION_INVALID' };
     if (NUTRIENT_KEYS.some(key => !Number.isFinite(food.per100g?.[key]))) return { unavailableCode: 'NUTRIENT_DATA_UNAVAILABLE' };
     const provenance = nutritionProvenance(food, sources);
     if (!provenance) return { unavailableCode: 'NUTRIENT_PROVENANCE_UNAVAILABLE' };
@@ -1122,7 +1133,9 @@ function selectionMeetsConstraints(selection, foods, request, prices) {
   for (const [mealIndex, items] of selection.entries()) {
     if (CORE_MEAL_SLOTS.includes(MEAL_SLOTS[mealIndex])) {
       const roles = items.map(item => foodById.get(item.foodId)?.mealRoles || {});
-      if (roles.some(role => role.completeMeal)) {
+      if (MEAL_SLOTS[mealIndex] === 'Bữa sáng') {
+        if (items.length !== 1 || roles[0]?.completeMeal !== true) return false;
+      } else if (roles.some(role => role.completeMeal)) {
         if (items.length !== 1) return false;
       } else if (items.length < 2 || !roles.some(role => role.staple) || !roles.some(role => role.protein)
         || !roles.some(role => role.vegetable || role.soup)) return false;
@@ -1169,10 +1182,10 @@ function selectionMeetsConstraints(selection, foods, request, prices) {
   for (const [mealIndex, items] of selection.entries()) {
     for (const item of items) {
       const food = foodById.get(item.foodId);
-      if (!food || !Number.isSafeInteger(item.grams) || item.grams < MIN_PORTION_GRAMS) return false;
+      if (!food || !Number.isSafeInteger(item.grams) || item.grams < food.mealPolicy.minGrams) return false;
       const policy = food.mealPolicy;
       if (!policy.allowedSlots.includes(MEAL_SLOTS[mealIndex])) return false;
-      if (policy.portionMode === 'fixed' ? item.grams !== policy.fixedGrams : item.grams > MAX_PORTION_GRAMS) return false;
+      if (policy.portionMode === 'fixed' ? item.grams !== policy.fixedGrams : item.grams > policy.maxGrams) return false;
       if (SNACK_MEAL_SLOTS.includes(MEAL_SLOTS[mealIndex]) && food.mealRoles?.snack !== true) return false;
       for (const nutrient of NUTRIENT_KEYS) {
         const value = food.per100g?.[nutrient];

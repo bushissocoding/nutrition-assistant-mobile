@@ -14,7 +14,7 @@ test('MILP planner builds three meals directly from foods without meal templates
   for (const meal of result.plan) {
     assert.equal(meal.name, meal.portions.map(portion => portion.food).join(' · '));
   }
-  assert.equal(result.metadata.algorithmVersion, 'meal-planner-milp-v5');
+  assert.equal(result.metadata.algorithmVersion, 'meal-planner-milp-v11');
   assert.equal(result.metadata.solver, 'HiGHS');
   assert.ok(result.plan.flatMap(meal => meal.portions).every(portion => Number.isInteger(portion.grams)));
   assert.ok(result.plan.flatMap(meal => meal.portions).some(portion => portion.grams !== 100));
@@ -131,6 +131,7 @@ test('MILP replans the full day only when retained meals cannot meet hard limits
     foods,
     catalog,
     fixedMeals: [{ slot: 'Bữa sáng', portions: [{ foodId: 'chicken-breast', grams: 500 }] }],
+    recentMealSignatures: [{ slot: 'Bữa sáng', foodIds: ['chicken-breast'] }],
     hardLimits: { energyKcal: { max: 700, unit: 'kcal' } },
   });
 

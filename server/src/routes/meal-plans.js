@@ -234,9 +234,12 @@ function createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, snaps
       for (let index = 0; index < 7; index += 1) {
         const date = dateKeyOffset(input.weekStart, index);
         const recentMealSignatures = [
-          ...(recentByDate.get(dateKeyOffset(date, -2)) || []),
-          ...(recentByDate.get(dateKeyOffset(date, -1)) || []),
+          ...(recentByDate.get(dateKeyOffset(input.weekStart, -2)) || []),
+          ...(recentByDate.get(dateKeyOffset(input.weekStart, -1)) || []),
         ];
+        for (let previousIndex = 0; previousIndex < index; previousIndex += 1) {
+          recentMealSignatures.push(...(recentByDate.get(dateKeyOffset(input.weekStart, previousIndex)) || []));
+        }
         const recentDaySignatures = Array.from({ length: 13 }, (_value, historyIndex) => dateKeyOffset(date, historyIndex - 13))
           .map(historyDate => recentByDate.get(historyDate))
           .filter(meals => Array.isArray(meals)

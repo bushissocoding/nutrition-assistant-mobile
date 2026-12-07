@@ -4,6 +4,7 @@ const { createSourcedMealPlan, toPlannerFood } = require('../src/services/source
 const { loadDatabaseBrowser } = require('../src/services/database-browser');
 const { createSyntheticPlannerFixture } = require('./helpers/synthetic-planner-data');
 const { evaluateMealPersonalization } = require('../../shared/domain/personalization.cjs');
+const { classifyMealPolicy } = require('../../shared/domain/meal-roles.cjs');
 
 const profile = { mode: 'healthy', allergies: [], red_flags: [], hard_limits: {}, updated_at: '2026-11-24T00:00:00.000Z' };
 
@@ -169,10 +170,57 @@ test('meal planning generates three core meals with optional snacks from estimat
   assert.equal(new Set(estimatedPlanDishNames).size, estimatedPlanDishNames.length, 'one dish must not appear in multiple slots on the same day');
   const mainMealSlots = new Set(['Bữa sáng', 'Bữa trưa', 'Bữa tối']);
   const estimatedFoodsById = new Map(estimatedSnapshot.foods.map(food => [food.id, food]));
-  assert.ok(estimatedPlan.plan
-    .filter(meal => mainMealSlots.has(meal.slot))
-    .flatMap(meal => meal.portions)
-    .every(portion => estimatedFoodsById.get(portion.foodId)?.mealRoles?.dessert !== true), 'desserts should stay in optional snack slots');
+  for (const meal of estimatedPlan.plan.filter(item => mainMealSlots.has(item.slot))) {
+    assert.ok(meal.portions.every(portion => {
+      const food = estimatedFoodsById.get(portion.foodId);
+      return food?.mealRoles?.dessert !== true && food?.mealRoles?.snack !== true;
+    }), 'desserts and fruit stay in optional snack slots');
+    if (meal.mealRoles.completeMeal) {
+      assert.equal(meal.portions.length, 1, 'a prepared single-dish meal is served by itself');
+      const portion = meal.portions[0];
+      const sourceMass = estimatedFoodsById.get(portion.foodId).nutrition.basis.amount;
+      assert.equal(portion.portionMode, 'fixed');
+      assert.equal(portion.grams, sourceMass, 'prepared restaurant mass remains unchanged');
+    } else {
+      assert.ok(meal.portions.length <= 3, 'home-style meals contain at most three dishes');
+      assert.equal(meal.mealRoles.staple, true);
+      assert.equal(meal.mealRoles.protein, true);
+      assert.ok(meal.mealRoles.vegetable || meal.mealRoles.soup);
+      assert.ok(meal.portions.reduce((sum, portion) => sum + portion.grams, 0) <= 650);
+      for (const portion of meal.portions) {
+        const policy = classifyMealPolicy(estimatedFoodsById.get(portion.foodId));
+        assert.ok(portion.grams >= policy.minGrams && portion.grams <= policy.maxGrams);
+      }
+    }
+    if (meal.slot === 'Bữa sáng') {
+      assert.equal(meal.mealRoles.completeMeal, true, 'breakfast is one prepared dish');
+      assert.equal(meal.portions.length, 1, 'breakfast does not combine soup, sides, and staples into an unusual plate');
+    }
+    if (/Cơm suất văn phòng/i.test(meal.name)) assert.equal(meal.slot, 'Bữa trưa');
+  }
+
+  const breakfastSideFoods = estimatedSnapshot.foods.filter(food => ['Bánh tẻ', 'Canh bầu nấu tôm'].includes(food.name));
+  assert.equal(breakfastSideFoods.length, 2);
+  const breakfastCombo = await createSourcedMealPlan({
+    foods: [],
+    catalog: estimatedSnapshot.catalog,
+    profile,
+    snapshotPlanner: estimatedSnapshot,
+    input: {
+      contractVersion: 1,
+      fixedMeals: [{
+        slot: 'Bữa sáng',
+        portions: breakfastSideFoods.map(food => ({
+          foodId: food.id,
+          grams: classifyMealPolicy(food).minGrams,
+        })),
+      }],
+    },
+  });
+  assert.equal(breakfastCombo.status, 'feasible');
+  const preparedBreakfast = breakfastCombo.plan.find(meal => meal.slot === 'Bữa sáng');
+  assert.equal(preparedBreakfast.mealRoles.completeMeal, true, 'breakfast replaces a soup-and-staple combination with one prepared dish');
+  assert.equal(preparedBreakfast.portions.length, 1);
 
   const snapshotPlanner = createSyntheticPricedSnapshotPlanner();
 

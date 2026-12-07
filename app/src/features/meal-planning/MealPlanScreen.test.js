@@ -2,6 +2,7 @@
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import MealPlanScreen from './MealPlanScreen';
+import { formatIngredientAmount } from './meal-display.cjs';
 import { api } from '../../services/api';
 import { dateInWeek, getMaximumVisibleWeekOffset, getWeekDates, weekdayIndex, toDateKey } from './menu-week-model.cjs';
 
@@ -38,10 +39,17 @@ const generatedPlan = {
     },
   ],
   dailyTotals: { energyKcal: 430, proteinG: 12.7, carbohydrateG: 73.2, fatG: 8.3, fiberG: 5.5 },
+  goals: {
+    energyKcal: { min: 1500, max: 2000 },
+    proteinG: { min: 50, max: 100 },
+    carbohydrateG: { min: 200, max: 300 },
+    fatG: { min: 40, max: 80 },
+    fiberG: { min: 20, max: 35 },
+  },
   limitations: ['Gợi ý demo; không phải tư vấn điều trị.'],
   metadata: {
     catalogVersion: 'catalog-1',
-    algorithmVersion: 'meal-planner-milp-v5',
+    algorithmVersion: 'meal-planner-milp-v11',
     personalizationFingerprint: '{"dietaryVariety":"balanced","includeSnack":false,"specialDiets":[],"avoidedIngredients":[]}',
   },
 };
@@ -189,14 +197,59 @@ test('matches the meal reference and opens the food detail layout', async () => 
   expect(screen.queryByText(/Thông tin dinh dưỡng chỉ mang tính tham khảo/)).toBeNull();
 
   fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Trứng và bánh mì' }));
-  expect(screen.getByRole('header', { name: 'FOOD' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: 'Chi tiết món ăn' })).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Nguyên liệu' })).toBeTruthy();
   expect(screen.getByText('Trứng gà')).toBeTruthy();
   expect(screen.getByText('Bánh mì')).toBeTruthy();
   expect(screen.getByText('Cà chua')).toBeTruthy();
-  expect(screen.getByRole('header', { name: 'Mô tả chi tiết' })).toBeTruthy();
+  expect(screen.getByRole('header', { name: 'Hướng dẫn nấu' })).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Quay lại lịch ăn' }));
   expect(screen.getByRole('header', { name: 'Thực Đơn' })).toBeTruthy();
+});
+
+test('shows every meal in a vertical list with Vietnamese labels and short kitchen amounts', async () => {
+  const screen = render(<MealPlanScreen profile={profile} weeklyMenus={savedWeekMenus()} />);
+  expect(screen.getByTestId('meal-list')).toBeTruthy();
+  expect(screen.queryByLabelText('Tiến độ danh sách món ăn')).toBeNull();
+  expect(screen.queryByText(/Calories/)).toBeNull();
+  expect(screen.queryByText(/\bTime\b/)).toBeNull();
+  expect(formatIngredientAmount(13.152, 'g')).toBe('13 g');
+  expect(formatIngredientAmount(0.175, 'g')).toBe('dưới 1 g');
+  expect(formatIngredientAmount(1.4, 'g')).toBe('1 g');
+  expect(screen.getByText('Dưới khoảng tham khảo 1500–2000 kcal.')).toBeTruthy();
+});
+
+test('labels a mixed meal without implying the total mass is the original serving', () => {
+  const todayKey = toDateKey(new Date());
+  const menu = savedPlanForDate(todayKey);
+  menu.plan = menu.plan.map((meal, index) => index === 0 ? {
+    ...meal,
+    name: 'Cơm nắm · Đậu đũa',
+    portions: [
+      { foodId: 'rice-ball', food: 'Cơm nắm', grams: 195, portionMode: 'fixed' },
+      { foodId: 'long-bean', food: 'Đậu đũa', grams: 100, portionMode: 'scalable' },
+    ],
+  } : meal);
+  const screen = render(<MealPlanScreen profile={profile} weeklyMenus={savedWeekMenus('current', { [todayKey]: menu })} />);
+
+  expect(screen.getByText('Có món giữ khẩu phần gốc 295 g')).toBeTruthy();
+});
+
+test('does not show unverified generated cooking text as instructions', async () => {
+  const todayKey = toDateKey(new Date());
+  const menu = savedPlanForDate(todayKey);
+  menu.plan = [{ ...menu.plan[0], name: 'Ngô chiên', cookingInstructionsVerified: false,
+    instructions: ['Ngô chiên: cho sầu riêng vào chảo.'],
+    portions: [{ foodId: 'corn', food: 'Ngô chiên', grams: 140, recipeIngredients: [
+      { foodId: 'butter', name: 'Bơ', amount: 0.175, unit: 'g' },
+    ] }],
+  }];
+  const screen = render(<MealPlanScreen profile={profile} weeklyMenus={savedWeekMenus('current', { [todayKey]: menu })} />);
+  fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Ngô chiên' }));
+  expect(screen.getByRole('header', { name: 'Chi tiết món ăn' })).toBeTruthy();
+  expect(screen.queryByText(/cho sầu riêng vào chảo/)).toBeNull();
+  expect(screen.getByText(/Hướng dẫn nấu chưa được xác minh/)).toBeTruthy();
+  expect(screen.getByText('dưới 1 g')).toBeTruthy();
 });
 
 test('shows the saved hospital diet code as a read-only profile reference', async () => {
@@ -270,7 +323,7 @@ test('replaces cached week plans created by an older meal-planner algorithm vers
 
   await waitFor(() => expect(api.createMyMealPlanWeek).toHaveBeenCalledTimes(1));
   expect(api.createMyMealPlanWeek.mock.calls[0][0].weekStart).toBe(currentWeekDates[0]);
-  expect(api.createMyMealPlanWeek.mock.calls[0][1]).toContain('meal-planner-milp-v5');
+  expect(api.createMyMealPlanWeek.mock.calls[0][1]).toContain('meal-planner-milp-v11');
 });
 
 test('prepares a week as soon as it becomes visible 24 days in advance', async () => {
@@ -337,8 +390,14 @@ test('normal menu actions enter an edit mode with meal checkboxes, counted delet
   );
 
   await waitForMenuEditing(screen);
-  expect(screen.getByRole('button', { name: 'Xem công thức Cơm trắng' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Xem công thức Trứng' })).toBeTruthy();
+  expect(screen.getAllByTestId('meal-card')).toHaveLength(2);
+  expect(screen.getByRole('button', { name: 'Xem công thức Cơm trắng · Trứng' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Xem công thức Cơm trắng' })).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Cơm trắng · Trứng' }));
+  expect(screen.getByRole('header', { name: 'Chi tiết món ăn' })).toBeTruthy();
+  expect(screen.getByText('Cơm trắng')).toBeTruthy();
+  expect(screen.getByText('Trứng')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Quay lại lịch ăn' }));
   expect(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' })).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Đi chợ' }));
   expect(onOpenGrocery).toHaveBeenCalledTimes(1);
@@ -358,7 +417,7 @@ test('normal menu actions enter an edit mode with meal checkboxes, counted delet
   expect(screen.getByRole('header', { name: 'Lập lại thực đơn ngày này?' })).toBeTruthy();
   expect(screen.getByRole('checkbox', { name: 'Bữa sáng · Cơm trắng' }).props.accessibilityState.checked).toBe(true);
   expect(screen.getByRole('checkbox', { name: 'Bữa sáng · Trứng' }).props.accessibilityState.checked).toBe(false);
-  expect(screen.getByRole('checkbox', { name: 'Bữa trưa · Tô salad' })).toBeTruthy();
+  expect(screen.getByRole('checkbox', { name: 'Bữa trưa · Cà chua' })).toBeTruthy();
   await pressButton(screen, 'Lập lại thực đơn ngày này');
 
   await waitFor(() => expect(screen.getByText('Đã thay món và giữ nguyên các món còn lại cho ngày đã chọn.')).toBeTruthy());
@@ -406,7 +465,7 @@ test('back cancels a pending delete before any day plan is generated', async () 
   />);
   await waitForMenuEditing(screen);
   fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
-  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Cơm trứng và bắp cải' }));
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Cơm trắng' }));
   fireEvent.press(screen.getByRole('button', { name: 'Xóa (1)' }));
   fireEvent.press(screen.getByRole('button', { name: 'Hủy xóa món' }));
   fireEvent.press(screen.getByRole('button', { name: 'Quay lại, hủy thay đổi' }));
@@ -434,7 +493,7 @@ test.each([
   />);
   await waitForMenuEditing(screen);
   fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
-  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Cơm trứng và bắp cải' }));
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Cơm trắng' }));
   fireEvent.press(screen.getByRole('button', { name: 'Xóa (1)' }));
   await pressButton(screen, 'Lập lại thực đơn ngày này');
 
