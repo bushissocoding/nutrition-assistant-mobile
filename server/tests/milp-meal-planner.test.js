@@ -20,6 +20,42 @@ test('MILP planner builds three meals directly from foods without meal templates
   assert.ok(result.plan.flatMap(meal => meal.portions).some(portion => portion.grams !== 100));
 });
 
+test('relaxes a soft fish preference only when required to fill the day', async () => {
+  const mealRoles = { staple: true, protein: true, vegetable: true, soup: false, completeMeal: true, dessert: false, snack: false };
+  const preferenceFoods = [
+    { ...foods[2], id: 'preference-tofu', name: 'Đậu phụ hấp', aliases: [], tags: [], mealRoles },
+    { ...foods[5], id: 'preference-chicken', name: 'Thịt gà luộc', aliases: [], tags: [], mealRoles },
+    { ...foods[6], id: 'preference-fish', name: 'Cá rô phi nướng', aliases: [], tags: [], mealRoles },
+  ];
+  const result = await generatePlan({ foods: preferenceFoods, catalog, avoidedIngredients: ['fish'] });
+
+  assert.equal(result.status, 'feasible');
+  assert.ok(result.plan.flatMap(meal => meal.portions).some(portion => portion.foodId === 'preference-fish'));
+  assert.equal(result.metadata.softPreferencesRelaxed, true);
+  assert.ok(result.warnings.some(warning => warning.code === 'SOFT_PREFERENCES_RELAXED'));
+  assert.ok(result.warnings.some(warning => warning.code === 'AVOIDED_INGREDIENT_UNMET'));
+});
+
+test('never relaxes an allergy even when it prevents a complete meal plan', async () => {
+  const mealRoles = { staple: true, protein: true, vegetable: true, soup: false, completeMeal: true, dessert: false, snack: false };
+  const foodsWithOneAllergenDish = [
+    { ...foods[2], id: 'allergy-tofu', name: 'Đậu phụ hấp', aliases: [], tags: [], mealRoles },
+    { ...foods[5], id: 'allergy-chicken', name: 'Thịt gà luộc', aliases: [], tags: [], mealRoles },
+    { ...foods[6], id: 'allergy-fish', name: 'Cá rô phi nướng', aliases: [], tags: [], mealRoles },
+  ];
+  const result = await generatePlan({
+    foods: foodsWithOneAllergenDish,
+    catalog,
+    allergies: ['fish'],
+    avoidedIngredients: ['fish'],
+  });
+
+  assert.notEqual(result.status, 'feasible');
+  assert.deepEqual(result.plan, []);
+  assert.deepEqual(result.constraintsApplied.allergies, ['fish']);
+  assert.equal(result.warnings.some(warning => warning.code === 'SOFT_PREFERENCES_RELAXED'), false);
+});
+
 test('enables exactly one optional snack only when requested', async () => {
   const snackFood = {
     ...foods[3],

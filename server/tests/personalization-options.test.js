@@ -28,6 +28,14 @@ test('the seafood preference covers fish, crustaceans, and molluscs in recipe in
   }
 });
 
+test('personalization checks nested recipe ingredients when the dish name omits them', () => {
+  const result = evaluateMealPersonalization({
+    name: 'Bún riêu',
+    portions: [{ food: 'Bún riêu', recipeIngredients: [{ name: 'Cá thu' }, { name: 'Cà chua' }] }],
+  }, { avoidedIngredients: ['fish'] });
+  assert.deepEqual(result.violatedIngredients, ['fish']);
+});
+
 test('every current avoidance choice has ingredient evidence and a selectable allergy label', () => {
   const ingredientNames = recipeRecords.flatMap(recipe => (recipe.ingredients || []).map(item => item.name).filter(Boolean));
   for (const item of AVOIDED_INGREDIENTS) {

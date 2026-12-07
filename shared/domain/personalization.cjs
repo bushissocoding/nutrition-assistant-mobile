@@ -117,7 +117,15 @@ function mealSearchableText(meal) {
     for (const portion of meal.portions) {
       if (typeof portion?.food === 'string') parts.push(portion.food);
       if (Array.isArray(portion?.aliases)) parts.push(...portion.aliases.filter(alias => typeof alias === 'string'));
+      if (Array.isArray(portion?.recipeIngredients)) {
+        parts.push(...portion.recipeIngredients.map(ingredient => ingredient?.name || ingredient?.food)
+          .filter(value => typeof value === 'string'));
+      }
     }
+  }
+  if (Array.isArray(meal?.recipeIngredients)) {
+    parts.push(...meal.recipeIngredients.map(ingredient => ingredient?.name || ingredient?.food)
+      .filter(value => typeof value === 'string'));
   }
   return normalizeVietnameseText(parts.join(' '));
 }

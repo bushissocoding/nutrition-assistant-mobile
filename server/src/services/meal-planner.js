@@ -954,8 +954,31 @@ async function generatePlan(input, { solve = solveMilp, mealEnergyDistribution =
     if (!candidates.length) return unavailableResult(base, 'PRICE_DATA_UNAVAILABLE', 'Chưa có giá có nguồn và phiên bản cho các thực phẩm cần xét ngân sách.');
     prices = new Map(candidates.map(food => [food.id, prices.get(food.id)]));
   }
+  const allEligibleCandidates = candidates;
+  const allEligiblePrices = new Map(prices);
+  const hasSoftPreferences = request.specialDiets.length > 0 || request.avoidedIngredients.length > 0;
+  const preferenceCompatibleCandidates = allEligibleCandidates.filter(food => evaluateMealPersonalization({
+    name: food.name,
+    tags: food.tags,
+    portions: [{ food: food.name, aliases: food.aliases || [], recipeIngredients: food.recipeIngredients || [] }],
+  }, request).compatible);
+  const canRelaxPreferences = hasSoftPreferences && preferenceCompatibleCandidates.length < allEligibleCandidates.length;
+  let preferencesRelaxed = canRelaxPreferences && preferenceCompatibleCandidates.length === 0;
+  if (preferenceCompatibleCandidates.length) {
+    candidates = preferenceCompatibleCandidates;
+    prices = new Map(candidates.map(food => [food.id, allEligiblePrices.get(food.id)]));
+  }
+  const relaxPreferences = () => {
+    candidates = allEligibleCandidates;
+    prices = new Map(allEligiblePrices);
+    preferencesRelaxed = true;
+  };
   const availableCandidateIds = new Set(candidates.map(food => food.id));
-  const unavailableFixedMeal = request.fixedMeals.find(meal => meal.portions.some(portion => !availableCandidateIds.has(portion.foodId)));
+  let unavailableFixedMeal = request.fixedMeals.find(meal => meal.portions.some(portion => !availableCandidateIds.has(portion.foodId)));
+  if (unavailableFixedMeal && canRelaxPreferences && !preferencesRelaxed) {
+    relaxPreferences();
+    unavailableFixedMeal = request.fixedMeals.find(meal => meal.portions.some(portion => !new Set(candidates.map(food => food.id)).has(portion.foodId)));
+  }
   if (unavailableFixedMeal) {
     return infeasibleResult(base, 'RETAINED_MEAL_UNAVAILABLE', 'Không thể giữ nguyên món đã chọn trong điều kiện dữ liệu, dị ứng hoặc ngân sách hiện tại.', [{ slot: unavailableFixedMeal.slot }]);
   }
@@ -973,6 +996,13 @@ async function generatePlan(input, { solve = solveMilp, mealEnergyDistribution =
   } catch (error) {
     return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể khởi chạy solver MILP để tạo thực đơn.', [{ reason: error?.message || 'Solver initialization failed.' }]);
   }
+  if (solved.status === 'Infeasible' && canRelaxPreferences && !preferencesRelaxed) {
+    relaxPreferences();
+    try { solved = await runModel({ includeHardLimits: true, includeBudget: true }); }
+    catch (error) {
+      return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể tìm phương án sau khi nới sở thích mềm.', [{ reason: error?.message || 'Preference fallback failed.' }]);
+    }
+  }
   let optimizationMode = 'targets';
   if (solved.status !== 'Optimal' && solved.status !== 'Infeasible') {
     const incumbent = extractSelection(solved.result, candidates);
@@ -983,6 +1013,13 @@ async function generatePlan(input, { solve = solveMilp, mealEnergyDistribution =
       try { feasible = await runModel({ includeHardLimits: true, includeBudget: true, objectiveMode: 'feasibility' }); }
       catch (error) {
         return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể tìm phương án khả thi cho thực đơn.', [{ reason: error?.message || 'Feasibility fallback failed.' }]);
+      }
+      if (feasible.status === 'Infeasible' && canRelaxPreferences && !preferencesRelaxed) {
+        relaxPreferences();
+        try { feasible = await runModel({ includeHardLimits: true, includeBudget: true, objectiveMode: 'feasibility' }); }
+        catch (error) {
+          return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể tìm phương án sau khi nới sở thích mềm.', [{ reason: error?.message || 'Preference feasibility fallback failed.' }]);
+        }
       }
       const fallbackSelection = extractSelection(feasible.result, candidates);
       if (feasible.status === 'Infeasible') {
@@ -1096,6 +1133,18 @@ async function generatePlan(input, { solve = solveMilp, mealEnergyDistribution =
       message: `Danh mục hiện tại chưa thể tránh hoàn toàn: ${names.join(', ')}.`,
     });
   }
+  if (preferencesRelaxed && (personalization.violatedDietIds.length || personalization.violatedIngredientIds.length)) {
+    const names = [
+      ...personalization.violatedDietIds.map(id => SPECIAL_DIET_BY_ID[id]?.title || id),
+      ...personalization.violatedIngredientIds.map(id => AVOIDED_INGREDIENT_BY_ID[id]?.label || id),
+    ];
+    warnings.push({
+      code: 'SOFT_PREFERENCES_RELAXED',
+      diets: personalization.violatedDietIds,
+      ingredients: personalization.violatedIngredientIds,
+      message: `Không tìm được thực đơn khả thi khi giữ đủ sở thích; thực đơn này có món thuộc lựa chọn ${names.join(', ')}.`,
+    });
+  }
   if (preference.words.length && preference.matched.length < preference.words.length) {
     const unmet = preference.words.filter(word => !preference.matched.includes(word));
     warnings.push({ code: 'PREFERENCE_UNMET', message: `Không thể áp dụng đầy đủ sở thích: ${unmet.join(', ')}.` });
@@ -1123,6 +1172,7 @@ async function generatePlan(input, { solve = solveMilp, mealEnergyDistribution =
       solver: 'HiGHS',
       solverStatus: solved.status,
       optimizationMode,
+      softPreferencesRelaxed: preferencesRelaxed,
       candidateFoodCount: candidates.length,
       integerPortionUnit: 'g',
       portionBoundsGrams: { min: MIN_PORTION_GRAMS, max: MAX_PORTION_GRAMS },
