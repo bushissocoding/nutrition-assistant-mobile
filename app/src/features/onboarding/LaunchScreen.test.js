@@ -11,9 +11,14 @@ test('shows the splash, loading and welcome quote before continuing', () => {
 
   expect(screen.getByLabelText('Biểu tượng CLINICARE')).toBeTruthy();
   expect(screen.getByText('THIẾT KẾ BỞI NHÓM 05')).toBeTruthy();
-  act(() => jest.advanceTimersByTime(650));
+  act(() => jest.advanceTimersByTime(899));
+  expect(screen.queryByText('Đang tải…')).toBeNull();
+  act(() => jest.advanceTimersByTime(1));
   expect(screen.getByText('Đang tải…')).toBeTruthy();
-  act(() => jest.advanceTimersByTime(900));
+  act(() => jest.advanceTimersByTime(1499));
+  expect(screen.getByText('Đang tải…')).toBeTruthy();
+  expect(screen.queryByText(/Sức khỏe là sự hài hòa/)).toBeNull();
+  act(() => jest.advanceTimersByTime(1));
   expect(screen.getByText(/Sức khỏe là sự hài hòa/)).toBeTruthy();
   act(() => jest.advanceTimersByTime(900));
   expect(onComplete).toHaveBeenCalledTimes(1);
