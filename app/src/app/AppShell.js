@@ -16,7 +16,6 @@ import HomeScreen from '../features/home/HomeScreen';
 import MealPlanScreen from '../features/meal-planning/MealPlanScreen';
 import DatabaseBrowserScreen from '../features/database-browser/DatabaseBrowserScreen';
 import ProfileScreen from '../features/profile/ProfileScreen';
-import PaymentMethodsScreen from '../features/profile/PaymentMethodsScreen';
 import WelcomeScreen from '../features/onboarding/WelcomeScreen';
 import LaunchScreen from '../features/onboarding/LaunchScreen';
 import AuthScreen from '../features/onboarding/AuthScreen';
@@ -24,7 +23,6 @@ import ChatScreen from '../features/chat/ChatScreen';
 import ChatInboxScreen from '../features/chat/ChatInboxScreen';
 import NotificationsScreen from '../features/notifications/NotificationsScreen';
 import SettingsScreen from '../features/settings/SettingsScreen';
-import AppointmentScreen from '../features/appointments/AppointmentScreen';
 import MedicalRecordScreen from '../features/medical-record/MedicalRecordScreen';
 import PersonalizationScreen from '../features/personalization/PersonalizationScreen';
 import { authService, isAuthConfigured } from '../services/auth-client';
@@ -42,7 +40,6 @@ const BOTTOM_TAB_KEYS = new Set(bottomTabs.map(tab => tab.key));
 export function getTopPaddingSurface(screen) {
   return screen === 'settings-help'
     || screen === routes.assistantChat
-    || screen === routes.doctorChat
     || (typeof screen === 'string' && screen.startsWith('auth-'))
     ? colors.primary
     : colors.surface;
@@ -108,13 +105,10 @@ function AppShellContent() {
   const [diaryHydrationVersion, setDiaryHydrationVersion] = useState(0);
   const [storageError, setStorageError] = useState('');
   const [medicalRecordReturn, setMedicalRecordReturn] = useState('profile');
-  const [profilePaymentReturn, setProfilePaymentReturn] = useState('profile');
   const [settingsReturn, setSettingsReturn] = useState('profile');
   const [settingsPageReturn, setSettingsPageReturn] = useState('profile');
   const [personalizationReturn, setPersonalizationReturn] = useState('profile');
   const [personalizationInitialScreen, setPersonalizationInitialScreen] = useState('preferences');
-  const [appointmentReturn, setAppointmentReturn] = useState('home');
-  const [chatContact, setChatContact] = useState(null);
   const [chatReturnScreen, setChatReturnScreen] = useState(routes.chat);
   const pendingNotificationOpen = useRef(false);
   const smsRecoveryInProgress = useRef(false);
@@ -127,7 +121,7 @@ function AppShellContent() {
     authAccountId.current = null;
     setAccount(null); setConsentRecord(null); setConsented(false); setProfile(null); setPlan(null); setWeeklyMenus({});
     setDiary([]); setDiaryTotals(emptyTotals); setDiaryHasEntries(false); setDiaryHydrationError(''); setDiaryLoading(false);
-    setGroceryPlanId(null); setGroceryPlanContext(null); setChatContact(null); setChatReturnScreen('home'); pendingNotificationOpen.current = false;
+    setGroceryPlanId(null); setGroceryPlanContext(null); setChatReturnScreen('home'); pendingNotificationOpen.current = false;
     setScreen('welcome');
   }, []);
 
@@ -452,9 +446,7 @@ function AppShellContent() {
       setPersonalizationReturn(screen);
       setPersonalizationInitialScreen('preferences');
     }
-    if (target === routes.profilePaymentMethods) setProfilePaymentReturn(screen);
     if (target === 'profile-setup') setProfileSetupReturn(screen);
-    if (target === 'appointments' || target === 'appointments-list' || target === 'payment-methods' || target === 'provider-workspace') setAppointmentReturn(screen);
     if (target === 'grocery') {
       setGroceryReturn(screen);
       setGroceryPlanId(null);
@@ -468,22 +460,15 @@ function AppShellContent() {
     }
     if (target === 'planner' && profile.mode === 'patient' && Object.keys(validateProfile(profile)).length > 0) {
       setScreen('profile-setup');
-      Alert.alert('Cần hoàn tất chỉ tiêu', 'Hồ sơ bệnh nhân cần có giới hạn dinh dưỡng được đối chiếu với bác sĩ trước khi tạo thực đơn.');
+      Alert.alert('Cần hoàn tất chỉ tiêu', 'Hồ sơ cần có ít nhất một giới hạn dinh dưỡng đã được xác nhận trước khi tạo thực đơn.');
       return;
     }
     setScreen(target);
   }
 
   function openAssistantConversation() {
-    setChatContact(null);
     setChatReturnScreen(routes.chat);
     setScreen(routes.assistantChat);
-  }
-
-  function openDoctorConversation(contact, returnScreen = screen) {
-    setChatContact(contact);
-    setChatReturnScreen(returnScreen);
-    setScreen(routes.doctorChat);
   }
 
   let content;
@@ -494,13 +479,10 @@ function AppShellContent() {
   else if (screen === 'diary') content = <DiaryScreen onTodayDataLoaded={updateTodayDiary} onDiaryMutation={() => setDiaryHydrationVersion(value => value + 1)} onBack={() => setScreen(diaryReturn, 'back')} />;
   else if (screen === 'dashboard') content = <DashboardScreen profile={profile} accountCreatedAt={account?.createdAt} diary={diary} diaryTotals={diaryTotals} diaryHasEntries={diaryHasEntries} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} />;
   else if (screen === 'profile') content = <ProfileScreen profile={profile} account={account} onSaveProfile={persistProfile} onNavigate={navigate} onExitDemo={handleLogout} />;
-  else if (screen === routes.profilePaymentMethods) content = <PaymentMethodsScreen onBack={() => setScreen(profilePaymentReturn, 'back')} />;
-  else if (screen === routes.chat) content = <ChatInboxScreen account={account} onOpenAssistant={openAssistantConversation} onOpenDoctorChat={contact => openDoctorConversation(contact, routes.chat)} />;
-  else if (screen === routes.assistantChat) content = <ChatScreen account={account} onBack={() => setScreen(chatReturnScreen, 'back')} />;
-  else if (screen === routes.doctorChat) content = <ChatScreen account={account} contact={chatContact} onBack={() => setScreen(chatReturnScreen, 'back')} />;
+  else if (screen === routes.chat) content = <ChatInboxScreen onOpenAssistant={openAssistantConversation} />;
+  else if (screen === routes.assistantChat) content = <ChatScreen onBack={() => setScreen(chatReturnScreen, 'back')} />;
   else if (screen === 'notifications') content = <NotificationsScreen accountId={account?.id} onNavigate={navigate} onBack={() => setScreen('home', 'back')} />;
   else if (screen.startsWith('settings')) content = <SettingsScreen screen={screen} account={account} phone={account?.phone} consentRecord={consentRecord} busy={authBusy} elderlyMode={elderlyMode} elderlyModeBusy={elderlyModeBusy} elderlyModeError={elderlyModeError} elderlyModeLoading={elderlyModeLoading} onToggleElderlyMode={setElderlyMode} onNavigate={navigate} onBack={() => setScreen(screen === 'settings' ? settingsReturn : settingsPageReturn, 'back')} onReviewConsent={() => reviewConsent('settings-privacy')} onWithdrawConsent={withdrawConsentAndDelete} onForgotPassword={() => { setAuthReturn('settings-password'); setScreen('auth-forgot', 'forward'); }} onUpdatePassword={handleAccountPasswordUpdate} onRequestPhoneLink={handlePhoneLink} onVerifyPhoneLink={handlePhoneVerify} onExportAccount={handleAccountExport} onDeleteAccount={handleAccountDelete} />;
-  else if (screen === 'appointments' || screen === 'appointments-list' || screen === 'payment-methods' || screen === 'provider-workspace') content = <AppointmentScreen initialView={screen} account={account} onOpenDoctorChat={appointment => openDoctorConversation({ id: appointment.providerId, role: appointment.chatCounterpartyRole || 'provider', name: appointment.chatCounterpartyName || appointment.provider?.name || 'Nhà cung cấp', appointmentId: appointment.id }, screen)} onNavigate={navigate} onBack={() => setScreen(appointmentReturn, 'back')} />;
   else if (screen === 'medical-record') content = <MedicalRecordScreen profile={profile} account={account} onSaveProfile={persistProfile} onBack={() => setScreen(medicalRecordReturn, 'back')} onNavigate={navigate} onScanBloodTest={() => { setPersonalizationReturn('medical-record'); setPersonalizationInitialScreen('scan'); setScreen('personalization', 'forward'); }} />;
   else if (screen === 'personalization') content = <PersonalizationScreen key={`personalization-${personalizationInitialScreen}`} initialScreen={personalizationInitialScreen} profile={profile} onSaveProfile={persistProfile} healthRecordConsent={consentRecord?.choices?.health_record_storage === true} onEnableHealthRecordStorage={enableHealthRecordStorage} onBack={() => setScreen(personalizationReturn, 'back')} onEditProfile={() => openProfileSetup('personalization')} onOpenMedicalRecord={() => { if (personalizationReturn !== 'medical-record') setMedicalRecordReturn('personalization'); setScreen('medical-record', 'forward'); }} />;
   else content = <HomeScreen onNavigate={navigate} diary={diary} diaryTotals={diaryTotals} plan={plan} profile={profile} account={account} />;
