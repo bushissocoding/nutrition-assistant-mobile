@@ -159,34 +159,68 @@ function combineSavedPlanPortions(savedResult) {
     throw new AccountGroceryValidationError('Chỉ có thể tạo danh sách từ thực đơn đã lưu và khả thi.', 'PLAN_NOT_FEASIBLE', 409);
   }
   const items = new Map();
+  const addItem = (portion, { nestedIngredient = false } = {}) => {
+    const provenance = nestedIngredient ? portion?.source : portion?.provenance;
+    const foodId = portion?.foodId;
+    const name = nestedIngredient ? portion?.name : portion?.food;
+    const amount = nestedIngredient ? portion?.shoppingAmount : portion?.grams;
+    const unit = nestedIngredient ? portion?.shoppingUnit : 'g';
+    if (!parseFoodId(foodId)
+      || typeof name !== 'string' || !name.trim() || name.length > 500
+      || !Number.isFinite(amount) || amount <= 0 || amount > 5000
+      || typeof unit !== 'string' || !UNITS.has(unit)
+      || (nestedIngredient && (!/^[A-Za-z][A-Za-z0-9._-]{0,63}$/.test(provenance?.id || '')
+        || typeof provenance.recordId !== 'string' || !provenance.recordId.trim()
+        || typeof provenance.edition !== 'string' || !provenance.edition.trim()
+        || typeof provenance.catalogVersion !== 'string' || !provenance.catalogVersion.trim()))
+      || (!nestedIngredient && (!/^[A-Za-z][A-Za-z0-9._-]{0,63}$/.test(provenance?.sourceId || '')
+        || typeof provenance.sourceRecordId !== 'string' || !provenance.sourceRecordId.trim()
+        || typeof provenance.edition !== 'string' || !provenance.edition.trim()
+        || typeof provenance.catalogVersion !== 'string' || !provenance.catalogVersion.trim()))) {
+      throw new AccountGroceryValidationError('Snapshot có thành phần thiếu nguồn hoặc số lượng.', 'PLAN_INVALID', 422);
+    }
+    const source = nestedIngredient
+      ? { id: provenance.id, recordId: provenance.recordId, edition: provenance.edition }
+      : { id: provenance.sourceId, recordId: provenance.sourceRecordId, edition: provenance.edition };
+    const catalogVersion = nestedIngredient ? provenance.catalogVersion : provenance.catalogVersion;
+    const existing = items.get(foodId);
+    if (existing && (existing.name !== name || existing.unit !== unit
+      || JSON.stringify(existing.source) !== JSON.stringify(source)
+      || existing.catalogVersion !== catalogVersion)) {
+      throw new AccountGroceryValidationError('Cùng một thành phần có nguồn hoặc đơn vị không thống nhất trong snapshot.', 'PLAN_INVALID', 422);
+    }
+    const total = (existing?.amount || 0) + amount;
+    if (total > MAX_AMOUNT) throw new AccountGroceryValidationError('Tổng số lượng thành phần vượt giới hạn.', 'PLAN_INVALID', 422);
+    items.set(foodId, {
+      foodId,
+      name,
+      amount: Number(total.toFixed(3)),
+      unit,
+      source,
+      catalogVersion,
+    });
+  };
   for (const meal of savedResult.plan) {
     if (!Array.isArray(meal?.portions)) throw new AccountGroceryValidationError('Snapshot thực đơn không có thành phần hợp lệ.', 'PLAN_INVALID', 422);
     for (const portion of meal.portions) {
-      const provenance = portion?.provenance;
       if (!parseFoodId(portion?.foodId)
         || typeof portion.food !== 'string' || !portion.food.trim() || portion.food.length > 500
         || !Number.isFinite(portion.grams) || portion.grams <= 0 || portion.grams > 5000
-        || typeof provenance?.sourceId !== 'string' || !/^[A-Za-z][A-Za-z0-9._-]{0,63}$/.test(provenance.sourceId)
-        || typeof provenance.sourceRecordId !== 'string'
-        || typeof provenance.edition !== 'string' || typeof provenance.catalogVersion !== 'string') {
+        || typeof portion.provenance?.sourceId !== 'string'
+        || !/^[A-Za-z][A-Za-z0-9._-]{0,63}$/.test(portion.provenance.sourceId)
+        || typeof portion.provenance.sourceRecordId !== 'string' || !portion.provenance.sourceRecordId.trim()
+        || typeof portion.provenance.edition !== 'string' || !portion.provenance.edition.trim()
+        || typeof portion.provenance.catalogVersion !== 'string' || !portion.provenance.catalogVersion.trim()) {
         throw new AccountGroceryValidationError('Snapshot có thành phần thiếu nguồn hoặc số lượng.', 'PLAN_INVALID', 422);
       }
-      const source = { id: provenance.sourceId, recordId: provenance.sourceRecordId, edition: provenance.edition };
-      const existing = items.get(portion.foodId);
-      if (existing && (existing.name !== portion.food || JSON.stringify(existing.source) !== JSON.stringify(source)
-        || existing.catalogVersion !== provenance.catalogVersion)) {
-        throw new AccountGroceryValidationError('Cùng một thành phần có nguồn không thống nhất trong snapshot.', 'PLAN_INVALID', 422);
+      if (Array.isArray(portion.recipeIngredients)) {
+        for (const ingredient of portion.recipeIngredients) {
+          if (ingredient?.groceryEligible !== true || ingredient.stockPolicy !== 'tracked') continue;
+          addItem(ingredient, { nestedIngredient: true });
+        }
+      } else {
+        addItem(portion);
       }
-      const amount = (existing?.amount || 0) + portion.grams;
-      if (amount > MAX_AMOUNT) throw new AccountGroceryValidationError('Tổng số lượng thành phần vượt giới hạn.', 'PLAN_INVALID', 422);
-      items.set(portion.foodId, {
-        foodId: portion.foodId,
-        name: portion.food,
-        amount: Number(amount.toFixed(3)),
-        unit: 'g',
-        source,
-        catalogVersion: provenance.catalogVersion,
-      });
     }
   }
   if (!items.size) throw new AccountGroceryValidationError('Thực đơn không có thành phần để mua.', 'PLAN_INVALID', 422);

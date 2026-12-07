@@ -23,6 +23,7 @@ jest.mock('../../services/api', () => ({
     deleteMyPantryItem: jest.fn(),
     searchSourcedFoods: jest.fn(),
     browseFoodCatalog: jest.fn(),
+    browseIngredientCatalog: jest.fn(),
   },
 }));
 
@@ -85,12 +86,13 @@ beforeEach(() => {
   api.updateMyShoppingListItem.mockImplementation(async (_id, patch) => ({ item: { ...item, ...patch } }));
   api.deleteMyShoppingListItem.mockResolvedValue(null);
   api.searchSourcedFoods.mockResolvedValue({ items: [] });
-  api.browseFoodCatalog.mockResolvedValue({
+  api.browseIngredientCatalog.mockResolvedValue({
     items: [catalogSpinach, catalogJuice],
     page: 1,
     pageSize: 20,
     count: 2,
-    totalCatalogCount: 1024,
+    totalCatalogCount: 877,
+    sourceNotice: 'Đơn vị từ bản nháp, chưa được thẩm định.',
     categories: [
       { key: 'leafy_vegetable', label: 'Rau lá', count: 1 },
       { key: 'liquid_drink', label: 'Đồ uống & sữa lỏng', count: 1 },
@@ -159,10 +161,11 @@ test('opens catalog modal sheet, hides custom free-text add, restricts units, an
   await waitFor(() => expect(screen.getByText('Chưa có danh sách đi chợ đã lưu.')).toBeTruthy());
 
   await press(screen, 'Thêm món');
-  await waitFor(() => expect(api.browseFoodCatalog).toHaveBeenCalledWith({ query: '', category: '', page: 1, pageSize: 20 }));
+  await waitFor(() => expect(api.browseIngredientCatalog).toHaveBeenCalledWith({ query: '', category: '', page: 1, pageSize: 20 }));
 
   expect(screen.queryByText('Thêm tên tự nhập vào kho')).toBeNull();
-  expect(screen.getByText('2/1024 món')).toBeTruthy();
+  expect(screen.getByText('2/877 nguyên liệu')).toBeTruthy();
+  expect(screen.getByText('Đơn vị từ bản nháp, chưa được thẩm định.')).toBeTruthy();
 
   // Spinach selected by default -> leafy_vegetable units only (bunch, g, kg, pack), NOT ml/l/piece
   expect(screen.getByTestId('add-unit-bunch')).toBeTruthy();
@@ -199,27 +202,27 @@ test('debounces catalog search inside the sheet and cancels pending debounce on 
   await waitFor(() => expect(screen.getByText('Chưa có danh sách đi chợ đã lưu.')).toBeTruthy());
 
   await press(screen, 'Thêm món');
-  await waitFor(() => expect(api.browseFoodCatalog).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(api.browseIngredientCatalog).toHaveBeenCalledTimes(1));
 
   await act(async () => {
-    fireEvent.changeText(screen.getByLabelText('Tìm món trong danh sách dữ liệu'), 'cà chua');
+    fireEvent.changeText(screen.getByLabelText('Tìm nguyên liệu'), 'cà chua');
   });
-  expect(api.browseFoodCatalog).toHaveBeenCalledTimes(1);
+  expect(api.browseIngredientCatalog).toHaveBeenCalledTimes(1);
 
   await act(async () => {
     jest.advanceTimersByTime(320);
     await Promise.resolve();
   });
-  expect(api.browseFoodCatalog).toHaveBeenCalledWith({ query: 'cà chua', category: '', page: 1, pageSize: 20 });
+  expect(api.browseIngredientCatalog).toHaveBeenCalledWith({ query: 'cà chua', category: '', page: 1, pageSize: 20 });
 });
 
 test('shows catalog unavailability error without falling back to unsourced creation', async () => {
-  api.browseFoodCatalog.mockRejectedValue(new Error('Snapshot chỉ khả dụng trong môi trường phát triển.'));
+  api.browseIngredientCatalog.mockRejectedValue(new Error('Danh mục nguyên liệu chỉ khả dụng trong môi trường phát triển.'));
   const screen = render(<GroceryScreen />);
   await waitFor(() => expect(screen.getByText('Chưa có danh sách đi chợ đã lưu.')).toBeTruthy());
 
   await press(screen, 'Thêm món');
-  expect(await screen.findByText(/Snapshot chỉ khả dụng/)).toBeTruthy();
+  expect(await screen.findByText(/Danh mục nguyên liệu chỉ khả dụng/)).toBeTruthy();
   expect(screen.queryByText('Thêm tên tự nhập vào kho')).toBeNull();
   expect(api.createMyPantryItem).not.toHaveBeenCalled();
   expect(api.createMyShoppingList).not.toHaveBeenCalled();

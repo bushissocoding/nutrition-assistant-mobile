@@ -8,8 +8,8 @@ alter table public.nutrition_preferences
   add column if not exists avoided_ingredients text[] not null default '{}'::text[]
     check (avoided_ingredients <@ array[
       'alcohol','beef','caffeine','celery','chicken','chili','cilantro','egg',
-      'eggplant','fish','garlic','gluten','milk','mushroom','mustard','nuts',
-      'onion','pork','sesame','shrimp','soy','tofu'
+      'crustaceans','eggplant','fish','garlic','gluten','milk','molluscs','mushroom','mustard','nuts',
+      'onion','pork','seafood','sesame','shrimp','soy','tofu'
     ]::text[]);
 
 create or replace function public.save_nutrition_preferences(p_preferences jsonb)

@@ -1,9 +1,17 @@
 import {
   dateInWeek,
+  getMealDisplayItems,
   getMenuItemId,
+  getMealSignatures,
   getWeekDates,
+  getMaximumVisibleWeekOffset,
+  getRecentMealDays,
+  getMealDaysAroundDate,
+  getWeekGenerationRequestKey,
+  getRecentMealSignatures,
   isDateEditable,
   removeMenuItems,
+  removeMealDisplayItems,
   replaceMenuItemsWithSuggestions,
   toDateKey,
   weekdayIndex,
@@ -22,9 +30,66 @@ describe('menu week model', () => {
     ]);
   });
 
+  test('uses stable idempotency keys that change when weekly inputs change', () => {
+    const payload = { weekStart: '2026-12-07', includeSnack: false, budgetVnd: 400000 };
+    const key = getWeekGenerationRequestKey('meal-planner-milp-v4', payload);
+
+    expect(getWeekGenerationRequestKey('meal-planner-milp-v4', payload)).toBe(key);
+    expect(getWeekGenerationRequestKey('meal-planner-milp-v4', { ...payload, includeSnack: true })).not.toBe(key);
+    expect(getWeekGenerationRequestKey('meal-planner-milp-v4', { ...payload, budgetVnd: 450000 })).not.toBe(key);
+    expect(key.length).toBeLessThan(128);
+  });
+
   test('keeps the selected weekday when switching between week modes', () => {
     expect(toDateKey(dateInWeek(reference, 'next', weekdayIndex(reference)))).toBe('2026-12-09');
     expect(toDateKey(dateInWeek(reference, 'current', weekdayIndex(reference)))).toBe('2026-12-02');
+  });
+
+  test('makes a week selectable 24 days before its Monday start', () => {
+    const firstVisibleDay = new Date(2026, 10, 13);
+    const latestVisibleOffset = getMaximumVisibleWeekOffset(firstVisibleDay);
+
+    expect(latestVisibleOffset).toBe(4);
+    expect(toDateKey(getWeekDates(firstVisibleDay, latestVisibleOffset)[0])).toBe('2026-12-07');
+  });
+
+  test('collects recipe signatures only from the two preceding calendar days', () => {
+    const menus = {
+      '2026-11-29': { plan: [{ slot: 'Bữa tối', portions: [{ foodId: 'old-food' }] }] },
+      '2026-11-30': { plan: [{ slot: 'Bữa sáng', portions: [{ foodId: 'rice' }, { foodId: 'egg' }] }] },
+      '2026-12-01': { plan: [{ slot: 'Bữa trưa', portions: [{ foodId: 'fish' }] }] },
+      '2026-12-02': { plan: [{ slot: 'Bữa tối', portions: [{ foodId: 'today-food' }] }] },
+    };
+
+    expect(getRecentMealSignatures(menus, '2026-12-02')).toEqual([
+      { slot: 'Bữa sáng', foodIds: ['egg', 'rice'] },
+      { slot: 'Bữa trưa', foodIds: ['fish'] },
+    ]);
+    expect(getRecentMealSignatures(menus, '2026-12-03')).toEqual([
+      { slot: 'Bữa trưa', foodIds: ['fish'] },
+      { slot: 'Bữa tối', foodIds: ['today-food'] },
+    ]);
+    expect(getRecentMealDays(menus, '2026-12-07')).toEqual([
+      { date: '2026-12-05', meals: [] },
+      { date: '2026-12-06', meals: [] },
+    ]);
+  });
+
+  test('collects both prior and following day menus for edits without including the selected day', () => {
+    const menus = {};
+    for (let offset = -13; offset <= 13; offset += 1) {
+      if (!offset) continue;
+      const date = new Date(2026, 11, 2 + offset);
+      menus[toDateKey(date)] = { plan: [{ slot: 'Bữa sáng', portions: [{ foodId: `food-${offset}` }] }] };
+    }
+
+    const days = getMealDaysAroundDate(menus, '2026-12-02');
+    expect(days).toHaveLength(26);
+    expect(days[0].date).toBe('2026-11-19');
+    expect(days[12].date).toBe('2026-12-01');
+    expect(days[13].date).toBe('2026-12-03');
+    expect(days[25].date).toBe('2026-12-15');
+    expect(days.some(day => day.date === '2026-12-02')).toBe(false);
   });
 
   test('locks past days only in the current week', () => {
@@ -50,6 +115,57 @@ describe('menu week model', () => {
     expect(updated.metadata).toEqual(plan.metadata);
     expect(updated.dailyTotals).toEqual({ energyKcal: 300, proteinG: 10, carbohydrateG: 45, fatG: 8, fiberG: 3 });
     expect(getMenuItemId({ slot: 'Bữa tối', name: 'Canh bí' }, 2)).toBe('Bữa tối:Canh bí:2');
+  });
+
+  test('splits multi-dish meal slots into independently addressable display cards', () => {
+    const items = getMealDisplayItems([
+      {
+        id: 'milp-1',
+        slot: 'Bữa sáng',
+        name: 'Bánh mì · Trứng',
+        portions: [
+          { foodId: 'bread', food: 'Bánh mì', grams: 80, nutrients: { energyKcal: 210 } },
+          { foodId: 'egg', food: 'Trứng', grams: 50, nutrients: { energyKcal: 70 } },
+        ],
+        nutrients: { energyKcal: 280 },
+      },
+    ]);
+
+    expect(items.map(item => item.meal.name)).toEqual(['Bánh mì', 'Trứng']);
+    expect(items.map(item => item.meal.slot)).toEqual(['Bữa sáng', 'Bữa sáng']);
+    expect(items.map(item => item.meal.nutrients.energyKcal)).toEqual([210, 70]);
+    expect(new Set(items.map(item => item.id)).size).toBe(2);
+    expect(items.every(item => item.meal.portions.length === 1)).toBe(true);
+  });
+
+  test('removes one displayed dish while retaining the other dishes and their summed nutrients', () => {
+    const meals = [{
+      id: 'milp-1',
+      slot: 'Bữa sáng',
+      name: 'Bánh mì · Trứng',
+      portions: [
+        { foodId: 'bread', food: 'Bánh mì', grams: 80, nutrients: { energyKcal: 210, proteinG: 8, carbohydrateG: 42, fatG: 3, fiberG: 4, sodiumMg: 100 } },
+        { foodId: 'egg', food: 'Trứng', grams: 50, nutrients: { energyKcal: 70, proteinG: 6, carbohydrateG: 1, fatG: 5, fiberG: 0, sodiumMg: 60 } },
+      ],
+      nutrients: { energyKcal: 280 },
+    }];
+    const items = getMealDisplayItems(meals);
+    const retained = removeMealDisplayItems(meals, [items[0].id]);
+
+    expect(retained).toHaveLength(1);
+    expect(retained[0].name).toBe('Trứng');
+    expect(retained[0].portions.map(portion => portion.foodId)).toEqual(['egg']);
+    expect(retained[0].nutrients).toEqual({ energyKcal: 70, proteinG: 6, carbohydrateG: 1, fatG: 5, fiberG: 0, sodiumMg: 60 });
+  });
+
+  test('normalizes legacy morning and afternoon snack signatures to one snack slot', () => {
+    expect(getMealSignatures({ plan: [
+      { slot: 'Bữa phụ sáng', portions: [{ foodId: 'fruit' }] },
+      { slot: 'Bữa phụ chiều', portions: [{ foodId: 'yogurt' }] },
+    ] })).toEqual([
+      { slot: 'Bữa phụ', foodIds: ['fruit'] },
+      { slot: 'Bữa phụ', foodIds: ['yogurt'] },
+    ]);
   });
 
   test('replaces checked meals with unused candidates in the same slot and recomputes totals', () => {

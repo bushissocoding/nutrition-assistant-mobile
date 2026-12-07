@@ -180,6 +180,15 @@ function createApiMethods(apiClient) {
       });
       return request(`/api/v1/foods/catalog?${params.toString()}`, { signal });
     },
+    browseIngredientCatalog: ({ query = '', category = '', page = 1, pageSize = 30, signal } = {}) => {
+      const params = new URLSearchParams({
+        ...(query ? { q: query } : {}),
+        ...(category ? { category } : {}),
+        limit: String(pageSize),
+        offset: String((page - 1) * pageSize),
+      });
+      return request(`/api/v1/datasets/ingredients?${params.toString()}`, { signal });
+    },
     getSourcedFood: (foodId, signal) => {
       const [sourceId, ...recordParts] = String(foodId).split(':');
       const recordId = recordParts.join(':');
@@ -245,6 +254,14 @@ function createApiMethods(apiClient) {
     createMyMealPlan: (payload, idempotencyKey) => request('/api/v1/me/meal-plans', {
       method: 'POST',
       authenticated: true,
+      timeoutMs: 60000,
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify(payload),
+    }),
+    createMyMealPlanWeek: (payload, idempotencyKey) => request('/api/v1/me/meal-plans/week', {
+      method: 'POST',
+      authenticated: true,
+      timeoutMs: 180000,
       headers: { 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify(payload),
     }),

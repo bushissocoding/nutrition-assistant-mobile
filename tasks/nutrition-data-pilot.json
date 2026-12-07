@@ -1,0 +1,846 @@
+{
+  "schemaVersion": 1,
+  "createdOn": "2026-12-06",
+  "status": "estimated-demo-pilot-applied-in-full-dataset",
+  "purpose": "Record the five source-image transcriptions and their demo estimated-prepared-mass calculations, with unchanged source nutrient amounts.",
+  "source": {
+    "name": "Viện Dinh dưỡng — công cụ tra cứu giá trị dinh dưỡng món ăn",
+    "url": "https://viendinhduong.vn/vi/cong-cu-va-tien-ich/gia-tri-dinh-duong-mon-an",
+    "datasetFile": "database/data/Nutrition/vdd_mon_an.json",
+    "attribution": "Ảnh và các con số trên ảnh được dẫn nguồn Viện Dinh dưỡng; nội dung chỉ dùng trong bản demo đồ án theo yêu cầu của người dùng.",
+    "method": "Tesseract.js 6.0.1 Vietnamese OCR for the full snapshot, two page-segmentation reads selected per source row, then direct visual transcription of the five pilot images. OCR alternatives and confidence are retained; no nutrient values are rewritten.",
+    "nutritionSnapshotSha256": "cb1370ed8482c4203123eeeaaf2deae203355b7c406bbceb2e97622d963c6dea"
+  },
+  "interpretation": "Source nutrient amounts remain unchanged. The five transcribed source-image ingredient lists use estimated prepared mass for the demo: ingredient gram totals plus explicit class-specific water/density estimates. This is distinct from a measured cooked yield and is not independently verified.",
+  "records": [
+    {
+      "sourceCode": "VPF-000432",
+      "sourceRecordId": "6960d07bfcc710acca040ea7",
+      "sourceRow": 1,
+      "recipeId": "recipe-VPF-000432-1",
+      "name": "Cá trích hộp sốt cà chua",
+      "sourceImageUrl": "https://viendinhduong.vn/storage/app/uploads/public/2026/02/06/screenshot_281.webp",
+      "manuallyReviewedTranscription": [
+        {
+          "name": "Cá trích hộp sốt cà chua",
+          "amount": 155,
+          "unit": "g",
+          "sourceText": "Cá trích hộp sốt cà chua: 155g"
+        }
+      ],
+      "transcriptionNote": "Đã đối chiếu tên và 155g với ảnh; OCR sai một phần tên món.",
+      "currentGeneratedDraftIngredients": [
+        {
+          "name": "Cá trích hộp sốt cà chua",
+          "amount": 150,
+          "unit": "g",
+          "nutritionFoodCode": "VPF-000432",
+          "nutritionFoodId": "vietnam-nin:VPF-000432-1",
+          "role": "linked-demo-food"
+        },
+        {
+          "name": "Hành tím băm",
+          "amount": 10,
+          "unit": "g"
+        },
+        {
+          "name": "Cà chua tươi (tùy chọn)",
+          "amount": 50,
+          "unit": "g"
+        },
+        {
+          "name": "Hành lá, tiêu xay",
+          "amount": 5,
+          "unit": "g"
+        }
+      ],
+      "sourceEnergyKcalUnchanged": 198,
+      "sourceNutrientComponentsSha256": "1a3e950c24ad8410a6e8babebf967ab71275a756e979c63b9b88ce4418ea5bed",
+      "listedIngredientMassGrams": 155,
+      "proposedNutrientBasis": {
+        "amount": 155,
+        "unit": "g",
+        "kind": "sum-of-source-listed-input-ingredients",
+        "reviewStatus": "awaiting-user-approval",
+        "cookedYieldGrams": null,
+        "ediblePortion": false
+      },
+      "estimatedEnergyPer100gIfSourceEnergyCoversListedIngredients": 127.742,
+      "basisStatus": "estimated-demo-prepared-mass",
+      "reviewStatus": "needs-manual-review",
+      "note": "Ảnh và số liệu nguyên liệu đã được chép tay cho pilot; nước và khối lượng thành phẩm là ước tính. Thành phần dinh dưỡng nguồn không đổi; không gọi đây là khẩu phần đã được đo hoặc duyệt chuyên môn.",
+      "sourceImageSha256": "6a201c0e023ec7b09fff0daced9b570b00ee15ee531b823153463110980af291",
+      "rawOcrText": "VÀ TRÍCH SỐT CÁ\n7. @®\n—m\n198kcal\nThành phần\n- (ác trích hộp sốt cà chua: 155g.",
+      "ocrConfidence": 77,
+      "ocrEngine": "tesseract.js@6.0.1",
+      "languageModel": "tessdata/4.0.0/vie.traineddata",
+      "cookedYieldGrams": null,
+      "cookedYieldSourceText": null,
+      "ocr": {
+        "engine": "tesseract.js@6.0.1",
+        "language": "vie",
+        "languageModel": "tessdata/4.0.0/vie.traineddata",
+        "text": "VÀ TRÍCH SỐT CÁ\n7. @®\n—m\n198kcal\nThành phần\n- (ác trích hộp sốt cà chua: 155g.",
+        "confidence": 77,
+        "lines": [
+          {
+            "text": "VÀ TRÍCH SỐT CÁ",
+            "confidence": null
+          },
+          {
+            "text": "7. @®",
+            "confidence": null
+          },
+          {
+            "text": "—m",
+            "confidence": null
+          },
+          {
+            "text": "198kcal",
+            "confidence": null
+          },
+          {
+            "text": "Thành phần",
+            "confidence": null
+          },
+          {
+            "text": "- (ác trích hộp sốt cà chua: 155g.",
+            "confidence": null
+          }
+        ]
+      },
+      "ingredientCandidates": [
+        {
+          "name": "(ác trích hộp sốt cà chua",
+          "amount": 155,
+          "unit": "g",
+          "sourceText": "- (ác trích hộp sốt cà chua: 155g.",
+          "confidence": null,
+          "reviewStatus": "needs-manual-review"
+        }
+      ],
+      "unparsedQuantityLines": [],
+      "ingredients": [],
+      "inputMassGrams": 155,
+      "nutritionBasis": {
+        "status": "candidate",
+        "amount": 155,
+        "unit": "g",
+        "kind": "source-listed-input-total",
+        "reviewStatus": "awaiting-user-approval"
+      },
+      "processedOn": "2026-12-06",
+      "candidateNutritionBasis": {
+        "status": "estimated",
+        "amount": 155,
+        "unit": "g",
+        "kind": "estimated-prepared-mass",
+        "method": "recipe-ingredient-mass-with-class-specific-water-v1",
+        "confidence": "low",
+        "environmentScope": "development-and-test-only"
+      },
+      "candidateNutrientsPer100g": {
+        "energyKcal": 127.742,
+        "proteinG": 12.258,
+        "carbohydrateG": 1.935,
+        "fatG": 7.871,
+        "fiberG": null,
+        "sodiumMg": 390.323
+      },
+      "proposedNutritionBasis": {
+        "amount": 155,
+        "unit": "g",
+        "kind": "estimated-prepared-mass",
+        "status": "estimated",
+        "confidence": "low",
+        "environmentScope": "development-and-test-only"
+      },
+      "estimatedAddedWaterMl": 0,
+      "estimatedPreparedMassGrams": 155
+    },
+    {
+      "sourceCode": "VPF-000013",
+      "sourceRecordId": "693a2a2959d546807301b0c4",
+      "sourceRow": 420,
+      "recipeId": "recipe-VPF-000013-420",
+      "name": "Cơm sườn",
+      "sourceImageUrl": "https://viendinhduong.vn/storage/app/uploads/public/2025/12/11/screenshot_127.webp",
+      "manuallyReviewedTranscription": [
+        {
+          "name": "Sườn lợn (cả xương)",
+          "amount": 85,
+          "unit": "g",
+          "sourceText": "Sườn lợn (cả xương): 85g"
+        },
+        {
+          "name": "Gạo tẻ",
+          "amount": 120,
+          "unit": "g",
+          "sourceText": "Gạo tẻ: 120g"
+        },
+        {
+          "name": "Dưa chuột",
+          "amount": 40,
+          "unit": "g",
+          "sourceText": "Dưa chuột: 40g"
+        },
+        {
+          "name": "Cà chua",
+          "amount": 8,
+          "unit": "g",
+          "sourceText": "Cà chua: 8g"
+        }
+      ],
+      "transcriptionNote": "Đã đối chiếu thủ công; OCR bỏ nhầm chữ g ở dòng cà chua. Sườn được ghi cả xương.",
+      "currentGeneratedDraftIngredients": [
+        {
+          "name": "Cơm sườn",
+          "amount": 250,
+          "unit": "g",
+          "nutritionFoodCode": "VPF-000013",
+          "nutritionFoodId": "vietnam-nin:VPF-000013-420",
+          "role": "linked-demo-food"
+        },
+        {
+          "name": "Rau luộc hoặc dưa góp ăn kèm",
+          "amount": 80,
+          "unit": "g"
+        },
+        {
+          "name": "Canh rau nhạt ăn kèm",
+          "amount": 150,
+          "unit": "ml"
+        }
+      ],
+      "sourceEnergyKcalUnchanged": 616,
+      "sourceNutrientComponentsSha256": "3504112e7ed5d7145baf8bbb3b527e10ce88ebc892d6478e12b09d20ed8955ab",
+      "listedIngredientMassGrams": 253,
+      "proposedNutrientBasis": {
+        "amount": 253,
+        "unit": "g",
+        "kind": "sum-of-source-listed-input-ingredients",
+        "reviewStatus": "awaiting-user-approval",
+        "cookedYieldGrams": null,
+        "ediblePortion": false
+      },
+      "estimatedEnergyPer100gIfSourceEnergyCoversListedIngredients": 148.434,
+      "basisStatus": "estimated-demo-prepared-mass",
+      "reviewStatus": "needs-manual-review",
+      "note": "Ảnh và số liệu nguyên liệu đã được chép tay cho pilot; nước và khối lượng thành phẩm là ước tính. Thành phần dinh dưỡng nguồn không đổi; không gọi đây là khẩu phần đã được đo hoặc duyệt chuyên môn.",
+      "sourceImageSha256": "06fec0c3fa801d96e80e6169abd64b541a8928da3c1903438ae3a4cff570f35e",
+      "rawOcrText": "Thành phần\n\n- Sườn lợn (cả xương) : 85g\nGạo tẻ: 120g\n\n= Dưa chuột: 40g\n\n-Q chua: 80",
+      "ocrConfidence": 79,
+      "ocrEngine": "tesseract.js@6.0.1",
+      "languageModel": "tessdata/4.0.0/vie.traineddata",
+      "cookedYieldGrams": null,
+      "cookedYieldSourceText": null,
+      "ocr": {
+        "engine": "tesseract.js@6.0.1",
+        "language": "vie",
+        "languageModel": "tessdata/4.0.0/vie.traineddata",
+        "text": "Thành phần\n\n- Sườn lợn (cả xương) : 85g\nGạo tẻ: 120g\n\n= Dưa chuột: 40g\n\n-Q chua: 80",
+        "confidence": 79,
+        "lines": [
+          {
+            "text": "Thành phần",
+            "confidence": null
+          },
+          {
+            "text": "- Sườn lợn (cả xương) : 85g",
+            "confidence": null
+          },
+          {
+            "text": "Gạo tẻ: 120g",
+            "confidence": null
+          },
+          {
+            "text": "= Dưa chuột: 40g",
+            "confidence": null
+          },
+          {
+            "text": "-Q chua: 80",
+            "confidence": null
+          }
+        ]
+      },
+      "ingredientCandidates": [
+        {
+          "name": "Sườn lợn (cả xương)",
+          "amount": 85,
+          "unit": "g",
+          "sourceText": "- Sườn lợn (cả xương) : 85g",
+          "confidence": null,
+          "reviewStatus": "needs-manual-review"
+        },
+        {
+          "name": "Gạo tẻ",
+          "amount": 120,
+          "unit": "g",
+          "sourceText": "Gạo tẻ: 120g",
+          "confidence": null,
+          "reviewStatus": "needs-manual-review"
+        },
+        {
+          "name": "Dưa chuột",
+          "amount": 40,
+          "unit": "g",
+          "sourceText": "= Dưa chuột: 40g",
+          "confidence": null,
+          "reviewStatus": "needs-manual-review"
+        }
+      ],
+      "unparsedQuantityLines": [
+        {
+          "text": "-Q chua: 80",
+          "reason": "quantity-or-unit-not-parsed"
+        }
+      ],
+      "ingredients": [],
+      "inputMassGrams": 253,
+      "nutritionBasis": {
+        "status": "candidate",
+        "amount": 253,
+        "unit": "g",
+        "kind": "source-listed-input-total",
+        "reviewStatus": "awaiting-user-approval"
+      },
+      "processedOn": "2026-12-06",
+      "candidateNutritionBasis": {
+        "status": "estimated",
+        "amount": 415,
+        "unit": "g",
+        "kind": "estimated-prepared-mass",
+        "method": "recipe-ingredient-mass-with-class-specific-water-v1",
+        "confidence": "low",
+        "environmentScope": "development-and-test-only"
+      },
+      "candidateNutrientsPer100g": {
+        "energyKcal": 148.434,
+        "proteinG": 5.904,
+        "carbohydrateG": 22.41,
+        "fatG": 3.904,
+        "fiberG": 0.193,
+        "sodiumMg": 15.181
+      },
+      "proposedNutritionBasis": {
+        "amount": 415,
+        "unit": "g",
+        "kind": "estimated-prepared-mass",
+        "status": "estimated",
+        "confidence": "low",
+        "environmentScope": "development-and-test-only"
+      },
+      "estimatedAddedWaterMl": 162,
+      "estimatedPreparedMassGrams": 415
+    },
+    {
+      "sourceCode": "VPF-000178",
+      "sourceRecordId": "693bbc3e273f8370c302e6d9",
+      "sourceRow": 255,
+      "recipeId": "recipe-VPF-000178-255",
+      "name": "Rau khoai lang xào tỏi",
+      "sourceImageUrl": "https://viendinhduong.vn/storage/app/uploads/public/2025/12/12/screenshot_293.webp",
+      "manuallyReviewedTranscription": [
+        {
+          "name": "Rau khoai lang",
+          "amount": 130,
+          "unit": "g",
+          "sourceText": "Rau khoai lang: 130g"
+        },
+        {
+          "name": "Tỏi",
+          "amount": 10,
+          "unit": "g",
+          "sourceText": "Tỏi: 10g"
+        },
+        {
+          "name": "Dầu thực vật",
+          "amount": 8,
+          "unit": "g",
+          "sourceText": "Dầu TV: 8g"
+        },
+        {
+          "name": "Mì chính",
+          "amount": 1,
+          "unit": "g",
+          "sourceText": "Mì chính: 1g"
+        },
+        {
+          "name": "Hạt nêm",
+          "amount": 2,
+          "unit": "g",
+          "sourceText": "Hạt nêm: 2g"
+        }
+      ],
+      "transcriptionNote": "Đã đối chiếu thủ công; chữ g ở 130g bị OCR nhận thành số 0. Dầu TV chuẩn hóa thành dầu thực vật.",
+      "currentGeneratedDraftIngredients": [
+        {
+          "name": "Rau khoai lang xào tỏi",
+          "amount": 200,
+          "unit": "g",
+          "nutritionFoodCode": "VPF-000178",
+          "nutritionFoodId": "vietnam-nin:VPF-000178-255",
+          "role": "linked-demo-food"
+        },
+        {
+          "name": "Dầu thực vật",
+          "amount": 8,
+          "unit": "ml"
+        },
+        {
+          "name": "Tỏi băm, hành tím",
+          "amount": 8,
+          "unit": "g"
+        },
+        {
+          "name": "Hành lá, tiêu, gia vị vừa ăn",
+          "amount": 4,
+          "unit": "g"
+        }
+      ],
+      "sourceEnergyKcalUnchanged": 114,
+      "sourceNutrientComponentsSha256": "fddbaf27296c06e4965001acda1d8480b3513be0193b2443ff027824efc5288b",
+      "listedIngredientMassGrams": 151,
+      "proposedNutrientBasis": {
+        "amount": 151,
+        "unit": "g",
+        "kind": "sum-of-source-listed-input-ingredients",
+        "reviewStatus": "awaiting-user-approval",
+        "cookedYieldGrams": null,
+        "ediblePortion": false
+      },
+      "estimatedEnergyPer100gIfSourceEnergyCoversListedIngredients": 75.497,
+      "basisStatus": "estimated-demo-prepared-mass",
+      "reviewStatus": "needs-manual-review",
+      "note": "Ảnh và số liệu nguyên liệu đã được chép tay cho pilot; nước và khối lượng thành phẩm là ước tính. Thành phần dinh dưỡng nguồn không đổi; không gọi đây là khẩu phần đã được đo hoặc duyệt chuyên môn.",
+      "sourceImageSha256": "aa607f3c89fbfe1f8b9b784d6841a446738ed0382623c35f12fbe9854b7b838d",
+      "rawOcrText": "Thành phần\n\n Rau khoai lang: 1300           -Mchính: 1g\n-Tỏi 10g                              -Hạtnêm: 2g\n- Dầu IV: 8g",
+      "ocrConfidence": 67,
+      "ocrEngine": "tesseract.js@6.0.1",
+      "languageModel": "tessdata/4.0.0/vie.traineddata",
+      "cookedYieldGrams": null,
+      "cookedYieldSourceText": null,
+      "ocr": {
+        "engine": "tesseract.js@6.0.1",
+        "language": "vie",
+        "languageModel": "tessdata/4.0.0/vie.traineddata",
+        "text": "Thành phần\n\n Rau khoai lang: 1300           -Mchính: 1g\n-Tỏi 10g                              -Hạtnêm: 2g\n- Dầu IV: 8g",
+        "confidence": 67,
+        "lines": [
+          {
+            "text": "Thành phần",
+            "confidence": null
+          },
+          {
+            "text": "Rau khoai lang: 1300           -Mchính: 1g",
+            "confidence": null
+          },
+          {
+            "text": "-Tỏi 10g                              -Hạtnêm: 2g",
+            "confidence": null
+          },
+          {
+            "text": "- Dầu IV: 8g",
+            "confidence": null
+          }
+        ]
+      },
+      "ingredientCandidates": [
+        {
+          "name": "Dầu IV",
+          "amount": 8,
+          "unit": "g",
+          "sourceText": "- Dầu IV: 8g",
+          "confidence": null,
+          "reviewStatus": "needs-manual-review"
+        }
+      ],
+      "unparsedQuantityLines": [
+        {
+          "text": " Rau khoai lang: 1300           -Mchính: 1g",
+          "reason": "quantity-or-unit-not-parsed"
+        },
+        {
+          "text": "-Tỏi 10g                              -Hạtnêm: 2g",
+          "reason": "quantity-or-unit-not-parsed"
+        }
+      ],
+      "ingredients": [],
+      "inputMassGrams": 151,
+      "nutritionBasis": {
+        "status": "candidate",
+        "amount": 151,
+        "unit": "g",
+        "kind": "source-listed-input-total",
+        "reviewStatus": "awaiting-user-approval"
+      },
+      "processedOn": "2026-12-06",
+      "candidateNutritionBasis": {
+        "status": "estimated",
+        "amount": 151,
+        "unit": "g",
+        "kind": "estimated-prepared-mass",
+        "method": "recipe-ingredient-mass-with-class-specific-water-v1",
+        "confidence": "low",
+        "environmentScope": "development-and-test-only"
+      },
+      "candidateNutrientsPer100g": {
+        "energyKcal": 75.497,
+        "proteinG": 2.649,
+        "carbohydrateG": 4.305,
+        "fatG": 5.298,
+        "fiberG": 1.325,
+        "sodiumMg": 267.682
+      },
+      "proposedNutritionBasis": {
+        "amount": 151,
+        "unit": "g",
+        "kind": "estimated-prepared-mass",
+        "status": "estimated",
+        "confidence": "low",
+        "environmentScope": "development-and-test-only"
+      },
+      "estimatedAddedWaterMl": 0,
+      "estimatedPreparedMassGrams": 151
+    },
+    {
+      "sourceCode": "VPF-000150",
+      "sourceRecordId": "693b93faa9c4f06614065e78",
+      "sourceRow": 283,
+      "recipeId": "recipe-VPF-000150-283",
+      "name": "Thịt lợn ba chỉ rang cháy cạnh",
+      "sourceImageUrl": "https://viendinhduong.vn/storage/app/uploads/public/2025/12/12/screenshot_264.webp",
+      "manuallyReviewedTranscription": [
+        {
+          "name": "Thịt ba chỉ",
+          "amount": 300,
+          "unit": "g",
+          "sourceText": "Thịt ba chỉ: 300g"
+        },
+        {
+          "name": "Đường",
+          "amount": 5,
+          "unit": "g",
+          "sourceText": "Đường: 5g"
+        },
+        {
+          "name": "Muối",
+          "amount": 1,
+          "unit": "g",
+          "sourceText": "Muối: 1g"
+        }
+      ],
+      "transcriptionNote": "Đã đối chiếu trực tiếp ảnh; ảnh ghi thành phần/đĩa.",
+      "currentGeneratedDraftIngredients": [
+        {
+          "name": "Thịt lợn ba chỉ rang cháy cạnh",
+          "amount": 180,
+          "unit": "g",
+          "nutritionFoodCode": "VPF-000150",
+          "nutritionFoodId": "vietnam-nin:VPF-000150-283",
+          "role": "linked-demo-food"
+        },
+        {
+          "name": "Dầu thực vật",
+          "amount": 15,
+          "unit": "ml"
+        },
+        {
+          "name": "Hành tỏi hoặc sả ớt (tùy món)",
+          "amount": 8,
+          "unit": "g"
+        },
+        {
+          "name": "Xà lách, dưa chuột ăn kèm",
+          "amount": 40,
+          "unit": "g"
+        }
+      ],
+      "sourceEnergyKcalUnchanged": 798,
+      "sourceNutrientComponentsSha256": "6730ba5c875de3c59850fd2f0d95665a65e69f5df7fdc195dcd9ef0c636435b0",
+      "listedIngredientMassGrams": 306,
+      "proposedNutrientBasis": {
+        "amount": 306,
+        "unit": "g",
+        "kind": "sum-of-source-listed-input-ingredients",
+        "reviewStatus": "awaiting-user-approval",
+        "cookedYieldGrams": null,
+        "ediblePortion": false
+      },
+      "estimatedEnergyPer100gIfSourceEnergyCoversListedIngredients": 260.784,
+      "basisStatus": "estimated-demo-prepared-mass",
+      "reviewStatus": "needs-manual-review",
+      "note": "Ảnh và số liệu nguyên liệu đã được chép tay cho pilot; nước và khối lượng thành phẩm là ước tính. Thành phần dinh dưỡng nguồn không đổi; không gọi đây là khẩu phần đã được đo hoặc duyệt chuyên môn.",
+      "sourceImageSha256": "b34fa76e5f5acd58b73bad77326822bcfa563a2392d228cf8465a806e8818777",
+      "rawOcrText": "Thành phẩn/đĩa\n-Thịt ba chỉ 300g\nĐường: 5g\n\n- Muối: 1g",
+      "ocrConfidence": 77,
+      "ocrEngine": "tesseract.js@6.0.1",
+      "languageModel": "tessdata/4.0.0/vie.traineddata",
+      "cookedYieldGrams": null,
+      "cookedYieldSourceText": null,
+      "ocr": {
+        "engine": "tesseract.js@6.0.1",
+        "language": "vie",
+        "languageModel": "tessdata/4.0.0/vie.traineddata",
+        "text": "Thành phẩn/đĩa\n-Thịt ba chỉ 300g\nĐường: 5g\n\n- Muối: 1g",
+        "confidence": 77,
+        "lines": [
+          {
+            "text": "Thành phẩn/đĩa",
+            "confidence": null
+          },
+          {
+            "text": "-Thịt ba chỉ 300g",
+            "confidence": null
+          },
+          {
+            "text": "Đường: 5g",
+            "confidence": null
+          },
+          {
+            "text": "- Muối: 1g",
+            "confidence": null
+          }
+        ]
+      },
+      "ingredientCandidates": [
+        {
+          "name": "Thịt ba chỉ",
+          "amount": 300,
+          "unit": "g",
+          "sourceText": "-Thịt ba chỉ 300g",
+          "confidence": null,
+          "reviewStatus": "needs-manual-review"
+        },
+        {
+          "name": "Đường",
+          "amount": 5,
+          "unit": "g",
+          "sourceText": "Đường: 5g",
+          "confidence": null,
+          "reviewStatus": "needs-manual-review"
+        },
+        {
+          "name": "Muối",
+          "amount": 1,
+          "unit": "g",
+          "sourceText": "- Muối: 1g",
+          "confidence": null,
+          "reviewStatus": "needs-manual-review"
+        }
+      ],
+      "unparsedQuantityLines": [],
+      "ingredients": [],
+      "inputMassGrams": 306,
+      "nutritionBasis": {
+        "status": "candidate",
+        "amount": 306,
+        "unit": "g",
+        "kind": "source-listed-input-total",
+        "reviewStatus": "awaiting-user-approval"
+      },
+      "processedOn": "2026-12-06",
+      "candidateNutritionBasis": {
+        "status": "estimated",
+        "amount": 306,
+        "unit": "g",
+        "kind": "estimated-prepared-mass",
+        "method": "recipe-ingredient-mass-with-class-specific-water-v1",
+        "confidence": "low",
+        "environmentScope": "development-and-test-only"
+      },
+      "candidateNutrientsPer100g": {
+        "energyKcal": 260.784,
+        "proteinG": 16.34,
+        "carbohydrateG": 1.634,
+        "fatG": 21.242,
+        "fiberG": null,
+        "sodiumMg": 181.373
+      },
+      "proposedNutritionBasis": {
+        "amount": 306,
+        "unit": "g",
+        "kind": "estimated-prepared-mass",
+        "status": "estimated",
+        "confidence": "low",
+        "environmentScope": "development-and-test-only"
+      },
+      "estimatedAddedWaterMl": 0,
+      "estimatedPreparedMassGrams": 306
+    },
+    {
+      "sourceCode": "VPF-000034",
+      "sourceRecordId": "693a44c2ebdd3d9d3f078d84",
+      "sourceRow": 399,
+      "recipeId": "recipe-VPF-000034-399",
+      "name": "Canh rau nhút nấu bò",
+      "sourceImageUrl": "https://viendinhduong.vn/storage/app/uploads/public/2025/12/11/screenshot_148.webp",
+      "manuallyReviewedTranscription": [
+        {
+          "name": "Rau nhút",
+          "amount": 100,
+          "unit": "g",
+          "sourceText": "Rau nhút: 100g"
+        },
+        {
+          "name": "Thịt bò thăn",
+          "amount": 30,
+          "unit": "g",
+          "sourceText": "Thịt bò thăn: 30g"
+        },
+        {
+          "name": "Bột canh",
+          "amount": 1,
+          "unit": "g",
+          "sourceText": "Bột canh: 1g"
+        }
+      ],
+      "transcriptionNote": "Đã đối chiếu trực tiếp ảnh; ảnh không ghi lượng nước/nước dùng.",
+      "currentGeneratedDraftIngredients": [
+        {
+          "name": "Canh rau nhút nấu bò",
+          "amount": 200,
+          "unit": "g",
+          "nutritionFoodCode": "VPF-000034",
+          "nutritionFoodId": "vietnam-nin:VPF-000034-399",
+          "role": "linked-demo-food"
+        },
+        {
+          "name": "Nước hoặc nước dùng nhạt",
+          "amount": 300,
+          "unit": "ml"
+        },
+        {
+          "name": "Hành tím, hành lá, rau thơm",
+          "amount": 15,
+          "unit": "g"
+        },
+        {
+          "name": "Muối, nước mắm vừa ăn",
+          "amount": 4,
+          "unit": "g"
+        }
+      ],
+      "sourceEnergyKcalUnchanged": 84,
+      "sourceNutrientComponentsSha256": "05e6118982d4abf0bdf4ee415c50a2be0e02bac3e5e3191e0786a20f2fab9a20",
+      "listedIngredientMassGrams": 131,
+      "proposedNutrientBasis": null,
+      "estimatedEnergyPer100gIfSourceEnergyCoversListedIngredients": 19.49,
+      "basisStatus": "estimated-demo-prepared-mass",
+      "reviewStatus": "needs-manual-review",
+      "note": "Ảnh và số liệu nguyên liệu đã được chép tay cho pilot; nước và khối lượng thành phẩm là ước tính. Thành phần dinh dưỡng nguồn không đổi; không gọi đây là khẩu phần đã được đo hoặc duyệt chuyên môn.",
+      "sourceImageSha256": "3bdc33e2e3256311eb501cbd83519e53ad7ddedfee006b769327cd0a236846cb",
+      "rawOcrText": "`   N         \\\n-. AI.\n~      ¬\n84kcal\n\nThành phần\n\n- Rau nhút: 100g\n\n- Thịt bò thăn: 30g\n\n- Bột canh: 1g",
+      "ocrConfidence": 76,
+      "ocrEngine": "tesseract.js@6.0.1",
+      "languageModel": "tessdata/4.0.0/vie.traineddata",
+      "cookedYieldGrams": null,
+      "cookedYieldSourceText": null,
+      "ocr": {
+        "engine": "tesseract.js@6.0.1",
+        "language": "vie",
+        "languageModel": "tessdata/4.0.0/vie.traineddata",
+        "text": "`   N         \\\n-. AI.\n~      ¬\n84kcal\n\nThành phần\n\n- Rau nhút: 100g\n\n- Thịt bò thăn: 30g\n\n- Bột canh: 1g",
+        "confidence": 76,
+        "lines": [
+          {
+            "text": "`   N         \\",
+            "confidence": null
+          },
+          {
+            "text": "-. AI.",
+            "confidence": null
+          },
+          {
+            "text": "~      ¬",
+            "confidence": null
+          },
+          {
+            "text": "84kcal",
+            "confidence": null
+          },
+          {
+            "text": "Thành phần",
+            "confidence": null
+          },
+          {
+            "text": "- Rau nhút: 100g",
+            "confidence": null
+          },
+          {
+            "text": "- Thịt bò thăn: 30g",
+            "confidence": null
+          },
+          {
+            "text": "- Bột canh: 1g",
+            "confidence": null
+          }
+        ]
+      },
+      "ingredientCandidates": [
+        {
+          "name": "Rau nhút",
+          "amount": 100,
+          "unit": "g",
+          "sourceText": "- Rau nhút: 100g",
+          "confidence": null,
+          "reviewStatus": "needs-manual-review"
+        },
+        {
+          "name": "Thịt bò thăn",
+          "amount": 30,
+          "unit": "g",
+          "sourceText": "- Thịt bò thăn: 30g",
+          "confidence": null,
+          "reviewStatus": "needs-manual-review"
+        },
+        {
+          "name": "Bột canh",
+          "amount": 1,
+          "unit": "g",
+          "sourceText": "- Bột canh: 1g",
+          "confidence": null,
+          "reviewStatus": "needs-manual-review"
+        }
+      ],
+      "unparsedQuantityLines": [],
+      "ingredients": [],
+      "inputMassGrams": 131,
+      "nutritionBasis": {
+        "status": "candidate",
+        "amount": 131,
+        "unit": "g",
+        "kind": "source-listed-input-total",
+        "reviewStatus": "awaiting-user-approval"
+      },
+      "processedOn": "2026-12-06",
+      "candidateNutritionBasis": {
+        "status": "estimated",
+        "amount": 431,
+        "unit": "g",
+        "kind": "estimated-prepared-mass",
+        "method": "recipe-ingredient-mass-with-class-specific-water-v1",
+        "confidence": "low",
+        "environmentScope": "development-and-test-only"
+      },
+      "candidateNutrientsPer100g": {
+        "energyKcal": 19.49,
+        "proteinG": 2.483,
+        "carbohydrateG": 0.325,
+        "fatG": 0.905,
+        "fiberG": 0.348,
+        "sodiumMg": 56.195
+      },
+      "proposedNutritionBasis": {
+        "amount": 431,
+        "unit": "g",
+        "kind": "estimated-prepared-mass",
+        "status": "estimated",
+        "confidence": "low",
+        "environmentScope": "development-and-test-only"
+      },
+      "estimatedAddedWaterMl": 300,
+      "estimatedPreparedMassGrams": 431
+    }
+  ]
+}

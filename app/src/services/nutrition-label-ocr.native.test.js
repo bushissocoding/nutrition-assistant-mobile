@@ -1,3 +1,18 @@
+const originalFetchDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'fetch');
+
+beforeAll(() => {
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true,
+    writable: true,
+    value: jest.fn(async () => { throw new Error('Fetch is disabled in native OCR unit tests.'); }),
+  });
+});
+
+afterAll(() => {
+  if (originalFetchDescriptor) Object.defineProperty(globalThis, 'fetch', originalFetchDescriptor);
+  else delete globalThis.fetch;
+});
+
 test('importing nutrition-label-ocr does not eagerly load expo-ai-kit and reports OCR_UNAVAILABLE when absent', async () => {
   jest.resetModules();
   const loadExpoAiKit = jest.fn(() => {
@@ -6,13 +21,13 @@ test('importing nutrition-label-ocr does not eagerly load expo-ai-kit and report
   const requireOptionalNativeModule = jest.fn(() => null);
   jest.doMock('expo-modules-core', () => ({ requireOptionalNativeModule }));
   jest.doMock('expo-ai-kit', loadExpoAiKit);
-
   const { recognizeNutritionLabelImage } = require('./nutrition-label-ocr');
-  await expect(recognizeNutritionLabelImage('file:///label.jpg')).rejects.toMatchObject({ code: 'OCR_UNAVAILABLE' });
+  await expect(recognizeNutritionLabelImage('file:///label.jpg', { fetchImpl: null })).rejects.toMatchObject({ code: 'OCR_UNAVAILABLE' });
   expect(requireOptionalNativeModule).toHaveBeenCalledWith('ExpoAiKit');
   expect(loadExpoAiKit).not.toHaveBeenCalled();
   await expect(
     recognizeNutritionLabelImage('file:///label.jpg', {
+      fetchImpl: null,
       loadVision: () => {
         throw new Error("Cannot find native module 'ExpoAiKit'");
       },

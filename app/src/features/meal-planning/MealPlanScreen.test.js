@@ -3,11 +3,12 @@ import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import MealPlanScreen from './MealPlanScreen';
 import { api } from '../../services/api';
-import { dateInWeek, getWeekDates, weekdayIndex, toDateKey } from './menu-week-model.cjs';
+import { dateInWeek, getMaximumVisibleWeekOffset, getWeekDates, weekdayIndex, toDateKey } from './menu-week-model.cjs';
 
 jest.mock('../../services/api', () => ({
   api: {
     createMyMealPlan: jest.fn(),
+    createMyMealPlanWeek: jest.fn(),
     getMyMealPlans: jest.fn(),
     getMyPersonalization: jest.fn(),
   },
@@ -38,16 +39,96 @@ const generatedPlan = {
   ],
   dailyTotals: { energyKcal: 430, proteinG: 12.7, carbohydrateG: 73.2, fatG: 8.3, fiberG: 5.5 },
   limitations: ['Gợi ý demo; không phải tư vấn điều trị.'],
-  metadata: { catalogVersion: 'catalog-1', algorithmVersion: 'meal-planner-v2' },
+  metadata: {
+    catalogVersion: 'catalog-1',
+    algorithmVersion: 'meal-planner-milp-v4',
+    personalizationFingerprint: '{"dietaryVariety":"balanced","includeSnack":false,"specialDiets":[],"avoidedIngredients":[]}',
+  },
 };
 const persistedPlan = {
   ...generatedPlan,
   savedPlan: { id: 'saved-plan-1', createdAt: '2026-11-24T00:00:00.000Z', catalogVersion: 'synthetic-test-v1' },
 };
 
+function savedPlanForDate(date) {
+  return {
+    ...generatedPlan,
+    plan: [
+      ...generatedPlan.plan.map((meal, index) => ({
+        ...meal,
+        id: `${date}-meal-${index}`,
+        name: `${meal.name} ${date}`,
+        portions: [{ foodId: `food-${date}-${index}`, food: `Thực phẩm ${date} ${index}`, grams: 100 }],
+      })),
+      {
+        id: `${date}-dinner`,
+        slot: 'Bữa tối',
+        name: `Bữa tối ${date}`,
+        portions: [{ foodId: `food-${date}-dinner`, food: `Thực phẩm tối ${date}`, grams: 100 }],
+        nutrients: { energyKcal: 200, proteinG: 10, carbohydrateG: 20, fatG: 5, fiberG: 3 },
+      },
+    ],
+    metadata: {
+      ...generatedPlan.metadata,
+      scheduledDate: date,
+      excludedMealSignatures: [{ slot: 'Bữa sáng', foodIds: [`food-${date}-0`] }],
+    },
+    savedPlan: { id: `saved-${date}`, createdAt: '2026-12-01T00:00:00.000Z', catalogVersion: 'catalog-1' },
+  };
+}
+
+function savedWeekResponse(mode = 'next') {
+  const dates = getWeekDates(new Date(), mode).map(toDateKey);
+  return {
+    status: 'feasible',
+    planFeasible: true,
+    weekStart: dates[0],
+    days: dates.map(date => ({ date, ...savedPlanForDate(date) })),
+  };
+}
+
+function savedWeekResponseStartingAt(weekStart) {
+  const [year, month, day] = weekStart.split('-').map(Number);
+  const start = new Date(year, month - 1, day);
+  const dates = Array.from({ length: 7 }, (_value, index) => {
+    const date = new Date(start);
+    date.setDate(start.getDate() + index);
+    return toDateKey(date);
+  });
+  return {
+    status: 'feasible',
+    planFeasible: true,
+    weekStart,
+    days: dates.map(date => ({ date, ...savedPlanForDate(date) })),
+  };
+}
+
+function savedWeekMenus(mode = 'current', overrides = {}) {
+  const menus = Object.fromEntries(getWeekDates(new Date(), mode).map(date => {
+    const key = toDateKey(date);
+    return [key, savedPlanForDate(key)];
+  }));
+  return { ...menus, ...overrides };
+}
+
+function replacementPlanForDate(date) {
+  const replacement = savedPlanForDate(date);
+  return {
+    ...replacement,
+    savedPlan: { ...replacement.savedPlan, id: `replanned-${date}` },
+    plan: replacement.plan.map((meal, index) => ({
+      ...meal,
+      id: `replanned-meal-${index}`,
+      name: `Món mới ${index + 1}`,
+      portions: [{ foodId: `replacement-food-${date}-${index}`, food: `Nguyên liệu mới ${index + 1}`, grams: 90 }],
+    })),
+  };
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   api.getMyMealPlans.mockResolvedValue({ items: [] });
+  api.createMyMealPlanWeek.mockImplementation(async payload => savedWeekResponseStartingAt(payload.weekStart));
   api.getMyPersonalization.mockResolvedValue({ preferences: { monthlyBudgetVnd: null } });
 });
 
@@ -62,9 +143,19 @@ async function pressButton(screen, label) {
   });
 }
 
+async function waitForMenuEditing(screen) {
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }).props.accessibilityState.disabled).toBe(false));
+}
+
 test('matches the meal reference and opens the food detail layout', async () => {
+  api.createMyMealPlanWeek.mockResolvedValueOnce({
+    status: 'unavailable',
+    planFeasible: false,
+    plan: [],
+    unavailability: { code: 'FOOD_SOURCE_UNAVAILABLE', message: 'Nguồn thực phẩm chưa sẵn sàng.' },
+  });
   const screen = render(<MealPlanScreen profile={profile} />);
-  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Nguồn thực phẩm chưa sẵn sàng.'));
 
   expect(screen.getByRole('header', { name: 'Thực Đơn' })).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Thực Đơn' }).props.style).toEqual(expect.objectContaining({
@@ -78,18 +169,19 @@ test('matches the meal reference and opens the food detail layout', async () => 
   expect(weekdayStrip.props.children[0].props.style).toEqual(expect.arrayContaining([
     expect.objectContaining({ flex: 1 }),
   ]));
-  expect(screen.getByRole('button', { name: 'Tuần này' }).props.accessibilityState.selected).toBe(true);
+  expect(screen.getByText('TUẦN NÀY')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Tuần trước' }).props.accessibilityState.disabled).toBe(true);
   expect(screen.getByText('Trứng và bánh mì')).toBeTruthy();
   expect(screen.getByText('Tô salad')).toBeTruthy();
-  expect(screen.getByText('Calories Tracker')).toBeTruthy();
-  expect(screen.getByText('Macronutrient tracking')).toBeTruthy();
-  expect(screen.getByText('Protein')).toBeTruthy();
+  expect(screen.getByText('Tổng quan dinh dưỡng')).toBeTruthy();
+  expect(screen.getByText('Dưỡng chất chính')).toBeTruthy();
+  expect(screen.getByText('Chất đạm')).toBeTruthy();
   expect(screen.getByText('43 g')).toBeTruthy();
-  expect(screen.getByText('Lipid')).toBeTruthy();
+  expect(screen.getByText('Chất béo')).toBeTruthy();
   expect(screen.getByText('41 g')).toBeTruthy();
   expect(screen.getByText('Chất xơ')).toBeTruthy();
   expect(screen.getByText('5 g')).toBeTruthy();
-  expect(screen.getByText('Glucid')).toBeTruthy();
+  expect(screen.getByText('Tinh bột')).toBeTruthy();
   expect(screen.getByText('115 g')).toBeTruthy();
   expect(screen.queryByText('Thực đơn mẫu minh họa')).toBeNull();
   expect(screen.queryByText(/Các thanh chỉ dùng mốc/)).toBeNull();
@@ -113,34 +205,35 @@ test('shows the saved hospital diet code as a read-only profile reference', asyn
   expect(screen.getByText(/Mã tham khảo hồ sơ: DD01-X/)).toBeTruthy();
 });
 
-test('switches between the current and next week while preserving the weekday', async () => {
+test('switches between generated weeks while preserving the weekday', async () => {
   const today = new Date();
   const nextDate = dateInWeek(today, 'next', weekdayIndex(today));
   const onWeeklyMenusChange = jest.fn();
+  const generatedWeeks = Array.from({ length: getMaximumVisibleWeekOffset(today) + 1 }, (_value, offset) => savedWeekResponse(offset));
+  api.createMyMealPlanWeek.mockImplementation(async () => generatedWeeks.shift());
   const screen = render(<MealPlanScreen onWeeklyMenusChange={onWeeklyMenusChange} />);
-  await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+  await waitFor(() => expect(api.createMyMealPlanWeek).toHaveBeenCalledTimes(getMaximumVisibleWeekOffset(today) + 1));
+  await waitFor(() => expect(screen.getByText('Đã tạo và lưu đề xuất cho các tuần có thể xem.')).toBeTruthy());
 
-  const nextWeekKeys = getWeekDates(today, 'next').map(toDateKey);
-  await waitFor(() => {
-    expect(onWeeklyMenusChange.mock.calls.some(([menus]) =>
-      nextWeekKeys.every(key => Array.isArray(menus?.[key]?.plan) && menus[key].plan.length > 0),
-    )).toBe(true);
-  });
-
-  fireEvent.press(screen.getByRole('button', { name: 'Tuần sau' }));
-  expect(screen.getByRole('button', { name: 'Tuần sau' }).props.accessibilityState.selected).toBe(true);
-  expect(screen.getByRole('button', { name: 'Tuần này' }).props.accessibilityState.selected).toBe(false);
+  await pressButton(screen, 'Tuần sau');
+  expect(screen.getByRole('button', { name: 'Tuần trước' })).toBeTruthy();
   expect(screen.getByText('TUẦN SAU')).toBeTruthy();
-  expect(screen.getByText('Trứng và bánh mì')).toBeTruthy();
+  expect(screen.getByText(savedPlanForDate(toDateKey(nextDate)).plan[0].name)).toBeTruthy();
   expect(screen.queryByText('Thực đơn mẫu minh họa')).toBeNull();
   expect(screen.queryByText('Chưa có thực đơn cho ngày này')).toBeNull();
   expect(screen.queryByText('Tạo thực đơn')).toBeNull();
   expect(api.createMyMealPlan).not.toHaveBeenCalled();
+  expect(api.createMyMealPlanWeek).toHaveBeenCalledTimes(getMaximumVisibleWeekOffset(today) + 1);
+  const nextWeekRequest = api.createMyMealPlanWeek.mock.calls[1];
+  expect(nextWeekRequest[0].weekStart).toBe(toDateKey(getWeekDates(today, 'next')[0]));
+  expect(nextWeekRequest[0].recentDays).toHaveLength(13);
+  expect(nextWeekRequest[0].recentDays.filter(day => day.meals.length === 3)).toHaveLength(7);
 
   for (const date of getWeekDates(today, 'next')) {
     const accessibleDate = date.toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'long' });
-    fireEvent.press(screen.getByRole('button', { name: accessibleDate }));
-    expect(screen.getByRole('button', { name: 'Xem công thức Trứng và bánh mì' })).toBeTruthy();
+    await pressButton(screen, accessibleDate);
+    const dateKey = toDateKey(date);
+    expect(screen.getByRole('button', { name: 'Xem công thức ' + savedPlanForDate(dateKey).plan[0].name })).toBeTruthy();
   }
 
   fireEvent.press(screen.getByRole('button', {
@@ -152,9 +245,52 @@ test('switches between the current and next week while preserving the weekday', 
     && button.props.accessibilityLabel?.includes('tháng'));
   expect(selectedDay).toBeTruthy();
 
-  fireEvent.press(screen.getByRole('button', { name: 'Tuần này' }));
+  await pressButton(screen, 'Tuần trước');
   expect(screen.getByText('TUẦN NÀY')).toBeTruthy();
-  expect(screen.getByText('Trứng và bánh mì')).toBeTruthy();
+  expect(screen.getByText(savedPlanForDate(toDateKey(dateInWeek(today, 'current', weekdayIndex(today)))).plan[0].name)).toBeTruthy();
+  await pressButton(screen, 'Tuần sau');
+  expect(api.createMyMealPlanWeek).toHaveBeenCalledTimes(getMaximumVisibleWeekOffset(today) + 1);
+});
+
+test('replaces cached week plans created by an older meal-planner algorithm version', async () => {
+  const today = new Date();
+  const currentWeekDates = getWeekDates(today, 0).map(toDateKey);
+  const visibleMenus = Object.fromEntries(Array.from(
+    { length: getMaximumVisibleWeekOffset(today) + 1 },
+    (_value, offset) => getWeekDates(today, offset).map(date => {
+      const dateKey = toDateKey(date);
+      const plan = savedPlanForDate(dateKey);
+      return [dateKey, offset === 0
+        ? { ...plan, metadata: { ...plan.metadata, algorithmVersion: 'meal-planner-milp-v2' } }
+        : plan];
+    }),
+  ).flat());
+
+  render(<MealPlanScreen weeklyMenus={visibleMenus} />);
+
+  await waitFor(() => expect(api.createMyMealPlanWeek).toHaveBeenCalledTimes(1));
+  expect(api.createMyMealPlanWeek.mock.calls[0][0].weekStart).toBe(currentWeekDates[0]);
+  expect(api.createMyMealPlanWeek.mock.calls[0][1]).toContain('meal-planner-milp-v4');
+});
+
+test('prepares a week as soon as it becomes visible 24 days in advance', async () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date(2026, 10, 13, 12));
+  const visibleWeekCount = getMaximumVisibleWeekOffset(new Date()) + 1;
+  api.createMyMealPlanWeek.mockImplementation(async () => savedWeekResponse(api.createMyMealPlanWeek.mock.calls.length - 1));
+
+  const screen = render(<MealPlanScreen profile={profile} />);
+  await waitFor(() => expect(api.createMyMealPlanWeek).toHaveBeenCalledTimes(visibleWeekCount));
+  await waitFor(() => expect(screen.getByText('Đã tạo và lưu đề xuất cho các tuần có thể xem.')).toBeTruthy());
+
+  expect(api.createMyMealPlanWeek.mock.calls.map(([payload]) => payload.weekStart)).toContain('2026-12-07');
+  const targetWeekCall = api.createMyMealPlanWeek.mock.calls.find(([payload]) => payload.weekStart === '2026-12-07');
+  expect(targetWeekCall[0].recentDays.filter(day => day.meals.length === 3)).toHaveLength(13);
+  for (let offset = 0; offset < getMaximumVisibleWeekOffset(new Date()); offset += 1) {
+    await pressButton(screen, 'Tuần sau');
+  }
+  expect(screen.getByText('SAU 4 TUẦN')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Tuần sau' }).props.accessibilityState.disabled).toBe(true);
 });
 
 test('keeps a past current-week menu readable and disables editing', () => {
@@ -176,47 +312,81 @@ test('keeps a past current-week menu readable and disables editing', () => {
 test('normal menu actions enter an edit mode with meal checkboxes, counted deletion and grocery navigation', async () => {
   const onWeeklyMenusChange = jest.fn();
   const onOpenGrocery = jest.fn();
+  const todayKey = toDateKey(new Date());
+  const replacement = replacementPlanForDate(todayKey);
+  const multiDishPlan = {
+    ...persistedPlan,
+    plan: persistedPlan.plan.map((meal, index) => index === 0 ? {
+      ...meal,
+      name: 'Cơm trắng · Trứng',
+      portions: [
+        { foodId: 'rice-steamed', food: 'Cơm trắng', grams: 120, nutrients: { energyKcal: 82, proteinG: 1.7, carbohydrateG: 17.8, fatG: 0.2, fiberG: 0.7, sodiumMg: 1 } },
+        { foodId: 'egg-boiled', food: 'Trứng', grams: 50, nutrients: { energyKcal: 48, proteinG: 1, carbohydrateG: 10.4, fatG: 0.1, fiberG: 0.5, sodiumMg: 0 } },
+      ],
+    } : meal),
+  };
+  api.createMyMealPlan.mockResolvedValue(replacement);
   const screen = render(
-    <MealPlanScreen profile={profile} initialPlan={generatedPlan} onWeeklyMenusChange={onWeeklyMenusChange} onOpenGrocery={onOpenGrocery} />,
+    <MealPlanScreen
+      profile={profile}
+      initialPlan={generatedPlan}
+      weeklyMenus={savedWeekMenus('current', { [todayKey]: multiDishPlan })}
+      onWeeklyMenusChange={onWeeklyMenusChange}
+      onOpenGrocery={onOpenGrocery}
+    />,
   );
 
+  await waitForMenuEditing(screen);
+  expect(screen.getByRole('button', { name: 'Xem công thức Cơm trắng' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Xem công thức Trứng' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' })).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Đi chợ' }));
   expect(onOpenGrocery).toHaveBeenCalledTimes(1);
 
   fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
   expect(screen.getByRole('button', { name: 'Quay lại, hủy thay đổi' })).toBeTruthy();
-  expect(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Cơm trứng và bắp cải' }).props.accessibilityState.checked).toBe(false);
+  expect(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Cơm trắng' }).props.accessibilityState.checked).toBe(false);
   expect(screen.getByRole('button', { name: 'Xóa (0)' }).props.accessibilityState.disabled).toBe(true);
   expect(screen.getByRole('button', { name: 'Xác nhận thực đơn' })).toBeTruthy();
   expect(screen.getByTestId('edit-actions').props.children.map(button => button.props.accessibilityLabel)).toEqual([
     'Quay lại, hủy thay đổi', 'Xóa (0)', 'Xác nhận thực đơn',
   ]);
 
-  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Cơm trứng và bắp cải' }));
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Cơm trắng' }));
   expect(screen.getByRole('button', { name: 'Xóa (1)' })).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Xóa (1)' }));
-  expect(screen.getByRole('header', { name: 'Xóa món khỏi thực đơn?' })).toBeTruthy();
-  expect(screen.getByRole('checkbox', { name: 'Bữa sáng · Cơm trứng và bắp cải' }).props.accessibilityState.checked).toBe(true);
+  expect(screen.getByRole('header', { name: 'Lập lại thực đơn ngày này?' })).toBeTruthy();
+  expect(screen.getByRole('checkbox', { name: 'Bữa sáng · Cơm trắng' }).props.accessibilityState.checked).toBe(true);
+  expect(screen.getByRole('checkbox', { name: 'Bữa sáng · Trứng' }).props.accessibilityState.checked).toBe(false);
   expect(screen.getByRole('checkbox', { name: 'Bữa trưa · Tô salad' })).toBeTruthy();
-  await act(async () => {
-    fireEvent.press(screen.getByRole('button', { name: 'Xóa 1 món đã chọn' }));
-  });
+  await pressButton(screen, 'Lập lại thực đơn ngày này');
 
-  expect(screen.getByRole('button', { name: 'Xem công thức Yến mạch chuối' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Xem công thức Cơm trứng và bắp cải' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Xem công thức Tô salad' })).toBeTruthy();
-  expect(screen.getAllByText('300 kcal').length).toBeGreaterThan(0);
-  expect(screen.getByRole('button', { name: 'Quay lại, hủy thay đổi' })).toBeTruthy();
-  fireEvent.press(screen.getByRole('button', { name: 'Xác nhận thực đơn' }));
+  await waitFor(() => expect(screen.getByText('Đã thay món và giữ nguyên các món còn lại cho ngày đã chọn.')).toBeTruthy());
+  expect(screen.getByRole('button', { name: 'Xem công thức Món mới 1' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Xem công thức Món mới 2' })).toBeTruthy();
+  expect(api.createMyMealPlan).toHaveBeenCalledTimes(1);
+  expect(api.createMyMealPlan.mock.calls[0][0].scheduledDate).toBe(todayKey);
+  expect(api.createMyMealPlan.mock.calls[0][0].fixedMeals).toEqual([
+    { slot: 'Bữa sáng', portions: [{ foodId: 'egg-boiled', grams: 50 }] },
+    { slot: 'Bữa trưa', portions: [{ foodId: 'tomato', grams: 80 }] },
+  ]);
+  expect(api.createMyMealPlan.mock.calls[0][0].recentMealSignatures).toContainEqual({
+    slot: 'Bữa sáng',
+    foodIds: ['rice-steamed'],
+  });
+  expect(api.createMyMealPlan.mock.calls[0][0].excludedMealSignatures).toContainEqual({
+    slot: 'Bữa sáng',
+    foodIds: ['rice-steamed'],
+  });
   expect(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' })).toBeTruthy();
-  await waitFor(() => expect(onWeeklyMenusChange).toHaveBeenCalled());
+  await waitFor(() => expect(onWeeklyMenusChange.mock.calls.some(([menus]) => menus?.[todayKey]?.savedPlan?.id === replacement.savedPlan.id)).toBe(true));
 });
 
-test('header back remains pressable after entering edit mode', () => {
+test('header back remains pressable after entering edit mode', async () => {
   const onBack = jest.fn();
-  const screen = render(<MealPlanScreen profile={profile} onBack={onBack} />);
+  const screen = render(<MealPlanScreen profile={profile} weeklyMenus={savedWeekMenus()} onBack={onBack} />);
 
+  await waitForMenuEditing(screen);
   fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
 
   expect(screen.getByRole('header', { name: 'Thực Đơn' }).props.pointerEvents).toBe('none');
@@ -226,88 +396,53 @@ test('header back remains pressable after entering edit mode', () => {
   expect(onBack).toHaveBeenCalledTimes(1);
 });
 
-test('back cancels draft deletions without changing the day menu', async () => {
+test('back cancels a pending delete before any day plan is generated', async () => {
   const onWeeklyMenusChange = jest.fn();
-  const screen = render(<MealPlanScreen profile={profile} onWeeklyMenusChange={onWeeklyMenusChange} />);
+  const todayKey = toDateKey(new Date());
+  const screen = render(<MealPlanScreen
+    profile={profile}
+    weeklyMenus={savedWeekMenus('current', { [todayKey]: persistedPlan })}
+    onWeeklyMenusChange={onWeeklyMenusChange}
+  />);
+  await waitForMenuEditing(screen);
   fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
-  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Trứng và bánh mì' }));
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Cơm trứng và bắp cải' }));
   fireEvent.press(screen.getByRole('button', { name: 'Xóa (1)' }));
-  await act(async () => {
-    fireEvent.press(screen.getByRole('button', { name: 'Xóa 1 món đã chọn' }));
-  });
-
-  expect(screen.getByRole('button', { name: 'Xem công thức Yến mạch chuối' })).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Hủy xóa món' }));
   fireEvent.press(screen.getByRole('button', { name: 'Quay lại, hủy thay đổi' }));
-  expect(screen.getByRole('button', { name: 'Xem công thức Trứng và bánh mì' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Xem công thức Yến mạch chuối' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Xem công thức Cơm trứng và bắp cải' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' })).toBeTruthy();
-  expect(onWeeklyMenusChange.mock.calls.some(([menus]) =>
-    Object.values(menus || {}).some(menu => menu?.plan?.some(meal => meal.id === 'suggestion-breakfast-oatmeal')),
-  )).toBe(false);
-});
-
-test('suggests a different meal after each deletion and reports when no suitable replacement remains', async () => {
-  const screen = render(<MealPlanScreen profile={profile} />);
-  fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
-  async function deleteBreakfast(name) {
-    fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · ' + name }));
-    fireEvent.press(screen.getByRole('button', { name: 'Xóa (1)' }));
-    await act(async () => {
-      fireEvent.press(screen.getByRole('button', { name: 'Xóa 1 món đã chọn' }));
-    });
-  }
-
-  await deleteBreakfast('Trứng và bánh mì');
-  expect(screen.getByRole('button', { name: 'Xem công thức Yến mạch chuối' })).toBeTruthy();
-  await deleteBreakfast('Yến mạch chuối');
-  expect(screen.getByRole('button', { name: 'Xem công thức Sữa chua trái cây' })).toBeTruthy();
-  await deleteBreakfast('Sữa chua trái cây');
-
-  expect(screen.getByRole('alert')).toHaveTextContent('Không có thực đơn phù hợp để thay thế món đã chọn. Thực đơn chưa thay đổi.');
-  expect(screen.getByRole('button', { name: 'Xem công thức Sữa chua trái cây' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Quay lại, hủy thay đổi' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Xác nhận thực đơn' })).toBeTruthy();
-  fireEvent.press(screen.getByRole('button', { name: 'Quay lại, hủy thay đổi' }));
-  expect(screen.queryByText('Tạo thực đơn')).toBeNull();
-  expect(screen.queryByText('＋ Tạo')).toBeNull();
-  await waitFor(() => expect(api.createMyMealPlan).not.toHaveBeenCalled());
-});
-
-test('confirm saves the draft menu to the selected day', async () => {
-  const onWeeklyMenusChange = jest.fn();
-  const screen = render(<MealPlanScreen profile={profile} onWeeklyMenusChange={onWeeklyMenusChange} />);
-  fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
-  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Trứng và bánh mì' }));
-  fireEvent.press(screen.getByRole('button', { name: 'Xóa (1)' }));
-  await act(async () => {
-    fireEvent.press(screen.getByRole('button', { name: 'Xóa 1 món đã chọn' }));
-  });
-  fireEvent.press(screen.getByRole('button', { name: 'Xác nhận thực đơn' }));
-
-  await waitFor(() => expect(onWeeklyMenusChange.mock.calls.some(([menus]) =>
-    Object.values(menus || {}).some(menu => menu?.plan?.some(meal => meal.id === 'suggestion-breakfast-oatmeal')),
-  )).toBe(true));
-  expect(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' })).toBeTruthy();
+  expect(api.createMyMealPlan).not.toHaveBeenCalled();
+  expect(onWeeklyMenusChange.mock.calls.some(([menus]) => menus?.[todayKey]?.savedPlan?.id === 'saved-plan-1')).toBe(true);
 });
 
 test.each([
   ['allergies', { ...profile, allergies: ['sữa'] }],
   ['patient mode', { ...profile, mode: 'patient' }],
   ['hard limits', { ...profile, hardLimits: { energyKcal: { max: 500 } } }],
-])('does not suggest a replacement when %s are not covered by the local candidates', async (_constraint, constrainedProfile) => {
-  const screen = render(<MealPlanScreen profile={constrainedProfile} />);
-  fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
-  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Trứng và bánh mì' }));
-  fireEvent.press(screen.getByRole('button', { name: 'Xóa (1)' }));
-  await act(async () => {
-    fireEvent.press(screen.getByRole('button', { name: 'Xóa 1 món đã chọn' }));
+])('reruns the server planner and preserves the day when %s cannot be satisfied', async (_constraint, constrainedProfile) => {
+  const todayKey = toDateKey(new Date());
+  api.createMyMealPlan.mockResolvedValue({
+    status: 'infeasible',
+    planFeasible: false,
+    plan: [],
+    infeasibility: { code: 'HARD_CONSTRAINTS_UNSATISFIABLE', message: 'Không có tổ hợp món phù hợp với giới hạn.' },
   });
+  const screen = render(<MealPlanScreen
+    profile={constrainedProfile}
+    weeklyMenus={savedWeekMenus('current', { [todayKey]: persistedPlan })}
+  />);
+  await waitForMenuEditing(screen);
+  fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Cơm trứng và bắp cải' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Xóa (1)' }));
+  await pressButton(screen, 'Lập lại thực đơn ngày này');
 
-  expect(screen.getByRole('alert')).toHaveTextContent('Không có thực đơn phù hợp để thay thế món đã chọn. Thực đơn chưa thay đổi.');
-  expect(screen.getByRole('button', { name: 'Xem công thức Trứng và bánh mì' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Xem công thức Yến mạch chuối' })).toBeNull();
-  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Trứng và bánh mì' }));
-  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getAllByRole('alert').some(alert => alert.props.children === 'Không có tổ hợp món phù hợp với giới hạn.')).toBe(true);
+  expect(screen.getByRole('button', { name: 'Xem công thức Cơm trứng và bắp cải' })).toBeTruthy();
+  expect(api.createMyMealPlan).toHaveBeenCalledTimes(1);
+  expect(api.createMyMealPlan.mock.calls[0][0].scheduledDate).toBe(todayKey);
+  expect(api.createMyMealPlan.mock.calls[0][0].recentMealSignatures.length).toBeGreaterThan(0);
 });
 
 test('restores the latest saved plan into today when the screen opens', async () => {
@@ -317,42 +452,89 @@ test('restores the latest saved plan into today when the screen opens', async ()
   const screen = render(<MealPlanScreen profile={profile} />);
 
   await waitFor(() => expect(screen.getByRole('button', { name: 'Xem công thức Cơm trứng và bắp cải' })).toBeTruthy());
-  expect(api.getMyMealPlans).toHaveBeenCalledWith({ limit: 20, offset: 0 });
+  expect(api.getMyMealPlans).toHaveBeenCalledWith({ limit: 50, offset: 0 });
   expect(screen.queryByText('Thực đơn mẫu minh họa')).toBeNull();
 });
 
-test('creates a plan through the API and replaces the local example only after it is saved', async () => {
+test('generates visible weeks automatically and removes manual create-and-save action', async () => {
   const onWeeklyMenusChange = jest.fn();
-  api.createMyMealPlan.mockResolvedValue(persistedPlan);
+  api.createMyMealPlanWeek.mockImplementation(async () => savedWeekResponse(api.createMyMealPlanWeek.mock.calls.length - 1));
   const screen = render(<MealPlanScreen profile={profile} onWeeklyMenusChange={onWeeklyMenusChange} />);
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo và lưu thực đơn' }).props.accessibilityState.disabled).toBe(false));
-  await pressButton(screen, 'Tạo và lưu thực đơn');
+  const visibleWeekCount = getMaximumVisibleWeekOffset(new Date()) + 1;
 
-  await waitFor(() => expect(screen.getByText('Thực đơn đã được lưu trên máy chủ.')).toBeTruthy());
-  expect(screen.getByText('Cơm trứng và bắp cải')).toBeTruthy();
-  expect(screen.queryByText(/chưa được tạo hoặc lưu trên máy chủ/)).toBeNull();
-  expect(api.createMyMealPlan).toHaveBeenCalledWith(
-    { contractVersion: 1, dietaryVariety: 'balanced' },
-    expect.stringMatching(/^meal-plan-[a-z0-9]+-[a-z0-9]+$/),
-  );
+  await waitFor(() => expect(api.createMyMealPlanWeek).toHaveBeenCalledTimes(visibleWeekCount));
+  expect(await screen.findByText('Đã tạo và lưu đề xuất cho các tuần có thể xem.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Tạo và lưu thực đơn' })).toBeNull();
+  expect(screen.queryByText('Tạo và lưu thực đơn')).toBeNull();
+  expect(api.createMyMealPlan).not.toHaveBeenCalled();
   const todayKey = toDateKey(new Date());
-  await waitFor(() => expect(onWeeklyMenusChange.mock.calls.some(([menus]) => menus?.[todayKey]?.savedPlan?.id === 'saved-plan-1')).toBe(true));
+  expect(onWeeklyMenusChange.mock.calls.some(([menus]) => menus?.[todayKey]?.savedPlan?.id === `saved-${todayKey}`)).toBe(true);
 });
 
-test('converts the saved monthly budget to a daily plan cap', async () => {
-  api.getMyPersonalization.mockResolvedValue({ preferences: { monthlyBudgetVnd: 3100000 } });
-  api.createMyMealPlan.mockResolvedValue(persistedPlan);
-  const screen = render(<MealPlanScreen profile={profile} />);
-  await waitFor(() => expect(screen.getByText(/Ngân sách thực đơn mỗi ngày/)).toBeTruthy());
-  await pressButton(screen, 'Tạo và lưu thực đơn');
+test('does not generate or enable edits until saved personalization has loaded', async () => {
+  api.getMyPersonalization.mockRejectedValueOnce(new Error('Không tải được lựa chọn cá nhân hóa.'));
+  const screen = render(<MealPlanScreen profile={profile} weeklyMenus={savedWeekMenus()} />);
 
-  await waitFor(() => expect(api.createMyMealPlan).toHaveBeenCalledWith(
-    { contractVersion: 1, dietaryVariety: 'balanced', budgetVnd: 100000 },
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Không tải được lựa chọn cá nhân hóa.'));
+  expect(api.createMyMealPlanWeek).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }).props.accessibilityState.disabled).toBe(true);
+});
+
+test('regenerates a cached week when saved dietary preferences change', async () => {
+  api.getMyPersonalization.mockResolvedValueOnce({
+    preferences: { monthlyBudgetVnd: null, specialDiets: ['vegetarian'] },
+  });
+  api.createMyMealPlanWeek.mockResolvedValueOnce({
+    status: 'infeasible',
+    planFeasible: false,
+    plan: [],
+    infeasibility: { message: 'Chưa tìm thấy thực đơn phù hợp.' },
+  });
+  render(<MealPlanScreen profile={profile} weeklyMenus={savedWeekMenus('current')} />);
+
+  await waitFor(() => expect(api.createMyMealPlanWeek).toHaveBeenCalled());
+  expect(api.createMyMealPlanWeek.mock.calls[0][0]).toMatchObject({ specialDiets: ['vegetarian'] });
+});
+
+test('uses API-provided nutrient goals for generated plan progress bars', async () => {
+  const planWithGoals = {
+    ...generatedPlan,
+    goals: {
+      energyKcal: { min: 1500, max: 2100 },
+      proteinG: { min: 50, max: 85 },
+      carbohydrateG: { min: 180, max: 260 },
+      fatG: { min: 40, max: 70 },
+      fiberG: { min: 25, max: 32 },
+    },
+  };
+  api.getMyMealPlans.mockResolvedValue({
+    items: [{ ...persistedPlan.savedPlan, plan: planWithGoals }],
+  });
+  const screen = render(<MealPlanScreen profile={profile} />);
+
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Xem công thức Cơm trứng và bắp cải' })).toBeTruthy());
+
+  expect(screen.getByLabelText('Tổng năng lượng, mốc từ API').props.accessibilityValue.max).toBe(2100);
+  expect(screen.getByLabelText('Chất đạm, mốc từ API').props.accessibilityValue.max).toBe(85);
+  expect(screen.queryByLabelText(/mốc minh họa/)).toBeNull();
+});
+
+test('applies the saved monthly budget to each automatically generated week', async () => {
+  api.getMyPersonalization.mockResolvedValue({ preferences: { monthlyBudgetVnd: 3100000 } });
+  api.createMyMealPlanWeek.mockImplementation(async () => savedWeekResponse(api.createMyMealPlanWeek.mock.calls.length - 1));
+  const screen = render(<MealPlanScreen profile={profile} />);
+  await waitFor(() => expect(api.createMyMealPlanWeek).toHaveBeenCalledWith(
+    expect.objectContaining({
+      contractVersion: 1,
+      dietaryVariety: 'balanced',
+      budgetVnd: expect.any(Number),
+      weekStart: toDateKey(getWeekDates(new Date(), 0)[0]),
+    }),
     expect.any(String),
   ));
 });
 
-test('forwards saved special diets and avoided ingredients when creating a meal plan', async () => {
+test('forwards saved dietary modes and avoided ingredients when automatically generating weeks', async () => {
   api.getMyPersonalization.mockResolvedValueOnce({
     preferences: {
       dietaryVariety: 'varied',
@@ -361,35 +543,28 @@ test('forwards saved special diets and avoided ingredients when creating a meal 
       avoidedIngredients: ['beef', 'mushroom'],
     },
   });
-  api.createMyMealPlan.mockResolvedValue(persistedPlan);
-  const screen = render(<MealPlanScreen profile={profile} />);
+  api.createMyMealPlanWeek.mockImplementation(async payload => savedWeekResponseStartingAt(payload.weekStart));
+  render(<MealPlanScreen profile={profile} />);
 
-  await waitFor(() => expect(screen.getByText(/Vegetarian/)).toBeTruthy());
-  expect(screen.getByText(/Tránh: Thịt bò, Nấm/)).toBeTruthy();
-  await pressButton(screen, 'Tạo và lưu thực đơn');
-
-  await waitFor(() => expect(api.createMyMealPlan).toHaveBeenCalledWith(
-    {
-      contractVersion: 1,
-      dietaryVariety: 'varied',
-      specialDiets: ['vegetarian'],
-      avoidedIngredients: ['beef', 'mushroom'],
-    },
-    expect.any(String),
-  ));
+  await waitFor(() => expect(api.createMyMealPlanWeek).toHaveBeenCalled());
+  expect(api.createMyMealPlanWeek.mock.calls[0][0]).toMatchObject({
+    dietaryVariety: 'varied',
+    specialDiets: ['vegetarian'],
+    avoidedIngredients: ['beef', 'mushroom'],
+  });
 });
 
-test('retries plan creation with the same payload and idempotency key after a network error', async () => {
-  api.createMyMealPlan.mockRejectedValueOnce(new Error('Mạng bị ngắt.')).mockResolvedValueOnce(persistedPlan);
+test('retries the first incomplete week with the same payload and idempotency key after a network error', async () => {
+  api.createMyMealPlanWeek.mockRejectedValueOnce(new Error('Mạng bị ngắt.'))
+    .mockImplementation(async () => savedWeekResponse(api.createMyMealPlanWeek.mock.calls.length - 2));
   const screen = render(<MealPlanScreen profile={profile} />);
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo và lưu thực đơn' }).props.accessibilityState.disabled).toBe(false));
-  await pressButton(screen, 'Tạo và lưu thực đơn');
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Mạng bị ngắt.'));
-  await pressButton(screen, 'Tạo và lưu thực đơn');
+  await pressButton(screen, 'Thử lại đề xuất các tuần còn thiếu');
 
-  await waitFor(() => expect(screen.getByText('Thực đơn đã được lưu trên máy chủ.')).toBeTruthy());
-  expect(api.createMyMealPlan).toHaveBeenCalledTimes(2);
-  expect(api.createMyMealPlan.mock.calls[1]).toEqual(api.createMyMealPlan.mock.calls[0]);
+  const expectedCalls = getMaximumVisibleWeekOffset(new Date()) + 2;
+  await waitFor(() => expect(api.createMyMealPlanWeek).toHaveBeenCalledTimes(expectedCalls));
+  expect(await screen.findByText('Đã tạo và lưu đề xuất cho các tuần có thể xem.')).toBeTruthy();
+  expect(api.createMyMealPlanWeek.mock.calls[1]).toEqual(api.createMyMealPlanWeek.mock.calls[0]);
 });
 
 test('shows sourced reference prices on generated meals and their recipe details', async () => {
@@ -398,34 +573,60 @@ test('shows sourced reference prices on generated meals and their recipe details
     plan: [{
       ...persistedPlan.plan[0],
       preparationTimeMinutes: 25,
-      referencePriceSummary: { lowVnd: 15000, highVnd: 26000, unit: 'VND', budgetEligible: false },
+      referencePriceSummary: { lowVnd: 15000, midpointVnd: 20500, highVnd: 26000, unit: 'VND', budgetEligible: true },
+      portions: [{
+        foodId: 'vietnam-nin:recipe-with-16-ingredients',
+        food: 'Món có 16 nguyên liệu',
+        grams: 320,
+        recipeIngredients: Array.from({ length: 16 }, (_item, index) => ({
+          foodId: `ingredient:nguyen-lieu-${index + 1}-a1b2c3d4e5f6`,
+          name: `Nguyên liệu ${index + 1}`,
+          amount: index + 1,
+          unit: index === 15 ? 'ml' : 'g',
+        })),
+      }],
     }],
   };
-  api.createMyMealPlan.mockResolvedValue(planWithReferencePrice);
-  const screen = render(<MealPlanScreen profile={profile} />);
-
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo và lưu thực đơn' }).props.accessibilityState.disabled).toBe(false));
-  await pressButton(screen, 'Tạo và lưu thực đơn');
-  await screen.findByText('Thực đơn đã được lưu trên máy chủ.');
-  await waitFor(() => expect(screen.getAllByText(/Ước tính tham khảo: 15\.000–26\.000 ₫/).length).toBeGreaterThan(0));
+  const todayKey = toDateKey(new Date());
+  const screen = render(<MealPlanScreen
+    profile={profile}
+    weeklyMenus={savedWeekMenus('current', { [todayKey]: planWithReferencePrice })}
+  />);
+  await waitFor(() => expect(screen.getAllByText(/Ước tính theo nhóm: 15\.000–26\.000 ₫ · midpoint dùng để xét ngân sách prototype/).length).toBeGreaterThan(0));
 
   const mealName = planWithReferencePrice.plan[0].name;
   fireEvent.press(screen.getByRole('button', { name: `Xem công thức ${mealName}` }));
-  expect(screen.getByText(/Ước tính tham khảo: 15\.000–26\.000 ₫/)).toBeTruthy();
+  expect(screen.getByText(/Ước tính theo nhóm: 15\.000–26\.000 ₫ · midpoint dùng để xét ngân sách prototype/)).toBeTruthy();
+  for (let index = 1; index <= 16; index += 1) {
+    expect(screen.getByText(`Nguyên liệu ${index}`)).toBeTruthy();
+  }
+  expect(screen.getByText('16 ml')).toBeTruthy();
 });
 
-test('keeps the example labeled when the server cannot produce a source-verified plan', async () => {
-  api.createMyMealPlan.mockResolvedValue({
+test('keeps the sample labeled when a weekly proposal is unavailable', async () => {
+  api.createMyMealPlanWeek.mockResolvedValueOnce({
     status: 'unavailable',
     planFeasible: false,
     plan: [],
     unavailability: { code: 'FOOD_SOURCE_UNAVAILABLE', message: 'Nguồn thực phẩm chưa sẵn sàng.' },
   });
   const screen = render(<MealPlanScreen profile={profile} />);
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo và lưu thực đơn' }).props.accessibilityState.disabled).toBe(false));
-  await pressButton(screen, 'Tạo và lưu thực đơn');
-
-  expect(screen.getByRole('alert')).toHaveTextContent('Nguồn thực phẩm chưa sẵn sàng.');
-  expect(screen.getByText('Thực đơn đang xem chỉ là minh họa trên thiết bị; chưa được tạo hoặc lưu trên máy chủ.')).toBeTruthy();
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Nguồn thực phẩm chưa sẵn sàng.'));
+  expect(screen.getByText('Thực đơn đang xem chỉ là minh họa trên thiết bị; hệ thống sẽ tự tạo và lưu đề xuất khi tuần có thể xem.')).toBeTruthy();
+  expect(screen.getByText(/Dữ liệu dị ứng của bản demo là dữ liệu tổng hợp/)).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Xem công thức Trứng và bánh mì' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Tạo và lưu thực đơn' })).toBeNull();
+});
+
+test('shows the planner reason when a weekly proposal is infeasible', async () => {
+  api.createMyMealPlanWeek.mockResolvedValueOnce({
+    status: 'infeasible',
+    planFeasible: false,
+    plan: [],
+    infeasibility: { code: 'HARD_CONSTRAINTS_UNSATISFIABLE', message: 'Không có tổ hợp món phù hợp với các giới hạn đã khai báo.' },
+  });
+  const screen = render(<MealPlanScreen profile={profile} />);
+  await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Không có tổ hợp món phù hợp với các giới hạn đã khai báo.'));
+  expect(screen.getByText('Thực đơn đang xem chỉ là minh họa trên thiết bị; hệ thống sẽ tự tạo và lưu đề xuất khi tuần có thể xem.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Tạo và lưu thực đơn' })).toBeNull();
 });

@@ -98,6 +98,7 @@ export default function CatalogPickerSheet({
   catalogLoading,
   catalogLoadingMore,
   catalogError,
+  catalogNotice = '',
   selectedFood,
   onSelectFood,
   amount,
@@ -144,9 +145,9 @@ export default function CatalogPickerSheet({
           <View style={styles.handle} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
           <View style={styles.headerRow}>
             <View style={styles.headerTitleBox}>
-              <Text accessibilityRole="header" style={styles.title}>Danh sách món ăn dữ liệu</Text>
+              <Text accessibilityRole="header" style={styles.title}>Danh mục nguyên liệu</Text>
               {catalogTotalCount > 0 ? (
-                <Text style={styles.countText}>{catalogCount}/{catalogTotalCount} món</Text>
+                <Text style={styles.countText}>{catalogCount}/{catalogTotalCount} nguyên liệu</Text>
               ) : null}
             </View>
             <MotionPressable
@@ -161,16 +162,17 @@ export default function CatalogPickerSheet({
           </View>
 
           <Text style={styles.hint}>
-            Chỉ thêm được món có trong danh sách dữ liệu. Chọn món để hệ thống áp dụng đơn vị đong đếm phù hợp.
+            Chọn nguyên liệu để hệ thống áp dụng đơn vị đong đếm phù hợp.
           </Text>
+          {!!catalogNotice && <Text style={styles.hint}>{catalogNotice}</Text>}
 
           <View style={styles.searchRow}>
             <View style={styles.searchInputWrap}>
               <TextInput
-                accessibilityLabel="Tìm món trong danh sách dữ liệu"
+                accessibilityLabel="Tìm nguyên liệu"
                 value={catalogQuery}
                 onChangeText={onChangeQuery}
-                placeholder="Tìm món ăn (vd: Cà chua, Phở, Sữa...)"
+                placeholder="Tìm nguyên liệu (vd: Cà chua, gạo, sữa...)"
                 placeholderTextColor={colors.muted}
                 style={styles.searchInput}
                 returnKeyType="search"

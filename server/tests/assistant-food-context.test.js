@@ -36,7 +36,7 @@ test('supports unaccented queries, deterministic portion scaling, and multi-turn
   const scaled = await resolver.resolveContext([
     { role: 'user', content: '250g banh canh thit heo bao nhieu calo' },
   ]);
-  assert.match(scaled, /Tính sẵn cho khẩu phần 250 g: Năng lượng: 1367\.5 kcal; Chất đạm: 59\.3 g/);
+  assert.match(scaled, /Tính sẵn cho khẩu phần 250 g: Năng lượng: 214\.3 kcal; Chất đạm: 9\.3 g/);
 
   const followUp = await resolver.resolveContext([
     { role: 'user', content: 'món bánh canh thịt heo có các chỉ số dinh dưỡng thế nào' },

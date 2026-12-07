@@ -56,6 +56,7 @@ const AVOIDED_INGREDIENTS = Object.freeze([
   Object.freeze({ id: 'chicken', label: 'Thịt gà', badgeBg: '#F6E6A9', emoji: '🍗', keywords: Object.freeze(['thịt gà', 'gà', 'chicken']) }),
   Object.freeze({ id: 'chili', label: 'Ớt', badgeBg: '#F6B8B0', emoji: '🌶️', keywords: Object.freeze(['ớt', 'sa tế', 'chili', 'chilli', 'cay']) }),
   Object.freeze({ id: 'cilantro', label: 'Rau mùi', badgeBg: '#CBE4D0', emoji: '🌿', keywords: Object.freeze(['rau mùi', 'ngò rí', 'ngò', 'cilantro', 'coriander']) }),
+  Object.freeze({ id: 'crustaceans', label: 'Giáp xác (tôm, cua)', badgeBg: '#F6C6B8', emoji: '🦐', keywords: Object.freeze(['tôm', 'tép', 'cua', 'shrimp', 'prawn', 'crab', 'crustacean']) }),
   Object.freeze({ id: 'egg', label: 'Trứng', badgeBg: '#F3DFAC', emoji: '🥚', keywords: Object.freeze(['trứng', 'ốp la', 'hột gà', 'hột vịt', 'egg']) }),
   Object.freeze({ id: 'eggplant', label: 'Cà tím', badgeBg: '#E4CBEA', emoji: '🍆', keywords: Object.freeze(['cà tím', 'eggplant', 'aubergine']) }),
   Object.freeze({ id: 'fish', label: 'Cá', badgeBg: '#BFE4EE', emoji: '🐟', keywords: Object.freeze(['cá', 'fish', 'salmon', 'tuna', 'mackerel']) }),
@@ -63,11 +64,12 @@ const AVOIDED_INGREDIENTS = Object.freeze([
   Object.freeze({ id: 'gluten', label: 'Gluten', badgeBg: '#E6D6B8', emoji: '🌾', keywords: Object.freeze(['gluten', 'bánh mì', 'bánh mỳ', 'bột mì', 'bột mỳ', 'lúa mì', 'mì sợi', 'mỳ sợi', 'bread', 'wheat', 'pasta']) }),
   Object.freeze({ id: 'milk', label: 'Sữa', badgeBg: '#E8DBD4', emoji: '🥛', keywords: Object.freeze(['sữa', 'sữa chua', 'phô mai', 'phomai', 'milk', 'dairy', 'yogurt', 'cheese']) }),
   Object.freeze({ id: 'mushroom', label: 'Nấm', badgeBg: '#E5D3BE', emoji: '🍄', keywords: Object.freeze(['nấm', 'mushroom']) }),
-  Object.freeze({ id: 'mustard', label: 'Mù tạt', badgeBg: '#F2DE95', emoji: '🟡', keywords: Object.freeze(['mù tạt', 'mustard', 'wasabi']) }),
+  Object.freeze({ id: 'molluscs', label: 'Nhuyễn thể (mực, sò, ốc)', badgeBg: '#C5DDEA', emoji: '🐚', keywords: Object.freeze(['mực', 'hến', 'ngao', 'nghêu', 'sò', 'ốc', 'hàu', 'bạch tuộc', 'squid', 'clam', 'mollusc']) }),
   Object.freeze({ id: 'nuts', label: 'Các loại hạt', badgeBg: '#E3D5C3', emoji: '🥜', keywords: Object.freeze(['hạt điều', 'hạnh nhân', 'óc chó', 'lạc', 'đậu phộng', 'hạt dẻ', 'macca', 'hạt chia', 'hạt bí', 'hạt hướng dương', 'nuts', 'peanut', 'almond', 'walnut', 'cashew']) }),
   Object.freeze({ id: 'onion', label: 'Hành', badgeBg: '#DFCBE8', emoji: '🧅', keywords: Object.freeze(['hành', 'hành tây', 'hành lá', 'hành tím', 'onion', 'shallot', 'scallion']) }),
   Object.freeze({ id: 'pork', label: 'Thịt lợn', badgeBg: '#F4C9CE', emoji: '🥓', keywords: Object.freeze(['thịt lợn', 'thịt heo', 'sườn', 'ba chỉ', 'nạc vai', 'giò lụa', 'chả lụa', 'pork', 'bacon', 'ham']) }),
   Object.freeze({ id: 'sesame', label: 'Mè', badgeBg: '#ECE0C6', emoji: '🌱', keywords: Object.freeze(['mè', 'vừng', 'sesame']) }),
+  Object.freeze({ id: 'seafood', label: 'Hải sản', badgeBg: '#BFE4EE', emoji: '🦐', keywords: Object.freeze(['hải sản', 'cá', 'tôm', 'tép', 'cua', 'mực', 'hến', 'ngao', 'nghêu', 'sò', 'ốc', 'hàu', 'bạch tuộc', 'seafood', 'fish', 'shrimp', 'prawn', 'crab', 'squid', 'clam', 'mollusc']) }),
   Object.freeze({ id: 'shrimp', label: 'Tôm', badgeBg: '#F6C6B8', emoji: '🦐', keywords: Object.freeze(['tôm', 'tép', 'shrimp', 'prawn']) }),
   Object.freeze({ id: 'soy', label: 'Đậu nành', badgeBg: '#C6DFD2', emoji: '🫘', keywords: Object.freeze(['đậu nành', 'đậu tương', 'tương đậu', 'nước tương', 'xì dầu', 'đậu phụ', 'tàu hũ', 'soy', 'soya', 'tofu']) }),
   Object.freeze({ id: 'tofu', label: 'Đậu phụ', badgeBg: '#E5DBC8', emoji: '🧈', keywords: Object.freeze(['đậu phụ', 'đậu hũ', 'tàu hũ', 'tofu']) }),
@@ -79,6 +81,12 @@ const SPECIAL_DIET_SET = new Set(SPECIAL_DIET_IDS);
 const AVOIDED_INGREDIENT_SET = new Set(AVOIDED_INGREDIENT_IDS);
 const SPECIAL_DIET_BY_ID = Object.freeze(Object.fromEntries(SPECIAL_DIETS.map(item => [item.id, item])));
 const AVOIDED_INGREDIENT_BY_ID = Object.freeze(Object.fromEntries(AVOIDED_INGREDIENTS.map(item => [item.id, item])));
+const ALLERGEN_TO_AVOIDED_INGREDIENT = Object.freeze({
+  alcohol: 'alcohol', beef: 'beef', caffeine: 'caffeine', celery: 'celery', chicken: 'chicken',
+  chili: 'chili', cilantro: 'cilantro', fish: 'fish', crustaceans: 'crustaceans', molluscs: 'molluscs', seafood: 'seafood',
+  eggs: 'egg', eggplant: 'eggplant', garlic: 'garlic', soy: 'soy', peanuts: 'nuts', milk: 'milk', wheat: 'gluten',
+  mushroom: 'mushroom', nuts: 'nuts', onion: 'onion', pork: 'pork', sesame: 'sesame', shrimp: 'shrimp', tofu: 'tofu', tree_nuts: 'nuts',
+});
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -177,6 +185,7 @@ module.exports = {
   AVOIDED_INGREDIENTS,
   AVOIDED_INGREDIENT_BY_ID,
   AVOIDED_INGREDIENT_IDS,
+  ALLERGEN_TO_AVOIDED_INGREDIENT,
   AVOIDED_INGREDIENT_SET,
   BUDGET_PRESETS_VND,
   MAX_SPECIAL_DIETS,

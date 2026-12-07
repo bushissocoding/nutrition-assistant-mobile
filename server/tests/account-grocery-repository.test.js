@@ -109,6 +109,17 @@ test('forward source migration accepts namespaced records and retains plan prove
   assert.match(migration, /replace_shopping_list_from_plan[\s\S]*?'id', max\(portion\.value->'provenance'->>'sourceId'\)/i);
 });
 
+test('recipe ingredient migration uses purchasable nested ingredients and omits assumed household staples', () => {
+  const migration = fs.readFileSync(path.join(__dirname, '../../supabase/migrations/202612060002_recipe_ingredients_in_shopping.sql'), 'utf8');
+  assert.match(migration, /recipeIngredients/);
+  assert.match(migration, /groceryEligible'\s*=\s*'true'/);
+  assert.match(migration, /stockPolicy'\s*=\s*'tracked'/);
+  assert.match(migration, /shoppingAmount/);
+  assert.match(migration, /shoppingUnit/);
+  assert.match(migration, /where jsonb_typeof\(portion\.value->'recipeIngredients'\) is distinct from 'array'/i);
+  assert.match(migration, /security definer\s+set search_path = ''/i);
+});
+
 test('addShoppingItem auto-initializes a manual shopping list via RPC when the account has no current list', async () => {
   const db = fixtureDb();
   db.rows.shopping_lists.length = 0;

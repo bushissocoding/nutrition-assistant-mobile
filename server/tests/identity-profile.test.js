@@ -75,7 +75,7 @@ async function withTestApi(t, { profileWriteError, onLog } = {}) {
   const app = express();
   app.use(express.json());
   app.use((req, res, next) => { req.requestId = 'synthetic-request-id'; req.logApiFailure = onLog; next(); });
-  app.use('/api/v1', createApiRouter({ foods: [], mealTemplates: [], catalog: {} }, context, { authMiddleware: createTestAuth(pool) }));
+  app.use('/api/v1', createApiRouter({ foods: [], catalog: {} }, context, { authMiddleware: createTestAuth(pool) }));
   const server = app.listen(0);
   await once(server, 'listening');
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
