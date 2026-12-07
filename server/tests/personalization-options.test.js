@@ -9,9 +9,10 @@ const {
   evaluateMealPersonalization,
   normalizeVietnameseText,
 } = require('../../shared/domain/personalization.cjs');
-const { canonicalizeAllergen } = require('../src/services/allergen-evidence');
+const { assessFoodAllergens, canonicalizeAllergen } = require('../src/services/allergen-evidence');
+const { loadDatabaseBrowser } = require('../src/services/database-browser');
 const recipeRecords = require('../../database/data/recipe/food_recipes.json').records;
-const { findSpecificNutAllergens } = require('../scripts/build-synthetic-allergen-fixture');
+const { buildFixture, findSpecificNutAllergens } = require('../scripts/build-synthetic-allergen-fixture');
 
 test('every allergy category has a matching food-avoidance preference category', () => {
   for (const allergen of Object.keys(ALLERGEN_ALIASES)) {
@@ -34,6 +35,22 @@ test('personalization checks nested recipe ingredients when the dish name omits 
     portions: [{ food: 'Bún riêu', recipeIngredients: [{ name: 'Cá thu' }, { name: 'Cà chua' }] }],
   }, { avoidedIngredients: ['fish'] });
   assert.deepEqual(result.violatedIngredients, ['fish']);
+});
+
+test('NIN-listed Xôi chả is incompatible with vegan, vegetarian and pork allergy constraints', () => {
+  const recipe = recipeRecords.find(item => item.name === 'Xôi chả');
+  assert.ok(recipe, 'NIN Xôi chả recipe metadata exists');
+  const meal = { name: recipe.name, recipeIngredients: recipe.ingredients };
+
+  assert.deepEqual(evaluateMealPersonalization(meal, { specialDiets: ['vegan'] }).violatedDiets, ['vegan']);
+  assert.deepEqual(evaluateMealPersonalization(meal, { specialDiets: ['vegetarian'] }).violatedDiets, ['vegetarian']);
+  assert.deepEqual(evaluateMealPersonalization(meal, { avoidedIngredients: ['pork'] }).violatedIngredients, ['pork']);
+  assert.ok(buildFixture().records['VPF-000349-84'].contains.includes('pork'));
+
+  const snapshot = loadDatabaseBrowser().createMealPlanningContext();
+  const food = snapshot.foods.find(item => item.name === 'Xôi chả');
+  assert.ok(food);
+  assert.equal(assessFoodAllergens(food, ['pork'], snapshot.catalog), 'blocked');
 });
 
 test('every current avoidance choice has ingredient evidence and a selectable allergy label', () => {

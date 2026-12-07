@@ -20,7 +20,7 @@ const ALLERGEN_ALIASES = Object.freeze({
   mushroom: ['mushroom', 'nấm'],
   nuts: ['nuts', 'hạt', 'các loại hạt'],
   onion: ['onion', 'shallot', 'scallion', 'hành', 'hành tây', 'hành lá', 'hành tím'],
-  pork: ['pork', 'bacon', 'ham', 'thịt lợn', 'thịt heo', 'sườn', 'ba chỉ', 'nạc vai'],
+  pork: ['pork', 'bacon', 'ham', 'thịt lợn', 'thịt heo', 'sườn', 'ba chỉ', 'nạc vai', 'chả quế'],
   shrimp: ['shrimp', 'prawn', 'tôm', 'tép'],
   tofu: ['tofu', 'đậu phụ', 'đậu hũ', 'tàu hũ'],
   sesame: ['sesame', 'vừng', 'mè'],
