@@ -165,7 +165,11 @@ test('local browser indexes aligned datasets and every recipe/price points to an
   assert.equal(estimate.priceKind, 'category-estimate');
   assert.equal(estimate.effectivePriceVnd, null);
   assert.equal(estimate.budgetEligible, true);
-  assert.equal(estimate.budgetPriceVnd, Math.round((estimate.priceEstimateRangeVnd.lowVnd + estimate.priceEstimateRangeVnd.highVnd) / 2));
+  assert.equal(estimate.budgetPriceVnd, Math.round(((estimate.priceEstimateRangeVnd.lowVnd + estimate.priceEstimateRangeVnd.highVnd) / 2) / 500) * 500);
+  const roundedEstimate = browser.searchPrices('Cá nục sốt cà chua').find(item => item.id === 'price-estimate-VPF-000431-2');
+  assert.ok(roundedEstimate);
+  assert.equal((roundedEstimate.priceEstimateRangeVnd.lowVnd + roundedEstimate.priceEstimateRangeVnd.highVnd) / 2, 13200);
+  assert.equal(roundedEstimate.budgetPriceVnd, 13000, 'use the rounded arithmetic mean rather than the typical-range value');
   assert.ok(browser.index.sources.every(source => /^[a-f0-9]{64}$/.test(source.snapshot)));
 });
 
@@ -466,6 +470,12 @@ test('database browser exposes estimated source foods for development-only MILP 
   assert.equal(Object.hasOwn(plannerContext, 'mealTemplates'), false);
   assert.equal(plannerContext.catalog.environmentScope, 'development-and-test-only');
   assert.equal(plannerContext.catalog.sources.find(source => source.id === 'project-synthetic-allergen-fixture').kind, 'synthetic-fixture');
+  const roundedMidpointFood = plannerContext.foods.find(food => food.id === 'vietnam-nin:VPF-000422-11');
+  assert.equal((roundedMidpointFood.priceReference.priceEstimateRangeVnd.lowVnd
+    + roundedMidpointFood.priceReference.priceEstimateRangeVnd.highVnd) / 2, 7600);
+  assert.equal(roundedMidpointFood.price.valueVndPer100g, 7500);
+  assert.equal(roundedMidpointFood.priceReference.budgetPriceVnd, 7500);
+  assert.match(roundedMidpointFood.price.provenance.method, /rounded to the nearest 500 VND/);
 
   const rice = browser.searchIngredients('Bánh gạo')[0];
   assert.equal(rice.name, 'Bánh gạo');

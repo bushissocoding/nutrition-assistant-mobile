@@ -112,7 +112,8 @@ function getPrototypeBudgetPrice(record) {
     || !Number.isSafeInteger(range.lowVnd) || !Number.isSafeInteger(range.highVnd)
     || range.lowVnd < 0 || range.highVnd < range.lowVnd
     || record.packageAmount !== 100 || !['g', 'ml'].includes(record.packageBaseUnit)) return null;
-  return Math.round((range.lowVnd + range.highVnd) / 2);
+  const midpoint = (range.lowVnd + range.highVnd) / 2;
+  return Math.round(midpoint / 500) * 500;
 }
 
 function mapSnapshotNutrition(components, sourceReference) {
@@ -662,7 +663,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
           sourceId: 'project-price-estimates',
           sourceRecordId: price.id,
           edition: priceSource.snapshot,
-          method: 'Midpoint of the registered category price range per 100 g; excludes undated WinMart observations.',
+          method: 'Arithmetic mean of the category range, rounded to the nearest 500 VND per 100 g; excludes undated WinMart observations.',
         },
       }
       : null;
@@ -829,7 +830,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       unit: 'VND',
       budgetEligible: true,
       estimateType: 'category-range-midpoint',
-      note: 'Ước tính prototype từ midpoint từng khoảng giá theo nhóm; không phải báo giá cửa hàng.',
+      note: 'Giá tham khảo prototype lấy trung bình hai đầu khoảng giá theo nhóm, làm tròn đến 500 VND/100 g rồi dùng để tính; không phải báo giá cửa hàng.',
     } : null;
     const cookingMinutes = selectedFoods.map(food => food.recipeDraft?.cookingTimeMinutes).filter(Number.isFinite);
     const cookingInstructionsVerified = selectedFoods.length > 0
