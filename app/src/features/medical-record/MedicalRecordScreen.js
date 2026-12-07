@@ -209,7 +209,7 @@ export default function MedicalRecordScreen({ profile, account, onBack, onNaviga
         </View>
       ) : null}
       {!dietReference ? <Text style={styles.muted}>Chưa có chỉ tiêu dinh dưỡng được ghi nhận.</Text> : null}
-      {normalized.mode === 'patient' && <Text style={styles.confirmed}>Đã xác nhận đối chiếu với bác sĩ: {normalized.medicalLimitsConfirmed ? 'Có' : 'Chưa'}</Text>}
+      {normalized.mode === 'patient' && <Text style={styles.confirmed}>Bạn đã xác nhận đối chiếu các giới hạn dinh dưỡng: {normalized.medicalLimitsConfirmed ? 'Có' : 'Chưa'}</Text>}
     </Section>
     <Section title="Dị ứng thực phẩm"><View style={styles.allergyRow}>{normalized.allergies.length ? normalized.allergies.map(item => <Text key={item} style={styles.allergyChip}>{item}</Text>) : <Text style={styles.rowText}>Chưa khai báo dị ứng</Text>}</View><Text style={styles.muted}>Luôn kiểm tra nhãn và thành phần thực tế của thực phẩm.</Text></Section>
     <Section title="Hồ sơ xét nghiệm">

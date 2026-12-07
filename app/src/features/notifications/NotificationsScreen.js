@@ -8,12 +8,6 @@ import { api } from '../../services/api';
 import { colors, radius } from '../../theme/tokens';
 
 const GROUPS = [['today', 'Hôm nay'], ['yesterday', 'Hôm qua'], ['week', 'Tuần trước'], ['older', 'Trước đó']];
-const KIND_PRESENTATION = {
-  appointment: { icon: 'calendar-days', route: 'appointments-list' },
-  payment: { icon: 'credit-card', route: 'appointments-list' },
-  message: { icon: 'message-circle', route: 'appointments-list' },
-};
-
 function dayStart(date) { return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime(); }
 
 export function notificationGroup(createdAt, now = new Date()) {
@@ -57,7 +51,11 @@ export default function NotificationsScreen({ accountId, onNavigate, onBack }) {
     setError('');
     try {
       const result = await api.getMyNotifications({ limit: 50, offset, unread: false });
-      const nextItems = Array.isArray(result?.items) ? result.items : [];
+      const nextItems = Array.isArray(result?.items) ? result.items.map(item => ({
+        ...item,
+        title: 'Cập nhật mới',
+        body: 'Mở ứng dụng để xem thông tin mới nhất.',
+      })) : [];
       if (version !== requestVersion.current) return;
       const allItems = append ? [...itemsRef.current, ...nextItems] : nextItems;
       itemsRef.current = allItems;
@@ -90,14 +88,14 @@ export default function NotificationsScreen({ accountId, onNavigate, onBack }) {
   const firstVisibleGroup = GROUPS.find(([key]) => visibleItems.some(item => item.group === key))?.[0];
 
   async function openItem(item) {
-    if (item.readAt) { onNavigate?.(KIND_PRESENTATION[item.kind]?.route || 'appointments-list'); return; }
+    if (item.readAt) { onNavigate?.('home'); return; }
     setActionId(item.id); setError('');
     try {
       await api.markMyNotificationRead(item.id);
       setItems(current => current.map(entry => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
     } catch (cause) { setError(cause?.message || 'Không thể đồng bộ trạng thái đã đọc.'); }
     finally { setActionId(null); }
-    onNavigate?.(KIND_PRESENTATION[item.kind]?.route || 'appointments-list');
+    onNavigate?.('home');
   }
 
   async function markAllRead() {
@@ -128,12 +126,12 @@ export default function NotificationsScreen({ accountId, onNavigate, onBack }) {
       return <View key={key}>
         <View style={styles.groupHeader}><Text accessibilityRole="header" style={styles.groupTitle}>{title}</Text>{key === firstVisibleGroup && <TouchableOpacity accessibilityRole="button" disabled={loading || actionId !== null} style={styles.markButton} onPress={markAllRead}><Text style={styles.markAll}>{actionId === 'all' ? 'Đang lưu…' : 'Đánh dấu đã đọc'}</Text></TouchableOpacity>}</View>
         {groupItems.map(item => <TouchableOpacity key={item.id} accessibilityRole="button" accessibilityLabel={`${item.title}. ${item.readAt ? 'Đã đọc' : 'Chưa đọc'}`} accessibilityState={{ disabled: actionId === item.id }} style={[styles.card, !item.readAt && styles.cardUnread]} disabled={actionId === item.id} onPress={() => openItem(item)}>
-          <View style={[styles.icon, !item.readAt && styles.iconUnread]}><AppIcon name={KIND_PRESENTATION[item.kind]?.icon || 'bell'} size={20} color={!item.readAt ? 'white' : colors.primary} /></View>
+          <View style={[styles.icon, !item.readAt && styles.iconUnread]}><AppIcon name="bell" size={20} color={!item.readAt ? 'white' : colors.primary} /></View>
           <View style={styles.copy}><View style={styles.cardTitleRow}><Text style={styles.cardTitle}>{item.title}</Text><Text style={styles.date}>{item.date}</Text></View><Text style={styles.body}>{item.body}</Text></View>
         </TouchableOpacity>)}
       </View>;
     })}
-    {!loading && !visibleItems.length && <View style={styles.empty}><AppIcon name="bell-off" size={28} color={colors.success} /><Text style={styles.emptyTitle}>{period === 'unread' ? 'Không còn thông báo chưa đọc' : 'Chưa có thông báo'}</Text><Text style={styles.body}>Các cập nhật từ lịch hẹn, thanh toán và tin nhắn sẽ xuất hiện tại đây.</Text></View>}
+    {!loading && !visibleItems.length && <View style={styles.empty}><AppIcon name="bell-off" size={28} color={colors.success} /><Text style={styles.emptyTitle}>{period === 'unread' ? 'Không còn thông báo chưa đọc' : 'Chưa có thông báo'}</Text><Text style={styles.body}>Thông báo mới sẽ xuất hiện tại đây.</Text></View>}
     {!loading && hasMore && <TouchableOpacity accessibilityRole="button" disabled={loadingMore} style={styles.loadMore} onPress={() => load({ append: true })}><Text style={styles.retryText}>{loadingMore ? 'Đang tải…' : 'Tải thông báo cũ hơn'}</Text></TouchableOpacity>}
     <Text style={styles.note}>Thông báo đẩy, nếu được bật, chỉ hiển thị nội dung chung. Hãy mở ứng dụng để xem chi tiết sau khi đăng nhập.</Text>
   </ScrollView>;

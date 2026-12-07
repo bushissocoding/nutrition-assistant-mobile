@@ -6,8 +6,6 @@ import { api } from '../../services/api';
 import { colors, radius } from '../../theme/tokens';
 import { formatAssistantPreviewText } from '../../../../shared/domain/assistant-text.cjs';
 
-const CHAT_ELIGIBLE_APPOINTMENT_STATUSES = new Set(['confirmed', 'completed']);
-
 function formatConversationTime(value) {
   if (!value) return '';
   const date = new Date(value);
@@ -34,36 +32,11 @@ function assistantConversation(thread) {
   };
 }
 
-function doctorConversation(appointment, result, userId) {
-  const messages = Array.isArray(result?.items) ? result.items : [];
-  const latest = messages[messages.length - 1];
-  const providerName = appointment.provider?.name || 'Bác sĩ';
-  return {
-    id: appointment.id,
-    kind: 'doctor',
-    name: providerName,
-    subtitle: `Lịch hẹn ${formatConversationTime(appointment.startsAt)}`,
-    avatar: providerName.trim().charAt(0).toLocaleUpperCase('vi-VN') || 'B',
-    preview: latest
-      ? `${latest.senderUserId === userId ? 'Bạn' : 'Bác sĩ'}: ${latest.body}`
-      : 'Chưa có tin nhắn. Bắt đầu cuộc trò chuyện.',
-    timestamp: latest?.createdAt || appointment.updatedAt || appointment.startsAt,
-    contact: { id: appointment.providerId, role: 'provider', name: providerName, appointmentId: appointment.id },
-  };
-}
-
-function byRecentActivity(left, right) {
-  const leftTime = Date.parse(left.timestamp || '') || 0;
-  const rightTime = Date.parse(right.timestamp || '') || 0;
-  return rightTime - leftTime;
-}
-
-export default function ChatInboxScreen({ account, onOpenAssistant, onOpenDoctorChat }) {
+export default function ChatInboxScreen({ onOpenAssistant }) {
   const [conversations, setConversations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [loadVersion, setLoadVersion] = useState(0);
-  const userId = account?.id;
 
   useEffect(() => {
     let active = true;
@@ -73,43 +46,27 @@ export default function ChatInboxScreen({ account, onOpenAssistant, onOpenDoctor
       setError(false);
       setConversations([]);
 
-      const [assistantResult, appointmentResult] = await Promise.allSettled([
-        api.getMyAssistantThread(),
-        api.getMyAppointments({ limit: 25, offset: 0 }),
-      ]);
-
-      const next = [assistantConversation(assistantResult.status === 'fulfilled' ? assistantResult.value : null)];
-      let loadFailed = assistantResult.status === 'rejected' || appointmentResult.status === 'rejected';
-      const appointments = appointmentResult.status === 'fulfilled' && Array.isArray(appointmentResult.value?.items)
-        ? appointmentResult.value.items.filter(item => CHAT_ELIGIBLE_APPOINTMENT_STATUSES.has(item.status) && item.providerId)
-        : [];
-
-      const doctorResults = await Promise.allSettled(appointments.map(appointment =>
-        api.getMyAppointmentMessages(appointment.id).then(result => ({ appointment, result }))));
-
-      for (const result of doctorResults) {
-        if (result.status === 'rejected' || !result.value.result) {
-          loadFailed = true;
-          continue;
-        }
-        next.push(doctorConversation(result.value.appointment, result.value.result, userId));
+      try {
+        const thread = await api.getMyAssistantThread();
+        if (!active) return;
+        setConversations([assistantConversation(thread)]);
+      } catch {
+        if (!active) return;
+        setError(true);
+      } finally {
+        if (active) setLoading(false);
       }
-
-      if (!active) return;
-      setConversations(next.sort(byRecentActivity));
-      setError(loadFailed);
-      setLoading(false);
     }
 
     loadInbox();
     return () => { active = false; };
-  }, [userId, loadVersion]);
+  }, [loadVersion]);
 
   return <View style={styles.screen}>
     <ScreenHeader title="Tin nhắn" style={styles.header} />
     {loading && <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.helper}>Đang tải tin nhắn…</Text></View>}
     {!!error && <View style={styles.errorCard}>
-      <Text accessibilityRole="alert" style={styles.errorText}>Không tải được một số hội thoại.</Text>
+      <Text accessibilityRole="alert" style={styles.errorText}>Không tải được hội thoại.</Text>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel="Tải lại" onPress={() => setLoadVersion(value => value + 1)}>
         <Text style={styles.retry}>Tải lại</Text>
       </TouchableOpacity>
@@ -120,12 +77,10 @@ export default function ChatInboxScreen({ account, onOpenAssistant, onOpenDoctor
         accessibilityRole="button"
         accessibilityLabel={`${conversation.name}. ${conversation.preview}`}
         style={styles.row}
-        onPress={() => conversation.kind === 'assistant'
-          ? onOpenAssistant?.()
-          : onOpenDoctorChat?.(conversation.contact)}
+        onPress={() => onOpenAssistant?.()}
       >
-        <View style={[styles.avatar, conversation.kind === 'assistant' && styles.assistantAvatar]}>
-          <Text style={[styles.avatarText, conversation.kind === 'assistant' && styles.assistantAvatarText]}>{conversation.avatar}</Text>
+        <View style={styles.avatar}>
+          <Text style={styles.avatarText}>{conversation.avatar}</Text>
         </View>
         <View style={styles.rowCopy}>
           <View style={styles.nameLine}>
@@ -136,10 +91,6 @@ export default function ChatInboxScreen({ account, onOpenAssistant, onOpenDoctor
           <Text numberOfLines={1} style={styles.rowSubtitle}>{conversation.subtitle}</Text>
         </View>
       </TouchableOpacity>)}
-      {!loading && !error && !conversations.some(item => item.kind === 'doctor') && <View style={styles.emptyDoctor}>
-        <Text style={styles.emptyTitle}>Chưa có cuộc trò chuyện với bác sĩ</Text>
-        <Text style={styles.helper}>Tin nhắn trong lịch hẹn đã xác nhận hoặc hoàn tất sẽ xuất hiện ở đây.</Text>
-      </View>}
       {!loading && <View style={styles.bottomSpace} />}
     </ScrollView>
   </View>;
@@ -157,8 +108,6 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: 15, paddingTop: 5 },
   row: { minHeight: 86, flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
   avatar: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: '#D9E5FF' },
-  assistantAvatar: { backgroundColor: colors.primary },
-  assistantAvatarText: { color: 'white' },
   avatarText: { color: colors.primaryDark, fontSize: 19, fontWeight: '900' },
   rowCopy: { flex: 1, minWidth: 0 },
   nameLine: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
@@ -166,7 +115,5 @@ const styles = StyleSheet.create({
   time: { color: colors.muted, fontSize: 10 },
   preview: { color: colors.muted, fontSize: 12, marginTop: 5 },
   rowSubtitle: { color: colors.primaryDark, fontSize: 10, marginTop: 4 },
-  emptyDoctor: { alignItems: 'center', paddingHorizontal: 20, paddingVertical: 24, gap: 7 },
-  emptyTitle: { color: colors.text, fontSize: 13, fontWeight: '800', textAlign: 'center' },
   bottomSpace: { height: 88 },
 });
