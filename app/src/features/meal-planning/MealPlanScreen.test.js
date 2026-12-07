@@ -397,6 +397,15 @@ test('keeps a past current-week menu readable and disables editing', () => {
   expect(screen.queryByRole('checkbox')).toBeNull();
 });
 
+test('shows a clear warning when a soft food preference had to be relaxed', async () => {
+  const todayKey = toDateKey(new Date());
+  const warning = 'Không tìm được thực đơn khả thi khi giữ đủ sở thích; thực đơn này có món cá.';
+  const plan = { ...savedPlanForDate(todayKey), warnings: [{ code: 'SOFT_PREFERENCES_RELAXED', message: warning }] };
+  const screen = render(<MealPlanScreen profile={profile} weeklyMenus={savedWeekMenus('current', { [todayKey]: plan })} />);
+
+  expect(await screen.findByText(warning)).toBeTruthy();
+});
+
 test('normal menu actions enter an edit mode with meal checkboxes, counted deletion and grocery navigation', async () => {
   const onWeeklyMenusChange = jest.fn();
   const onOpenGrocery = jest.fn();

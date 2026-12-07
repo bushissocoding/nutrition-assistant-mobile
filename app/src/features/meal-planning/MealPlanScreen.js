@@ -132,6 +132,25 @@ function weekRangeLabel(days) {
   return formatDayMonth(days[0]) + ' – ' + formatDayMonth(days[6]);
 }
 
+function visiblePlanWarnings(plan) {
+  const warnings = Array.isArray(plan?.warnings) ? plan.warnings : [];
+  const hasRelaxedPreferenceNotice = warnings.some(warning => warning?.code === 'SOFT_PREFERENCES_RELAXED');
+  const visibleCodes = new Set([
+    'SOFT_PREFERENCES_RELAXED',
+    'SPECIAL_DIET_UNMET',
+    'AVOIDED_INGREDIENT_UNMET',
+    'ALLERGEN_EVIDENCE_SYNTHETIC',
+  ]);
+  const seenMessages = new Set();
+  return warnings.filter(warning => {
+    if (!visibleCodes.has(warning?.code) || typeof warning.message !== 'string' || !warning.message.trim()) return false;
+    if (hasRelaxedPreferenceNotice && ['SPECIAL_DIET_UNMET', 'AVOIDED_INGREDIENT_UNMET'].includes(warning.code)) return false;
+    if (seenMessages.has(warning.message)) return false;
+    seenMessages.add(warning.message);
+    return true;
+  });
+}
+
 function referencePriceText(summary) {
   if (!summary || !Number.isFinite(summary.lowVnd) || !Number.isFinite(summary.highVnd)) return '';
   const low = Math.round(summary.lowVnd).toLocaleString('vi-VN');
@@ -560,6 +579,7 @@ export default function MealPlanScreen({
     items: activeDisplayItems.filter(item => item.parentIndex === parentIndex),
   }));
   const hasMeals = activeMeals.length > 0;
+  const activePlanWarnings = visiblePlanWarnings(activePlan);
   const canEdit = editable && hasMeals && !isSample && menuHistoryLoaded && personalizationLoaded && !budgetLoading && !generatingWeek;
   const weekLabel = weekOffset === 0 ? 'TUẦN NÀY' : weekOffset === 1 ? 'TUẦN SAU' : `SAU ${weekOffset} TUẦN`;
   const dailyBudgetVnd = getDailyMealBudgetVnd(monthlyBudgetVnd, selectedDate);
@@ -828,6 +848,12 @@ export default function MealPlanScreen({
             </Text>
           </View>
         ) : null}
+        {activePlanWarnings.map(warning => (
+          <View key={warning.code + warning.message} accessibilityRole="alert" style={styles.planWarning}>
+            <AppIcon name="triangle-alert" size={17} color={colors.warning} />
+            <Text style={styles.planWarningText}>{warning.message}</Text>
+          </View>
+        ))}
         <View
           testID="weekday-strip"
           accessibilityLabel="Chọn ngày trong tuần"
@@ -1089,6 +1115,8 @@ const styles = StyleSheet.create({
   actionDisabled: { opacity: 0.45 },
   readOnlyNotice: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.sm, backgroundColor: colors.canvas },
   readOnlyText: { flex: 1, color: colors.muted, fontSize: 12, lineHeight: 17 },
+  planWarning: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, marginBottom: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.sm, backgroundColor: colors.warningSoft },
+  planWarningText: { flex: 1, color: colors.warning, fontSize: 12, lineHeight: 17 },
   mealList: { gap: spacing.sm, paddingTop: spacing.sm, paddingBottom: spacing.sm },
   mealCard: { width: '100%', minHeight: 100, backgroundColor: colors.surface, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, shadowColor: '#1D2C49', shadowOpacity: 0.12, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   mealCardEditing: { borderColor: colors.primary },
