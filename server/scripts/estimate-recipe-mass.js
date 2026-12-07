@@ -80,6 +80,90 @@ const NIN_RECIPE_TRANSCRIPTIONS = new Map([
     ],
     plannerExclusionReason: 'Nguồn liệt kê riêng 40 g bánh tẻ nhưng ghi 251 kcal cho món; thành phần và mẫu số khối lượng chưa giải thích được số liệu, nên tạm không dùng món này để lập thực đơn cho đến khi được rà soát chuyên môn.',
   }],
+  ['VPF-000255', {
+    documentTitle: '500 món ăn thông dụng · Hủ tiếu, miến, mỳ',
+    sourceReference: 'https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=1',
+    page: 1,
+    ingredients: [
+      { name: 'Hành lá', amount: 4, unit: 'g', sourceText: 'Hành lá: 4g' },
+      { name: 'Bột canh', amount: 2, unit: 'g', sourceText: 'Bột canh: 2g' },
+      { name: 'Gan heo', amount: 20, unit: 'g', sourceText: 'Gan heo: 20g' },
+      { name: 'Trứng cút', amount: 7, unit: 'g', sourceText: 'Trứng cút: 7g' },
+      { name: 'Tôm biển', amount: 18, unit: 'g', sourceText: 'Tôm biển: 18g' },
+      { name: 'Hủ tiếu', amount: 100, unit: 'g', sourceText: 'Hủ tiếu: 100g' },
+      { name: 'Thịt lợn nạc', amount: 108, unit: 'g', sourceText: 'Thịt lợn nạc: 108g' },
+      { name: 'Tiết lợn', amount: 20, unit: 'g', sourceText: 'Tiết lợn: 20g' },
+      { name: 'Tim lợn', amount: 5, unit: 'g', sourceText: 'Tim lợn: 5g' },
+    ],
+  }],
+  ['VPF-000261', {
+    documentTitle: '500 món ăn thông dụng · Hủ tiếu, miến, mỳ',
+    sourceReference: 'https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=7',
+    page: 7,
+    ingredients: [
+      { name: 'Mỳ quảng', amount: 190, unit: 'g', sourceText: 'Mỳ quảng: 190g' },
+      { name: 'Trứng gà', amount: 23, unit: 'g', sourceText: 'Trứng gà: 23g' },
+      { name: 'Thịt lợn nạc', amount: 22, unit: 'g', sourceText: 'Thịt lợn nạc: 22g' },
+      { name: 'Sườn lợn bỏ xương', amount: 10, unit: 'g', sourceText: 'Sườn lợn bỏ xương: 10g' },
+      { name: 'Tôm biển', amount: 5, unit: 'g', sourceText: 'Tôm biển: 5g' },
+      { name: 'Lạc hạt', amount: 5, unit: 'g', sourceText: 'Lạc hạt: 5g' },
+      { name: 'Bánh đa vừng', amount: 20, unit: 'g', sourceText: 'Bánh đa vừng: 20g' },
+      { name: 'Hành lá', amount: 2, unit: 'g', sourceText: 'Hành lá: 2g' },
+      { name: 'Bột canh', amount: 2, unit: 'g', sourceText: 'Bột canh: 2g' },
+    ],
+  }],
+  ['VPF-000266', {
+    documentTitle: '500 món ăn thông dụng · Hủ tiếu, miến, mỳ',
+    sourceReference: 'https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=12',
+    page: 12,
+    ingredients: [
+      { name: 'Bột mỳ', amount: 36, unit: 'g', sourceText: 'Bột mỳ: 36g' },
+      { name: 'Dầu TV', amount: 5, unit: 'g', sourceText: 'Dầu TV: 5g' },
+      { name: 'Muối', amount: 2, unit: 'g', sourceText: 'Muối: 2g' },
+      { name: 'Mỳ trứng', amount: 32, unit: 'g', sourceText: 'Mỳ trứng: 32g' },
+      { name: 'Gan lợn', amount: 9, unit: 'g', sourceText: 'Gan lợn: 9g' },
+      { name: 'Trứng vịt', amount: 15, unit: 'g', sourceText: 'Trứng vịt: 15g' },
+      { name: 'Thịt lợn nạc', amount: 47, unit: 'g', sourceText: 'Thịt lợn nạc: 47g' },
+      { name: 'Tôm biển', amount: 15, unit: 'g', sourceText: 'Tôm biển: 15g' },
+      { name: 'Bì lợn', amount: 7, unit: 'g', sourceText: 'Bì lợn: 7g' },
+      { name: 'Hẹ', amount: 17, unit: 'g', sourceText: 'Hẹ: 17g' },
+      { name: 'Nấm hương', amount: 11, unit: 'g', sourceText: 'Nấm hương: 11g' },
+    ],
+  }],
+  ['VPF-000268', {
+    documentTitle: '500 món ăn thông dụng · Hủ tiếu, miến, mỳ',
+    sourceReference: 'https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=14',
+    page: 14,
+    ingredients: [
+      { name: 'Nấm hương', amount: 3, unit: 'g', sourceText: 'Nấm hương: 3g' },
+      { name: 'Dầu thực vật', amount: 10, unit: 'g', sourceText: 'Dầu TV: 10g' },
+      { name: 'Bột canh', amount: 2, unit: 'g', sourceText: 'Bột canh: 2g' },
+      { name: 'Mỳ khô', amount: 40, unit: 'g', sourceText: 'Mỳ khô: 40g' },
+      { name: 'Tim lợn', amount: 30, unit: 'g', sourceText: 'Tim lợn: 30g' },
+      { name: 'Bầu dục lợn', amount: 30, unit: 'g', sourceText: 'Bầu dục lợn: 30g' },
+      { name: 'Cần tây', amount: 10, unit: 'g', sourceText: 'Cần tây: 10g' },
+      { name: 'Tỏi tây', amount: 25, unit: 'g', sourceText: 'Tỏi tây: 25g' },
+      { name: 'Hành tây', amount: 30, unit: 'g', sourceText: 'Hành tây: 30g' },
+      { name: 'Cà rốt', amount: 30, unit: 'g', sourceText: 'Cà rốt: 30g' },
+      { name: 'Mộc nhĩ', amount: 3, unit: 'g', sourceText: 'Mộc nhĩ: 3g' },
+    ],
+    estimatedIngredients: [
+      { name: 'Nước hấp thụ khi luộc mì (ước tính)', amount: 60, unit: 'g', role: 'estimated-noodle-hydration' },
+    ],
+  }],
+  ['VPF-000350', {
+    documentTitle: 'Tài liệu Viện Dinh dưỡng về món xôi',
+    sourceReference: 'https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2821%29%20Xoi.PDF#page=3',
+    page: 3,
+    ingredients: [
+      { name: 'Gạo nếp', amount: 120, unit: 'g', sourceText: 'Gạo nếp: 120g' },
+      { name: 'Cùi dừa', amount: 10, unit: 'g', sourceText: 'Cùi dừa: 10g' },
+      { name: 'Nước cốt dừa', amount: 2.5, unit: 'g', sourceText: 'Nước cốt dừa: 2,5g' },
+      { name: 'Đường kính', amount: 15, unit: 'g', sourceText: 'Đường kính: 15g' },
+      { name: 'Vừng', amount: 2, unit: 'g', sourceText: 'Vừng: 2g' },
+      { name: 'Muối', amount: 0.1, unit: 'g', sourceText: 'Muối: 0,1g' },
+    ],
+  }],
 ]);
 const OCR_INGREDIENT_ALIASES = new Map([
   ['dauiv', 'Dầu TV'],
@@ -91,6 +175,11 @@ const OCR_INGREDIENT_ALIASES = new Map([
   ['quatchin', 'Quất chín'],
   ['nuocdungcachua', 'Nước dùng + cà chua'],
   ['hanhphi', 'Hành phi'],
+]);
+const RECIPE_DISPLAY_NAMES = new Map([['VPF-000048', 'Đậu phụ kho nấm thịt băm']]);
+const RECIPE_PLANNER_EXCLUSIONS = new Map([
+  ...['VPF-000305', 'VPF-000306', 'VPF-000309', 'VPF-000310', 'VPF-000312'].map(code => [code,
+    'Bản ghi chỉ có một nguyên liệu dự thảo trùng tên món với khẩu phần ước tính 50 g; chưa đủ dữ liệu công thức để dùng làm khẩu phần của món ăn hoàn chỉnh.']),
 ]);
 
 function sha256(bytes) {
@@ -309,6 +398,10 @@ function applyNinRecipeTranscription(recipe, transcription) {
     sourceReference: transcription.sourceReference,
     sourcePage: transcription.page,
   }));
+  recipe.ingredients.push(...(transcription.estimatedIngredients || []).map(ingredient => ({
+    ...ingredient,
+    ingredientEvidenceStatus: 'project-estimated-awaiting-independent-review',
+  })));
   recipe.ingredientSource = {
     sourceId: 'vietnam-nin-recipe-book',
     sourceName: 'Viện Dinh dưỡng Quốc gia',
@@ -406,6 +499,14 @@ function prepareDataset({ nutritionRows, recipeDocument, pilotDocument, imageEvi
     const estimate = estimateRecipeMass(recipe);
     recipe.ingredients = [...recipe.ingredients, ...estimate.additions];
     Object.assign(recipe, generateRecipeCookingDraft(recipe));
+    const displayName = RECIPE_DISPLAY_NAMES.get(nutritionRow.code);
+    if (displayName) recipe.displayName = displayName;
+    else delete recipe.displayName;
+    const plannerExclusionReason = RECIPE_PLANNER_EXCLUSIONS.get(nutritionRow.code);
+    if (plannerExclusionReason) {
+      recipe.plannerEligibility = 'excluded';
+      recipe.plannerExclusion = { reason: plannerExclusionReason, status: 'needs-recipe-review' };
+    }
     recipe.ingredientReviewStatus = pilot ? 'source-image-transcribed-demo-estimate'
       : ninRecipeTranscription ? 'source-document-transcribed-demo-estimate'
       : imageOcrIngredients ? 'source-image-ocr-demo-estimate' : 'generated-demo-estimate';

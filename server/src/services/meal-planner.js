@@ -60,7 +60,7 @@ let highsPromise;
 
 function isCompleteMealForSlot(food, slot) {
   const roles = food?.mealRoles || {};
-  return roles.completeMeal === true && (slot !== 'Bữa sáng' || roles.protein === true || roles.noodleBased === true);
+  return roles.completeMeal === true && roles.protein === true;
 }
 
 function getHighs() {
@@ -620,6 +620,7 @@ function buildMilp({ foods, request, goals, prices, includeHardLimits = true, in
         [...roleSelection('completeMeal'), { name: bowlMode, coefficient: -1 }], '=', 0);
       addConstraint(constraints, `meal_bowl_alone_${mealIndex}`,
         [...selected, { name: bowlMode, coefficient: MAX_PORTIONS_PER_MEAL - 1 }], '<=', MAX_PORTIONS_PER_MEAL);
+      addConstraint(constraints, `meal_protein_${mealIndex}`, roleSelection('protein'), '>=', 1);
       addConstraint(constraints, `meal_combo_multiple_dishes_${mealIndex}`,
         [...selected, { name: comboMode, coefficient: -2 }], '>=', 0);
       addConstraint(constraints, `meal_combo_max_three_dishes_${mealIndex}`,
@@ -940,6 +941,7 @@ async function generatePlan(input, { solve = solveMilp, mealEnergyDistribution =
     && nutritionProvenance(food, sources)
     && !request.excludedFoodIds.includes(food.id)
     && (food.mealPolicy.portionMode !== 'fixed' || food.mealPolicy.fixedGrams !== null)
+    && food.mealPolicy.allowedSlots.some(slot => request.includeSnack || !SNACK_MEAL_SLOTS.includes(slot))
     && !blockedFoodIds.includes(food.id)
     && !allergenDataUnavailableFoodIds.includes(food.id))
     .sort((left, right) => left.id.localeCompare(right.id));
@@ -957,21 +959,33 @@ async function generatePlan(input, { solve = solveMilp, mealEnergyDistribution =
   }
   const allEligibleCandidates = candidates;
   const allEligiblePrices = new Map(prices);
-  const hasSoftPreferences = request.specialDiets.length > 0 || request.avoidedIngredients.length > 0;
-  const preferenceCompatibleCandidates = allEligibleCandidates.filter(food => evaluateMealPersonalization({
+  const compatibleWithDiet = food => evaluateMealPersonalization({
+    name: food.name,
+    tags: food.tags,
+    portions: [{ food: food.name, aliases: food.aliases || [], recipeIngredients: food.recipeIngredients || [] }],
+  }, { ...request, avoidedIngredients: [] }).compatible;
+  const dietCompatibleCandidates = allEligibleCandidates.filter(compatibleWithDiet);
+  if (!dietCompatibleCandidates.length && request.specialDiets.length) {
+    return infeasibleResult(base, 'SPECIAL_DIET_UNSATISFIABLE', 'Danh mục hiện tại không có đủ món để đáp ứng chế độ ăn đã chọn; thực đơn chưa được tạo.', request.specialDiets.map(diet => ({ diet })));
+  }
+  const preferenceCompatibleCandidates = dietCompatibleCandidates.filter(food => evaluateMealPersonalization({
     name: food.name,
     tags: food.tags,
     portions: [{ food: food.name, aliases: food.aliases || [], recipeIngredients: food.recipeIngredients || [] }],
   }, request).compatible);
-  const canRelaxPreferences = hasSoftPreferences && preferenceCompatibleCandidates.length < allEligibleCandidates.length;
+  const canRelaxPreferences = request.avoidedIngredients.length > 0
+    && preferenceCompatibleCandidates.length < dietCompatibleCandidates.length;
   let preferencesRelaxed = canRelaxPreferences && preferenceCompatibleCandidates.length === 0;
   if (preferenceCompatibleCandidates.length) {
     candidates = preferenceCompatibleCandidates;
     prices = new Map(candidates.map(food => [food.id, allEligiblePrices.get(food.id)]));
+  } else if (request.specialDiets.length) {
+    candidates = dietCompatibleCandidates;
+    prices = new Map(candidates.map(food => [food.id, allEligiblePrices.get(food.id)]));
   }
   const relaxPreferences = () => {
-    candidates = allEligibleCandidates;
-    prices = new Map(allEligiblePrices);
+    candidates = dietCompatibleCandidates;
+    prices = new Map(candidates.map(food => [food.id, allEligiblePrices.get(food.id)]));
     preferencesRelaxed = true;
   };
   const availableCandidateIds = new Set(candidates.map(food => food.id));
@@ -1224,6 +1238,7 @@ function selectionMeetsConstraints(selection, foods, request, prices) {
     if (CORE_MEAL_SLOTS.includes(MEAL_SLOTS[mealIndex])) {
       const slot = MEAL_SLOTS[mealIndex];
       const roles = items.map(item => foodById.get(item.foodId)?.mealRoles || {});
+      if (!roles.some(role => role.protein)) return false;
       const completeMealIndexes = items
         .map((item, index) => isCompleteMealForSlot(foodById.get(item.foodId), slot) ? index : -1)
         .filter(index => index >= 0);

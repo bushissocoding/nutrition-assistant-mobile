@@ -535,6 +535,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       qualityWarnings: mapped.warnings,
       recipeDraft: recipeRecord ? {
         id: recipeRecord.id,
+        displayName: recipeRecord.displayName || null,
         dishType: recipeRecord.dishType || null,
         servingSize: recipeRecord.servingSize || null,
         cookingTimeMinutes: recipeRecord.cookingTimeMinutes ?? null,
@@ -632,7 +633,8 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
     const roleIngredients = (detail.recipeDraft?.ingredients || []).filter(item => [
       'source-image-listed-ingredient', 'source-document-transcribed-ingredient',
     ].includes(item?.role));
-    const recipeRoles = classifyRecipeRoles({ name: detail.name, ingredients: roleIngredients });
+    const plannerName = detail.recipeDraft?.displayName || detail.name;
+    const recipeRoles = classifyRecipeRoles({ name: plannerName, ingredients: roleIngredients });
     const ingredientAliases = (detail.recipeDraft?.ingredients || []).map(item => item?.name).filter(name => typeof name === 'string' && name.trim());
     const demoAllergenRecord = allergenEvidenceByRecordId.get(recordId);
     const allergenEvidence = demoAllergenRecord ? {
@@ -679,7 +681,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
     return {
       id: detail.id,
       version: `${recordId}-${detail.source.edition}`,
-      name: detail.name,
+      name: plannerName,
       aliases: [
         'món Việt',
         ...ingredientAliases,
@@ -847,7 +849,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       if (portion.portionMode === 'fixed') return null;
       const ingredients = food.recipeDraft?.ingredients || [];
       if (!ingredients.length) return null;
-      return generateRecipeCookingDraft({ name: food.name, ingredients }).cookingTimeMinutes;
+      return generateRecipeCookingDraft({ name: food.recipeDraft?.displayName || food.name, ingredients }).cookingTimeMinutes;
     }).filter(Number.isFinite);
     const cookingInstructionsVerified = selectedFoods.length > 0
       && selectedFoods.every(({ food }) => food.recipeDraft?.cookingMethodReviewed === true);
@@ -857,8 +859,9 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       if (portion.portionMode === 'fixed') return null;
       const ingredients = food.recipeDraft?.ingredients || [];
       if (!ingredients.length) return null;
-      const generated = generateRecipeCookingDraft({ name: food.name, ingredients });
-      if (!cookingInstructionsVerified) return `Gợi ý tham khảo: ${food.name}: ${generated.cookingMethod}`;
+      const displayName = food.recipeDraft?.displayName || food.name;
+      const generated = generateRecipeCookingDraft({ name: displayName, ingredients });
+      if (!cookingInstructionsVerified) return `Gợi ý tham khảo: ${displayName}: ${generated.cookingMethod}`;
       const method = food.recipeDraft?.cookingMethod;
       return typeof method === 'string' && method.trim() ? `${food.name}: ${method.trim()}` : null;
     }).filter(Boolean);

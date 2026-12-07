@@ -8,7 +8,7 @@
     "recipeFile": "database/data/recipe/food_recipes.json",
     "massMethod": "recipe-ingredient-mass-with-class-specific-water-v1",
     "reuseScope": "course-project-demo-only",
-    "recipeSnapshotSha256": "bf131b976412f778ea1eeaa0e5b06340e01347063412c8b1b078a19b90fcdf01"
+    "recipeSnapshotSha256": "e8b6bef8d56332bc48e7f59b0bbca5c1bcdc9e3e952dbff40d0f1e23a8ab72cc"
   },
   "notice": "Source nutrient amounts are retained. Per-100-g candidates divide those values by estimated prepared mass. Generated recipe quantities, water, and volume density conversions are low-confidence demo estimates; none is marked as clinically reviewed or source-verified.",
   "counts": {
@@ -16,7 +16,7 @@
     "estimatedMassBases": 1024,
     "sourceImageTranscribedPilots": 5,
     "sourceImageOcrCandidates": 806,
-    "generatedRecipeEstimates": 208,
+    "generatedRecipeEstimates": 203,
     "recordsNeedingReview": 1024,
     "sourceNutrientHashes": 1024
   },
@@ -4491,8 +4491,8 @@
       "sourceRow": 83,
       "recipeId": "recipe-VPF-000350-83",
       "name": "Xôi dừa",
-      "sourceType": "project-generated-recipe-draft-plus-estimated-prepared-mass",
-      "ingredientReviewStatus": "generated-demo-estimate",
+      "sourceType": "source-document-manual-transcription-plus-estimated-prepared-mass",
+      "ingredientReviewStatus": "source-document-transcribed-demo-estimate",
       "sourceImageUrl": null,
       "sourceImageSha256": null,
       "sourceIngredients": [
@@ -4511,13 +4511,13 @@
         }
       ],
       "sourceNutrientComponentsSha256": "828b89629cb059aee870d7ab1cab12db4c464d7c53ac4c083dea58122755349b",
-      "explicitIngredientMassGrams": 180,
+      "explicitIngredientMassGrams": 149.6,
       "existingWaterMl": 0,
-      "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 180,
+      "estimatedAddedWaterMl": 162,
+      "estimatedPreparedMassGrams": 311.6,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 180,
+        "amount": 311.6,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -4533,12 +4533,12 @@
         "sodiumMg": 43.5
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 292.778,
-        "proteinG": 6.111,
-        "carbohydrateG": 59.056,
-        "fatG": 3.556,
-        "fiberG": 0.611,
-        "sodiumMg": 24.167
+        "energyKcal": 169.127,
+        "proteinG": 3.53,
+        "carbohydrateG": 34.114,
+        "fatG": 2.054,
+        "fiberG": 0.353,
+        "sodiumMg": 13.96
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -9385,8 +9385,8 @@
       "sourceRow": 165,
       "recipeId": "recipe-VPF-000268-165",
       "name": "Mỳ xào thập cẩm",
-      "sourceType": "project-generated-recipe-draft-plus-estimated-prepared-mass",
-      "ingredientReviewStatus": "generated-demo-estimate",
+      "sourceType": "source-document-manual-transcription-plus-estimated-prepared-mass",
+      "ingredientReviewStatus": "source-document-transcribed-demo-estimate",
       "sourceImageUrl": null,
       "sourceImageSha256": null,
       "sourceIngredients": [
@@ -9420,13 +9420,13 @@
         }
       ],
       "sourceNutrientComponentsSha256": "fcd6958a43e1116894b7908996ea7115a677f044587d49dbcc63cab674fbfa47",
-      "explicitIngredientMassGrams": 320,
+      "explicitIngredientMassGrams": 273,
       "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 335,
+      "estimatedPreparedMassGrams": 273,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 335,
+        "amount": 273,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -9442,12 +9442,12 @@
         "sodiumMg": 697.7
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 101.194,
-        "proteinG": 4,
-        "carbohydrateG": 12.388,
-        "fatG": 3.731,
-        "fiberG": 0.478,
-        "sodiumMg": 208.269
+        "energyKcal": 124.176,
+        "proteinG": 4.908,
+        "carbohydrateG": 15.201,
+        "fatG": 4.579,
+        "fiberG": 0.586,
+        "sodiumMg": 255.568
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -9524,8 +9524,8 @@
       "sourceRow": 167,
       "recipeId": "recipe-VPF-000266-167",
       "name": "Mỳ vằn thắn, sủi cảo",
-      "sourceType": "project-generated-recipe-draft-plus-estimated-prepared-mass",
-      "ingredientReviewStatus": "generated-demo-estimate",
+      "sourceType": "source-document-manual-transcription-plus-estimated-prepared-mass",
+      "ingredientReviewStatus": "source-document-transcribed-demo-estimate",
       "sourceImageUrl": null,
       "sourceImageSha256": null,
       "sourceIngredients": [
@@ -9554,13 +9554,13 @@
         }
       ],
       "sourceNutrientComponentsSha256": "47a855af9c7b709bff6de2651a0ae42711a9d31d1202b33f1cf3123f22f559f8",
-      "explicitIngredientMassGrams": 288,
-      "existingWaterMl": 350,
+      "explicitIngredientMassGrams": 196,
+      "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 638,
+      "estimatedPreparedMassGrams": 196,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 638,
+        "amount": 196,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -9576,12 +9576,12 @@
         "sodiumMg": 860.3
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 58.464,
-        "proteinG": 3.793,
-        "carbohydrateG": 6.364,
-        "fatG": 1.881,
-        "fiberG": 0.094,
-        "sodiumMg": 134.843
+        "energyKcal": 190.306,
+        "proteinG": 12.347,
+        "carbohydrateG": 20.714,
+        "fatG": 6.122,
+        "fiberG": 0.306,
+        "sodiumMg": 438.929
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -9859,8 +9859,8 @@
       "sourceRow": 172,
       "recipeId": "recipe-VPF-000261-172",
       "name": "Mỳ Quảng",
-      "sourceType": "project-generated-recipe-draft-plus-estimated-prepared-mass",
-      "ingredientReviewStatus": "generated-demo-estimate",
+      "sourceType": "source-document-manual-transcription-plus-estimated-prepared-mass",
+      "ingredientReviewStatus": "source-document-transcribed-demo-estimate",
       "sourceImageUrl": null,
       "sourceImageSha256": null,
       "sourceIngredients": [
@@ -9889,13 +9889,13 @@
         }
       ],
       "sourceNutrientComponentsSha256": "e999b8f68af3cb6edd05620e76056596b571393c87f0dc916ae8fd4f21ccd257",
-      "explicitIngredientMassGrams": 288,
-      "existingWaterMl": 350,
+      "explicitIngredientMassGrams": 279,
+      "existingWaterMl": 0,
       "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 638,
+      "estimatedPreparedMassGrams": 279,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 638,
+        "amount": 279,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -9911,12 +9911,12 @@
         "sodiumMg": 533.9
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 71.003,
-        "proteinG": 2.868,
-        "carbohydrateG": 12.194,
-        "fatG": 1.207,
-        "fiberG": 0.031,
-        "sodiumMg": 83.683
+        "energyKcal": 162.366,
+        "proteinG": 6.559,
+        "carbohydrateG": 27.885,
+        "fatG": 2.76,
+        "fiberG": 0.072,
+        "sodiumMg": 191.362
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },
@@ -10271,8 +10271,8 @@
       "sourceRow": 178,
       "recipeId": "recipe-VPF-000255-178",
       "name": "Hủ tiếu nước",
-      "sourceType": "project-generated-recipe-draft-plus-estimated-prepared-mass",
-      "ingredientReviewStatus": "generated-demo-estimate",
+      "sourceType": "source-document-manual-transcription-plus-estimated-prepared-mass",
+      "ingredientReviewStatus": "source-document-transcribed-demo-estimate",
       "sourceImageUrl": null,
       "sourceImageSha256": null,
       "sourceIngredients": [
@@ -10301,13 +10301,13 @@
         }
       ],
       "sourceNutrientComponentsSha256": "8115a060233f3157a71c5da1a7ee1e90d643e41849aa6986822fe03f54f086d1",
-      "explicitIngredientMassGrams": 288,
-      "existingWaterMl": 350,
-      "estimatedAddedWaterMl": 0,
-      "estimatedPreparedMassGrams": 638,
+      "explicitIngredientMassGrams": 284,
+      "existingWaterMl": 0,
+      "estimatedAddedWaterMl": 350,
+      "estimatedPreparedMassGrams": 634,
       "nutritionBasis": {
         "status": "estimated",
-        "amount": 638,
+        "amount": 634,
         "unit": "g",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -10323,12 +10323,12 @@
         "sodiumMg": 580.1
       },
       "candidateNutrientsPer100g": {
-        "energyKcal": 71.16,
-        "proteinG": 5.455,
-        "carbohydrateG": 8.542,
-        "fatG": 1.677,
-        "fiberG": 0.157,
-        "sodiumMg": 90.925
+        "energyKcal": 71.609,
+        "proteinG": 5.489,
+        "carbohydrateG": 8.596,
+        "fatG": 1.688,
+        "fiberG": 0.158,
+        "sodiumMg": 91.498
       },
       "reviewStatus": "demo-estimate-needs-manual-review"
     },

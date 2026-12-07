@@ -68,6 +68,41 @@ function estimatedCookingTime(technique, ingredientCount) {
   return roundFive(baseMinutes + complexityMinutes);
 }
 
+function recipeSpecificInstructions(recipe) {
+  const name = normalize(recipe.name);
+  if (name === 'xoi dua') {
+    return 'Bước 1: Vo Gạo nếp, ngâm cho mềm rồi để ráo. Bước 2: Hấp gạo đến khi chín dẻo. Bước 3: Trộn nhẹ Nước cốt dừa, Đường kính và Muối theo lượng trong công thức; thêm Cùi dừa và Vừng rồi dùng nóng.';
+  }
+  if (name.includes('xoi xeo')) {
+    return 'Bước 1: Vo gạo nếp; ngâm đỗ xanh nếu dùng hạt khô rồi để ráo. Bước 2: Hấp nếp đến khi chín, nấu hoặc hấp riêng đỗ xanh đến mềm. Bước 3: Tán nhẹ đỗ xanh, xới lên xôi và thêm các thành phần đã liệt kê trong công thức.';
+  }
+  if (name.includes('xoi ngo')) {
+    return 'Bước 1: Vo gạo nếp và sơ chế ngô, đỗ xanh theo trạng thái ghi trong công thức. Bước 2: Hấp nếp cùng ngô đến khi chín dẻo; nấu riêng đỗ xanh nếu nguyên liệu còn khô. Bước 3: Trộn hoặc xếp các thành phần đã chín theo công thức rồi dùng nóng.';
+  }
+  if (name.startsWith('xoi banh khuc')) {
+    return 'Bước 1: Vo gạo nếp, sơ chế rau khúc và các thành phần nhân đã liệt kê. Bước 2: Hấp chín phần nhân nếu cần, bọc/xếp gạo nếp quanh phần nhân theo dạng món. Bước 3: Hấp đến khi nếp chín dẻo; dùng nóng.';
+  }
+  if (name === 'com nam') {
+    return 'Bước 1: Vo gạo và nấu chín với lượng nước đã ghi hoặc ước tính trong công thức. Bước 2: Để cơm bớt nóng, xới tơi rồi dùng tay sạch nắm thành phần vừa ăn. Bước 3: Dùng ngay hoặc bảo quản kín nếu mang theo.';
+  }
+  if (name === 'canh muop lac') {
+    return 'Bước 1: Rửa lạc hạt; nấu trong nước đến khi lạc mềm. Bước 2: Gọt, rửa và cắt mướp; cho mướp cùng hành lá vào nồi, nấu vừa chín. Bước 3: Nêm hạt nêm theo lượng trong công thức rồi tắt bếp.';
+  }
+  if (name === 'cu cai xao trung') {
+    return 'Bước 1: Rửa, gọt và thái củ cải; đánh tan trứng vịt. Bước 2: Làm nóng dầu, xào củ cải đến khi mềm vừa. Bước 3: Cho trứng vào đảo chín, nêm bột canh và mì chính theo lượng trong công thức.';
+  }
+  if (name === 'com rang thap cam') {
+    return 'Bước 1: Nấu chín gạo thành cơm rồi để nguội bớt. Sơ chế cà rốt, giò lụa và dưa cải bẹ; đánh tan trứng. Bước 2: Làm nóng mỡ, đảo trứng đến khi vừa se rồi cho cà rốt và giò lụa vào. Bước 3: Thêm cơm và dưa cải bẹ, đảo đều đến khi nóng; nêm nước mắm và bột canh theo lượng đã ghi.';
+  }
+  if (name.startsWith('dau phu kho nam')) {
+    return 'Bước 1: Rửa nấm, cắt miếng vừa ăn; chuẩn bị đậu phụ và thịt nạc băm. Bước 2: Làm nóng nồi, nấu thịt băm đến khi chín rồi thêm nấm và đảo đều. Bước 3: Cho đậu phụ, bột canh và đường theo lượng công thức vào; kho nhỏ lửa đến khi nấm mềm và món nóng đều.';
+  }
+  if (name === 'rau cai chip xao nam') {
+    return 'Bước 1: Rửa cải chíp và nấm, cắt phần to thành miếng vừa ăn. Bước 2: Làm nóng dầu, xào nấm trước đến khi gần chín. Bước 3: Thêm cải chíp, đảo đến khi vừa mềm; nêm gia vị đã liệt kê rồi dùng nóng.';
+  }
+  return null;
+}
+
 function cookingInstructions(technique, ingredients) {
   const names = ingredients.map(item => item.name);
   const water = ingredients.filter(item => /^(?:nước|nước dùng|nước hầm|nước luộc|nước cốt)/iu.test(item.name));
@@ -102,7 +137,7 @@ function generateRecipeCookingDraft(recipe = {}) {
     .filter(item => typeof item?.name === 'string' && item.name.trim());
   const technique = cookingTechnique(recipe);
   return {
-    cookingMethod: cookingInstructions(technique, ingredients),
+    cookingMethod: recipeSpecificInstructions(recipe) || cookingInstructions(technique, ingredients),
     cookingTimeMinutes: estimatedCookingTime(technique, ingredients.length),
     cookingTimeEstimate: {
       status: 'estimated',

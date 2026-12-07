@@ -36,6 +36,13 @@ test('recognizes a greens soup as a vegetable or soup accompaniment but not a fu
   assert.equal(result.completeMeal, false);
 });
 
+test('recognizes trai as animal protein in a clam soup', () => {
+  const roles = classifyRecipeRoles({ name: 'Canh trai nấu chua', ingredients: [{ name: 'Trai (cả vỏ)' }] });
+  assert.equal(roles.protein, true);
+  assert.equal(roles.soup, true);
+  assert.equal(roles.completeMeal, false);
+});
+
 test('routes chè to an optional snack role and does not treat it as a main meal', () => {
   const result = classifyRecipeRoles({
     name: 'Chè đỗ xanh',
@@ -135,6 +142,15 @@ test('caps a vegetable side to a kitchen-sized amount and keeps braised meat out
   assert.equal(classifyMealPolicy({ name: 'Thịt mông sấn kho củ cải' }).allowedSlots.includes('Bữa sáng'), false);
   assert.deepEqual(classifyMealPolicy({ name: 'Nộm hoa chuối thịt gà' }).allowedSlots, ['Bữa trưa', 'Bữa tối']);
   assert.deepEqual(classifyMealPolicy({ name: 'Gỏi cuốn tôm thịt' }).allowedSlots, ['Bữa trưa', 'Bữa tối']);
+  assert.deepEqual(classifyMealPolicy({
+    name: 'Cơm suất văn phòng',
+    nutrition: { basis: { amount: 450, unit: 'g', kind: 'estimated-prepared-mass' } },
+  }).allowedSlots, ['Bữa trưa']);
+});
+
+test('keeps protein soups at a full bowl minimum instead of a garnish-sized portion', () => {
+  const soup = classifyMealPolicy({ name: 'Canh mướp lạc', mealRoles: { protein: true, soup: true } });
+  assert.equal(soup.minGrams, 100);
 });
 
 test('separates dish roles from accent collisions, OCR sides, sweets and fruit', () => {
@@ -161,18 +177,47 @@ test('plain fried rice remains scalable while restaurant rice stays fixed', () =
 });
 
 test('fixes a source-listed bánh bột lọc plate to its complete serving mass', () => {
-  const policy = classifyMealPolicy({
+  const food = {
     name: 'Bánh bột lọc',
+    mealRoles: classifyRecipeRoles({ name: 'Bánh bột lọc', ingredients: [{ name: 'Tôm' }, { name: 'Thịt lợn mỡ' }] }),
     nutrition: { basis: { amount: 116, unit: 'g', kind: 'estimated-prepared-mass' } },
-  });
+  };
+  const policy = classifyMealPolicy(food);
   assert.equal(policy.portionMode, 'fixed');
   assert.equal(policy.fixedGrams, 116);
   assert.equal(policy.minGrams, 116);
   assert.equal(policy.maxGrams, 116);
+  assert.deepEqual(policy.allowedSlots, ['Bữa phụ']);
+  assert.equal(food.mealRoles.completeMeal, true);
+});
+
+test('keeps fractional prepared servings fixed and routes single sushi pieces to snacks', () => {
+  const sushi = classifyMealPolicy({
+    name: 'Sushi xúc xích',
+    nutrition: { basis: { amount: 17.5, unit: 'g', kind: 'estimated-prepared-mass' } },
+  });
+  assert.equal(sushi.portionMode, 'fixed');
+  assert.equal(sushi.fixedGrams, 18);
+  assert.deepEqual(sushi.allowedSlots, ['Bữa phụ']);
+
+  const ruoc = classifyMealPolicy({
+    name: 'Bánh mỳ ruốc',
+    nutrition: { basis: { amount: 50, unit: 'g', kind: 'estimated-prepared-mass' } },
+  });
+  assert.deepEqual(ruoc.allowedSlots, ['Bữa phụ']);
+});
+
+test('does not scale a fixed-serving restaurant dish when its mass basis is missing', () => {
+  const policy = classifyMealPolicy({ name: 'Bánh mỳ sốt vang' });
+  assert.equal(policy.portionMode, 'unavailable');
+  assert.deepEqual(policy.allowedSlots, []);
 });
 
 test('recognizes protein in common breakfast toppings without treating vegetarian sausage as animal protein', () => {
   assert.equal(classifyRecipeRoles({ name: 'Xôi ngô' }).protein, false);
+  assert.equal(classifyRecipeRoles({ name: 'Xôi ngô' }).vegetable, false, 'tone normalization must not treat ngô as ngò');
+  assert.equal(classifyRecipeRoles({ name: 'Ngô luộc' }).vegetable, false);
+  assert.equal(classifyRecipeRoles({ name: 'Ngò gai' }).vegetable, true);
   assert.equal(classifyRecipeRoles({ name: 'Xôi lạp xưởng' }).protein, true);
   assert.equal(classifyRecipeRoles({ name: 'Bánh mì pa tê' }).protein, true);
   assert.equal(classifyRecipeRoles({ name: 'Bún chả' }).protein, true);
@@ -181,17 +226,30 @@ test('recognizes protein in common breakfast toppings without treating vegetaria
 });
 
 test('keeps plain sticky rice and rice balls out of standalone evening meals', () => {
+  const serving = { amount: 195, unit: 'g', kind: 'estimated-prepared-mass' };
   const riceBall = classifyRecipeRoles({ name: 'Cơm nắm' });
   assert.equal(riceBall.staple, true);
+  assert.equal(riceBall.vegetable, false, 'tone normalization must not confuse nắm with nấm');
   assert.equal(riceBall.completeMeal, false);
-  assert.equal(classifyMealPolicy({ name: 'Cơm nắm' }).portionMode, 'fixed');
-  assert.deepEqual(classifyMealPolicy({ name: 'Cơm nắm' }).allowedSlots, ['Bữa trưa']);
+  assert.equal(classifyMealPolicy({ name: 'Cơm nắm', nutrition: { basis: serving } }).portionMode, 'fixed');
+  assert.deepEqual(classifyMealPolicy({ name: 'Cơm nắm', nutrition: { basis: serving } }).allowedSlots, ['Bữa trưa', 'Bữa tối']);
+  assert.deepEqual(classifyMealPolicy({ name: 'Lẩu ếch', nutrition: { basis: { ...serving, amount: 935 } } }).allowedSlots, []);
 
-  const stickyRice = classifyMealPolicy({ name: 'Xôi sắn' });
-  assert.equal(classifyRecipeRoles({ name: 'Xôi sắn' }).completeMeal, true);
+  const stickyRice = classifyMealPolicy({ name: 'Xôi sắn', nutrition: { basis: serving } });
+  assert.equal(classifyRecipeRoles({ name: 'Xôi sắn' }).completeMeal, false);
   assert.deepEqual(stickyRice.allowedSlots, ['Bữa sáng', 'Bữa trưa']);
+  for (const name of ['Xôi ngô', 'Xôi dừa', 'Xôi sắn']) {
+    assert.equal(classifyRecipeRoles({ name }).completeMeal, false, `${name} needs a protein accompaniment`);
+    assert.deepEqual(classifyMealPolicy({ name, nutrition: { basis: serving } }).allowedSlots, ['Bữa sáng', 'Bữa trưa']);
+  }
+  assert.equal(classifyRecipeRoles({ name: 'Xôi xéo' }).protein, true);
+  assert.equal(classifyRecipeRoles({ name: 'Xôi xéo' }).completeMeal, true);
+  assert.deepEqual(classifyMealPolicy({ name: 'Xôi xéo', nutrition: { basis: serving } }).allowedSlots, ['Bữa sáng']);
+  assert.deepEqual(classifyMealPolicy({ name: 'Canh mướp lạc' }).allowedSlots, ['Bữa trưa', 'Bữa tối']);
+  assert.equal(classifyRecipeRoles({ name: 'Bánh mỳ hot-dog nhân xúc xích' }).noodleBased, false);
+  assert.equal(classifyRecipeRoles({ name: 'Bánh mỳ hot-dog nhân xúc xích' }).protein, true);
   assert.equal(classifyRecipeRoles({ name: 'Bún bò Nam Bộ' }).noodleBased, true);
   assert.equal(classifyRecipeRoles({ name: 'Bánh đa trộn' }).noodleBased, true);
   assert.equal(classifyRecipeRoles({ name: 'Cơm hến' }).noodleBased, false);
-  assert.deepEqual(classifyMealPolicy({ name: 'Cơm rang thập cẩm' }).allowedSlots, ['Bữa trưa', 'Bữa tối']);
+  assert.deepEqual(classifyMealPolicy({ name: 'Cơm rang thập cẩm', nutrition: { basis: { ...serving, amount: 396 } } }).allowedSlots, ['Bữa trưa', 'Bữa tối']);
 });

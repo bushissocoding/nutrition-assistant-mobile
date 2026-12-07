@@ -29,6 +29,11 @@ addCorrection('Dầu thực vật', 'DáuTV', 'Dáu TV', 'DáuTV.', 'Dáu TV.', 
 addCorrection('Mì chính', 'M dính', 'Midiính', 'Midtính', 'Mchính', 'Michính', 'Mìchính', 'Mì chính', 'Mì chính.', 'Mì chinh');
 addCorrection('Hạt nêm', 'Hạtnêm', 'Hatnêm', 'Hạt nêm');
 addCorrection('Bột canh', 'Bộtanh', 'Bột anh', 'Bộtcanh');
+addCorrection('Bột canh', 'Bột cnh', 'Bột danh');
+addCorrection('Mì chính', 'Midính');
+addCorrection('Lạc hạt', 'lạchạt');
+addCorrection('Cà rốt', 'Qrốt');
+addCorrection('Dưa cải bẹ', 'Dưa dải bẹ');
 addCorrection('Dầu ăn', 'Dãuän/Oil', 'Dẩuăn/Oil', 'Dầu ăn/Oil', 'Dâuăn/il', 'Dầu ăn', 'Dầu tay ăn');
 
 addCorrection('Rau cải xoong', 'Gixoong');

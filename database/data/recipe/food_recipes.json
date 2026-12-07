@@ -8,7 +8,7 @@
     "estimatedMassBases": 1024,
     "sourceImageTranscribedPilots": 5,
     "sourceImageOcrCandidates": 806,
-    "generatedRecipeMassEstimates": 208,
+    "generatedRecipeMassEstimates": 203,
     "expandedCompositeIngredientCount": 114,
     "skippedAmbiguousCompositeCount": 24
   },
@@ -5403,7 +5403,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         },
         {
-          "name": "Lạchạt",
+          "name": "Lạc hạt",
           "amount": 15,
           "unit": "g",
           "role": "source-image-ocr-ingredient-candidate",
@@ -5417,7 +5417,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         }
       ],
-      "cookingMethod": "Sơ chế các nguyên liệu Mộcnhĩ, HạtLưu, Hạt sen khô, Đường, Lạchạt theo trạng thái ghi trong công thức. Nấu hoặc làm lạnh chúng theo dạng món Mộcnhĩ, HạtLưu, Hạt sen khô, Đường, Lạchạt được mô tả; khuấy đều để nguyên liệu hòa quyện và kiểm tra độ chín trước khi dùng.",
+      "cookingMethod": "Sơ chế các nguyên liệu Mộcnhĩ, HạtLưu, Hạt sen khô, Đường, Lạc hạt theo trạng thái ghi trong công thức. Nấu hoặc làm lạnh chúng theo dạng món Mộcnhĩ, HạtLưu, Hạt sen khô, Đường, Lạc hạt được mô tả; khuấy đều để nguyên liệu hòa quyện và kiểm tra độ chín trước khi dùng.",
       "tags": [
         "draft",
         "desserts"
@@ -6429,7 +6429,7 @@
           "reviewStatus": "demo-estimate"
         }
       ],
-      "cookingMethod": "Sơ chế các nguyên liệu Gạo nếp, Đỗ xanh, Hành củ, Dầu thực vật, Nước hấp thụ khi nấu gạo (ước tính) theo trạng thái ghi trong công thức. Nấu hoặc làm lạnh chúng theo dạng món Gạo nếp, Đỗ xanh, Hành củ, Dầu thực vật, Nước hấp thụ khi nấu gạo (ước tính) được mô tả; khuấy đều để nguyên liệu hòa quyện và kiểm tra độ chín trước khi dùng.",
+      "cookingMethod": "Bước 1: Vo gạo nếp; ngâm đỗ xanh nếu dùng hạt khô rồi để ráo. Bước 2: Hấp nếp đến khi chín, nấu hoặc hấp riêng đỗ xanh đến mềm. Bước 3: Tán nhẹ đỗ xanh, xới lên xôi và thêm các thành phần đã liệt kê trong công thức.",
       "tags": [
         "draft",
         "desserts"
@@ -6584,7 +6584,7 @@
           "reviewStatus": "demo-estimate"
         }
       ],
-      "cookingMethod": "Sơ chế các nguyên liệu Gạo nếp, Hành củ, Ngô nếp tươi, Dầu thực vật, Đỗ xanh, Nước hấp thụ khi nấu gạo (ước tính) theo trạng thái ghi trong công thức. Nấu hoặc làm lạnh chúng theo dạng món Gạo nếp, Hành củ, Ngô nếp tươi, Dầu thực vật, Đỗ xanh, Nước hấp thụ khi nấu gạo (ước tính) được mô tả; khuấy đều để nguyên liệu hòa quyện và kiểm tra độ chín trước khi dùng.",
+      "cookingMethod": "Bước 1: Vo gạo nếp và sơ chế ngô, đỗ xanh theo trạng thái ghi trong công thức. Bước 2: Hấp nếp cùng ngô đến khi chín dẻo; nấu riêng đỗ xanh nếu nguyên liệu còn khô. Bước 3: Trộn hoặc xếp các thành phần đã chín theo công thức rồi dùng nóng.",
       "tags": [
         "draft",
         "desserts"
@@ -7732,24 +7732,81 @@
       "name": "Xôi dừa",
       "description": "Bản nháp gợi ý theo tên thực phẩm; công thức và khẩu phần chưa được kiểm tra.",
       "dishType": "Gợi ý minh họa · Chè, kem và tráng miệng",
-      "servingSize": "1 phần minh họa · khối lượng thành phẩm ước tính 180 g",
-      "cookingTimeMinutes": 25,
+      "servingSize": "1 phần minh họa · khối lượng thành phẩm ước tính 311.6 g",
+      "cookingTimeMinutes": 30,
       "ingredients": [
         {
-          "name": "Xôi dừa",
-          "amount": 150,
+          "name": "Gạo nếp",
+          "amount": 120,
           "unit": "g",
-          "nutritionFoodCode": "VPF-000350",
-          "nutritionFoodId": "vietnam-nin:VPF-000350-83",
-          "role": "linked-demo-food"
+          "sourceText": "Gạo nếp: 120g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2821%29%20Xoi.PDF#page=3",
+          "sourcePage": 3
         },
         {
-          "name": "Trái cây tươi cắt hạt lựu hoặc lá bạc hà (tùy chọn)",
-          "amount": 30,
-          "unit": "g"
+          "name": "Cùi dừa",
+          "amount": 10,
+          "unit": "g",
+          "sourceText": "Cùi dừa: 10g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2821%29%20Xoi.PDF#page=3",
+          "sourcePage": 3
+        },
+        {
+          "name": "Nước cốt dừa",
+          "amount": 2.5,
+          "unit": "g",
+          "sourceText": "Nước cốt dừa: 2,5g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2821%29%20Xoi.PDF#page=3",
+          "sourcePage": 3
+        },
+        {
+          "name": "Đường kính",
+          "amount": 15,
+          "unit": "g",
+          "sourceText": "Đường kính: 15g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2821%29%20Xoi.PDF#page=3",
+          "sourcePage": 3
+        },
+        {
+          "name": "Vừng",
+          "amount": 2,
+          "unit": "g",
+          "sourceText": "Vừng: 2g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2821%29%20Xoi.PDF#page=3",
+          "sourcePage": 3
+        },
+        {
+          "name": "Muối",
+          "amount": 0.1,
+          "unit": "g",
+          "sourceText": "Muối: 0,1g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2821%29%20Xoi.PDF#page=3",
+          "sourcePage": 3
+        },
+        {
+          "name": "Nước hấp thụ khi nấu gạo (ước tính)",
+          "amount": 162,
+          "unit": "ml",
+          "role": "estimated-cooking-water",
+          "estimateMethod": "dry-rice-absorbed-water-1.35x-v1",
+          "estimatedRiceWaterMl": 162,
+          "estimatedDishWaterMl": 0,
+          "reviewStatus": "demo-estimate"
         }
       ],
-      "cookingMethod": "Sơ chế các nguyên liệu Xôi dừa, Trái cây tươi cắt hạt lựu hoặc lá bạc hà (tùy chọn) theo trạng thái ghi trong công thức. Nấu hoặc làm lạnh chúng theo dạng món Xôi dừa, Trái cây tươi cắt hạt lựu hoặc lá bạc hà (tùy chọn) được mô tả; khuấy đều để nguyên liệu hòa quyện và kiểm tra độ chín trước khi dùng.",
+      "cookingMethod": "Bước 1: Vo Gạo nếp, ngâm cho mềm rồi để ráo. Bước 2: Hấp gạo đến khi chín dẻo. Bước 3: Trộn nhẹ Nước cốt dừa, Đường kính và Muối theo lượng trong công thức; thêm Cùi dừa và Vừng rồi dùng nóng.",
       "tags": [
         "draft",
         "desserts"
@@ -7757,37 +7814,39 @@
       "nutritionUsage": "Giữ nguyên số liệu dinh dưỡng nguồn; giá trị trên 100 g được tính từ khối lượng thành phẩm ước tính trong massAccounting. Bản nháp và lượng nước chưa được thẩm định độc lập; chỉ dùng cho demo, không dùng làm tư vấn y tế.",
       "budgetUsage": "Không dùng để tính ngân sách; các nguyên liệu phụ chưa có ánh xạ giá đầy đủ.",
       "status": "draft",
-      "creationMethod": "nutrition-assistant-template-v2",
+      "creationMethod": "source-document-manual-transcription-v1",
       "source": {
-        "id": "project-recipe-drafts",
-        "name": "Gợi ý công thức minh họa do dự án",
-        "url": null,
-        "createdOn": "2026-12-04"
+        "id": "vietnam-nin-recipe-book",
+        "name": "Viện Dinh dưỡng Quốc gia",
+        "url": "https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2821%29%20Xoi.PDF#page=3",
+        "createdOn": "2026-12-08"
       },
       "cookingTimeEstimate": {
         "status": "estimated",
         "confidence": "low",
         "method": "dish-technique-base-plus-ingredient-complexity-demo-v1",
         "technique": "dessert",
-        "ingredientCount": 2,
+        "ingredientCount": 7,
         "note": "Thời gian là ước tính minh họa theo kiểu nấu và số nguyên liệu, không phải thời gian đã được thử nghiệm."
       },
-      "ingredientReviewStatus": "generated-demo-estimate",
+      "ingredientReviewStatus": "source-document-transcribed-demo-estimate",
       "massAccounting": {
         "status": "estimated",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
         "confidence": "low",
         "environmentScope": "development-and-test-only",
-        "sourceType": "project-generated-recipe-draft-plus-estimated-prepared-mass",
-        "explicitIngredientMassGrams": 180,
+        "sourceType": "source-document-manual-transcription-plus-estimated-prepared-mass",
+        "explicitIngredientMassGrams": 149.6,
         "existingWaterMl": 0,
-        "estimatedAddedWaterMl": 0,
+        "estimatedAddedWaterMl": 162,
         "estimatedWaterTargetMl": null,
-        "waterTargetReason": null,
-        "liquidMassGrams": 0,
-        "estimatedPreparedMassGrams": 180,
-        "densityMethods": [],
+        "waterTargetReason": "dry-rice-hydration",
+        "liquidMassGrams": 162,
+        "estimatedPreparedMassGrams": 311.6,
+        "densityMethods": [
+          "water-like-liquid-density-demo-estimate"
+        ],
         "methodDetails": [
           "Recipe ingredient amounts are demonstration estimates unless individually linked to a transcribed source-image line.",
           "One serving of canh uses a 300 ml broth target; noodle soup uses 350 ml, porridge 350 ml, clear soup 300 ml, and hotpot 500 ml.",
@@ -7796,7 +7855,7 @@
         ],
         "basis": {
           "status": "estimated",
-          "amount": 180,
+          "amount": 311.6,
           "unit": "g",
           "kind": "estimated-prepared-mass",
           "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -7804,7 +7863,18 @@
           "environmentScope": "development-and-test-only"
         }
       },
-      "ingredientUsage": "Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo."
+      "ingredientUsage": "Tên và lượng thành phần được chép từ tài liệu nguồn và chưa được rà soát độc lập; nước nấu/khối lượng thành phẩm là ước tính demo.",
+      "ingredientSource": {
+        "sourceId": "vietnam-nin-recipe-book",
+        "sourceName": "Viện Dinh dưỡng Quốc gia",
+        "documentTitle": "Tài liệu Viện Dinh dưỡng về món xôi",
+        "sourceReference": "https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2821%29%20Xoi.PDF#page=3",
+        "page": 3,
+        "accessedOn": "2026-12-08",
+        "reviewStatus": "transcribed-awaiting-independent-review",
+        "note": "Tên và lượng được chép từ thành phần trong tài liệu; không hàm ý đã được chuyên gia độc lập rà soát. Nước nấu và khối lượng thành phẩm được ước tính riêng cho bản demo."
+      },
+      "plannerEligibility": "eligible"
     },
     {
       "id": "recipe-VPF-000349-84",
@@ -8000,7 +8070,7 @@
           "reviewStatus": "demo-estimate"
         }
       ],
-      "cookingMethod": "Sơ chế các nguyên liệu Gạo nếp, Đỗ xanh, Thịt lợn mỡ, Bột gạo nếp, Rau khúc, Bột canh, Nước hấp thụ khi nấu gạo (ước tính) theo trạng thái ghi trong công thức. Nấu hoặc làm lạnh chúng theo dạng món Gạo nếp, Đỗ xanh, Thịt lợn mỡ, Bột gạo nếp, Rau khúc, Bột canh, Nước hấp thụ khi nấu gạo (ước tính) được mô tả; khuấy đều để nguyên liệu hòa quyện và kiểm tra độ chín trước khi dùng.",
+      "cookingMethod": "Bước 1: Vo gạo nếp, sơ chế rau khúc và các thành phần nhân đã liệt kê. Bước 2: Hấp chín phần nhân nếu cần, bọc/xếp gạo nếp quanh phần nhân theo dạng món. Bước 3: Hấp đến khi nếp chín dẻo; dùng nóng.",
       "tags": [
         "draft",
         "desserts"
@@ -10828,7 +10898,7 @@
       "nutritionFoodId": "vietnam-nin:VPF-000312-121",
       "nutritionSourceRow": 121,
       "name": "Bánh mỳ sốt vang",
-      "description": "Bản nháp gợi ý theo tên thực phẩm; công thức và khẩu phần chưa được kiểm tra.",
+      "description": "Khẩu phần một món ăn ngoài được dự án ước tính để giữ cố định khi lập thực đơn; trang tra cứu cung cấp dinh dưỡng nhưng không công bố khối lượng suất hoặc công thức chi tiết.",
       "dishType": "Gợi ý minh họa · Bánh kẹo",
       "servingSize": "1 phần minh họa · khối lượng thành phẩm ước tính 50 g",
       "cookingTimeMinutes": 35,
@@ -10897,7 +10967,12 @@
           "environmentScope": "development-and-test-only"
         }
       },
-      "ingredientUsage": "Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo."
+      "ingredientUsage": "Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo.",
+      "plannerEligibility": "excluded",
+      "plannerExclusion": {
+        "reason": "Bản ghi chỉ có một nguyên liệu dự thảo trùng tên món với khẩu phần ước tính 50 g; chưa đủ dữ liệu công thức để dùng làm khẩu phần của món ăn hoàn chỉnh.",
+        "status": "needs-recipe-review"
+      }
     },
     {
       "id": "recipe-VPF-000311-122",
@@ -10982,7 +11057,7 @@
       "nutritionFoodId": "vietnam-nin:VPF-000310-123",
       "nutritionSourceRow": 123,
       "name": "Bánh mỳ pate",
-      "description": "Bản nháp gợi ý theo tên thực phẩm; công thức và khẩu phần chưa được kiểm tra.",
+      "description": "Khẩu phần một món ăn ngoài được dự án ước tính 180 g để giữ cố định khi lập thực đơn; trang tra cứu không công bố khối lượng suất hoặc công thức chi tiết.",
       "dishType": "Gợi ý minh họa · Bánh kẹo",
       "servingSize": "1 phần minh họa · khối lượng thành phẩm ước tính 50 g",
       "cookingTimeMinutes": 10,
@@ -11051,7 +11126,12 @@
           "environmentScope": "development-and-test-only"
         }
       },
-      "ingredientUsage": "Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo."
+      "ingredientUsage": "Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo.",
+      "plannerEligibility": "excluded",
+      "plannerExclusion": {
+        "reason": "Bản ghi chỉ có một nguyên liệu dự thảo trùng tên món với khẩu phần ước tính 50 g; chưa đủ dữ liệu công thức để dùng làm khẩu phần của món ăn hoàn chỉnh.",
+        "status": "needs-recipe-review"
+      }
     },
     {
       "id": "recipe-VPF-000309-124",
@@ -11059,7 +11139,7 @@
       "nutritionFoodId": "vietnam-nin:VPF-000309-124",
       "nutritionSourceRow": 124,
       "name": "Bánh mỳ ốp la",
-      "description": "Bản nháp gợi ý theo tên thực phẩm; công thức và khẩu phần chưa được kiểm tra.",
+      "description": "Khẩu phần một món ăn ngoài được dự án ước tính để giữ cố định khi lập thực đơn; trang tra cứu chỉ cung cấp dinh dưỡng, không công bố khối lượng suất hoặc công thức chi tiết.",
       "dishType": "Gợi ý minh họa · Bánh kẹo",
       "servingSize": "1 phần minh họa · khối lượng thành phẩm ước tính 50 g",
       "cookingTimeMinutes": 10,
@@ -11128,7 +11208,12 @@
           "environmentScope": "development-and-test-only"
         }
       },
-      "ingredientUsage": "Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo."
+      "ingredientUsage": "Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo.",
+      "plannerEligibility": "excluded",
+      "plannerExclusion": {
+        "reason": "Bản ghi chỉ có một nguyên liệu dự thảo trùng tên món với khẩu phần ước tính 50 g; chưa đủ dữ liệu công thức để dùng làm khẩu phần của món ăn hoàn chỉnh.",
+        "status": "needs-recipe-review"
+      }
     },
     {
       "id": "recipe-VPF-000308-125",
@@ -11290,7 +11375,7 @@
       "nutritionFoodId": "vietnam-nin:VPF-000306-127",
       "nutritionSourceRow": 127,
       "name": "Bánh mỳ kẹp chả",
-      "description": "Bản nháp gợi ý theo tên thực phẩm; công thức và khẩu phần chưa được kiểm tra.",
+      "description": "Khẩu phần một món ăn ngoài được dự án ước tính 180 g để giữ cố định khi lập thực đơn; trang tra cứu không công bố khối lượng suất hoặc công thức chi tiết.",
       "dishType": "Gợi ý minh họa · Bánh kẹo",
       "servingSize": "1 phần minh họa · khối lượng thành phẩm ước tính 50 g",
       "cookingTimeMinutes": 10,
@@ -11359,7 +11444,12 @@
           "environmentScope": "development-and-test-only"
         }
       },
-      "ingredientUsage": "Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo."
+      "ingredientUsage": "Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo.",
+      "plannerEligibility": "excluded",
+      "plannerExclusion": {
+        "reason": "Bản ghi chỉ có một nguyên liệu dự thảo trùng tên món với khẩu phần ước tính 50 g; chưa đủ dữ liệu công thức để dùng làm khẩu phần của món ăn hoàn chỉnh.",
+        "status": "needs-recipe-review"
+      }
     },
     {
       "id": "recipe-VPF-000305-128",
@@ -11367,7 +11457,7 @@
       "nutritionFoodId": "vietnam-nin:VPF-000305-128",
       "nutritionSourceRow": 128,
       "name": "Bánh mỳ hot-dog nhân xúc xích",
-      "description": "Bản nháp gợi ý theo tên thực phẩm; công thức và khẩu phần chưa được kiểm tra.",
+      "description": "Khẩu phần một món ăn ngoài được dự án ước tính để giữ cố định khi lập thực đơn; trang tra cứu chỉ cung cấp dinh dưỡng, không công bố khối lượng suất hoặc công thức chi tiết.",
       "dishType": "Gợi ý minh họa · Bánh kẹo",
       "servingSize": "1 phần minh họa · khối lượng thành phẩm ước tính 50 g",
       "cookingTimeMinutes": 10,
@@ -11436,7 +11526,12 @@
           "environmentScope": "development-and-test-only"
         }
       },
-      "ingredientUsage": "Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo."
+      "ingredientUsage": "Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo.",
+      "plannerEligibility": "excluded",
+      "plannerExclusion": {
+        "reason": "Bản ghi chỉ có một nguyên liệu dự thảo trùng tên món với khẩu phần ước tính 50 g; chưa đủ dữ liệu công thức để dùng làm khẩu phần của món ăn hoàn chỉnh.",
+        "status": "needs-recipe-review"
+      }
     },
     {
       "id": "recipe-VPF-000304-129",
@@ -14620,41 +14715,130 @@
       "nutritionFoodId": "vietnam-nin:VPF-000268-165",
       "nutritionSourceRow": 165,
       "name": "Mỳ xào thập cẩm",
-      "description": "Bản nháp gợi ý theo tên thực phẩm; công thức và khẩu phần chưa được kiểm tra.",
+      "description": "Nguyên liệu được chép từ tài liệu của Viện Dinh dưỡng; khối lượng thành phẩm có thêm lượng nước mì hấp thu ước tính.",
       "dishType": "Gợi ý minh họa · Phở, bún, miến và canh",
-      "servingSize": "1 phần minh họa · khối lượng thành phẩm ước tính 335 g",
-      "cookingTimeMinutes": 35,
+      "servingSize": "1 phần minh họa · khối lượng thành phẩm ước tính 273 g",
+      "cookingTimeMinutes": 45,
       "ingredients": [
         {
-          "name": "Mỳ xào thập cẩm",
-          "amount": 220,
+          "name": "Nấm hương",
+          "amount": 3,
           "unit": "g",
-          "nutritionFoodCode": "VPF-000268",
-          "nutritionFoodId": "vietnam-nin:VPF-000268-165",
-          "role": "linked-demo-food"
+          "sourceText": "Nấm hương: 3g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=14",
+          "sourcePage": 14
         },
         {
-          "name": "Rau cải, giá đỗ hoặc rau sống ăn kèm",
-          "amount": 80,
-          "unit": "g"
-        },
-        {
-          "name": "Hành tỏi phi",
+          "name": "Dầu thực vật",
           "amount": 10,
-          "unit": "g"
+          "unit": "g",
+          "sourceText": "Dầu TV: 10g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=14",
+          "sourcePage": 14
         },
         {
-          "name": "Nước sốt trộn hoặc nước chấm pha nhạt",
-          "amount": 15,
-          "unit": "ml"
+          "name": "Bột canh",
+          "amount": 2,
+          "unit": "g",
+          "sourceText": "Bột canh: 2g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=14",
+          "sourcePage": 14
         },
         {
-          "name": "Rau thơm, lạc rang (tùy món)",
+          "name": "Mỳ khô",
+          "amount": 40,
+          "unit": "g",
+          "sourceText": "Mỳ khô: 40g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=14",
+          "sourcePage": 14
+        },
+        {
+          "name": "Tim lợn",
+          "amount": 30,
+          "unit": "g",
+          "sourceText": "Tim lợn: 30g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=14",
+          "sourcePage": 14
+        },
+        {
+          "name": "Bầu dục lợn",
+          "amount": 30,
+          "unit": "g",
+          "sourceText": "Bầu dục lợn: 30g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=14",
+          "sourcePage": 14
+        },
+        {
+          "name": "Cần tây",
           "amount": 10,
-          "unit": "g"
+          "unit": "g",
+          "sourceText": "Cần tây: 10g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=14",
+          "sourcePage": 14
+        },
+        {
+          "name": "Tỏi tây",
+          "amount": 25,
+          "unit": "g",
+          "sourceText": "Tỏi tây: 25g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=14",
+          "sourcePage": 14
+        },
+        {
+          "name": "Hành tây",
+          "amount": 30,
+          "unit": "g",
+          "sourceText": "Hành tây: 30g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=14",
+          "sourcePage": 14
+        },
+        {
+          "name": "Cà rốt",
+          "amount": 30,
+          "unit": "g",
+          "sourceText": "Cà rốt: 30g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=14",
+          "sourcePage": 14
+        },
+        {
+          "name": "Mộc nhĩ",
+          "amount": 3,
+          "unit": "g",
+          "sourceText": "Mộc nhĩ: 3g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=14",
+          "sourcePage": 14
+        },
+        {
+          "name": "Nước hấp thụ khi luộc mì (ước tính)",
+          "amount": 60,
+          "unit": "g",
+          "role": "estimated-noodle-hydration",
+          "ingredientEvidenceStatus": "project-estimated-awaiting-independent-review"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Mỳ xào thập cẩm, Rau cải, giá đỗ hoặc rau sống ăn kèm, Hành tỏi phi, Nước sốt trộn hoặc nước chấm pha nhạt, Rau thơm, lạc rang (tùy món). Đun nóng Nước sốt trộn hoặc nước chấm pha nhạt; cho Rau cải, giá đỗ hoặc rau sống ăn kèm vào nấu chín, sau đó thêm Rau cải, giá đỗ hoặc rau sống ăn kèm, Rau thơm, lạc rang (tùy món) và nấu vừa mềm. Dùng nóng.",
+      "cookingMethod": "Rửa và sơ chế Nấm hương, Dầu thực vật, Bột canh, Mỳ khô, Tim lợn, Bầu dục lợn, Cần tây, Tỏi tây, Hành tây, Cà rốt, Mộc nhĩ, Nước hấp thụ khi luộc mì (ước tính). Đun nóng Nước hấp thụ khi luộc mì (ước tính); cho Tim lợn, Bầu dục lợn vào nấu chín, sau đó thêm Nấm hương, Cà rốt và nấu vừa mềm. Dùng nóng.",
       "tags": [
         "draft",
         "noodlesAndSoups"
@@ -14662,39 +14846,37 @@
       "nutritionUsage": "Giữ nguyên số liệu dinh dưỡng nguồn; giá trị trên 100 g được tính từ khối lượng thành phẩm ước tính trong massAccounting. Bản nháp và lượng nước chưa được thẩm định độc lập; chỉ dùng cho demo, không dùng làm tư vấn y tế.",
       "budgetUsage": "Không dùng để tính ngân sách; các nguyên liệu phụ chưa có ánh xạ giá đầy đủ.",
       "status": "draft",
-      "creationMethod": "nutrition-assistant-template-v2",
+      "creationMethod": "source-document-manual-transcription-v1",
       "source": {
-        "id": "project-recipe-drafts",
-        "name": "Gợi ý công thức minh họa do dự án",
-        "url": null,
-        "createdOn": "2026-12-04"
+        "id": "vietnam-nin-recipe-book",
+        "name": "Viện Dinh dưỡng Quốc gia",
+        "url": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=14",
+        "createdOn": "2026-12-08"
       },
       "cookingTimeEstimate": {
         "status": "estimated",
         "confidence": "low",
         "method": "dish-technique-base-plus-ingredient-complexity-demo-v1",
         "technique": "soup",
-        "ingredientCount": 5,
+        "ingredientCount": 12,
         "note": "Thời gian là ước tính minh họa theo kiểu nấu và số nguyên liệu, không phải thời gian đã được thử nghiệm."
       },
-      "ingredientReviewStatus": "generated-demo-estimate",
+      "ingredientReviewStatus": "source-document-transcribed-demo-estimate",
       "massAccounting": {
         "status": "estimated",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
         "confidence": "low",
         "environmentScope": "development-and-test-only",
-        "sourceType": "project-generated-recipe-draft-plus-estimated-prepared-mass",
-        "explicitIngredientMassGrams": 320,
+        "sourceType": "source-document-manual-transcription-plus-estimated-prepared-mass",
+        "explicitIngredientMassGrams": 273,
         "existingWaterMl": 0,
         "estimatedAddedWaterMl": 0,
         "estimatedWaterTargetMl": null,
         "waterTargetReason": null,
-        "liquidMassGrams": 15,
-        "estimatedPreparedMassGrams": 335,
-        "densityMethods": [
-          "water-like-liquid-density-demo-estimate"
-        ],
+        "liquidMassGrams": 0,
+        "estimatedPreparedMassGrams": 273,
+        "densityMethods": [],
         "methodDetails": [
           "Recipe ingredient amounts are demonstration estimates unless individually linked to a transcribed source-image line.",
           "One serving of canh uses a 300 ml broth target; noodle soup uses 350 ml, porridge 350 ml, clear soup 300 ml, and hotpot 500 ml.",
@@ -14703,7 +14885,7 @@
         ],
         "basis": {
           "status": "estimated",
-          "amount": 335,
+          "amount": 273,
           "unit": "g",
           "kind": "estimated-prepared-mass",
           "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -14711,7 +14893,18 @@
           "environmentScope": "development-and-test-only"
         }
       },
-      "ingredientUsage": "Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo."
+      "ingredientUsage": "Tên và lượng thành phần được chép từ tài liệu nguồn và chưa được rà soát độc lập; nước nấu/khối lượng thành phẩm là ước tính demo.",
+      "ingredientSource": {
+        "sourceId": "vietnam-nin-recipe-book",
+        "sourceName": "Viện Dinh dưỡng Quốc gia",
+        "documentTitle": "500 món ăn thông dụng · Hủ tiếu, miến, mỳ",
+        "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=14",
+        "page": 14,
+        "accessedOn": "2026-12-08",
+        "reviewStatus": "transcribed-awaiting-independent-review",
+        "note": "Tên và lượng được chép từ thành phần trong tài liệu; không hàm ý đã được chuyên gia độc lập rà soát. Nước nấu và khối lượng thành phẩm được ước tính riêng cho bản demo."
+      },
+      "plannerEligibility": "eligible"
     },
     {
       "id": "recipe-VPF-000267-166",
@@ -14813,36 +15006,123 @@
       "nutritionFoodId": "vietnam-nin:VPF-000266-167",
       "nutritionSourceRow": 167,
       "name": "Mỳ vằn thắn, sủi cảo",
-      "description": "Bản nháp gợi ý theo tên thực phẩm; công thức và khẩu phần chưa được kiểm tra.",
+      "description": "Thành phần được chép từ tài liệu của Viện Dinh dưỡng; khối lượng nước hấp thụ hoặc nước dùng và khối lượng thành phẩm là ước tính demo.",
       "dishType": "Gợi ý minh họa · Phở, bún, miến và canh",
-      "servingSize": "1 phần minh họa · khối lượng thành phẩm ước tính 638 g",
-      "cookingTimeMinutes": 30,
+      "servingSize": "1 phần minh họa · khối lượng thành phẩm ước tính 196 g",
+      "cookingTimeMinutes": 45,
       "ingredients": [
         {
-          "name": "Mỳ vằn thắn, sủi cảo",
-          "amount": 250,
+          "name": "Bột mỳ",
+          "amount": 36,
           "unit": "g",
-          "nutritionFoodCode": "VPF-000266",
-          "nutritionFoodId": "vietnam-nin:VPF-000266-167",
-          "role": "linked-demo-food"
+          "sourceText": "Bột mỳ: 36g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=12",
+          "sourcePage": 12
         },
         {
-          "name": "Nước dùng ninh xương hoặc rau củ",
-          "amount": 350,
-          "unit": "ml"
+          "name": "Dầu thực vật",
+          "amount": 5,
+          "unit": "g",
+          "sourceText": "Dầu TV: 5g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=12",
+          "sourcePage": 12
         },
         {
-          "name": "Hành lá, rau mùi, giá trần",
-          "amount": 30,
-          "unit": "g"
+          "name": "Muối",
+          "amount": 2,
+          "unit": "g",
+          "sourceText": "Muối: 2g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=12",
+          "sourcePage": 12
         },
         {
-          "name": "Chanh, ớt, gia vị",
-          "amount": 8,
-          "unit": "g"
+          "name": "Mỳ trứng",
+          "amount": 32,
+          "unit": "g",
+          "sourceText": "Mỳ trứng: 32g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=12",
+          "sourcePage": 12
+        },
+        {
+          "name": "Gan lợn",
+          "amount": 9,
+          "unit": "g",
+          "sourceText": "Gan lợn: 9g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=12",
+          "sourcePage": 12
+        },
+        {
+          "name": "Trứng vịt",
+          "amount": 15,
+          "unit": "g",
+          "sourceText": "Trứng vịt: 15g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=12",
+          "sourcePage": 12
+        },
+        {
+          "name": "Thịt lợn nạc",
+          "amount": 47,
+          "unit": "g",
+          "sourceText": "Thịt lợn nạc: 47g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=12",
+          "sourcePage": 12
+        },
+        {
+          "name": "Tôm biển",
+          "amount": 15,
+          "unit": "g",
+          "sourceText": "Tôm biển: 15g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=12",
+          "sourcePage": 12
+        },
+        {
+          "name": "Bì lợn",
+          "amount": 7,
+          "unit": "g",
+          "sourceText": "Bì lợn: 7g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=12",
+          "sourcePage": 12
+        },
+        {
+          "name": "Hẹ",
+          "amount": 17,
+          "unit": "g",
+          "sourceText": "Hẹ: 17g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=12",
+          "sourcePage": 12
+        },
+        {
+          "name": "Nấm hương",
+          "amount": 11,
+          "unit": "g",
+          "sourceText": "Nấm hương: 11g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=12",
+          "sourcePage": 12
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Mỳ vằn thắn, sủi cảo, Nước dùng ninh xương hoặc rau củ, Hành lá, rau mùi, giá trần, Chanh, ớt, gia vị. Đun nóng Nước dùng ninh xương hoặc rau củ; cho Mỳ vằn thắn, sủi cảo, Nước dùng ninh xương hoặc rau củ, Hành lá, rau mùi, giá trần, Chanh, ớt, gia vị vào nấu chín, sau đó thêm Nước dùng ninh xương hoặc rau củ, Hành lá, rau mùi, giá trần và nấu vừa mềm. Nêm bằng Chanh, ớt, gia vị theo lượng ghi trong công thức. Dùng nóng.",
+      "cookingMethod": "Rửa và sơ chế Bột mỳ, Dầu thực vật, Muối, Mỳ trứng, Gan lợn, Trứng vịt, Thịt lợn nạc, Tôm biển, Bì lợn, Hẹ, Nấm hương. Đun nóng phần chất lỏng đã liệt kê trong công thức; cho Mỳ trứng, Gan lợn, Trứng vịt, Thịt lợn nạc, Tôm biển, Bì lợn vào nấu chín, sau đó thêm Nấm hương và nấu vừa mềm. Nêm bằng Muối theo lượng ghi trong công thức. Dùng nóng.",
       "tags": [
         "draft",
         "noodlesAndSoups"
@@ -14850,39 +15130,37 @@
       "nutritionUsage": "Giữ nguyên số liệu dinh dưỡng nguồn; giá trị trên 100 g được tính từ khối lượng thành phẩm ước tính trong massAccounting. Bản nháp và lượng nước chưa được thẩm định độc lập; chỉ dùng cho demo, không dùng làm tư vấn y tế.",
       "budgetUsage": "Không dùng để tính ngân sách; các nguyên liệu phụ chưa có ánh xạ giá đầy đủ.",
       "status": "draft",
-      "creationMethod": "nutrition-assistant-template-v2",
+      "creationMethod": "source-document-manual-transcription-v1",
       "source": {
-        "id": "project-recipe-drafts",
-        "name": "Gợi ý công thức minh họa do dự án",
-        "url": null,
-        "createdOn": "2026-12-04"
+        "id": "vietnam-nin-recipe-book",
+        "name": "Viện Dinh dưỡng Quốc gia",
+        "url": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=12",
+        "createdOn": "2026-12-08"
       },
       "cookingTimeEstimate": {
         "status": "estimated",
         "confidence": "low",
         "method": "dish-technique-base-plus-ingredient-complexity-demo-v1",
         "technique": "soup",
-        "ingredientCount": 4,
+        "ingredientCount": 11,
         "note": "Thời gian là ước tính minh họa theo kiểu nấu và số nguyên liệu, không phải thời gian đã được thử nghiệm."
       },
-      "ingredientReviewStatus": "generated-demo-estimate",
+      "ingredientReviewStatus": "source-document-transcribed-demo-estimate",
       "massAccounting": {
         "status": "estimated",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
         "confidence": "low",
         "environmentScope": "development-and-test-only",
-        "sourceType": "project-generated-recipe-draft-plus-estimated-prepared-mass",
-        "explicitIngredientMassGrams": 288,
-        "existingWaterMl": 350,
+        "sourceType": "source-document-manual-transcription-plus-estimated-prepared-mass",
+        "explicitIngredientMassGrams": 196,
+        "existingWaterMl": 0,
         "estimatedAddedWaterMl": 0,
         "estimatedWaterTargetMl": null,
         "waterTargetReason": null,
-        "liquidMassGrams": 350,
-        "estimatedPreparedMassGrams": 638,
-        "densityMethods": [
-          "water-like-liquid-density-demo-estimate"
-        ],
+        "liquidMassGrams": 0,
+        "estimatedPreparedMassGrams": 196,
+        "densityMethods": [],
         "methodDetails": [
           "Recipe ingredient amounts are demonstration estimates unless individually linked to a transcribed source-image line.",
           "One serving of canh uses a 300 ml broth target; noodle soup uses 350 ml, porridge 350 ml, clear soup 300 ml, and hotpot 500 ml.",
@@ -14891,7 +15169,7 @@
         ],
         "basis": {
           "status": "estimated",
-          "amount": 638,
+          "amount": 196,
           "unit": "g",
           "kind": "estimated-prepared-mass",
           "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -14899,7 +15177,18 @@
           "environmentScope": "development-and-test-only"
         }
       },
-      "ingredientUsage": "Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo."
+      "ingredientUsage": "Tên và lượng thành phần được chép từ tài liệu nguồn và chưa được rà soát độc lập; nước nấu/khối lượng thành phẩm là ước tính demo.",
+      "ingredientSource": {
+        "sourceId": "vietnam-nin-recipe-book",
+        "sourceName": "Viện Dinh dưỡng Quốc gia",
+        "documentTitle": "500 món ăn thông dụng · Hủ tiếu, miến, mỳ",
+        "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=12",
+        "page": 12,
+        "accessedOn": "2026-12-08",
+        "reviewStatus": "transcribed-awaiting-independent-review",
+        "note": "Tên và lượng được chép từ thành phần trong tài liệu; không hàm ý đã được chuyên gia độc lập rà soát. Nước nấu và khối lượng thành phẩm được ước tính riêng cho bản demo."
+      },
+      "plannerEligibility": "eligible"
     },
     {
       "id": "recipe-VPF-000265-168",
@@ -15283,36 +15572,103 @@
       "nutritionFoodId": "vietnam-nin:VPF-000261-172",
       "nutritionSourceRow": 172,
       "name": "Mỳ Quảng",
-      "description": "Bản nháp gợi ý theo tên thực phẩm; công thức và khẩu phần chưa được kiểm tra.",
+      "description": "Thành phần được chép từ tài liệu của Viện Dinh dưỡng; khối lượng nước hấp thụ hoặc nước dùng và khối lượng thành phẩm là ước tính demo.",
       "dishType": "Gợi ý minh họa · Phở, bún, miến và canh",
-      "servingSize": "1 phần minh họa · khối lượng thành phẩm ước tính 638 g",
-      "cookingTimeMinutes": 30,
+      "servingSize": "1 phần minh họa · khối lượng thành phẩm ước tính 279 g",
+      "cookingTimeMinutes": 40,
       "ingredients": [
         {
-          "name": "Mỳ Quảng",
-          "amount": 250,
+          "name": "Mỳ quảng",
+          "amount": 190,
           "unit": "g",
-          "nutritionFoodCode": "VPF-000261",
-          "nutritionFoodId": "vietnam-nin:VPF-000261-172",
-          "role": "linked-demo-food"
+          "sourceText": "Mỳ quảng: 190g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=7",
+          "sourcePage": 7
         },
         {
-          "name": "Nước dùng ninh xương hoặc rau củ",
-          "amount": 350,
-          "unit": "ml"
+          "name": "Trứng gà",
+          "amount": 23,
+          "unit": "g",
+          "sourceText": "Trứng gà: 23g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=7",
+          "sourcePage": 7
         },
         {
-          "name": "Hành lá, rau mùi, giá trần",
-          "amount": 30,
-          "unit": "g"
+          "name": "Thịt lợn nạc",
+          "amount": 22,
+          "unit": "g",
+          "sourceText": "Thịt lợn nạc: 22g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=7",
+          "sourcePage": 7
         },
         {
-          "name": "Chanh, ớt, gia vị",
-          "amount": 8,
-          "unit": "g"
+          "name": "Sườn lợn bỏ xương",
+          "amount": 10,
+          "unit": "g",
+          "sourceText": "Sườn lợn bỏ xương: 10g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=7",
+          "sourcePage": 7
+        },
+        {
+          "name": "Tôm biển",
+          "amount": 5,
+          "unit": "g",
+          "sourceText": "Tôm biển: 5g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=7",
+          "sourcePage": 7
+        },
+        {
+          "name": "Lạc hạt",
+          "amount": 5,
+          "unit": "g",
+          "sourceText": "Lạc hạt: 5g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=7",
+          "sourcePage": 7
+        },
+        {
+          "name": "Bánh đa vừng",
+          "amount": 20,
+          "unit": "g",
+          "sourceText": "Bánh đa vừng: 20g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=7",
+          "sourcePage": 7
+        },
+        {
+          "name": "Hành lá",
+          "amount": 2,
+          "unit": "g",
+          "sourceText": "Hành lá: 2g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=7",
+          "sourcePage": 7
+        },
+        {
+          "name": "Bột canh",
+          "amount": 2,
+          "unit": "g",
+          "sourceText": "Bột canh: 2g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=7",
+          "sourcePage": 7
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Mỳ Quảng, Nước dùng ninh xương hoặc rau củ, Hành lá, rau mùi, giá trần, Chanh, ớt, gia vị. Đun nóng Nước dùng ninh xương hoặc rau củ; cho Mỳ Quảng, Nước dùng ninh xương hoặc rau củ, Hành lá, rau mùi, giá trần, Chanh, ớt, gia vị vào nấu chín, sau đó thêm Nước dùng ninh xương hoặc rau củ, Hành lá, rau mùi, giá trần và nấu vừa mềm. Nêm bằng Chanh, ớt, gia vị theo lượng ghi trong công thức. Dùng nóng.",
+      "cookingMethod": "Rửa và sơ chế Mỳ quảng, Trứng gà, Thịt lợn nạc, Sườn lợn bỏ xương, Tôm biển, Lạc hạt, Bánh đa vừng, Hành lá, Bột canh. Đun nóng phần chất lỏng đã liệt kê trong công thức; cho Trứng gà, Thịt lợn nạc, Sườn lợn bỏ xương, Tôm biển vào nấu chín, sau đó thêm Mỳ quảng, Trứng gà, Thịt lợn nạc, Sườn lợn bỏ xương, Tôm biển, Lạc hạt, Bánh đa vừng, Hành lá, Bột canh và nấu vừa mềm. Dùng nóng.",
       "tags": [
         "draft",
         "noodlesAndSoups"
@@ -15320,39 +15676,37 @@
       "nutritionUsage": "Giữ nguyên số liệu dinh dưỡng nguồn; giá trị trên 100 g được tính từ khối lượng thành phẩm ước tính trong massAccounting. Bản nháp và lượng nước chưa được thẩm định độc lập; chỉ dùng cho demo, không dùng làm tư vấn y tế.",
       "budgetUsage": "Không dùng để tính ngân sách; các nguyên liệu phụ chưa có ánh xạ giá đầy đủ.",
       "status": "draft",
-      "creationMethod": "nutrition-assistant-template-v2",
+      "creationMethod": "source-document-manual-transcription-v1",
       "source": {
-        "id": "project-recipe-drafts",
-        "name": "Gợi ý công thức minh họa do dự án",
-        "url": null,
-        "createdOn": "2026-12-04"
+        "id": "vietnam-nin-recipe-book",
+        "name": "Viện Dinh dưỡng Quốc gia",
+        "url": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=7",
+        "createdOn": "2026-12-08"
       },
       "cookingTimeEstimate": {
         "status": "estimated",
         "confidence": "low",
         "method": "dish-technique-base-plus-ingredient-complexity-demo-v1",
         "technique": "soup",
-        "ingredientCount": 4,
+        "ingredientCount": 9,
         "note": "Thời gian là ước tính minh họa theo kiểu nấu và số nguyên liệu, không phải thời gian đã được thử nghiệm."
       },
-      "ingredientReviewStatus": "generated-demo-estimate",
+      "ingredientReviewStatus": "source-document-transcribed-demo-estimate",
       "massAccounting": {
         "status": "estimated",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
         "confidence": "low",
         "environmentScope": "development-and-test-only",
-        "sourceType": "project-generated-recipe-draft-plus-estimated-prepared-mass",
-        "explicitIngredientMassGrams": 288,
-        "existingWaterMl": 350,
+        "sourceType": "source-document-manual-transcription-plus-estimated-prepared-mass",
+        "explicitIngredientMassGrams": 279,
+        "existingWaterMl": 0,
         "estimatedAddedWaterMl": 0,
         "estimatedWaterTargetMl": null,
         "waterTargetReason": null,
-        "liquidMassGrams": 350,
-        "estimatedPreparedMassGrams": 638,
-        "densityMethods": [
-          "water-like-liquid-density-demo-estimate"
-        ],
+        "liquidMassGrams": 0,
+        "estimatedPreparedMassGrams": 279,
+        "densityMethods": [],
         "methodDetails": [
           "Recipe ingredient amounts are demonstration estimates unless individually linked to a transcribed source-image line.",
           "One serving of canh uses a 300 ml broth target; noodle soup uses 350 ml, porridge 350 ml, clear soup 300 ml, and hotpot 500 ml.",
@@ -15361,7 +15715,7 @@
         ],
         "basis": {
           "status": "estimated",
-          "amount": 638,
+          "amount": 279,
           "unit": "g",
           "kind": "estimated-prepared-mass",
           "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -15369,7 +15723,18 @@
           "environmentScope": "development-and-test-only"
         }
       },
-      "ingredientUsage": "Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo."
+      "ingredientUsage": "Tên và lượng thành phần được chép từ tài liệu nguồn và chưa được rà soát độc lập; nước nấu/khối lượng thành phẩm là ước tính demo.",
+      "ingredientSource": {
+        "sourceId": "vietnam-nin-recipe-book",
+        "sourceName": "Viện Dinh dưỡng Quốc gia",
+        "documentTitle": "500 món ăn thông dụng · Hủ tiếu, miến, mỳ",
+        "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=7",
+        "page": 7,
+        "accessedOn": "2026-12-08",
+        "reviewStatus": "transcribed-awaiting-independent-review",
+        "note": "Tên và lượng được chép từ thành phần trong tài liệu; không hàm ý đã được chuyên gia độc lập rà soát. Nước nấu và khối lượng thành phẩm được ước tính riêng cho bản demo."
+      },
+      "plannerEligibility": "eligible"
     },
     {
       "id": "recipe-VPF-000260-173",
@@ -15857,36 +16222,113 @@
       "nutritionFoodId": "vietnam-nin:VPF-000255-178",
       "nutritionSourceRow": 178,
       "name": "Hủ tiếu nước",
-      "description": "Bản nháp gợi ý theo tên thực phẩm; công thức và khẩu phần chưa được kiểm tra.",
+      "description": "Nguyên liệu được chép từ tài liệu của Viện Dinh dưỡng; lượng nước dùng và khối lượng thành phẩm là ước tính demo.",
       "dishType": "Gợi ý minh họa · Phở, bún, miến và canh",
-      "servingSize": "1 phần minh họa · khối lượng thành phẩm ước tính 638 g",
-      "cookingTimeMinutes": 30,
+      "servingSize": "1 phần minh họa · khối lượng thành phẩm ước tính 634 g",
+      "cookingTimeMinutes": 40,
       "ingredients": [
         {
-          "name": "Hủ tiếu nước",
-          "amount": 250,
+          "name": "Hành lá",
+          "amount": 4,
           "unit": "g",
-          "nutritionFoodCode": "VPF-000255",
-          "nutritionFoodId": "vietnam-nin:VPF-000255-178",
-          "role": "linked-demo-food"
+          "sourceText": "Hành lá: 4g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=1",
+          "sourcePage": 1
         },
         {
-          "name": "Nước dùng ninh xương hoặc rau củ",
+          "name": "Bột canh",
+          "amount": 2,
+          "unit": "g",
+          "sourceText": "Bột canh: 2g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=1",
+          "sourcePage": 1
+        },
+        {
+          "name": "Gan heo",
+          "amount": 20,
+          "unit": "g",
+          "sourceText": "Gan heo: 20g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=1",
+          "sourcePage": 1
+        },
+        {
+          "name": "Trứng cút",
+          "amount": 7,
+          "unit": "g",
+          "sourceText": "Trứng cút: 7g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=1",
+          "sourcePage": 1
+        },
+        {
+          "name": "Tôm biển",
+          "amount": 18,
+          "unit": "g",
+          "sourceText": "Tôm biển: 18g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=1",
+          "sourcePage": 1
+        },
+        {
+          "name": "Hủ tiếu",
+          "amount": 100,
+          "unit": "g",
+          "sourceText": "Hủ tiếu: 100g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=1",
+          "sourcePage": 1
+        },
+        {
+          "name": "Thịt lợn nạc",
+          "amount": 108,
+          "unit": "g",
+          "sourceText": "Thịt lợn nạc: 108g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=1",
+          "sourcePage": 1
+        },
+        {
+          "name": "Tiết lợn",
+          "amount": 20,
+          "unit": "g",
+          "sourceText": "Tiết lợn: 20g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=1",
+          "sourcePage": 1
+        },
+        {
+          "name": "Tim lợn",
+          "amount": 5,
+          "unit": "g",
+          "sourceText": "Tim lợn: 5g",
+          "role": "source-document-transcribed-ingredient",
+          "ingredientEvidenceStatus": "source-document-transcribed-awaiting-independent-review",
+          "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=1",
+          "sourcePage": 1
+        },
+        {
+          "name": "Nước dùng ước tính",
           "amount": 350,
-          "unit": "ml"
-        },
-        {
-          "name": "Hành lá, rau mùi, giá trần",
-          "amount": 30,
-          "unit": "g"
-        },
-        {
-          "name": "Chanh, ớt, gia vị",
-          "amount": 8,
-          "unit": "g"
+          "unit": "ml",
+          "role": "estimated-cooking-water",
+          "estimateMethod": "one-serving-noodle-broth-estimate",
+          "estimatedRiceWaterMl": 0,
+          "estimatedDishWaterMl": 350,
+          "reviewStatus": "demo-estimate"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Hủ tiếu nước, Nước dùng ninh xương hoặc rau củ, Hành lá, rau mùi, giá trần, Chanh, ớt, gia vị. Đun nóng Nước dùng ninh xương hoặc rau củ; cho Hủ tiếu nước, Nước dùng ninh xương hoặc rau củ, Hành lá, rau mùi, giá trần, Chanh, ớt, gia vị vào nấu chín, sau đó thêm Nước dùng ninh xương hoặc rau củ, Hành lá, rau mùi, giá trần và nấu vừa mềm. Nêm bằng Chanh, ớt, gia vị theo lượng ghi trong công thức. Dùng nóng.",
+      "cookingMethod": "Rửa và sơ chế Hành lá, Bột canh, Gan heo, Trứng cút, Tôm biển, Hủ tiếu, Thịt lợn nạc, Tiết lợn, Tim lợn, Nước dùng ước tính. Đun nóng Nước dùng ước tính; cho Gan heo, Trứng cút, Tôm biển, Thịt lợn nạc, Tiết lợn, Tim lợn vào nấu chín, sau đó thêm Hành lá, Bột canh, Gan heo, Trứng cút, Tôm biển, Hủ tiếu, Thịt lợn nạc, Tiết lợn, Tim lợn, Nước dùng ước tính và nấu vừa mềm. Dùng nóng.",
       "tags": [
         "draft",
         "noodlesAndSoups"
@@ -15894,36 +16336,36 @@
       "nutritionUsage": "Giữ nguyên số liệu dinh dưỡng nguồn; giá trị trên 100 g được tính từ khối lượng thành phẩm ước tính trong massAccounting. Bản nháp và lượng nước chưa được thẩm định độc lập; chỉ dùng cho demo, không dùng làm tư vấn y tế.",
       "budgetUsage": "Không dùng để tính ngân sách; các nguyên liệu phụ chưa có ánh xạ giá đầy đủ.",
       "status": "draft",
-      "creationMethod": "nutrition-assistant-template-v2",
+      "creationMethod": "source-document-manual-transcription-v1",
       "source": {
-        "id": "project-recipe-drafts",
-        "name": "Gợi ý công thức minh họa do dự án",
-        "url": null,
-        "createdOn": "2026-12-04"
+        "id": "vietnam-nin-recipe-book",
+        "name": "Viện Dinh dưỡng Quốc gia",
+        "url": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=1",
+        "createdOn": "2026-12-08"
       },
       "cookingTimeEstimate": {
         "status": "estimated",
         "confidence": "low",
         "method": "dish-technique-base-plus-ingredient-complexity-demo-v1",
         "technique": "soup",
-        "ingredientCount": 4,
+        "ingredientCount": 10,
         "note": "Thời gian là ước tính minh họa theo kiểu nấu và số nguyên liệu, không phải thời gian đã được thử nghiệm."
       },
-      "ingredientReviewStatus": "generated-demo-estimate",
+      "ingredientReviewStatus": "source-document-transcribed-demo-estimate",
       "massAccounting": {
         "status": "estimated",
         "kind": "estimated-prepared-mass",
         "method": "recipe-ingredient-mass-with-class-specific-water-v1",
         "confidence": "low",
         "environmentScope": "development-and-test-only",
-        "sourceType": "project-generated-recipe-draft-plus-estimated-prepared-mass",
-        "explicitIngredientMassGrams": 288,
-        "existingWaterMl": 350,
-        "estimatedAddedWaterMl": 0,
+        "sourceType": "source-document-manual-transcription-plus-estimated-prepared-mass",
+        "explicitIngredientMassGrams": 284,
+        "existingWaterMl": 0,
+        "estimatedAddedWaterMl": 350,
         "estimatedWaterTargetMl": 350,
         "waterTargetReason": "one-serving-noodle-broth-estimate",
         "liquidMassGrams": 350,
-        "estimatedPreparedMassGrams": 638,
+        "estimatedPreparedMassGrams": 634,
         "densityMethods": [
           "water-like-liquid-density-demo-estimate"
         ],
@@ -15935,7 +16377,7 @@
         ],
         "basis": {
           "status": "estimated",
-          "amount": 638,
+          "amount": 634,
           "unit": "g",
           "kind": "estimated-prepared-mass",
           "method": "recipe-ingredient-mass-with-class-specific-water-v1",
@@ -15943,7 +16385,18 @@
           "environmentScope": "development-and-test-only"
         }
       },
-      "ingredientUsage": "Nguyên liệu kế thừa bản nháp công thức do dự án tạo; lượng nước và khối lượng thành phẩm là ước tính demo."
+      "ingredientUsage": "Tên và lượng thành phần được chép từ tài liệu nguồn và chưa được rà soát độc lập; nước nấu/khối lượng thành phẩm là ước tính demo.",
+      "ingredientSource": {
+        "sourceId": "vietnam-nin-recipe-book",
+        "sourceName": "Viện Dinh dưỡng Quốc gia",
+        "documentTitle": "500 món ăn thông dụng · Hủ tiếu, miến, mỳ",
+        "sourceReference": "https://chuyentrang.viendinhduong.vn/FileUpload/Documents/500%20mon%20an%20thong%20dung/%2813%29%20Hu%20tieu%2C%20mien%2C%20my.PDF#page=1",
+        "page": 1,
+        "accessedOn": "2026-12-08",
+        "reviewStatus": "transcribed-awaiting-independent-review",
+        "note": "Tên và lượng được chép từ thành phần trong tài liệu; không hàm ý đã được chuyên gia độc lập rà soát. Nước nấu và khối lượng thành phẩm được ước tính riêng cho bản demo."
+      },
+      "plannerEligibility": "eligible"
     },
     {
       "id": "recipe-VPF-000254-179",
@@ -23542,7 +23995,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         }
       ],
-      "cookingMethod": "Sơ chế Cải chíp, Nấm, Dầu thực vật. Làm nóng chảo; dùng dầu ăn nếu công thức có liệt kê, cho Cải chíp, Nấm, Dầu thực vật vào đảo chín rồi thêm Cải chíp, Nấm và đảo vừa chín tới. Dọn món ngay khi còn nóng.",
+      "cookingMethod": "Bước 1: Rửa cải chíp và nấm, cắt phần to thành miếng vừa ăn. Bước 2: Làm nóng dầu, xào nấm trước đến khi gần chín. Bước 3: Thêm cải chíp, đảo đến khi vừa mềm; nêm gia vị đã liệt kê rồi dùng nóng.",
       "tags": [
         "draft",
         "produce"
@@ -25712,7 +26165,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         },
         {
-          "name": "Bột cnh",
+          "name": "Bột canh",
           "amount": 2,
           "unit": "g",
           "role": "source-image-ocr-ingredient-candidate",
@@ -25730,7 +26183,7 @@
           "sourceUnitInferred": true
         },
         {
-          "name": "Midính",
+          "name": "Mì chính",
           "amount": 3,
           "unit": "g",
           "role": "source-image-ocr-ingredient-candidate",
@@ -25744,7 +26197,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         }
       ],
-      "cookingMethod": "Sơ chế Củ cải trắng, Trứng vịt, Dầu thực vật, Bột cnh, Midính. Làm nóng chảo; dùng dầu ăn nếu công thức có liệt kê, cho Trứng vịt vào đảo chín rồi thêm Củ cải trắng và đảo vừa chín tới. Dọn món ngay khi còn nóng.",
+      "cookingMethod": "Bước 1: Rửa, gọt và thái củ cải; đánh tan trứng vịt. Bước 2: Làm nóng dầu, xào củ cải đến khi mềm vừa. Bước 3: Cho trứng vào đảo chín, nêm bột canh và mì chính theo lượng trong công thức.",
       "tags": [
         "draft",
         "produce"
@@ -29285,7 +29738,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         },
         {
-          "name": "Bột danh",
+          "name": "Bột canh",
           "amount": 3,
           "unit": "g",
           "role": "source-image-ocr-ingredient-candidate",
@@ -29313,7 +29766,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         }
       ],
-      "cookingMethod": "Sơ chế Lạc hạt, Bột danh, Dầu thực vật. Làm nóng chảo; dùng dầu ăn nếu công thức có liệt kê, rồi chiên hoặc rán nguyên liệu đến khi chín đều hai mặt. Để ráo phần dầu thừa nếu có và dùng nóng.",
+      "cookingMethod": "Sơ chế Lạc hạt, Bột canh, Dầu thực vật. Làm nóng chảo; dùng dầu ăn nếu công thức có liệt kê, rồi chiên hoặc rán nguyên liệu đến khi chín đều hai mặt. Để ráo phần dầu thừa nếu có và dùng nóng.",
       "tags": [
         "draft",
         "snacks"
@@ -29410,7 +29863,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         },
         {
-          "name": "Bột danh",
+          "name": "Bột canh",
           "amount": 1,
           "unit": "g",
           "role": "source-image-ocr-ingredient-candidate",
@@ -29424,7 +29877,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         }
       ],
-      "cookingMethod": "Sơ chế Khoai tây, Dầu, Bột danh. Làm nóng chảo; dùng dầu ăn nếu công thức có liệt kê, rồi chiên hoặc rán nguyên liệu đến khi chín đều hai mặt. Để ráo phần dầu thừa nếu có và dùng nóng.",
+      "cookingMethod": "Sơ chế Khoai tây, Dầu, Bột canh. Làm nóng chảo; dùng dầu ăn nếu công thức có liệt kê, rồi chiên hoặc rán nguyên liệu đến khi chín đều hai mặt. Để ráo phần dầu thừa nếu có và dùng nóng.",
       "tags": [
         "draft",
         "produce"
@@ -34753,7 +35206,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         },
         {
-          "name": "Q rốt",
+          "name": "Cà rốt",
           "amount": 30,
           "unit": "g",
           "role": "source-image-ocr-ingredient-candidate",
@@ -34795,7 +35248,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         }
       ],
-      "cookingMethod": "Sơ chế Mựcống, Gntây, TBìà, Q rốt, Gừng, ức theo lượng ghi trong công thức. Xếp nguyên liệu vào xửng hoặc nồi hấp, đậy nắp và hấp đến khi phần dày nhất chín. Dùng nóng.",
+      "cookingMethod": "Sơ chế Mựcống, Gntây, TBìà, Cà rốt, Gừng, ức theo lượng ghi trong công thức. Xếp nguyên liệu vào xửng hoặc nồi hấp, đậy nắp và hấp đến khi phần dày nhất chín. Dùng nóng.",
       "tags": [
         "draft",
         "seafood"
@@ -38733,7 +39186,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         }
       ],
-      "cookingMethod": "Sơ chế Đậu phụ non, Bột canh, Nấm hương tươi, Đường, Thịt nạc băm. Làm nóng nồi; cho Đậu phụ non, Thịt nạc băm vào đảo săn, sau đó thêm phần nước hoặc sốt đã có trong công thức và đun nhỏ lửa đến khi nguyên liệu chín mềm. Nêm bằng Đường theo lượng ghi trong công thức. Dùng món khi đã chín.",
+      "cookingMethod": "Bước 1: Rửa nấm, cắt miếng vừa ăn; chuẩn bị đậu phụ và thịt nạc băm. Bước 2: Làm nóng nồi, nấu thịt băm đến khi chín rồi thêm nấm và đảo đều. Bước 3: Cho đậu phụ, bột canh và đường theo lượng công thức vào; kho nhỏ lửa đến khi nấm mềm và món nóng đều.",
       "tags": [
         "draft",
         "eggsAndTofu"
@@ -38788,7 +39241,8 @@
           "environmentScope": "development-and-test-only"
         }
       },
-      "ingredientUsage": "Tên và lượng nguyên liệu là ứng viên OCR từ ảnh nguồn, chờ rà soát thủ công; nước nấu và khối lượng thành phẩm là ước tính demo."
+      "ingredientUsage": "Tên và lượng nguyên liệu là ứng viên OCR từ ảnh nguồn, chờ rà soát thủ công; nước nấu và khối lượng thành phẩm là ước tính demo.",
+      "displayName": "Đậu phụ kho nấm thịt băm"
     },
     {
       "id": "recipe-VPF-000047-386",
@@ -39304,7 +39758,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         },
         {
-          "name": "Bột danh",
+          "name": "Bột canh",
           "amount": 25,
           "unit": "g",
           "role": "source-image-ocr-ingredient-candidate",
@@ -39332,7 +39786,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         }
       ],
-      "cookingMethod": "Sơ chế Gnục, Đường, Bột danh, Dầu thực vật. Làm nóng nồi; cho Gnục, Đường, Bột danh, Dầu thực vật vào đảo săn, sau đó thêm phần nước hoặc sốt đã có trong công thức và đun nhỏ lửa đến khi nguyên liệu chín mềm. Nêm bằng Đường theo lượng ghi trong công thức. Dùng món khi đã chín.",
+      "cookingMethod": "Sơ chế Gnục, Đường, Bột canh, Dầu thực vật. Làm nóng nồi; cho Gnục, Đường, Bột canh, Dầu thực vật vào đảo săn, sau đó thêm phần nước hoặc sốt đã có trong công thức và đun nhỏ lửa đến khi nguyên liệu chín mềm. Nêm bằng Đường theo lượng ghi trong công thức. Dùng món khi đã chín.",
       "tags": [
         "draft",
         "seafood"
@@ -39568,7 +40022,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         },
         {
-          "name": "Bột danh",
+          "name": "Bột canh",
           "amount": 2.5,
           "unit": "g",
           "role": "source-image-ocr-ingredient-candidate",
@@ -39600,7 +40054,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         }
       ],
-      "cookingMethod": "Sơ chế Gá diếc, Dầu thực vật, Thịt ba chỉ, Bột danh, Đường kính. Làm nóng nồi; cho Thịt ba chỉ vào đảo săn, sau đó thêm phần nước hoặc sốt đã có trong công thức và đun nhỏ lửa đến khi nguyên liệu chín mềm. Nêm bằng Đường kính theo lượng ghi trong công thức. Dùng món khi đã chín.",
+      "cookingMethod": "Sơ chế Gá diếc, Dầu thực vật, Thịt ba chỉ, Bột canh, Đường kính. Làm nóng nồi; cho Thịt ba chỉ vào đảo săn, sau đó thêm phần nước hoặc sốt đã có trong công thức và đun nhỏ lửa đến khi nguyên liệu chín mềm. Nêm bằng Đường kính theo lượng ghi trong công thức. Dùng món khi đã chín.",
       "tags": [
         "draft",
         "seafood"
@@ -40321,7 +40775,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         },
         {
-          "name": "Qrốt",
+          "name": "Cà rốt",
           "amount": 30,
           "unit": "g",
           "role": "source-image-ocr-ingredient-candidate",
@@ -40401,7 +40855,7 @@
           "reviewStatus": "demo-estimate"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Sườn lợn (cả xương), Khoai tây, Qrốt, Mùi tàu, Hành lá, Rau mùi, Hạt nêm, Nước dùng ước tính. Đun nóng Nước dùng ước tính; cho Sườn lợn (cả xương) vào nấu chín, sau đó thêm Rau mùi và nấu vừa mềm. Nêm bằng Hạt nêm theo lượng ghi trong công thức. Dùng nóng.",
+      "cookingMethod": "Rửa và sơ chế Sườn lợn (cả xương), Khoai tây, Cà rốt, Mùi tàu, Hành lá, Rau mùi, Hạt nêm, Nước dùng ước tính. Đun nóng Nước dùng ước tính; cho Sườn lợn (cả xương) vào nấu chín, sau đó thêm Cà rốt, Rau mùi và nấu vừa mềm. Nêm bằng Hạt nêm theo lượng ghi trong công thức. Dùng nóng.",
       "tags": [
         "draft",
         "noodlesAndSoups"
@@ -40954,7 +41408,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         },
         {
-          "name": "lạchạt",
+          "name": "Lạc hạt",
           "amount": 20,
           "unit": "g",
           "role": "source-image-ocr-ingredient-candidate",
@@ -40992,7 +41446,7 @@
           "reviewStatus": "demo-estimate"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Mướp, Hành lá, lạchạt, Hạt nêm, Nước dùng ước tính. Đun nóng Nước dùng ước tính; cho Mướp, Hành lá, lạchạt, Hạt nêm, Nước dùng ước tính vào nấu chín, sau đó thêm Mướp và nấu vừa mềm. Nêm bằng Hạt nêm theo lượng ghi trong công thức. Dùng nóng.",
+      "cookingMethod": "Bước 1: Rửa lạc hạt; nấu trong nước đến khi lạc mềm. Bước 2: Gọt, rửa và cắt mướp; cho mướp cùng hành lá vào nồi, nấu vừa chín. Bước 3: Nêm hạt nêm theo lượng trong công thức rồi tắt bếp.",
       "tags": [
         "draft",
         "noodlesAndSoups"
@@ -44743,7 +45197,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         },
         {
-          "name": "Qrốt",
+          "name": "Cà rốt",
           "amount": 15,
           "unit": "g",
           "role": "source-image-ocr-ingredient-candidate",
@@ -44757,7 +45211,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         },
         {
-          "name": "Bột danh",
+          "name": "Bột canh",
           "amount": 2,
           "unit": "g",
           "role": "source-image-ocr-ingredient-candidate",
@@ -44789,7 +45243,7 @@
           "ingredientEvidenceStatus": "source-image-ocr-demo-estimate"
         },
         {
-          "name": "Dưa dải bẹ",
+          "name": "Dưa cải bẹ",
           "amount": 40,
           "unit": "g",
           "role": "source-image-ocr-ingredient-candidate",
@@ -44859,7 +45313,7 @@
           "reviewStatus": "demo-estimate"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Gạo tẻ, Qrốt, Bột danh, Giò lụa, Dưa dải bẹ, Nước mắm, Trứng vịt, Mỡ, Nước hấp thụ khi nấu gạo (ước tính). Đun nóng Nước mắm, Nước hấp thụ khi nấu gạo (ước tính); cho Trứng vịt vào nấu chín, sau đó thêm Gạo tẻ, Qrốt, Bột danh, Giò lụa, Dưa dải bẹ, Nước mắm, Trứng vịt, Mỡ, Nước hấp thụ khi nấu gạo (ước tính) và nấu vừa mềm. Nêm bằng Nước mắm theo lượng ghi trong công thức. Dùng nóng.",
+      "cookingMethod": "Bước 1: Nấu chín gạo thành cơm rồi để nguội bớt. Sơ chế cà rốt, giò lụa và dưa cải bẹ; đánh tan trứng. Bước 2: Làm nóng mỡ, đảo trứng đến khi vừa se rồi cho cà rốt và giò lụa vào. Bước 3: Thêm cơm và dưa cải bẹ, đảo đều đến khi nóng; nêm nước mắm và bột canh theo lượng đã ghi.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -45057,7 +45511,7 @@
           "reviewStatus": "demo-estimate"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Gạo tẻ, Muối vừng, Nước hấp thụ khi nấu gạo (ước tính). Đun nóng Nước hấp thụ khi nấu gạo (ước tính); cho Gạo tẻ, Muối vừng, Nước hấp thụ khi nấu gạo (ước tính) vào nấu chín, sau đó thêm Gạo tẻ, Muối vừng, Nước hấp thụ khi nấu gạo (ước tính) và nấu vừa mềm. Nêm bằng Muối vừng theo lượng ghi trong công thức. Dùng nóng.",
+      "cookingMethod": "Bước 1: Vo gạo và nấu chín với lượng nước đã ghi hoặc ước tính trong công thức. Bước 2: Để cơm bớt nóng, xới tơi rồi dùng tay sạch nắm thành phần vừa ăn. Bước 3: Dùng ngay hoặc bảo quản kín nếu mang theo.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -47945,7 +48399,7 @@
           }
         },
         {
-          "name": "Bột danh",
+          "name": "Bột canh",
           "amount": 1.297,
           "unit": "g",
           "role": "expanded-composite-ingredient",
@@ -48036,7 +48490,7 @@
           "sourceEnergyKcalText": "14.0"
         }
       ],
-      "cookingMethod": "Sơ chế A -, Sốt mayonnaise \\ LX!, Khoai tây, Dầu, Bột danh, Tương ớt, Tương cà, Sốt mayonnaise. Làm nóng chảo; dùng dầu ăn nếu công thức có liệt kê, rồi chiên hoặc rán nguyên liệu đến khi chín đều hai mặt. Để ráo phần dầu thừa nếu có và dùng nóng.",
+      "cookingMethod": "Sơ chế A -, Sốt mayonnaise \\ LX!, Khoai tây, Dầu, Bột canh, Tương ớt, Tương cà, Sốt mayonnaise. Làm nóng chảo; dùng dầu ăn nếu công thức có liệt kê, rồi chiên hoặc rán nguyên liệu đến khi chín đều hai mặt. Để ráo phần dầu thừa nếu có và dùng nóng.",
       "tags": [
         "draft",
         "produce"
@@ -79212,7 +79666,7 @@
           "sourceEnergyKcalText": "19.5"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Xôi trắng (đồ), Đỗ xanh đồ, Hành phi. Đun nóng phần chất lỏng đã liệt kê trong công thức; cho Đỗ xanh đồ vào nấu chín, sau đó thêm Xôi trắng (đồ), Đỗ xanh đồ, Hành phi và nấu vừa mềm. Dùng nóng.",
+      "cookingMethod": "Bước 1: Vo gạo nếp; ngâm đỗ xanh nếu dùng hạt khô rồi để ráo. Bước 2: Hấp nếp đến khi chín, nấu hoặc hấp riêng đỗ xanh đến mềm. Bước 3: Tán nhẹ đỗ xanh, xới lên xôi và thêm các thành phần đã liệt kê trong công thức.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -79755,7 +80209,7 @@
           "sourceEnergyKcalText": "349"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Xôi trắng, Vừng. Đun nóng phần chất lỏng đã liệt kê trong công thức; cho Xôi trắng, Vừng vào nấu chín, sau đó thêm Xôi trắng, Vừng và nấu vừa mềm. Dùng nóng.",
+      "cookingMethod": "Bước 1: Vo Gạo nếp, ngâm cho mềm rồi để ráo. Bước 2: Hấp gạo đến khi chín dẻo. Bước 3: Trộn nhẹ Nước cốt dừa, Đường kính và Muối theo lượng trong công thức; thêm Cùi dừa và Vừng rồi dùng nóng.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -82551,7 +83005,7 @@
           "sourceEnergyKcalText": "35"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Cơm tẻ, Xi dầu, Trứng gà, Nước canh, Dưa muối, Hành lá, Ngô ngọt luộc, Măng, ớt ngâm, Giò lụa, Bơ, Lạp xưởng, Nước mam cá. Đun nóng Nước canh, Nước mam cá; cho Trứng gà, Nước mam cá vào nấu chín, sau đó thêm Măng, ớt ngâm và nấu vừa mềm. Nêm bằng Dưa muối theo lượng ghi trong công thức. Dùng nóng.",
+      "cookingMethod": "Bước 1: Nấu chín gạo thành cơm rồi để nguội bớt. Sơ chế cà rốt, giò lụa và dưa cải bẹ; đánh tan trứng. Bước 2: Làm nóng mỡ, đảo trứng đến khi vừa se rồi cho cà rốt và giò lụa vào. Bước 3: Thêm cơm và dưa cải bẹ, đảo đều đến khi nóng; nêm nước mắm và bột canh theo lượng đã ghi.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -82979,7 +83433,7 @@
           }
         },
         {
-          "name": "Bột danh",
+          "name": "Bột canh",
           "amount": 1.835,
           "unit": "g",
           "role": "expanded-composite-ingredient",
@@ -83255,7 +83709,7 @@
           }
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Cơm tẻ, Thịt lợn ba chỉ luộc, Gnục, Đường, Bột danh, Dầu thực vật, Măng tre xào, Thịt gà rang, Rau muống luộc, Tôm đồng, Đường kính, Dầu thực vật, Bột canh. Đun nóng phần chất lỏng đã liệt kê trong công thức; cho Thịt lợn ba chỉ luộc, Thịt gà rang, Tôm đồng vào nấu chín, sau đó thêm Măng tre xào, Rau muống luộc và nấu vừa mềm. Nêm bằng Đường, Đường kính theo lượng ghi trong công thức. Dùng nóng.",
+      "cookingMethod": "Rửa và sơ chế Cơm tẻ, Thịt lợn ba chỉ luộc, Gnục, Đường, Bột canh, Dầu thực vật, Măng tre xào, Thịt gà rang, Rau muống luộc, Tôm đồng, Đường kính, Dầu thực vật, Bột canh. Đun nóng phần chất lỏng đã liệt kê trong công thức; cho Thịt lợn ba chỉ luộc, Thịt gà rang, Tôm đồng vào nấu chín, sau đó thêm Măng tre xào, Rau muống luộc và nấu vừa mềm. Nêm bằng Đường, Đường kính theo lượng ghi trong công thức. Dùng nóng.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -87050,7 +87504,7 @@
           }
         },
         {
-          "name": "Bột danh",
+          "name": "Bột canh",
           "amount": 2.089,
           "unit": "g",
           "role": "expanded-composite-ingredient",
@@ -87435,7 +87889,7 @@
           "sourceEnergyKcalText": "4.9"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Cơm tẻ, Chả cá sốt, Gnục, Đường, Bột danh, Dầu thực vật, Dưa cải bắp, cần, cà rốt muối, Su su xào, Chả lá lốt, Gủ cải trắng xào, Cải xanh trong canh, Nước canh rau, Đậu phụ, Dầu thực vật, Sườn lợn bỏ xương, Dầu thực vật, Đường kính, Nước mắm cá. Đun nóng Nước canh rau, Nước mắm cá; cho Chả cá sốt, Đậu phụ, Sườn lợn bỏ xương, Nước mắm cá vào nấu chín, sau đó thêm Dưa cải bắp, cần, cà rốt muối, Su su xào, Gủ cải trắng xào, Cải xanh trong canh, Nước canh rau và nấu vừa mềm. Nêm bằng Đường, Dưa cải bắp, cần, cà rốt muối, Đường kính, Nước mắm cá theo lượng ghi trong công thức. Dùng nóng.",
+      "cookingMethod": "Rửa và sơ chế Cơm tẻ, Chả cá sốt, Gnục, Đường, Bột canh, Dầu thực vật, Dưa cải bắp, cần, cà rốt muối, Su su xào, Chả lá lốt, Gủ cải trắng xào, Cải xanh trong canh, Nước canh rau, Đậu phụ, Dầu thực vật, Sườn lợn bỏ xương, Dầu thực vật, Đường kính, Nước mắm cá. Đun nóng Nước canh rau, Nước mắm cá; cho Chả cá sốt, Đậu phụ, Sườn lợn bỏ xương, Nước mắm cá vào nấu chín, sau đó thêm Dưa cải bắp, cần, cà rốt muối, Su su xào, Gủ cải trắng xào, Cải xanh trong canh, Nước canh rau và nấu vừa mềm. Nêm bằng Đường, Dưa cải bắp, cần, cà rốt muối, Đường kính, Nước mắm cá theo lượng ghi trong công thức. Dùng nóng.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -94973,7 +95427,7 @@
           "sourceEnergyKcalText": "632"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Cơm rang, Ruốc thịt lợn, Lạp xưởng rán, Dưa cải bẹ, Trứng gà rán, Nước mắm cá, Giò lụa, Ớt đỏ, Thịt lợn mông kho. Đun nóng Nước mắm cá; cho Ruốc thịt lợn, Trứng gà rán, Nước mắm cá, Thịt lợn mông kho vào nấu chín, sau đó thêm Dưa cải bẹ và nấu vừa mềm. Nêm bằng Nước mắm cá theo lượng ghi trong công thức. Dùng nóng.",
+      "cookingMethod": "Bước 1: Nấu chín gạo thành cơm rồi để nguội bớt. Sơ chế cà rốt, giò lụa và dưa cải bẹ; đánh tan trứng. Bước 2: Làm nóng mỡ, đảo trứng đến khi vừa se rồi cho cà rốt và giò lụa vào. Bước 3: Thêm cơm và dưa cải bẹ, đảo đều đến khi nóng; nêm nước mắm và bột canh theo lượng đã ghi.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -99452,7 +99906,7 @@
           "sourceEnergyKcalText": "10.8"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Cơm rang, Dưa chuột, Thịt lợn mông rán, à rốt, Trứng vịt, Hành lá, Dầu thực vật, Bột canh, Đậu cô ve, Giò lụa, Dưa cải bẹ. Đun nóng phần chất lỏng đã liệt kê trong công thức; cho Thịt lợn mông rán, Trứng vịt vào nấu chín, sau đó thêm Dưa cải bẹ và nấu vừa mềm. Dùng nóng.",
+      "cookingMethod": "Bước 1: Nấu chín gạo thành cơm rồi để nguội bớt. Sơ chế cà rốt, giò lụa và dưa cải bẹ; đánh tan trứng. Bước 2: Làm nóng mỡ, đảo trứng đến khi vừa se rồi cho cà rốt và giò lụa vào. Bước 3: Thêm cơm và dưa cải bẹ, đảo đều đến khi nóng; nêm nước mắm và bột canh theo lượng đã ghi.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -101078,7 +101532,7 @@
           "sourceEnergyKcalText": "221"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Xôi trắng (đồ), Mỡ lợn nước, Hành phi, Đậu xanh đồ, Chả lợn, Ruốc thịt lợn. Đun nóng phần chất lỏng đã liệt kê trong công thức; cho Mỡ lợn nước, Đậu xanh đồ, Chả lợn, Ruốc thịt lợn vào nấu chín, sau đó thêm Xôi trắng (đồ), Mỡ lợn nước, Hành phi, Đậu xanh đồ, Chả lợn, Ruốc thịt lợn và nấu vừa mềm. Dùng nóng.",
+      "cookingMethod": "Bước 1: Vo gạo nếp; ngâm đỗ xanh nếu dùng hạt khô rồi để ráo. Bước 2: Hấp nếp đến khi chín, nấu hoặc hấp riêng đỗ xanh đến mềm. Bước 3: Tán nhẹ đỗ xanh, xới lên xôi và thêm các thành phần đã liệt kê trong công thức.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -101237,7 +101691,7 @@
           "sourceEnergyKcalText": "45.0"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Xôi trắng (đồ), Đậu xanh đồ, Hành phi, Dưa chuột, Dầu ăn. Đun nóng phần chất lỏng đã liệt kê trong công thức; cho Đậu xanh đồ vào nấu chín, sau đó thêm Xôi trắng (đồ), Đậu xanh đồ, Hành phi, Dưa chuột, Dầu ăn và nấu vừa mềm. Nêm bằng Dầu ăn theo lượng ghi trong công thức. Dùng nóng.",
+      "cookingMethod": "Bước 1: Vo gạo nếp; ngâm đỗ xanh nếu dùng hạt khô rồi để ráo. Bước 2: Hấp nếp đến khi chín, nấu hoặc hấp riêng đỗ xanh đến mềm. Bước 3: Tán nhẹ đỗ xanh, xới lên xôi và thêm các thành phần đã liệt kê trong công thức.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -118092,7 +118546,7 @@
           "unit": "ml"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Cơm rang thập cẩm, Trứng gà, Cà rốt hạt lựu, đậu Hà Lan, hành lá, Dầu ăn, nước tương. Đun nóng phần chất lỏng đã liệt kê trong công thức; cho Trứng gà vào nấu chín, sau đó thêm Cà rốt hạt lựu, đậu Hà Lan, hành lá và nấu vừa mềm. Nêm bằng Dầu ăn, nước tương theo lượng ghi trong công thức. Dùng nóng.",
+      "cookingMethod": "Bước 1: Nấu chín gạo thành cơm rồi để nguội bớt. Sơ chế cà rốt, giò lụa và dưa cải bẹ; đánh tan trứng. Bước 2: Làm nóng mỡ, đảo trứng đến khi vừa se rồi cho cà rốt và giò lụa vào. Bước 3: Thêm cơm và dưa cải bẹ, đảo đều đến khi nóng; nêm nước mắm và bột canh theo lượng đã ghi.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -118270,7 +118724,7 @@
           "unit": "ml"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Cơm nắm, Rong biển hoặc vừng rang, Nước tương, gừng hồng (tùy chọn). Đun nóng Nước tương, gừng hồng (tùy chọn); cho Cơm nắm, Rong biển hoặc vừng rang, Nước tương, gừng hồng (tùy chọn) vào nấu chín, sau đó thêm Cơm nắm, Rong biển hoặc vừng rang, Nước tương, gừng hồng (tùy chọn) và nấu vừa mềm. Nêm bằng Nước tương, gừng hồng (tùy chọn) theo lượng ghi trong công thức. Dùng nóng.",
+      "cookingMethod": "Bước 1: Vo gạo và nấu chín với lượng nước đã ghi hoặc ước tính trong công thức. Bước 2: Để cơm bớt nóng, xới tơi rồi dùng tay sạch nắm thành phần vừa ăn. Bước 3: Dùng ngay hoặc bảo quản kín nếu mang theo.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -126935,7 +127389,7 @@
           "sourceEnergyKcalText": "68.5"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Xôi xéo/Sticky rice, Dưa chuột/Cucumber, Fried Chinese sausage, Cà rốt/Carrot, Thịt ba chỉ rán/Fried pork belly, Chả quế/Roasted cinnamon pork roll, Trứng vịt rán/Fried duck egg, Pa-tê/Pate. Đun nóng phần chất lỏng đã liệt kê trong công thức; cho Thịt ba chỉ rán/Fried pork belly, Trứng vịt rán/Fried duck egg vào nấu chín, sau đó thêm Cà rốt/Carrot và nấu vừa mềm. Dùng nóng.",
+      "cookingMethod": "Bước 1: Vo gạo nếp; ngâm đỗ xanh nếu dùng hạt khô rồi để ráo. Bước 2: Hấp nếp đến khi chín, nấu hoặc hấp riêng đỗ xanh đến mềm. Bước 3: Tán nhẹ đỗ xanh, xới lên xôi và thêm các thành phần đã liệt kê trong công thức.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -127112,7 +127566,7 @@
           "sourceEnergyKcalText": "3.8"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Xôi xéo/Sticky rice, Dưa chuột/Cucumber, Đùi gà chiên/Fried chicken drumsticks, Cà rốt/Carrot, Salted dried shredded pork, Hành phi/Fried shallot. Đun nóng phần chất lỏng đã liệt kê trong công thức; cho Đùi gà chiên/Fried chicken drumsticks vào nấu chín, sau đó thêm Cà rốt/Carrot và nấu vừa mềm. Dùng nóng.",
+      "cookingMethod": "Bước 1: Vo gạo nếp; ngâm đỗ xanh nếu dùng hạt khô rồi để ráo. Bước 2: Hấp nếp đến khi chín, nấu hoặc hấp riêng đỗ xanh đến mềm. Bước 3: Tán nhẹ đỗ xanh, xới lên xôi và thêm các thành phần đã liệt kê trong công thức.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -140688,7 +141142,7 @@
           "sourceEnergyKcalText": "21.0"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Na, Đỗ xanh đồ/Mung bean, steamed, Hành phi/Fried shallot. Đun nóng phần chất lỏng đã liệt kê trong công thức; cho Đỗ xanh đồ/Mung bean, steamed vào nấu chín, sau đó thêm Na, Đỗ xanh đồ/Mung bean, steamed, Hành phi/Fried shallot và nấu vừa mềm. Dùng nóng.",
+      "cookingMethod": "Bước 1: Vo gạo nếp và sơ chế ngô, đỗ xanh theo trạng thái ghi trong công thức. Bước 2: Hấp nếp cùng ngô đến khi chín dẻo; nấu riêng đỗ xanh nếu nguyên liệu còn khô. Bước 3: Trộn hoặc xếp các thành phần đã chín theo công thức rồi dùng nóng.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -153022,7 +153476,7 @@
           "sourceEnergyKcalText": "115"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Xôi đồ/Sticky rice, Đậu xanh đ/Steamed mungbean, Hành phi/Fried shallot, Dưa chuột/Cucumber, Thịt lợn ba chỉ kho/Braised pork belly, Nước thịt kho/Sauces. Đun nóng Nước thịt kho/Sauces; cho Đậu xanh đ/Steamed mungbean, Thịt lợn ba chỉ kho/Braised pork belly, Nước thịt kho/Sauces vào nấu chín, sau đó thêm Xôi đồ/Sticky rice, Đậu xanh đ/Steamed mungbean, Hành phi/Fried shallot, Dưa chuột/Cucumber, Thịt lợn ba chỉ kho/Braised pork belly, Nước thịt kho/Sauces và nấu vừa mềm. Dùng nóng.",
+      "cookingMethod": "Bước 1: Vo gạo nếp; ngâm đỗ xanh nếu dùng hạt khô rồi để ráo. Bước 2: Hấp nếp đến khi chín, nấu hoặc hấp riêng đỗ xanh đến mềm. Bước 3: Tán nhẹ đỗ xanh, xới lên xôi và thêm các thành phần đã liệt kê trong công thức.",
       "tags": [
         "draft",
         "riceAndPorridge"
@@ -153802,7 +154256,7 @@
           "sourceEnergyKcalText": "37.9"
         }
       ],
-      "cookingMethod": "Rửa và sơ chế Cơm rang/Fried Rice, Lạp xưởng/Chinese sausage, Dưa chuột muối/Piekledcucumber -, Chả lợn/Pork, minee fatmeatgrilled, Cà rốt/Carrot, Nước dùng/Broth/bone broth, Ngô ngọt/maize seeds, Hànhlá/Welsh onion, Đậu cô ve/Green bean. Đun nóng Nước dùng/Broth/bone broth; cho Chả lợn/Pork, minee fatmeatgrilled vào nấu chín, sau đó thêm Cà rốt/Carrot và nấu vừa mềm. Nêm bằng Dưa chuột muối/Piekledcucumber - theo lượng ghi trong công thức. Dùng nóng.",
+      "cookingMethod": "Bước 1: Nấu chín gạo thành cơm rồi để nguội bớt. Sơ chế cà rốt, giò lụa và dưa cải bẹ; đánh tan trứng. Bước 2: Làm nóng mỡ, đảo trứng đến khi vừa se rồi cho cà rốt và giò lụa vào. Bước 3: Thêm cơm và dưa cải bẹ, đảo đều đến khi nóng; nêm nước mắm và bột canh theo lượng đã ghi.",
       "tags": [
         "draft",
         "riceAndPorridge"

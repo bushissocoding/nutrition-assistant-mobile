@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "version": "school-project-allergen-demo-v3-reviewed-recipe-ingredient-index",
+  "version": "school-project-allergen-demo-v6-trai-mollusc-index",
   "status": "synthetic-demo-only",
   "environmentScope": "development-and-test-only",
-  "notice": "Dữ liệu tổng hợp chỉ để minh họa bộ lọc demo, suy ra từ tên nguyên liệu công thức trong catalog và một số rủi ro giả lập cũ. Không lấy từ nhãn, nhà sản xuất, xét nghiệm hay thẩm định y tế; không xác nhận an toàn hoặc nhiễm chéo và không dùng để quyết định ăn uống.",
+  "notice": "Dữ liệu tổng hợp chỉ để minh họa bộ lọc demo, suy ra từ tên món, tên nguyên liệu trong catalog và một số rủi ro giả lập cũ. Không lấy từ nhãn, nhà sản xuất, xét nghiệm hay thẩm định y tế; không xác nhận an toàn hoặc nhiễm chéo và không dùng để quyết định ăn uống.",
   "supportedAllergens": [
     "alcohol",
     "beef",
@@ -407,7 +407,10 @@
       "crossContactRisks": []
     },
     "VPF-000371-62": {
-      "contains": [],
+      "contains": [
+        "nuts",
+        "peanuts"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -505,7 +508,9 @@
       "crossContactRisks": []
     },
     "VPF-000355-78": {
-      "contains": [],
+      "contains": [
+        "pork"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -532,7 +537,9 @@
       "crossContactRisks": []
     },
     "VPF-000350-83": {
-      "contains": [],
+      "contains": [
+        "sesame"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -763,6 +770,7 @@
     },
     "VPF-000311-122": {
       "contains": [
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -770,6 +778,8 @@
     },
     "VPF-000310-123": {
       "contains": [
+        "cilantro",
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -777,6 +787,7 @@
     },
     "VPF-000309-124": {
       "contains": [
+        "chicken",
         "eggs",
         "wheat"
       ],
@@ -799,6 +810,7 @@
     },
     "VPF-000306-127": {
       "contains": [
+        "cilantro",
         "pork",
         "wheat"
       ],
@@ -807,6 +819,7 @@
     },
     "VPF-000305-128": {
       "contains": [
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -924,7 +937,8 @@
     },
     "VPF-000285-148": {
       "contains": [
-        "mushroom"
+        "mushroom",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -976,7 +990,8 @@
         "garlic",
         "nuts",
         "onion",
-        "peanuts"
+        "peanuts",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1084,10 +1099,13 @@
     },
     "VPF-000268-165": {
       "contains": [
+        "celery",
         "garlic",
+        "mushroom",
         "nuts",
         "onion",
-        "peanuts"
+        "peanuts",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1105,7 +1123,14 @@
       "contains": [
         "chili",
         "cilantro",
-        "onion"
+        "crustaceans",
+        "eggs",
+        "mushroom",
+        "onion",
+        "pork",
+        "seafood",
+        "shrimp",
+        "wheat"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1152,9 +1177,18 @@
     },
     "VPF-000261-172": {
       "contains": [
+        "chicken",
         "chili",
         "cilantro",
-        "onion"
+        "crustaceans",
+        "eggs",
+        "nuts",
+        "onion",
+        "peanuts",
+        "pork",
+        "seafood",
+        "sesame",
+        "shrimp"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1170,6 +1204,7 @@
     },
     "VPF-000259-174": {
       "contains": [
+        "fish",
         "garlic",
         "nuts",
         "onion",
@@ -1182,6 +1217,7 @@
       "contains": [
         "chili",
         "cilantro",
+        "fish",
         "onion"
       ],
       "mayContain": [],
@@ -1212,7 +1248,12 @@
       "contains": [
         "chili",
         "cilantro",
-        "onion"
+        "crustaceans",
+        "eggs",
+        "onion",
+        "pork",
+        "seafood",
+        "shrimp"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1252,7 +1293,9 @@
     },
     "VPF-000250-183": {
       "contains": [
-        "onion"
+        "molluscs",
+        "onion",
+        "seafood"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1288,6 +1331,7 @@
     },
     "VPF-000245-188": {
       "contains": [
+        "fish",
         "onion"
       ],
       "mayContain": [],
@@ -1349,7 +1393,8 @@
     },
     "VPF-000237-196": {
       "contains": [
-        "onion"
+        "onion",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1367,7 +1412,8 @@
       "contains": [
         "chili",
         "cilantro",
-        "onion"
+        "onion",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1411,7 +1457,8 @@
         "garlic",
         "nuts",
         "onion",
-        "peanuts"
+        "peanuts",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1420,7 +1467,8 @@
       "contains": [
         "chili",
         "cilantro",
-        "onion"
+        "onion",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1429,7 +1477,8 @@
       "contains": [
         "chili",
         "cilantro",
-        "onion"
+        "onion",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1483,7 +1532,8 @@
       "contains": [
         "chili",
         "cilantro",
-        "onion"
+        "onion",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1493,7 +1543,8 @@
         "garlic",
         "nuts",
         "onion",
-        "peanuts"
+        "peanuts",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1505,6 +1556,7 @@
         "nuts",
         "onion",
         "peanuts",
+        "pork",
         "seafood"
       ],
       "mayContain": [],
@@ -1546,7 +1598,8 @@
         "garlic",
         "nuts",
         "onion",
-        "peanuts"
+        "peanuts",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1746,7 +1799,8 @@
     },
     "VPF-000195-238": {
       "contains": [
-        "chili"
+        "chili",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1754,7 +1808,8 @@
     "VPF-000194-239": {
       "contains": [
         "garlic",
-        "onion"
+        "onion",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1899,12 +1954,16 @@
       "crossContactRisks": []
     },
     "VPF-000177-256": {
-      "contains": [],
+      "contains": [
+        "garlic"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "VPF-000176-257": {
-      "contains": [],
+      "contains": [
+        "garlic"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -1926,12 +1985,16 @@
       "crossContactRisks": []
     },
     "VPF-000172-261": {
-      "contains": [],
+      "contains": [
+        "garlic"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "VPF-000171-262": {
-      "contains": [],
+      "contains": [
+        "chili"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -1942,7 +2005,8 @@
     },
     "VPF-000169-264": {
       "contains": [
-        "chicken"
+        "chicken",
+        "eggs"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -1973,12 +2037,17 @@
       "crossContactRisks": []
     },
     "VPF-000165-268": {
-      "contains": [],
+      "contains": [
+        "chili",
+        "fish"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "VPF-000164-269": {
-      "contains": [],
+      "contains": [
+        "pork"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -2088,7 +2157,9 @@
     "VPF-000148-285": {
       "contains": [
         "chicken",
-        "onion"
+        "crustaceans",
+        "onion",
+        "seafood"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -2155,7 +2226,9 @@
       "crossContactRisks": []
     },
     "VPF-000140-293": {
-      "contains": [],
+      "contains": [
+        "pork"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -2317,7 +2390,10 @@
       "crossContactRisks": []
     },
     "VPF-000118-315": {
-      "contains": [],
+      "contains": [
+        "fish",
+        "seafood"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -2341,17 +2417,26 @@
       "crossContactRisks": []
     },
     "VPF-000115-318": {
-      "contains": [],
+      "contains": [
+        "fish",
+        "seafood"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "VPF-000114-319": {
-      "contains": [],
+      "contains": [
+        "fish",
+        "seafood"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "VPF-000113-320": {
-      "contains": [],
+      "contains": [
+        "fish",
+        "seafood"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -2428,12 +2513,16 @@
       "crossContactRisks": []
     },
     "VPF-000103-330": {
-      "contains": [],
+      "contains": [
+        "fish",
+        "seafood"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "VPF-000102-331": {
       "contains": [
+        "beef",
         "onion"
       ],
       "mayContain": [],
@@ -2456,7 +2545,9 @@
       "crossContactRisks": []
     },
     "VPF-000099-334": {
-      "contains": [],
+      "contains": [
+        "pork"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -2583,7 +2674,9 @@
       "crossContactRisks": []
     },
     "VPF-000078-355": {
-      "contains": [],
+      "contains": [
+        "pork"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -2605,7 +2698,9 @@
       "crossContactRisks": []
     },
     "VPF-000074-359": {
-      "contains": [],
+      "contains": [
+        "pork"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -2707,7 +2802,8 @@
     },
     "VPF-000057-376": {
       "contains": [
-        "eggs"
+        "eggs",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -2745,7 +2841,9 @@
     },
     "VPF-000052-381": {
       "contains": [
+        "molluscs",
         "onion",
+        "seafood",
         "soy",
         "tofu"
       ],
@@ -2754,6 +2852,7 @@
     },
     "VPF-000051-382": {
       "contains": [
+        "fish",
         "soy",
         "tofu"
       ],
@@ -2761,7 +2860,9 @@
       "crossContactRisks": []
     },
     "VPF-000050-383": {
-      "contains": [],
+      "contains": [
+        "chicken"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -2784,46 +2885,68 @@
       "crossContactRisks": []
     },
     "VPF-000047-386": {
-      "contains": [],
+      "contains": [
+        "fish",
+        "seafood"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "VPF-000046-387": {
-      "contains": [],
+      "contains": [
+        "fish",
+        "seafood"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "VPF-000045-388": {
-      "contains": [],
+      "contains": [
+        "fish",
+        "seafood"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "VPF-000044-389": {
-      "contains": [],
+      "contains": [
+        "fish",
+        "seafood"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "VPF-000043-390": {
-      "contains": [],
+      "contains": [
+        "fish",
+        "seafood"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "VPF-000042-391": {
       "contains": [
-        "onion"
+        "fish",
+        "onion",
+        "seafood"
       ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "VPF-000041-392": {
       "contains": [
-        "pork"
+        "fish",
+        "pork",
+        "seafood"
       ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "VPF-000040-393": {
-      "contains": [],
+      "contains": [
+        "fish",
+        "seafood"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -2846,7 +2969,9 @@
     "VPF-000037-396": {
       "contains": [
         "cilantro",
-        "onion"
+        "molluscs",
+        "onion",
+        "seafood"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -2886,7 +3011,9 @@
     },
     "VPF-000032-401": {
       "contains": [
-        "onion"
+        "nuts",
+        "onion",
+        "peanuts"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -2943,6 +3070,7 @@
     },
     "VPF-000024-409": {
       "contains": [
+        "eggplant",
         "onion",
         "pork",
         "soy",
@@ -2975,7 +3103,9 @@
     "VPF-000021-412": {
       "contains": [
         "cilantro",
-        "onion"
+        "fish",
+        "onion",
+        "seafood"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -3007,13 +3137,17 @@
     "VPF-000017-416": {
       "contains": [
         "chicken",
-        "onion"
+        "fish",
+        "onion",
+        "seafood"
       ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "VPF-000016-417": {
-      "contains": [],
+      "contains": [
+        "pork"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -3109,7 +3243,9 @@
       "crossContactRisks": []
     },
     "HAP-211040-429": {
-      "contains": [],
+      "contains": [
+        "sesame"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -3147,6 +3283,7 @@
       "contains": [
         "chili",
         "cilantro",
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -3223,7 +3360,9 @@
       "crossContactRisks": []
     },
     "HAP-223026-445": {
-      "contains": [],
+      "contains": [
+        "pork"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -3376,6 +3515,7 @@
     },
     "HAP-211011-466": {
       "contains": [
+        "beef",
         "nuts",
         "onion",
         "peanuts"
@@ -3458,6 +3598,7 @@
       "contains": [
         "chili",
         "cilantro",
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -3479,6 +3620,7 @@
         "cilantro",
         "eggs",
         "mushroom",
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -3486,7 +3628,8 @@
     },
     "HAP-211007-480": {
       "contains": [
-        "chili"
+        "chili",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -3666,6 +3809,8 @@
     },
     "HAP-223033-502": {
       "contains": [
+        "nuts",
+        "peanuts",
         "sesame"
       ],
       "mayContain": [],
@@ -3717,15 +3862,19 @@
     "HAP-221024-508": {
       "contains": [
         "cilantro",
+        "molluscs",
         "onion",
-        "pork"
+        "pork",
+        "seafood"
       ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "HAP-221010-509": {
       "contains": [
-        "onion"
+        "molluscs",
+        "onion",
+        "seafood"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -3755,7 +3904,8 @@
     },
     "HAP-221037-513": {
       "contains": [
-        "onion"
+        "onion",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -3772,6 +3922,7 @@
         "crustaceans",
         "eggs",
         "onion",
+        "pork",
         "seafood",
         "shrimp"
       ],
@@ -3861,6 +4012,7 @@
         "crustaceans",
         "nuts",
         "peanuts",
+        "pork",
         "seafood",
         "shrimp"
       ],
@@ -3893,7 +4045,9 @@
       "crossContactRisks": []
     },
     "HAP-213042-529": {
-      "contains": [],
+      "contains": [
+        "pork"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -3934,6 +4088,7 @@
     "HAP-213018-535": {
       "contains": [
         "crustaceans",
+        "pork",
         "seafood"
       ],
       "mayContain": [],
@@ -4147,7 +4302,8 @@
     },
     "HAN-121082-562": {
       "contains": [
-        "chili"
+        "chili",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -4375,6 +4531,7 @@
       "contains": [
         "chili",
         "cilantro",
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -4395,6 +4552,7 @@
         "chili",
         "cilantro",
         "eggs",
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -4511,12 +4669,18 @@
       "crossContactRisks": []
     },
     "HAN-123035-620": {
-      "contains": [],
+      "contains": [
+        "molluscs",
+        "seafood"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "HAN-121016-621": {
-      "contains": [],
+      "contains": [
+        "molluscs",
+        "seafood"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -4673,6 +4837,7 @@
     },
     "HAN-121017-640": {
       "contains": [
+        "beef",
         "chicken",
         "eggs",
         "onion"
@@ -4703,6 +4868,7 @@
     "HAN-123001-643": {
       "contains": [
         "beef",
+        "crustaceans",
         "fish",
         "seafood",
         "soy",
@@ -4922,12 +5088,15 @@
       "crossContactRisks": []
     },
     "HAN-112028-668": {
-      "contains": [],
+      "contains": [
+        "chicken"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "HAN-112025-669": {
       "contains": [
+        "chicken",
         "fish",
         "seafood"
       ],
@@ -4935,12 +5104,15 @@
       "crossContactRisks": []
     },
     "HAN-112029-670": {
-      "contains": [],
+      "contains": [
+        "chicken"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "HAN-113109-671": {
       "contains": [
+        "chicken",
         "cilantro"
       ],
       "mayContain": [],
@@ -5223,6 +5395,7 @@
     },
     "HAN-113035-707": {
       "contains": [
+        "beef",
         "cilantro",
         "onion",
         "wheat"
@@ -5236,6 +5409,7 @@
         "cilantro",
         "eggs",
         "onion",
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -5246,6 +5420,7 @@
         "chicken",
         "eggs",
         "onion",
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -5267,6 +5442,7 @@
         "chili",
         "eggs",
         "onion",
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -5309,7 +5485,8 @@
     },
     "HAP-213010-716": {
       "contains": [
-        "onion"
+        "onion",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -5325,7 +5502,9 @@
       "crossContactRisks": []
     },
     "HAP-211047-718": {
-      "contains": [],
+      "contains": [
+        "pork"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -5364,15 +5543,19 @@
     },
     "HAN-113007-724": {
       "contains": [
-        "pork"
+        "molluscs",
+        "pork",
+        "seafood"
       ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "HAN-112051-725": {
       "contains": [
+        "molluscs",
         "onion",
-        "pork"
+        "pork",
+        "seafood"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -5417,14 +5600,16 @@
       "contains": [
         "chili",
         "cilantro",
-        "onion"
+        "onion",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
     },
     "HAN-113087-732": {
       "contains": [
-        "onion"
+        "onion",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -5524,6 +5709,7 @@
       "contains": [
         "chili",
         "eggs",
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -5533,6 +5719,7 @@
       "contains": [
         "beef",
         "crustaceans",
+        "pork",
         "seafood",
         "shrimp"
       ],
@@ -5543,6 +5730,7 @@
       "contains": [
         "beef",
         "crustaceans",
+        "pork",
         "seafood",
         "shrimp"
       ],
@@ -5556,6 +5744,7 @@
     },
     "HAN-112022-746": {
       "contains": [
+        "fish",
         "onion"
       ],
       "mayContain": [],
@@ -5689,7 +5878,8 @@
     },
     "HAP-211115-760": {
       "contains": [
-        "onion"
+        "onion",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -5922,6 +6112,7 @@
       "contains": [
         "chili",
         "crustaceans",
+        "pork",
         "seafood",
         "shrimp"
       ],
@@ -5981,6 +6172,7 @@
         "chicken",
         "eggs",
         "onion",
+        "pork",
         "soy"
       ],
       "mayContain": [],
@@ -6009,7 +6201,8 @@
     },
     "HAN-113016-794": {
       "contains": [
-        "cilantro"
+        "cilantro",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -6018,6 +6211,7 @@
       "contains": [
         "chili",
         "garlic",
+        "pork",
         "seafood"
       ],
       "mayContain": [],
@@ -6047,6 +6241,7 @@
     "HAN-113094-798": {
       "contains": [
         "celery",
+        "crustaceans",
         "fish",
         "onion",
         "seafood"
@@ -6138,6 +6333,7 @@
     "SFF-213044-808": {
       "contains": [
         "fish",
+        "molluscs",
         "pork",
         "seafood"
       ],
@@ -6148,6 +6344,7 @@
       "contains": [
         "chili",
         "fish",
+        "molluscs",
         "seafood"
       ],
       "mayContain": [],
@@ -6157,6 +6354,7 @@
       "contains": [
         "cilantro",
         "fish",
+        "molluscs",
         "onion",
         "seafood"
       ],
@@ -6164,7 +6362,10 @@
       "crossContactRisks": []
     },
     "SFF-213045-811": {
-      "contains": [],
+      "contains": [
+        "molluscs",
+        "seafood"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -6173,7 +6374,9 @@
         "chili",
         "cilantro",
         "eggs",
-        "onion"
+        "molluscs",
+        "onion",
+        "seafood"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -6190,6 +6393,7 @@
     "SFF-213071-814": {
       "contains": [
         "fish",
+        "molluscs",
         "seafood"
       ],
       "mayContain": [],
@@ -6339,6 +6543,7 @@
     },
     "SFF-211094-833": {
       "contains": [
+        "chili",
         "onion",
         "pork",
         "wheat"
@@ -6380,6 +6585,7 @@
         "cilantro",
         "eggs",
         "fish",
+        "pork",
         "seafood",
         "wheat"
       ],
@@ -6388,6 +6594,7 @@
     },
     "SFF-213012-838": {
       "contains": [
+        "chili",
         "fish",
         "seafood",
         "wheat"
@@ -6562,8 +6769,10 @@
     },
     "SFF-211053-855": {
       "contains": [
+        "molluscs",
         "onion",
-        "pork"
+        "pork",
+        "seafood"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -6587,6 +6796,7 @@
       "contains": [
         "chili",
         "cilantro",
+        "fish",
         "mushroom",
         "pork"
       ],
@@ -6757,6 +6967,7 @@
     },
     "SFF-213030-874": {
       "contains": [
+        "chili",
         "fish",
         "onion",
         "pork",
@@ -6944,6 +7155,7 @@
     },
     "SFF-122069-900": {
       "contains": [
+        "beef",
         "sesame",
         "wheat"
       ],
@@ -6955,7 +7167,8 @@
         "beef",
         "chili",
         "eggs",
-        "onion"
+        "onion",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -6976,6 +7189,7 @@
         "chicken",
         "eggs",
         "milk",
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -7008,6 +7222,7 @@
         "chicken",
         "eggs",
         "milk",
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -7049,7 +7264,9 @@
     },
     "SFF-121052-912": {
       "contains": [
-        "eggplant"
+        "eggplant",
+        "soy",
+        "tofu"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -7596,7 +7813,9 @@
       "contains": [
         "beef",
         "chicken",
-        "eggs"
+        "eggs",
+        "pork",
+        "wheat"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -7609,6 +7828,7 @@
         "cilantro",
         "eggs",
         "onion",
+        "pork",
         "wheat"
       ],
       "mayContain": [],
@@ -7618,7 +7838,8 @@
       "contains": [
         "chicken",
         "eggs",
-        "pork"
+        "pork",
+        "wheat"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -7648,7 +7869,8 @@
         "chicken",
         "eggs",
         "mushroom",
-        "onion"
+        "onion",
+        "pork"
       ],
       "mayContain": [],
       "crossContactRisks": []
@@ -7699,7 +7921,9 @@
       "crossContactRisks": []
     },
     "SFF-113062-984": {
-      "contains": [],
+      "contains": [
+        "pork"
+      ],
       "mayContain": [],
       "crossContactRisks": []
     },
@@ -7739,6 +7963,7 @@
     },
     "SFF-113011-988": {
       "contains": [
+        "fish",
         "garlic",
         "nuts",
         "onion",
@@ -7749,6 +7974,7 @@
     },
     "SFF-113010-989": {
       "contains": [
+        "fish",
         "onion"
       ],
       "mayContain": [],
@@ -7994,7 +8220,9 @@
     "SFF-113017-1015": {
       "contains": [
         "cilantro",
+        "crustaceans",
         "fish",
+        "pork",
         "seafood"
       ],
       "mayContain": [],
@@ -8007,6 +8235,7 @@
         "nuts",
         "onion",
         "peanuts",
+        "pork",
         "seafood",
         "shrimp"
       ],
@@ -8017,6 +8246,7 @@
       "contains": [
         "cilantro",
         "fish",
+        "pork",
         "seafood"
       ],
       "mayContain": [],
