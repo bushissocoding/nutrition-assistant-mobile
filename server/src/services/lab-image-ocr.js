@@ -1,5 +1,11 @@
 const { HealthRecordError, isValidImageBytes } = require('../repositories/health-record-repository');
 const { OPENAI_RESPONSES_URL, buildGeminiGenerateUrl } = require('./assistant-provider');
+const {
+  buildGeminiThinkingConfig,
+  fetchAiWithRetry,
+  parseJsonObjectFromText,
+  stripCodeFences,
+} = require('./ai-upstream-fetch');
 
 const MAX_EXTRACTED_CANDIDATES = 50;
 const MAX_RAW_RESPONSE_LENGTH = 32_000;
@@ -52,12 +58,6 @@ function extractRawOpenAiJson(body) {
     throw new HealthRecordError('Máy chủ chưa đọc được nội dung chỉ số từ ảnh. Hãy thử chụp rõ hơn.', 503, 'HEALTH_RECORD_OCR_INVALID_RESPONSE');
   }
   return text;
-}
-
-function stripCodeFences(rawText) {
-  const trimmed = String(rawText || '').trim();
-  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
-  return fenced ? fenced[1].trim() : trimmed;
 }
 
 function isValidIsoDate(year, month, day) {
@@ -122,7 +122,7 @@ function normalizeReferenceRange(rawRange) {
 function normalizeExtractedReport(rawJsonText) {
   let parsed;
   try {
-    parsed = JSON.parse(stripCodeFences(rawJsonText));
+    parsed = parseJsonObjectFromText(rawJsonText);
   } catch {
     throw new HealthRecordError('Máy chủ chưa đọc được định dạng kết quả từ ảnh. Hãy thử lại.', 503, 'HEALTH_RECORD_OCR_INVALID_RESPONSE');
   }
@@ -165,7 +165,10 @@ function normalizeExtractedReport(rawJsonText) {
 function createLabImageOcrService({
   config,
   fetchImpl = globalThis.fetch,
-  timeoutMs = 25_000,
+  timeoutMs = 30_000,
+  maxRetries = 2,
+  retryDelayMs = 800,
+  sleepImpl,
 } = {}) {
   const providerName = config?.provider || 'openai';
   const configured = Boolean(config?.apiKey && config?.model && ['gemini', 'openai'].includes(providerName));
@@ -206,6 +209,7 @@ function createLabImageOcrService({
               responseMimeType: 'application/json',
               temperature: 0.1,
               maxOutputTokens: 4096,
+              ...buildGeminiThinkingConfig(config.model),
             },
           }
         : {
@@ -223,20 +227,30 @@ function createLabImageOcrService({
             }],
           };
 
-      let response;
-      try {
-        response = await fetchImpl(url, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-      } catch {
+      const upstream = await fetchAiWithRetry({
+        fetchImpl,
+        url,
+        headers,
+        payload,
+        timeoutMs,
+        maxRetries,
+        retryDelayMs,
+        sleepImpl,
+        serviceLabel: 'lab_image_ocr',
+      });
+      if (!upstream.ok) {
+        if (upstream.kind === 'rate_limit') {
+          throw new HealthRecordError('Hệ thống AI đang quá tải hoặc tạm chạm giới hạn lượt gọi. Hãy đợi vài giây rồi nhấn Thử nhận diện lại.', 503, 'HEALTH_RECORD_OCR_RATE_LIMITED');
+        }
+        if (upstream.kind === 'auth') {
+          throw new HealthRecordError('Khóa API AI trên máy chủ không hợp lệ hoặc đã hết hạn. Hãy kiểm tra lại server/.env.', 503, 'HEALTH_RECORD_OCR_UNAVAILABLE');
+        }
+        if (upstream.kind === 'timeout') {
+          throw new HealthRecordError('Nhận diện ảnh quá thời gian chờ. Hãy thử lại hoặc chọn ảnh rõ, nhẹ hơn.', 503, 'HEALTH_RECORD_OCR_TIMEOUT');
+        }
         throw new HealthRecordError('Không thể nhận diện ảnh xét nghiệm lúc này. Hãy thử lại sau.', 503, 'HEALTH_RECORD_OCR_UNAVAILABLE');
       }
-      if (!response?.ok) {
-        throw new HealthRecordError('Không thể nhận diện ảnh xét nghiệm lúc này. Hãy thử lại sau.', 503, 'HEALTH_RECORD_OCR_UNAVAILABLE');
-      }
+      const response = upstream.response;
       let body;
       try {
         body = await response.json();

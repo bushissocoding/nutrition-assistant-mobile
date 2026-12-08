@@ -42,7 +42,7 @@ const RulerTick = memo(function RulerTick({ index, min, step, majorEvery, medium
       <View style={styles.tickTrack}>
         <View style={[styles.tick, isMedium && styles.tickMedium, isMajor && styles.tickMajor]} />
       </View>
-      {isMajor ? <Text style={styles.tickLabel}>{formatRulerValue(min + index * step, decimals)}</Text> : null}
+      {isMajor ? <Text numberOfLines={1} style={styles.tickLabel}>{formatRulerValue(min + index * step, decimals)}</Text> : null}
     </View>
   );
 });
@@ -197,12 +197,12 @@ const styles = StyleSheet.create({
   wrapper: { marginTop: 22 },
   container: { height: 74, justifyContent: 'flex-start', position: 'relative' },
   content: { alignItems: 'flex-start' },
-  tickSlot: { alignItems: 'center', height: 74 },
+  tickSlot: { alignItems: 'center', height: 74, overflow: 'visible' },
   tickTrack: { height: 54, justifyContent: 'center', alignItems: 'center' },
   tick: { width: 1.5, height: 21, backgroundColor: '#B9C3D3', borderRadius: 1 },
   tickMedium: { width: 1.5, height: 30, backgroundColor: '#8E9DB7' },
   tickMajor: { width: 2, height: 38, backgroundColor: '#5F6F8D' },
-  tickLabel: { color: '#5F6F8D', fontSize: 10, fontWeight: '700', marginTop: 2 },
+  tickLabel: { color: '#5F6F8D', fontSize: 10, fontWeight: '700', marginTop: 2, width: 44, textAlign: 'center' },
   centerNeedle: {
     position: 'absolute',
     left: '50%',

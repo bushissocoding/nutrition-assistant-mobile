@@ -1,8 +1,18 @@
+const { createHash } = require('node:crypto');
 const { HealthRecordError } = require('../repositories/health-record-repository');
 const { OPENAI_RESPONSES_URL, buildGeminiGenerateUrl } = require('./assistant-provider');
+const {
+  buildGeminiThinkingConfig,
+  fetchAiWithRetry,
+  parseJsonObjectFromText,
+  stripCodeFences,
+} = require('./ai-upstream-fetch');
 
 const MAX_LAB_RESULTS = 50;
 const MAX_RAW_RESPONSE_LENGTH = 32_000;
+const REDUCE_REASON_PATTERN = /(?:giảm|hạn chế|cắt giảm|kiểm soát thấp|tránh dư|hạ thấp)/i;
+const RAISE_REASON_PATTERN = /(?:tăng lên|tăng thêm|quá thấp|thiếu hụt|nới lỏng|nới rộng|nâng mức|bổ sung thêm|cải thiện|bình thường|ổn định|khôi phục|điều chỉnh tăng)/i;
+const INCREASE_REASON_PATTERN = /(?:tăng cường|tăng lượng|bổ sung thêm|nâng mức)/i;
 
 const SUPPORTED_NUTRIENTS = Object.freeze({
   energyKcal: Object.freeze({ label: 'Năng lượng', unit: 'kcal', minBound: 500, maxBound: 5000 }),
@@ -29,17 +39,18 @@ const LAB_NUTRITION_ANALYSIS_INSTRUCTIONS = [
   '   - "fatG" (g/ngày, hợp lệ 10–250)',
   '   - "fiberG" (g/ngày, hợp lệ 5–100)',
   '   - "sodiumMg" (mg/ngày, hợp lệ 200–5000)',
-  '3. Chỉ đưa vào danh sách "changes" những dưỡng chất thực sự cần điều chỉnh dựa trên kết quả xét nghiệm máu (ví dụ: Glucose/HbA1c cao -> điều chỉnh carbohydrateG và fiberG; Lipid/Cholesterol/Triglyceride/LDL cao -> điều chỉnh fatG và fiberG; Creatinine/Ure cao -> cân nhắc proteinG/sodiumMg; Natri/Huyết áp -> sodiumMg; thiếu máu/HGB thấp -> cân nhắc energyKcal/proteinG). Nếu các chỉ số máu đều trong khoảng tham chiếu và không cần thay đổi, trả "changes": [].',
-  '4. Mỗi mục trong "changes" phải có "after" chứa "min" và/hoặc "max" là số nguyên không âm hợp lệ (min <= max), kèm "reason" ngắn gọn, rõ ràng bằng tiếng Việt nêu cụ thể chỉ số xét nghiệm liên quan, và "relatedMarkers" là mảng tên chỉ số xét nghiệm liên quan.',
-  '5. Trả về đúng một đối tượng JSON theo cấu trúc:',
+  '3. PHÂN TÍCH MỚI HOÀN TOÀN TỪ ĐẦU CHO PHIẾU XÉT NGHIỆM NÀY:',
+  '   - Hãy đánh giá độc lập dựa trên kết quả phiếu xét nghiệm máu này kết hợp với thông tin hồ sơ (tuổi, giới tính, chiều cao, cân nặng, mức vận động, bệnh lý) và định mức QĐ 2879 (hospitalDietReference nếu có).',
+  '   - CHỈ đưa vào "changes" những dưỡng chất thực sự cần đặt ràng buộc dựa trên phiếu xét nghiệm máu này (ví dụ: Glucose/HbA1c cao -> carbohydrateG, energyKcal, fiberG; Cholesterol/Triglyceride/LDL cao -> fatG, energyKcal, fiberG; Creatinine/Ure cao -> proteinG, sodiumMg; Natri/Huyết áp cao -> sodiumMg).',
+  '   - Dưỡng chất nào phiếu xét nghiệm này KHÔNG có căn cứ cần giới hạn thì KHÔNG đưa vào "changes".',
+  '   - Nếu tất cả các chỉ số máu đều bình thường và không cần đặt ràng buộc riêng nào, trả "changes": [].',
+  '4. TUÂN THỦ KHOẢNG THAM KHẢO QĐ 2879 (hospitalDietReference.ranges) VÀ TRÁNH ĐỀ XUẤT TRÙNG LẶP:',
+  '   - Nếu hospitalDietReference.ranges có định mức cho một dưỡng chất (ví dụ energyKcal: 3090–3260 kcal), mọi đề xuất "after" cho dưỡng chất đó BẮT BUỘC phải nằm BÊN TRONG khoảng tham khảo đó (ví dụ thu hẹp thành 3090–3100 kcal hoặc 3090–3150 kcal), KHÔNG được đề xuất giá trị vượt ra ngoài khoảng tham khảo.',
+  '   - KHÔNG đề xuất thay đổi nếu mức đề xuất gần như giống hệt hoặc không chênh lệch đáng kể so với chỉ số tham khảo QĐ 2879 (ví dụ chỉ số cố định Natri đã là < 2000 mg thì KHÔNG đề xuất ≤ 2000 mg hay ≤ 1999 mg; chỉ đề xuất khi thực sự cần siết chặt hơn rõ rệt như ≤ 1500 mg).',
+  '5. Mỗi mục trong "changes" phải có "after" chứa "min" và/hoặc "max" là số nguyên không âm hợp lệ (min <= max), kèm "reason" ngắn gọn, rõ ràng bằng tiếng Việt nêu cụ thể chỉ số xét nghiệm liên quan, và "relatedMarkers" là mảng tên chỉ số xét nghiệm liên quan.',
+  '6. Trả về đúng một đối tượng JSON theo cấu trúc:',
   '{"summary": string, "changes": [{"nutrient": "energyKcal"|"proteinG"|"carbohydrateG"|"fatG"|"fiberG"|"sodiumMg", "after": {"min"?: number, "max"?: number}, "reason": string, "relatedMarkers": [string]}]}',
 ].join('\n');
-
-function stripCodeFences(rawText) {
-  const trimmed = String(rawText || '').trim();
-  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
-  return fenced ? fenced[1].trim() : trimmed;
-}
 
 function extractRawGeminiJson(body) {
   const parts = body?.candidates?.[0]?.content?.parts;
@@ -107,6 +118,71 @@ function sameRange(left, right) {
   return left.min === right.min && left.max === right.max;
 }
 
+function extractDietReferenceRanges(dietBaseline) {
+  const source = dietBaseline?.ranges;
+  if (!source || typeof source !== 'object' || Array.isArray(source)) return {};
+  const normalized = {};
+  for (const key of SUPPORTED_NUTRIENT_KEYS) {
+    const range = normalizeExistingRange(source[key]);
+    if (range && (range.min === undefined || range.max === undefined || range.min <= range.max)) {
+      normalized[key] = range;
+    }
+  }
+  return normalized;
+}
+
+function constrainRangeToReference(after, ref) {
+  if (!after || !ref) return after;
+  const hasRefMin = ref.min !== undefined;
+  const hasRefMax = ref.max !== undefined;
+  let min = after.min;
+  let max = after.max;
+
+  if (hasRefMin && hasRefMax) {
+    const clampedMin = min !== undefined ? Math.min(ref.max, Math.max(ref.min, min)) : ref.min;
+    const clampedMax = max !== undefined ? Math.min(ref.max, Math.max(ref.min, max)) : ref.max;
+    if (clampedMin > clampedMax) return null;
+    return { min: clampedMin, max: clampedMax };
+  }
+
+  if (hasRefMax) {
+    const clampedMax = max !== undefined ? Math.min(ref.max, max) : ref.max;
+    if (min !== undefined && min > clampedMax) return null;
+    return { ...(min !== undefined ? { min } : {}), max: clampedMax };
+  }
+
+  if (hasRefMin) {
+    const clampedMin = min !== undefined ? Math.max(ref.min, min) : ref.min;
+    if (max !== undefined && max < clampedMin) return null;
+    return { min: clampedMin, ...(max !== undefined ? { max } : {}) };
+  }
+
+  return after;
+}
+
+function isEquivalentToReference(after, ref) {
+  if (!after || !ref) return false;
+  if (sameRange(after, ref)) return true;
+
+  const hasRefMin = ref.min !== undefined;
+  const hasRefMax = ref.max !== undefined;
+  const hasAfterMin = after.min !== undefined;
+  const hasAfterMax = after.max !== undefined;
+
+  if (hasRefMin && hasRefMax && hasAfterMin && hasAfterMax) {
+    return Math.abs(after.min - ref.min) <= 1 && Math.abs(after.max - ref.max) <= 1;
+  }
+  if (!hasRefMin && hasRefMax && !hasAfterMin && hasAfterMax) {
+    const tolerance = Math.max(1, Math.round(ref.max * 0.01));
+    return Math.abs(ref.max - after.max) <= tolerance;
+  }
+  if (hasRefMin && !hasRefMax && hasAfterMin && !hasAfterMax) {
+    const tolerance = Math.max(1, Math.round(ref.min * 0.01));
+    return Math.abs(ref.min - after.min) <= tolerance;
+  }
+  return false;
+}
+
 function normalizeLabResultsInput(results) {
   if (!Array.isArray(results) || results.length < 1 || results.length > MAX_LAB_RESULTS) {
     throw new HealthRecordError('Cần ít nhất 1 chỉ số xét nghiệm máu hợp lệ để AI phân tích.', 400, 'INVALID_LAB_ANALYSIS_INPUT');
@@ -138,8 +214,47 @@ function extractCurrentHardLimits(profile) {
   return normalized;
 }
 
-function buildAnalysisUserPrompt({ results, profile }) {
-  const currentHardLimits = extractCurrentHardLimits(profile);
+function computeEvidenceFingerprint({ results = [], profile = null } = {}) {
+  const canonicalResults = (Array.isArray(results) ? results : [])
+    .map(item => ({
+      name: String(item?.name || '').trim().toLocaleLowerCase('vi'),
+      value: String(item?.value || '').trim().replace(',', '.'),
+      unit: String(item?.unit || '').trim().toLocaleLowerCase('vi'),
+      referenceRange: String(item?.referenceRange || '').trim().replace(',', '.'),
+    }))
+    .sort((a, b) => (a.name.localeCompare(b.name) || a.value.localeCompare(b.value)));
+
+  const canonicalProfile = {
+    gender: profile?.gender || 'unspecified',
+    age: Number.isFinite(Number(profile?.age)) ? Number(profile.age) : null,
+    heightCm: Number.isFinite(Number(profile?.heightCm ?? profile?.height_cm)) ? Number(profile.heightCm ?? profile.height_cm) : null,
+    weightKg: Number.isFinite(Number(profile?.weightKg ?? profile?.weight_kg)) ? Number(profile.weightKg ?? profile.weight_kg) : null,
+    activityLevel: profile?.activityLevel || profile?.activity_level || 'moderate',
+    conditionType: profile?.conditionType || profile?.condition_type || 'unspecified',
+    hospitalDietCode: profile?.hospitalDietCode || profile?.hospital_diet_code || null,
+  };
+
+  return createHash('sha256')
+    .update(JSON.stringify({ results: canonicalResults, profile: canonicalProfile }))
+    .digest('hex');
+}
+
+function isDirectionallyContradictory(before, after, reason) {
+  if (!before || !after || typeof reason !== 'string') return false;
+  if (before.max !== undefined && after.max !== undefined && after.max > before.max) {
+    if (REDUCE_REASON_PATTERN.test(reason) && !RAISE_REASON_PATTERN.test(reason)) {
+      return true;
+    }
+  }
+  if (before.min !== undefined && after.min !== undefined && after.min < before.min) {
+    if (INCREASE_REASON_PATTERN.test(reason) && !REDUCE_REASON_PATTERN.test(reason)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function buildAnalysisUserPrompt({ results, profile, dietBaseline = null }) {
   const profileContext = profile ? {
     mode: profile.mode || 'healthy',
     gender: profile.gender || 'unspecified',
@@ -149,22 +264,19 @@ function buildAnalysisUserPrompt({ results, profile }) {
     activityLevel: profile.activityLevel || profile.activity_level || 'moderate',
     conditionType: profile.conditionType || profile.condition_type || 'unspecified',
     hospitalDietCode: profile.hospitalDietCode || profile.hospital_diet_code || null,
-    diagnosisNotes: typeof (profile.diagnosisNotes ?? profile.diagnosis_notes) === 'string'
-      ? String(profile.diagnosisNotes ?? profile.diagnosis_notes).slice(0, 300)
-      : '',
-    currentHardLimits,
-  } : { currentHardLimits };
+  } : {};
 
   return JSON.stringify({
     bloodTestResults: results,
     nutritionProfile: profileContext,
+    ...(dietBaseline ? { hospitalDietReference: dietBaseline } : {}),
   });
 }
 
-function normalizeAnalysisResponse(rawJsonText, profile) {
+function normalizeAnalysisResponse(rawJsonText, profile, { evidenceFingerprint = null, dietBaseline = null } = {}) {
   let parsed;
   try {
-    parsed = JSON.parse(stripCodeFences(rawJsonText));
+    parsed = parseJsonObjectFromText(rawJsonText);
   } catch {
     throw new HealthRecordError('AI trả về định dạng phân tích không hợp lệ. Hãy thử lại.', 503, 'LAB_NUTRITION_ANALYSIS_INVALID_RESPONSE');
   }
@@ -173,24 +285,32 @@ function normalizeAnalysisResponse(rawJsonText, profile) {
   }
 
   const currentHardLimits = extractCurrentHardLimits(profile);
+  const referenceRanges = extractDietReferenceRanges(dietBaseline);
   const rawChanges = Array.isArray(parsed.changes) ? parsed.changes : [];
   const seen = new Set();
   const changes = [];
-  const proposedHardLimits = { ...currentHardLimits };
+  const proposedHardLimits = {};
 
   for (const item of rawChanges) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
     const nutrient = typeof item.nutrient === 'string' ? item.nutrient.trim() : '';
     if (!SUPPORTED_NUTRIENTS[nutrient] || seen.has(nutrient)) continue;
     const spec = SUPPORTED_NUTRIENTS[nutrient];
-    const after = normalizeLimitRange(item.after, spec);
+    const parsedAfter = normalizeLimitRange(item.after, spec);
+    if (!parsedAfter) continue;
+    const refRange = referenceRanges[nutrient] || null;
+    const after = constrainRangeToReference(parsedAfter, refRange);
     if (!after) continue;
-    const before = currentHardLimits[nutrient] || null;
-    if (sameRange(before, after)) continue;
-    seen.add(nutrient);
+    if (isEquivalentToReference(after, refRange)) continue;
+    const before = refRange;
     const reason = typeof item.reason === 'string' && item.reason.trim()
       ? item.reason.replace(/\s+/g, ' ').trim().slice(0, 400)
       : 'Đề xuất điều chỉnh tham khảo dựa trên kết quả xét nghiệm máu.';
+    if (refRange && isDirectionallyContradictory(refRange, after, reason)) {
+      continue;
+    }
+    seen.add(nutrient);
+    proposedHardLimits[nutrient] = after;
     const relatedMarkers = Array.isArray(item.relatedMarkers)
       ? item.relatedMarkers
         .filter(marker => typeof marker === 'string' && marker.trim())
@@ -206,20 +326,21 @@ function normalizeAnalysisResponse(rawJsonText, profile) {
       reason,
       relatedMarkers,
     });
-    proposedHardLimits[nutrient] = after;
   }
 
-  const summary = typeof parsed.summary === 'string' && parsed.summary.trim()
-    ? parsed.summary.replace(/\s+/g, ' ').trim().slice(0, 1000)
-    : (changes.length > 0
-      ? 'AI đã phân tích kết quả xét nghiệm máu và đề xuất điều chỉnh một số ràng buộc dinh dưỡng tham khảo bên dưới.'
-      : 'Các chỉ số xét nghiệm máu hiện tại chưa cho thấy nhu cầu điều chỉnh ràng buộc dinh dưỡng.');
+  const summary = changes.length === 0
+    ? 'Kết quả xét nghiệm máu hiện tại không yêu cầu đặt thêm ràng buộc dinh dưỡng riêng ngoài mức mặc định.'
+    : (typeof parsed.summary === 'string' && parsed.summary.trim()
+      ? parsed.summary.replace(/\s+/g, ' ').trim().slice(0, 1000)
+      : 'AI đã phân tích kết quả xét nghiệm máu mới và đề xuất bộ ràng buộc dinh dưỡng tham khảo bên dưới.');
 
   return {
     summary,
     changes,
     currentHardLimits,
     proposedHardLimits,
+    evidenceFingerprint,
+    hasNewEvidence: true,
     applied: false,
     disclaimer: NON_CLINICAL_DISCLAIMER,
     analyzedAt: new Date().toISOString(),
@@ -229,7 +350,10 @@ function normalizeAnalysisResponse(rawJsonText, profile) {
 function createLabNutritionAnalyzer({
   config,
   fetchImpl = globalThis.fetch,
-  timeoutMs = 25_000,
+  timeoutMs = 30_000,
+  maxRetries = 2,
+  retryDelayMs = 800,
+  sleepImpl,
 } = {}) {
   const providerName = config?.provider || 'openai';
   const configured = Boolean(config?.apiKey && config?.model && ['gemini', 'openai'].includes(providerName));
@@ -237,8 +361,29 @@ function createLabNutritionAnalyzer({
   return {
     configured,
     provider: configured ? providerName : null,
-    async analyze({ results, profile = null } = {}) {
+    async analyze({ results, profile = null, lastConfirmedFingerprint = null, dietBaseline = null } = {}) {
       const normalizedResults = normalizeLabResultsInput(results);
+      const currentHardLimits = extractCurrentHardLimits(profile);
+      const evidenceFingerprint = computeEvidenceFingerprint({ results: normalizedResults, profile });
+
+      if (
+        typeof lastConfirmedFingerprint === 'string'
+        && lastConfirmedFingerprint.trim() === evidenceFingerprint
+        && Object.keys(currentHardLimits).length > 0
+      ) {
+        return {
+          summary: 'Kết quả xét nghiệm máu và thông tin hồ sơ hiện tại đã được phân tích và áp dụng trước đó. Chưa có căn cứ mới nên giữ nguyên các ràng buộc dinh dưỡng hiện tại.',
+          changes: [],
+          currentHardLimits,
+          proposedHardLimits: currentHardLimits,
+          evidenceFingerprint,
+          hasNewEvidence: false,
+          applied: false,
+          disclaimer: NON_CLINICAL_DISCLAIMER,
+          analyzedAt: new Date().toISOString(),
+        };
+      }
+
       if (!configured || typeof fetchImpl !== 'function') {
         throw new HealthRecordError(
           'Tính năng AI phân tích xét nghiệm máu chưa được cấu hình API key trên máy chủ (GEMINI_API_KEY/GEMINI_MODEL hoặc OPENAI_API_KEY/OPENAI_MODEL trong server/.env).',
@@ -255,7 +400,7 @@ function createLabNutritionAnalyzer({
         throw new HealthRecordError('Cấu hình mô hình AI phân tích dinh dưỡng không hợp lệ.', 503, 'LAB_NUTRITION_ANALYSIS_UNAVAILABLE');
       }
 
-      const userPrompt = buildAnalysisUserPrompt({ results: normalizedResults, profile });
+      const userPrompt = buildAnalysisUserPrompt({ results: normalizedResults, profile, dietBaseline });
       const headers = isGemini
         ? { 'x-goog-api-key': config.apiKey, 'content-type': 'application/json' }
         : { authorization: `Bearer ${config.apiKey}`, 'content-type': 'application/json' };
@@ -265,33 +410,45 @@ function createLabNutritionAnalyzer({
             contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
             generationConfig: {
               responseMimeType: 'application/json',
-              temperature: 0.2,
+              temperature: 0,
               maxOutputTokens: 2048,
+              ...buildGeminiThinkingConfig(config.model),
             },
           }
         : {
             model: config.model,
             instructions: LAB_NUTRITION_ANALYSIS_INSTRUCTIONS,
             store: false,
+            temperature: 0,
             max_output_tokens: 1800,
             text: { format: { type: 'json_object' } },
             input: [{ role: 'user', content: [{ type: 'input_text', text: userPrompt }] }],
           };
 
-      let response;
-      try {
-        response = await fetchImpl(url, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-      } catch {
-        throw new HealthRecordError('Không thể kết nối dịch vụ AI phân tích xét nghiệm lúc này. Hãy thử lại sau.', 503, 'LAB_NUTRITION_ANALYSIS_UNAVAILABLE');
-      }
-      if (!response?.ok) {
+      const upstream = await fetchAiWithRetry({
+        fetchImpl,
+        url,
+        headers,
+        payload,
+        timeoutMs,
+        maxRetries,
+        retryDelayMs,
+        sleepImpl,
+        serviceLabel: 'lab_nutrition_analyzer',
+      });
+      if (!upstream.ok) {
+        if (upstream.kind === 'rate_limit') {
+          throw new HealthRecordError('Hệ thống AI đang quá tải hoặc tạm chạm giới hạn lượt gọi. Hãy đợi vài giây rồi nhấn Thử phân tích lại.', 503, 'LAB_NUTRITION_ANALYSIS_RATE_LIMITED');
+        }
+        if (upstream.kind === 'auth') {
+          throw new HealthRecordError('Khóa API AI trên máy chủ không hợp lệ hoặc đã hết hạn. Hãy kiểm tra lại server/.env.', 503, 'LAB_NUTRITION_ANALYSIS_UNAVAILABLE');
+        }
+        if (upstream.kind === 'timeout') {
+          throw new HealthRecordError('Phân tích AI quá thời gian chờ. Hãy nhấn Thử phân tích lại.', 503, 'LAB_NUTRITION_ANALYSIS_TIMEOUT');
+        }
         throw new HealthRecordError('Dịch vụ AI phân tích xét nghiệm tạm thời không phản hồi. Hãy thử lại sau.', 503, 'LAB_NUTRITION_ANALYSIS_UNAVAILABLE');
       }
+      const response = upstream.response;
 
       let body;
       try {
@@ -301,7 +458,7 @@ function createLabNutritionAnalyzer({
       }
 
       const rawJsonText = isGemini ? extractRawGeminiJson(body) : extractRawOpenAiJson(body);
-      return normalizeAnalysisResponse(rawJsonText, profile);
+      return normalizeAnalysisResponse(rawJsonText, profile, { evidenceFingerprint, dietBaseline });
     },
   };
 }
@@ -312,7 +469,11 @@ module.exports = {
   SUPPORTED_NUTRIENTS,
   SUPPORTED_NUTRIENT_KEYS,
   buildAnalysisUserPrompt,
+  computeEvidenceFingerprint,
+  constrainRangeToReference,
   createLabNutritionAnalyzer,
+  isDirectionallyContradictory,
+  isEquivalentToReference,
   normalizeAnalysisResponse,
   normalizeLabResultsInput,
 };

@@ -125,32 +125,47 @@ test('keeps record preview separate from creating or sharing a PDF', () => {
 
 test('loads account-owned lab results without source preview button, supports AI nutrition analysis confirmation, and deletes the record', async () => {
   api.getMyHealthRecords.mockResolvedValue({ items: [{ id: 'record-1', title: 'Blood panel', sourceDate: '2026-11-24', source: { available: true }, results: [{ id: 'result-1', name: 'Glucose', value: '7.5', unit: 'mmol/L', referenceRange: '3.9–5.5' }] }] });
-  api.analyzeMyHealthRecordNutrition.mockResolvedValueOnce({
-    analysis: {
-      summary: 'Glucose máu cao, gợi ý kiểm soát tinh bột.',
-      changes: [{
-        nutrient: 'carbohydrateG',
-        label: 'Tinh bột (Glucid)',
-        unit: 'g',
-        before: null,
-        after: { min: 150, max: 210 },
-        reason: 'Glucose 7.5 mmol/L cao hơn khoảng tham chiếu.',
-        relatedMarkers: ['Glucose'],
-      }],
-      currentHardLimits: {},
-      proposedHardLimits: { carbohydrateG: { min: 150, max: 210 } },
-      applied: false,
-      disclaimer: 'Gợi ý tham khảo từ AI.',
-    },
-  });
+  api.analyzeMyHealthRecordNutrition
+    .mockResolvedValueOnce({
+      analysis: {
+        summary: 'Glucose máu cao, gợi ý kiểm soát tinh bột.',
+        changes: [{
+          nutrient: 'carbohydrateG',
+          label: 'Tinh bột (Glucid)',
+          unit: 'g',
+          before: { max: 120 },
+          after: { max: 110 },
+          reason: 'Glucose 7.5 mmol/L cao hơn khoảng tham chiếu.',
+          relatedMarkers: ['Glucose'],
+        }],
+        currentHardLimits: { carbohydrateG: { max: 120 } },
+        proposedHardLimits: { carbohydrateG: { max: 110 } },
+        evidenceFingerprint: 'a'.repeat(64),
+        hasNewEvidence: true,
+        applied: false,
+        disclaimer: 'Gợi ý tham khảo từ AI.',
+      },
+    })
+    .mockResolvedValueOnce({
+      analysis: {
+        summary: 'Chưa có căn cứ mới nên giữ nguyên các ràng buộc dinh dưỡng hiện tại.',
+        changes: [],
+        currentHardLimits: { carbohydrateG: { max: 110 } },
+        proposedHardLimits: { carbohydrateG: { max: 110 } },
+        evidenceFingerprint: 'a'.repeat(64),
+        hasNewEvidence: false,
+        applied: false,
+        disclaimer: 'Gợi ý tham khảo từ AI.',
+      },
+    });
   const onSaveProfile = jest.fn().mockImplementation(async next => next);
-  const screen = render(<MedicalRecordScreen account={{ id: 'patient-1', email: 'patient@example.test' }} profile={{ age: 30, heightCm: 170, weightKg: 70, allergies: [], hardLimits: {} }} onSaveProfile={onSaveProfile} />);
+  const screen = render(<MedicalRecordScreen account={{ id: 'patient-1', email: 'patient@example.test' }} profile={{ age: 30, heightCm: 170, weightKg: 70, allergies: [], hardLimits: { carbohydrateG: { max: 120 } } }} onSaveProfile={onSaveProfile} />);
   fireEvent.press(screen.getByTestId('accordion-toggle-labs'));
   await waitFor(() => expect(screen.getByText('Blood panel')).toBeTruthy());
   expect(screen.getAllByText(/Glucose/).length).toBeGreaterThan(0);
   expect(screen.queryByText('Xem ảnh nguồn')).toBeNull();
 
-  // Trigger AI analysis from Hồ sơ xét nghiệm and confirm changes
+  // Pass 1: AI proposes 120 -> 110 and user confirms
   fireEvent.press(screen.getByRole('button', { name: 'AI phân tích & điều chỉnh dinh dưỡng' }));
   await waitFor(() => expect(screen.getByText('Tinh bột (Glucid)')).toBeTruthy());
   expect(onSaveProfile).not.toHaveBeenCalled();
@@ -158,8 +173,15 @@ test('loads account-owned lab results without source preview button, supports AI
   await waitFor(() => expect(onSaveProfile).toHaveBeenCalledWith(expect.objectContaining({
     mode: 'patient',
     medicalLimitsConfirmed: true,
-    hardLimits: { carbohydrateG: { min: 150, max: 210 } },
+    hardLimits: { carbohydrateG: { max: 110 } },
   })));
+
+  // Pass 2: Re-running AI passes lastConfirmedFingerprint and keeps 110g unchanged
+  fireEvent.press(screen.getByRole('button', { name: 'AI phân tích & điều chỉnh dinh dưỡng' }));
+  await waitFor(() => expect(api.analyzeMyHealthRecordNutrition).toHaveBeenLastCalledWith(expect.objectContaining({
+    lastConfirmedFingerprint: 'a'.repeat(64),
+  })));
+  expect(screen.getByText(/giữ nguyên các ràng buộc dinh dưỡng hiện tại/)).toBeTruthy();
 
   let confirmationButtons;
   const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => { confirmationButtons = buttons; });
@@ -419,14 +441,19 @@ test('supports inline editing of anthropometrics with live BMI, searchable singl
 
   fireEvent.press(await screen.findByRole('radio', { name: 'Đái tháo đường' }));
   expect(screen.getByRole('radio', { name: 'Đái tháo đường' }).props.accessibilityState.selected).toBe(true);
+  expect(screen.getByTestId('disease-radio-dot-diet-1')).toBeTruthy();
+  expect(screen.queryByTestId('disease-radio-dot-diet-2')).toBeNull();
   fireEvent.press(screen.getByRole('radio', { name: 'Tăng huyết áp' }));
   expect(screen.getByRole('radio', { name: 'Đái tháo đường' }).props.accessibilityState.selected).toBe(false);
   expect(screen.getByRole('radio', { name: 'Tăng huyết áp' }).props.accessibilityState.selected).toBe(true);
+  expect(screen.getByTestId('disease-radio-dot-diet-2')).toBeTruthy();
+  expect(screen.queryByTestId('disease-radio-dot-diet-1')).toBeNull();
 
   fireEvent.press(screen.getByTestId('accordion-toggle-allergies'));
-  fireEvent.changeText(screen.getByLabelText('Dị ứng 1'), 'Hải sản');
-  fireEvent.changeText(screen.getByLabelText('Thêm dị ứng mới'), 'Đậu phộng');
-  fireEvent.press(screen.getByRole('button', { name: 'Thêm dị ứng' }));
+  expect(screen.queryByLabelText('Thêm dị ứng mới')).toBeNull();
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Tôm' }));
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Hải sản' }));
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Giáp xác (tôm, cua)' }));
 
   fireEvent.press(screen.getByRole('button', { name: 'Lưu' }));
   await waitFor(() => expect(onSaveProfile).toHaveBeenCalledWith(expect.objectContaining({
@@ -435,9 +462,143 @@ test('supports inline editing of anthropometrics with live BMI, searchable singl
     weightKg: 75,
     conditionType: 'hypertension',
     hospitalDietCode: 'TM01-X',
-    allergies: ['Hải sản', 'Đậu phộng'],
+    allergies: ['Hải sản', 'Giáp xác (tôm, cua)'],
   })));
   expect(screen.queryByLabelText('Chiều cao (cm)')).toBeNull();
   expect(screen.getByText('Tăng huyết áp')).toBeTruthy();
-  expect(screen.getByText('Đậu phộng')).toBeTruthy();
+  expect(screen.getByText('Giáp xác (tôm, cua)')).toBeTruthy();
+});
+
+test('resets confirmed nutrition hardLimits back to default when the user changes disease', async () => {
+  api.searchDatasetHospitalDiets.mockResolvedValue({
+    items: [
+      { id: 'diet-1', code: 'DD01-X', name: 'Đái tháo đường', ageGroup: 'adult', conditionTypes: ['diabetes'] },
+      { id: 'diet-2', code: 'TM01-X', name: 'Tăng huyết áp', ageGroup: 'adult', conditionTypes: ['hypertension'] },
+    ],
+    pagination: { hasMore: false },
+  });
+  const onSaveProfile = jest.fn().mockImplementation(async next => next);
+  const screen = render(
+    <MedicalRecordScreen
+      profile={{
+        username: 'Nguyen An',
+        mode: 'patient',
+        gender: 'male',
+        age: 35,
+        heightCm: 170,
+        weightKg: 70,
+        activityLevel: 'moderate',
+        conditionType: 'diabetes',
+        hospitalDietCode: 'DD01-X',
+        allergies: [],
+        hardLimits: { carbohydrateG: { max: 110 }, fatG: { max: 18 } },
+        medicalLimitsConfirmed: true,
+      }}
+      onSaveProfile={onSaveProfile}
+    />,
+  );
+
+  fireEvent.press(screen.getByRole('button', { name: 'Sửa' }));
+  fireEvent.press(screen.getByTestId('accordion-toggle-conditions'));
+  fireEvent.press(await screen.findByRole('radio', { name: 'Tăng huyết áp' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Lưu' }));
+
+  await waitFor(() => expect(onSaveProfile).toHaveBeenCalledWith(expect.objectContaining({
+    mode: 'healthy',
+    conditionType: 'hypertension',
+    hospitalDietCode: 'TM01-X',
+    hardLimits: {},
+    medicalLimitsConfirmed: false,
+  })));
+  expect(screen.queryByText('Ràng buộc dinh dưỡng đang áp dụng')).toBeNull();
+});
+
+test('sends numeric QĐ 2879 reference ranges to AI analysis and displays Giới hạn mới when before is null', async () => {
+  api.getMyHealthRecords.mockResolvedValueOnce({
+    items: [{
+      id: 'rec-1',
+      title: 'Xét nghiệm máu',
+      sourceDate: '2026-12-08',
+      note: '',
+      canAccess: true,
+      results: [{ id: 'r1', name: 'Glucose', value: '140', unit: 'mg/dL', referenceRange: '70-110' }],
+    }],
+    total: 1,
+  });
+  api.searchDatasetHospitalDiets.mockResolvedValueOnce({
+    items: [{
+      code: 'BT02-X',
+      name: 'Chế độ ăn thông thường (Năng lượng: 2200- 2400 (Kcal))',
+      ageGroup: 'adult',
+      guidelines: {
+        energyKcal: { min: 2200, max: 2400, unit: 'kcal' },
+        macros: {
+          protein: { min: 66, max: 84, unit: 'g/day' },
+          carbohydrate: { min: 350, max: 440, unit: 'g/day' },
+          fat: { min: 40, max: 65, unit: 'g/day' },
+        },
+        sodiumMg: { min: null, max: 2000, unit: 'mg', comparator: '<' },
+        weightBasisNote: null,
+      },
+    }],
+  });
+  api.analyzeMyHealthRecordNutrition = jest.fn().mockResolvedValueOnce({
+    analysis: {
+      summary: 'Đề xuất thu hẹp chất béo.',
+      changes: [{
+        nutrient: 'fatG',
+        label: 'Chất béo (Lipid)',
+        unit: 'g',
+        before: null,
+        after: { max: 65 },
+        reason: 'Hỗ trợ kiểm soát mỡ máu.',
+        relatedMarkers: ['Cholesterol'],
+      }],
+      disclaimer: 'Tham khảo.',
+      evidenceFingerprint: 'a'.repeat(64),
+    },
+  });
+
+  const onSaveProfile = jest.fn().mockImplementation(async next => next);
+  const screen = render(
+    <MedicalRecordScreen
+      account={{ id: 'patient-1' }}
+      profile={{
+        mode: 'patient',
+        gender: 'male',
+        age: 30,
+        heightCm: 170,
+        weightKg: 65,
+        activityLevel: 'moderate',
+        conditionType: 'other',
+        hospitalDietCode: 'BT02-X',
+        allergies: [],
+        hardLimits: { energyKcal: { min: 2720, max: 2800 } },
+        medicalLimitsConfirmed: true,
+      }}
+      onSaveProfile={onSaveProfile}
+    />,
+  );
+
+  fireEvent.press(screen.getByTestId('accordion-toggle-conditions'));
+  await screen.findByText('Năng lượng: 2720–2970 kcal');
+  fireEvent.press(screen.getByTestId('accordion-toggle-labs'));
+  fireEvent.press(await screen.findByRole('button', { name: 'AI phân tích & điều chỉnh dinh dưỡng' }));
+
+  await waitFor(() => expect(api.analyzeMyHealthRecordNutrition).toHaveBeenCalledWith(expect.objectContaining({
+    dietBaseline: expect.objectContaining({
+      ranges: expect.objectContaining({
+        energyKcal: { min: 2720, max: 2970 },
+        sodiumMg: { max: 2000 },
+      }),
+    }),
+  })));
+  expect(await screen.findByText('Giới hạn mới')).toBeTruthy();
+  expect(screen.queryByText('Chưa đặt giới hạn')).toBeNull();
+
+  // Confirming replaces old hardLimits (energyKcal) cleanly with only the new lab's confirmed limits (fatG)
+  fireEvent.press(screen.getByRole('button', { name: 'Xác nhận áp dụng thay đổi' }));
+  await waitFor(() => expect(onSaveProfile).toHaveBeenCalledWith(expect.objectContaining({
+    hardLimits: { fatG: { max: 65 } },
+  })));
 });

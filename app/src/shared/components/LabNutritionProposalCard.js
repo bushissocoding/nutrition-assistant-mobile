@@ -4,8 +4,8 @@ import Text from './ScalableText';
 import AppIcon from './AppIcon';
 import { colors, radius } from '../../theme/tokens';
 
-export function formatConstraintRange(range, unit) {
-  if (!range || typeof range !== 'object') return 'Chưa đặt giới hạn';
+export function formatConstraintRange(range, unit, emptyLabel = 'Giới hạn mới') {
+  if (!range || typeof range !== 'object') return emptyLabel;
   const suffix = unit ? ` ${unit}` : '';
   const hasMin = range.min !== undefined && range.min !== null;
   const hasMax = range.max !== undefined && range.max !== null;
@@ -15,14 +15,15 @@ export function formatConstraintRange(range, unit) {
   }
   if (hasMax) return `≤ ${range.max}${suffix}`;
   if (hasMin) return `≥ ${range.min}${suffix}`;
-  return 'Chưa đặt giới hạn';
+  return emptyLabel;
 }
 
 export function applyConfirmedLabChangesToProfile(profile, selectedChanges) {
   const base = profile && typeof profile === 'object' ? profile : {};
-  const nextHardLimits = { ...(base.hardLimits && typeof base.hardLimits === 'object' ? base.hardLimits : {}) };
+  const nextHardLimits = {};
   for (const change of Array.isArray(selectedChanges) ? selectedChanges : []) {
-    if (!change?.nutrient || !change?.after || typeof change.after !== 'object') continue;
+    if (!change?.nutrient) continue;
+    if (!change.after || typeof change.after !== 'object') continue;
     const range = {};
     if (change.after.min !== undefined && change.after.min !== null) range.min = Number(change.after.min);
     if (change.after.max !== undefined && change.after.max !== null) range.max = Number(change.after.max);
@@ -33,9 +34,9 @@ export function applyConfirmedLabChangesToProfile(profile, selectedChanges) {
   const hasHardLimits = Object.keys(nextHardLimits).length > 0;
   return {
     ...base,
-    mode: hasHardLimits ? 'patient' : (base.mode || 'healthy'),
+    mode: hasHardLimits ? 'patient' : 'healthy',
     hardLimits: nextHardLimits,
-    medicalLimitsConfirmed: hasHardLimits ? true : Boolean(base.medicalLimitsConfirmed),
+    medicalLimitsConfirmed: hasHardLimits,
   };
 }
 
@@ -125,9 +126,9 @@ export default function LabNutritionProposalCard({
                       <Text style={styles.changeLabel}>{item.label}</Text>
                     </View>
                     <View style={styles.diffRow}>
-                      <Text style={styles.beforeText}>{formatConstraintRange(item.before, item.unit)}</Text>
+                      <Text style={styles.beforeText}>{formatConstraintRange(item.before, item.unit, 'Giới hạn mới')}</Text>
                       <Text style={styles.arrowText}>→</Text>
-                      <Text style={styles.afterText}>{formatConstraintRange(item.after, item.unit)}</Text>
+                      <Text style={styles.afterText}>{formatConstraintRange(item.after, item.unit, 'Bỏ giới hạn (về mặc định)')}</Text>
                     </View>
                     {!!item.reason && <Text style={styles.reasonText}>{item.reason}</Text>}
                     {Array.isArray(item.relatedMarkers) && item.relatedMarkers.length > 0 && (

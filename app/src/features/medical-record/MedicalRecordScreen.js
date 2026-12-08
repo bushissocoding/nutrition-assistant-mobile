@@ -7,6 +7,7 @@ import TextInput from '../../shared/components/ScalableTextInput';
 import LabNutritionProposalCard, { applyConfirmedLabChangesToProfile, formatConstraintRange } from '../../shared/components/LabNutritionProposalCard';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import * as SecureStore from '../../services/secure-storage';
 import { calculateAdultBmi, normalizeProfile, NUTRIENTS } from '../profile/profile-model.cjs';
 import { colors, radius } from '../../theme/tokens';
 import { createAndShareMedicalRecord } from './medical-record-export';
@@ -18,6 +19,10 @@ import {
   formatNutrientRange,
   isAdultNormalHospitalDietCode,
 } from '../../../../shared/domain/hospital-diet-scaling.cjs';
+import { AVOIDED_INGREDIENTS } from '../../../../shared/domain/personalization.cjs';
+
+const ALLERGY_OPTIONS = AVOIDED_INGREDIENTS.map(item => item.label);
+const ALLERGY_OPTION_LOOKUP = new Map(ALLERGY_OPTIONS.map(label => [label.toLocaleLowerCase('vi'), label]));
 
 function numberText(value, unit) { return value === '' || value == null ? 'Chưa nhập' : `${value} ${unit}`.trim(); }
 const HEALTH_RECORD_PAGE_SIZE = 100;
@@ -41,13 +46,21 @@ function displayText(value, fallback) {
 }
 
 function buildEditDraft(normalizedProfile) {
+  const seen = new Set();
+  const allergies = [];
+  for (const item of normalizedProfile.allergies || []) {
+    const canonical = ALLERGY_OPTION_LOOKUP.get(String(item ?? '').trim().toLocaleLowerCase('vi'));
+    if (!canonical || seen.has(canonical)) continue;
+    seen.add(canonical);
+    allergies.push(canonical);
+  }
   return {
     heightCm: normalizedProfile.heightCm === '' || normalizedProfile.heightCm == null ? '' : String(normalizedProfile.heightCm),
     weightKg: normalizedProfile.weightKg === '' || normalizedProfile.weightKg == null ? '' : String(normalizedProfile.weightKg),
     age: normalizedProfile.age === '' || normalizedProfile.age == null ? '' : String(normalizedProfile.age),
     conditionType: normalizedProfile.conditionType || 'unspecified',
     hospitalDietCode: normalizedProfile.hospitalDietCode || null,
-    allergies: (normalizedProfile.allergies || []).map((value, index) => ({ id: `allergy-${index + 1}`, value })),
+    allergies: allergies.slice(0, 24),
   };
 }
 
@@ -136,6 +149,24 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
   const [applyingChanges, setApplyingChanges] = useState(false);
   const [changesApplied, setChangesApplied] = useState(false);
   const [applyError, setApplyError] = useState('');
+  const [confirmedAnalysisFingerprint, setConfirmedAnalysisFingerprint] = useState(null);
+
+  const fingerprintStorageKey = account?.id
+    ? `lab_analysis_fp_${String(account.id).replace(/[^A-Za-z0-9._-]/g, '_')}`
+    : null;
+
+  useEffect(() => {
+    if (!fingerprintStorageKey || typeof SecureStore?.getItemAsync !== 'function') {
+      setConfirmedAnalysisFingerprint(null);
+      return undefined;
+    }
+    let active = true;
+    Promise.resolve()
+      .then(() => SecureStore.getItemAsync(fingerprintStorageKey))
+      .then(value => { if (active && typeof value === 'string' && value) setConfirmedAnalysisFingerprint(value); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [fingerprintStorageKey]);
 
   useEffect(() => {
     setSavedProfile(profile || {});
@@ -157,7 +188,7 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
       age: draft.age,
       conditionType: draft.conditionType,
       hospitalDietCode: draft.hospitalDietCode,
-      allergies: draft.allergies.map(item => item.value.trim()).filter(Boolean),
+      allergies: draft.allergies,
     })
     : normalized;
 
@@ -238,12 +269,6 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
   const normalizedDiseaseQuery = useMemo(() => normalizeSearchText(diseaseQuery), [diseaseQuery]);
   const diseaseOptions = useMemo(() => {
     const rows = [];
-    const showUnspecified = !normalizedDiseaseQuery
-      || normalizeSearchText('Không khai báo bệnh lý').includes(normalizedDiseaseQuery)
-      || normalizeSearchText('Chưa có bệnh lý').includes(normalizedDiseaseQuery);
-    if (showUnspecified) {
-      rows.push({ key: '__unspecified__', isUnspecified: true, label: 'Không khai báo bệnh lý' });
-    }
     for (const entry of indexedHospitalDiets) {
       if (!normalizedDiseaseQuery || entry.searchName.includes(normalizedDiseaseQuery) || entry.searchCode.includes(normalizedDiseaseQuery)) {
         rows.push(entry);
@@ -290,9 +315,14 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
   const bmi = calculateAdultBmi(liveProfileForCalculation);
   const dynamicReferenceRows = (dietReference?.dynamicNutrients || []).map(item => `${item.label}: ${formatNutrientRange(item)}`);
   const fixedReferenceRows = (dietReference?.fixedNutrients || []).map(item => `${item.label}: ${formatNutrientRange(item)}`);
-  const appliedHardLimitRows = NUTRIENTS
-    .filter(nutrient => normalized.hardLimits?.[nutrient.key])
-    .map(nutrient => `${nutrient.label}: ${formatConstraintRange(normalized.hardLimits[nutrient.key], nutrient.unit)}`);
+  const isDraftDiseaseChanged = editing
+    && (draft.conditionType !== normalized.conditionType
+      || (draft.hospitalDietCode || null) !== (normalized.hospitalDietCode || null));
+  const appliedHardLimitRows = isDraftDiseaseChanged
+    ? []
+    : NUTRIENTS
+        .filter(nutrient => normalized.hardLimits?.[nutrient.key])
+        .map(nutrient => `${nutrient.label}: ${formatConstraintRange(normalized.hardLimits[nutrient.key], nutrient.unit)}`);
   const showAppliedHardLimits = appliedHardLimitRows.length > 0 && (!dietReference || records.length > 0);
 
   useEffect(() => {
@@ -355,33 +385,16 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
     });
   }
 
-  function addAllergyEntry() {
-    const value = newAllergyText.trim();
-    if (!value) return;
+  function toggleDraftAllergy(option) {
+    const key = option.toLocaleLowerCase('vi');
     setDraft(current => {
-      if (current.allergies.length >= 20) return current;
-      const lower = value.toLocaleLowerCase('vi');
-      if (current.allergies.some(item => item.value.trim().toLocaleLowerCase('vi') === lower)) return current;
-      return {
-        ...current,
-        allergies: [...current.allergies, { id: `allergy-${Date.now()}-${current.allergies.length}`, value }],
-      };
+      const exists = current.allergies.some(item => item.toLocaleLowerCase('vi') === key);
+      if (exists) {
+        return { ...current, allergies: current.allergies.filter(item => item.toLocaleLowerCase('vi') !== key) };
+      }
+      if (current.allergies.length >= 24) return current;
+      return { ...current, allergies: [...current.allergies, option] };
     });
-    setNewAllergyText('');
-  }
-
-  function updateAllergyEntry(id, value) {
-    setDraft(current => ({
-      ...current,
-      allergies: current.allergies.map(item => (item.id === id ? { ...item, value } : item)),
-    }));
-  }
-
-  function removeAllergyEntry(id) {
-    setDraft(current => ({
-      ...current,
-      allergies: current.allergies.filter(item => item.id !== id),
-    }));
   }
 
   async function saveInlineEdits() {
@@ -403,29 +416,23 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
       return;
     }
 
-    const pendingAllergies = [
-      ...draft.allergies.map(item => item.value.trim()),
-      ...(newAllergyText.trim() ? [newAllergyText.trim()] : []),
-    ].filter(Boolean);
     const dedupedAllergies = [];
     const seenAllergies = new Set();
-    for (const item of pendingAllergies) {
-      if (item.length > 80) {
-        setEditError('Mỗi mục dị ứng tối đa 80 ký tự.');
-        return;
-      }
-      const key = item.toLocaleLowerCase('vi');
-      if (seenAllergies.has(key)) continue;
-      seenAllergies.add(key);
-      dedupedAllergies.push(item);
+    for (const item of draft.allergies) {
+      const canonical = ALLERGY_OPTION_LOOKUP.get(String(item ?? '').trim().toLocaleLowerCase('vi'));
+      if (!canonical || seenAllergies.has(canonical)) continue;
+      seenAllergies.add(canonical);
+      dedupedAllergies.push(canonical);
     }
-    if (dedupedAllergies.length > 20) {
-      setEditError('Nhập tối đa 20 mục dị ứng.');
+    if (dedupedAllergies.length > 24) {
+      setEditError('Nhập tối đa 24 mục dị ứng.');
       return;
     }
 
     const resolvedHospitalDietCode = draft.hospitalDietCode
       || (needsConditionDietLookup && fallbackDietRecord?.code ? fallbackDietRecord.code : null);
+    const diseaseChanged = draft.conditionType !== normalized.conditionType
+      || resolvedHospitalDietCode !== (normalized.hospitalDietCode || null);
 
     const updatedBase = normalizeProfile({
       ...savedProfile,
@@ -435,6 +442,7 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
       conditionType: draft.conditionType,
       hospitalDietCode: resolvedHospitalDietCode,
       allergies: dedupedAllergies,
+      ...(diseaseChanged ? { mode: 'healthy', hardLimits: {}, medicalLimitsConfirmed: false } : {}),
     });
     const nextProfile = isAdultNormalHospitalDietCode(updatedBase.hospitalDietCode)
       ? { ...updatedBase, hospitalDietCode: classifyNormalHospitalDietCode(updatedBase).code }
@@ -450,6 +458,14 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
       setDiseaseQuery('');
       setNewAllergyText('');
       setEditing(false);
+      if (diseaseChanged) {
+        setConfirmedAnalysisFingerprint(null);
+        setAnalysis(null);
+        setChangesApplied(false);
+        if (fingerprintStorageKey && typeof SecureStore?.deleteItemAsync === 'function') {
+          SecureStore.deleteItemAsync(fingerprintStorageKey).catch(() => undefined);
+        }
+      }
     } catch (error) {
       setEditError(error?.message || 'Không thể lưu thay đổi hồ sơ y tế lúc này. Hãy thử lại.');
     } finally {
@@ -466,9 +482,41 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
     setChangesApplied(false);
     setApplyError('');
     try {
+      const referenceKeyMap = {
+        energyKcal: 'energyKcal',
+        protein: 'proteinG',
+        carbohydrate: 'carbohydrateG',
+        fat: 'fatG',
+        fiberG: 'fiberG',
+        sodiumMg: 'sodiumMg',
+      };
+      const referenceRanges = {};
+      for (const item of [...(dietReference?.dynamicNutrients || []), ...(dietReference?.fixedNutrients || [])]) {
+        const nutrientKey = referenceKeyMap[item?.key];
+        if (!nutrientKey) continue;
+        const range = {};
+        if (item.min !== null && item.min !== undefined && Number.isFinite(Number(item.min))) {
+          range.min = Math.round(Number(item.min));
+        }
+        if (item.max !== null && item.max !== undefined && Number.isFinite(Number(item.max))) {
+          range.max = Math.round(Number(item.max));
+        }
+        if (Object.keys(range).length > 0) referenceRanges[nutrientKey] = range;
+      }
+      const dietBaseline = (dynamicReferenceRows.length > 0 || fixedReferenceRows.length > 0)
+        ? {
+            conditionLabel,
+            hospitalDietCode: normalized.hospitalDietCode || null,
+            dynamicNutrients: dynamicReferenceRows,
+            fixedNutrients: fixedReferenceRows,
+            ranges: referenceRanges,
+          }
+        : undefined;
       const response = await api.analyzeMyHealthRecordNutrition({
         recordId: record.canAccess ? record.id : undefined,
         results: record.results.map(({ name, value, unit, referenceRange }) => ({ name, value, unit, referenceRange })),
+        ...(confirmedAnalysisFingerprint ? { lastConfirmedFingerprint: confirmedAnalysisFingerprint } : {}),
+        ...(dietBaseline ? { dietBaseline } : {}),
       });
       if (!response?.analysis) throw new Error('Máy chủ chưa trả về kết quả phân tích dinh dưỡng.');
       setAnalysis(response.analysis);
@@ -488,6 +536,12 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
       const persisted = onSaveProfile ? await onSaveProfile(nextProfile) : nextProfile;
       setSavedProfile(persisted || nextProfile);
       setChangesApplied(true);
+      if (typeof analysis?.evidenceFingerprint === 'string' && analysis.evidenceFingerprint) {
+        setConfirmedAnalysisFingerprint(analysis.evidenceFingerprint);
+        if (fingerprintStorageKey && typeof SecureStore?.setItemAsync === 'function') {
+          SecureStore.setItemAsync(fingerprintStorageKey, analysis.evidenceFingerprint).catch(() => undefined);
+        }
+      }
     } catch (error) {
       setApplyError(error?.message || 'Không lưu được thay đổi ràng buộc dinh dưỡng. Hãy thử lại.');
     } finally {
@@ -528,6 +582,10 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
           await api.deleteMyHealthRecord(record.id);
           setRecords(current => current.filter(item => item.id !== record.id));
           if (analysisRecordId === record.id) { setAnalysis(null); setAnalysisError(''); setAnalysisRecordId(null); }
+          setConfirmedAnalysisFingerprint(null);
+          if (fingerprintStorageKey && typeof SecureStore?.deleteItemAsync === 'function') {
+            SecureStore.deleteItemAsync(fingerprintStorageKey).catch(() => undefined);
+          }
         }
         catch (error) { setRecordsError(error?.message || 'Không xóa được hồ sơ.'); }
         finally { setRecordActionBusy(null); }
@@ -650,7 +708,7 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
               accessibilityLabel="Tìm kiếm bệnh lý"
               value={diseaseQuery}
               onChangeText={setDiseaseQuery}
-              placeholder="Tìm theo tên bệnh hoặc mã bệnh..."
+              placeholder="Tìm theo tên bệnh..."
               placeholderTextColor="#8393AE"
               returnKeyType="search"
               autoCorrect={false}
@@ -705,8 +763,8 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
                   onPress={onSelect}
                 >
                   <Text style={[styles.diseaseOptionText, selected && styles.diseaseOptionTextSelected]}>{item.label}</Text>
-                  <View style={[styles.diseaseCheckCircle, selected && styles.diseaseCheckCircleSelected]}>
-                    {selected && <AppIcon name="check" size={13} color="white" />}
+                  <View style={[styles.diseaseRadioOuter, selected && styles.diseaseRadioOuterSelected]}>
+                    {selected ? <View testID={`disease-radio-dot-${item.key}`} style={styles.diseaseRadioInner} /> : null}
                   </View>
                 </TouchableOpacity>
               );
@@ -751,45 +809,25 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
       onToggle={() => toggleSection('allergies')}
     >
       {editing ? (
-        <View style={styles.editBlock}>
-          {draft.allergies.map((item, index) => (
-            <View key={item.id} style={styles.inlineRowFooter}>
-              <TextInput
-                accessibilityLabel={`Dị ứng ${index + 1}`}
-                value={item.value}
-                onChangeText={value => updateAllergyEntry(item.id, value)}
-                placeholder="Tên thực phẩm dị ứng"
-                maxLength={80}
-                style={[styles.inlineInput, styles.flexInput]}
-              />
-              <TouchableOpacity
-                accessibilityRole="button"
-                accessibilityLabel={`Xóa dị ứng ${index + 1}`}
-                style={styles.deletePill}
-                onPress={() => removeAllergyEntry(item.id)}
-              >
-                <Text style={styles.deletePillText}>Xóa</Text>
-              </TouchableOpacity>
-            </View>
-          ))}
-          <View style={styles.inlineRowFooter}>
-            <TextInput
-              accessibilityLabel="Thêm dị ứng mới"
-              value={newAllergyText}
-              onChangeText={setNewAllergyText}
-              placeholder="Nhập thực phẩm dị ứng mới..."
-              maxLength={80}
-              style={[styles.inlineInput, styles.flexInput]}
-            />
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Thêm dị ứng"
-              style={styles.addPill}
-              onPress={addAllergyEntry}
-            >
-              <Text style={styles.addPillText}>+ Thêm</Text>
-            </TouchableOpacity>
+        <View style={styles.allergyPickerBox}>
+          <View style={styles.allergyRow}>
+            {ALLERGY_OPTIONS.map(option => {
+              const selected = draft.allergies.some(item => item.toLocaleLowerCase('vi') === option.toLocaleLowerCase('vi'));
+              return (
+                <TouchableOpacity
+                  key={option}
+                  accessibilityRole="checkbox"
+                  accessibilityLabel={option}
+                  accessibilityState={{ checked: selected }}
+                  style={[styles.allergyOptionChip, selected && styles.allergyOptionChipSelected]}
+                  onPress={() => toggleDraftAllergy(option)}
+                >
+                  <Text style={[styles.allergyOptionText, selected && styles.allergyOptionTextSelected]}>{option}</Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
+          <Text style={styles.allergyPickerCount}>{draft.allergies.length}/24</Text>
         </View>
       ) : (
         <View style={styles.allergyRow}>
@@ -1069,18 +1107,23 @@ const styles = StyleSheet.create({
   },
   diseaseOptionText: { flex: 1, color: colors.text, fontSize: 14, fontWeight: '600' },
   diseaseOptionTextSelected: { color: colors.primaryDark, fontWeight: '800' },
-  diseaseCheckCircle: {
+  diseaseRadioOuter: {
     width: 22,
     height: 22,
     borderRadius: 11,
-    borderWidth: 1.5,
-    borderColor: '#B8C7E0',
-    backgroundColor: 'white',
+    borderWidth: 2,
+    borderColor: colors.checkboxBorder || '#B8C7E0',
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  diseaseCheckCircleSelected: {
+  diseaseRadioOuterSelected: {
     borderColor: colors.primary,
+  },
+  diseaseRadioInner: {
+    width: 11,
+    height: 11,
+    borderRadius: 6,
     backgroundColor: colors.primary,
   },
   inlineInput: { minHeight: 42, borderWidth: 1, borderColor: colors.border, borderRadius: 9, paddingHorizontal: 10, backgroundColor: 'white', color: colors.text, fontSize: 14 },
@@ -1098,6 +1141,12 @@ const styles = StyleSheet.create({
   fixedLine: { color: colors.text, fontSize: 13, backgroundColor: '#F3F6FA', padding: 9, borderRadius: 9, marginTop: 4 },
   allergyRow: { flexDirection: 'row', gap: 7, flexWrap: 'wrap' },
   allergyChip: { color: colors.primaryDark, backgroundColor: '#EEF3FF', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 15, fontSize: 13, fontWeight: '700' },
+  allergyPickerBox: { borderWidth: 1.5, borderColor: '#C5D8FA', borderRadius: 14, backgroundColor: 'white', padding: 10, paddingBottom: 26, position: 'relative' },
+  allergyOptionChip: { minHeight: 36, borderRadius: 11, backgroundColor: '#F4F7FC', borderWidth: 1.5, borderColor: '#D6E2F5', paddingHorizontal: 11, alignItems: 'center', justifyContent: 'center' },
+  allergyOptionChipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  allergyOptionText: { color: '#364B6B', fontSize: 13, fontWeight: '700' },
+  allergyOptionTextSelected: { color: 'white', fontWeight: '800' },
+  allergyPickerCount: { position: 'absolute', right: 12, bottom: 7, color: colors.muted, fontSize: 11, fontWeight: '800' },
   emptyTest: { alignItems: 'center', gap: 6, padding: 14, borderRadius: 12, backgroundColor: '#F7F9FD' },
   outlineButton: { alignSelf: 'stretch', minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12, borderRadius: 16, borderColor: colors.primary, borderWidth: 1, marginTop: 10 },
   outlineText: { color: colors.primary, fontSize: 14, fontWeight: '800' },

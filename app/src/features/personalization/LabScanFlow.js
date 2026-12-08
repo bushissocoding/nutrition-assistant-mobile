@@ -341,8 +341,8 @@ export default function LabScanFlow({
                   style={[styles.confirmRow, item.confirmed && styles.confirmRowChecked]}
                   onPress={() => updateCandidate(item.id, 'confirmed', !item.confirmed)}
                 >
-                  <View style={[styles.confirmBox, item.confirmed && styles.confirmedBox]}>
-                    {item.confirmed && <AppIcon name="check" size={14} color="white" />}
+                  <View style={[styles.confirmRadioOuter, item.confirmed && styles.confirmRadioOuterChecked]}>
+                    {item.confirmed ? <View testID={`candidate-confirm-dot-${item.id}`} style={styles.confirmRadioInner} /> : null}
                   </View>
                   <Text style={[styles.confirmRowText, item.confirmed && styles.confirmRowTextChecked]}>
                     {item.confirmed ? 'Đã đồng ý' : 'Đồng ý kết quả'}
@@ -546,8 +546,23 @@ const styles = StyleSheet.create({
   },
   confirmRowText: { color: '#166534', fontSize: 13, fontWeight: '700' },
   confirmRowTextChecked: { color: '#14532D', fontWeight: '800' },
-  confirmBox: { width: 20, height: 20, borderRadius: 5, borderWidth: 1.5, borderColor: '#16A34A', alignItems: 'center', justifyContent: 'center', backgroundColor: 'white' },
-  confirmedBox: { backgroundColor: '#16A34A', borderColor: '#16A34A' },
+  confirmRadioOuter: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: '#16A34A',
+    backgroundColor: 'white',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  confirmRadioOuterChecked: { borderColor: '#16A34A' },
+  confirmRadioInner: {
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: '#16A34A',
+  },
   deleteBtn: { minHeight: 42, paddingHorizontal: 14, borderRadius: 10, backgroundColor: '#FFF0F0', alignItems: 'center', justifyContent: 'center' },
   deleteBtnText: { color: colors.danger, fontSize: 13, fontWeight: '800' },
   addRowButton: {

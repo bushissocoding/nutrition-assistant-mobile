@@ -84,7 +84,7 @@ test('loads paginated hospital diets, hides disease codes in list rows, and filt
     expect(api.searchDatasetHospitalDiets).toHaveBeenNthCalledWith(2, { limit: 100, offset: 2 }, { signal: expect.anything() });
   });
 
-  const searchInput = screen.getByLabelText('Tìm kiếm bệnh hoặc mã bệnh');
+  const searchInput = screen.getByLabelText('Tìm kiếm bệnh');
 
   // Search by Vietnamese name without diacritics (including Đ/đ -> d)
   fireEvent.changeText(searchInput, 'dai thao duong');
@@ -127,7 +127,7 @@ test('moves through the 6-step assessment wizard without health status step and 
   expect(screen.queryByText('Tình trạng sức khỏe')).toBeNull();
   expect(screen.getByText('Bạn có dị ứng gì không?')).toBeTruthy();
 
-  fireEvent.changeText(screen.getByLabelText('Dị ứng hoặc thực phẩm cần tránh'), 'tôm');
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Tôm' }));
   fireEvent.press(screen.getByRole('button', { name: /Lưu hồ sơ/ }));
 
   expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({
@@ -138,7 +138,7 @@ test('moves through the 6-step assessment wizard without health status step and 
     weightKg: '65',
     conditionType: 'acute-kidney-disease',
     hospitalDietCode: 'TN05-X',
-    allergies: ['tôm'],
+    allergies: ['Tôm'],
   }));
 });
 
@@ -151,7 +151,21 @@ test('reuses all available recipe ingredient choices in the allergy selector', a
   for (const item of AVOIDED_INGREDIENTS) {
     expect(screen.getByRole('checkbox', { name: item.label })).toBeTruthy();
   }
-  expect(screen.getByText(/không xác nhận dị ứng y tế/)).toBeTruthy();
+  // Regression: labels containing commas (e.g. "Giáp xác (tôm, cua)") must stay intact, highlight as checked, and toggle off cleanly
+  const crustacean = screen.getByRole('checkbox', { name: 'Giáp xác (tôm, cua)' });
+  const mollusk = screen.getByRole('checkbox', { name: 'Nhuyễn thể (mực, sò, ốc)' });
+  fireEvent.press(crustacean);
+  fireEvent.press(mollusk);
+  expect(screen.getByRole('checkbox', { name: 'Giáp xác (tôm, cua)' }).props.accessibilityState.checked).toBe(true);
+  expect(screen.getByRole('checkbox', { name: 'Nhuyễn thể (mực, sò, ốc)' }).props.accessibilityState.checked).toBe(true);
+  expect(screen.getByText('2/24')).toBeTruthy();
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Giáp xác (tôm, cua)' }));
+  expect(screen.getByRole('checkbox', { name: 'Giáp xác (tôm, cua)' }).props.accessibilityState.checked).toBe(false);
+  expect(screen.getByText('1/24')).toBeTruthy();
+
+  expect(screen.queryByText(/không xác nhận dị ứng y tế/)).toBeNull();
+  expect(screen.queryByText('Tôi không khai báo dị ứng')).toBeNull();
+  expect(screen.queryByText(/Thu hồi quyền xử lý dữ liệu/)).toBeNull();
 });
 
 test('maps hospital diets without explicit conditionTypes to other while preserving hospitalDietCode', async () => {
@@ -177,8 +191,8 @@ test('keeps onboarding usable when hospital diet list fails to load', async () =
 
   openDiseaseStep(screen);
   expect(await screen.findByText(/Không tải được danh sách bệnh lúc này/)).toBeTruthy();
-  fireEvent.press(screen.getByRole('radio', { name: 'Không khai báo bệnh lý' }));
-  fireEvent.press(screen.getByText(/Tiếp tục/));
+  expect(screen.queryByRole('radio', { name: 'Không khai báo bệnh lý' })).toBeNull();
+  fireEvent.press(screen.getByText('Bỏ qua'));
   fireEvent.press(screen.getByRole('button', { name: /Lưu hồ sơ/ }));
 
   expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({
@@ -195,9 +209,13 @@ test('keeps measurement screen text inside Text components for native rendering'
   expectNativeStringsInsideText(screen.toJSON());
 });
 
-test('keeps the wizard on the measurement step when a required value is invalid', () => {
+test('pre-fills default 60kg, 160cm, 20yo and keeps the wizard on the measurement step when a required value is cleared to invalid', () => {
   const screen = render(<ProfileSetupScreen onComplete={jest.fn()} />);
+  expect(screen.queryByRole('radio', { name: 'Không muốn trả lời' })).toBeNull();
   fireEvent.press(screen.getByText(/Tiếp tục/));
+  expect(screen.getByLabelText('Cân nặng tính bằng kilogram').props.value).toBe('60');
+
+  fireEvent.changeText(screen.getByLabelText('Cân nặng tính bằng kilogram'), '');
   fireEvent.press(screen.getByText(/Tiếp tục/));
 
   expect(screen.getByText('Nhập cân nặng từ 2 đến 500 kg.')).toBeTruthy();
@@ -211,7 +229,6 @@ test('saves a complete profile with a Vietnamese display name containing spaces'
   openDiseaseStep(screen);
   await screen.findByText('Suy thận cấp, giai đoạn trước lọc thận');
   fireEvent.press(screen.getByText('Bỏ qua'));
-  fireEvent.press(screen.getByText('Tôi không khai báo dị ứng'));
   fireEvent.press(screen.getByRole('button', { name: 'Lưu hồ sơ' }));
 
   expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({

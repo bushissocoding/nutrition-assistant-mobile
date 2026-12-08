@@ -140,7 +140,36 @@ function createHealthRecordRouter({ repository = createHealthRecordRepository(),
         profile = null;
       }
     }
-    const analysis = await labNutritionAnalyzer.analyze({ results, profile });
+    const rawFingerprint = typeof body.lastConfirmedFingerprint === 'string' ? body.lastConfirmedFingerprint.trim().toLowerCase() : '';
+    const lastConfirmedFingerprint = /^[0-9a-f]{64}$/.test(rawFingerprint) ? rawFingerprint : null;
+    const allowedRangeKeys = ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'];
+    const rawRanges = body.dietBaseline?.ranges && typeof body.dietBaseline.ranges === 'object' && !Array.isArray(body.dietBaseline.ranges)
+      ? allowedRangeKeys.reduce((acc, key) => {
+          const entry = body.dietBaseline.ranges[key];
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return acc;
+          const range = {};
+          if (entry.min !== undefined && entry.min !== null && entry.min !== '' && Number.isFinite(Number(entry.min)) && Number(entry.min) >= 0) {
+            range.min = Math.round(Number(entry.min));
+          }
+          if (entry.max !== undefined && entry.max !== null && entry.max !== '' && Number.isFinite(Number(entry.max)) && Number(entry.max) >= 0) {
+            range.max = Math.round(Number(entry.max));
+          }
+          if (Object.keys(range).length > 0 && (range.min === undefined || range.max === undefined || range.min <= range.max)) {
+            acc[key] = range;
+          }
+          return acc;
+        }, {})
+      : {};
+    const rawBaseline = body.dietBaseline && typeof body.dietBaseline === 'object' && !Array.isArray(body.dietBaseline)
+      ? {
+          conditionLabel: typeof body.dietBaseline.conditionLabel === 'string' ? body.dietBaseline.conditionLabel.slice(0, 160) : '',
+          hospitalDietCode: typeof body.dietBaseline.hospitalDietCode === 'string' ? body.dietBaseline.hospitalDietCode.slice(0, 20) : null,
+          dynamicNutrients: Array.isArray(body.dietBaseline.dynamicNutrients) ? body.dietBaseline.dynamicNutrients.filter(item => typeof item === 'string').slice(0, 10) : [],
+          fixedNutrients: Array.isArray(body.dietBaseline.fixedNutrients) ? body.dietBaseline.fixedNutrients.filter(item => typeof item === 'string').slice(0, 10) : [],
+          ...(Object.keys(rawRanges).length > 0 ? { ranges: rawRanges } : {}),
+        }
+      : null;
+    const analysis = await labNutritionAnalyzer.analyze({ results, profile, lastConfirmedFingerprint, dietBaseline: rawBaseline });
     return res.json({ analysis });
   }));
 
