@@ -6,16 +6,16 @@ test('lists account months through the current month with the year in every labe
   const options = getAccountMonthOptions('2024-03-18T08:30:00.000Z', new Date(2026, 10, 25));
 
   assert.equal(options[0].value, '2024-03');
-  assert.equal(options[0].label, 'tháng 3 năm 2024');
+  assert.equal(options[0].label, 'Tháng 3/2024');
   assert.equal(options.at(-1).value, '2026-11');
-  assert.equal(options.at(-1).label, 'tháng 11 năm 2026');
+  assert.equal(options.at(-1).label, 'Tháng 11/2026');
   assert.equal(options.length, 33);
 });
 
 test('formats Home calendar dates and weekdays in Vietnamese', () => {
   const date = new Date(2026, 10, 25, 12);
 
-  assert.equal(monthLabel('2026-11'), 'tháng 11 năm 2026');
+  assert.equal(monthLabel('2026-11'), 'Tháng 11/2026');
   assert.equal(formatWeekdayLabel(date), 'Thứ 4');
   assert.equal(formatWeekdayLabel(date, 'long'), 'Thứ Tư');
   assert.equal(formatDateLabel('2026-11-25'), '25 tháng 11 năm 2026');

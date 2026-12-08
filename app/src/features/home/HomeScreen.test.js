@@ -91,11 +91,11 @@ test('opens account-bounded month options and changes Home month without navigat
 
   expect(screen.getByText(currentLabel)).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Tháng đang chọn' }));
-  expect(screen.getByRole('button', { name: 'Tháng 3 2024' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Tháng 2 2024' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Tháng 3/2024' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Tháng 2/2024' })).toBeNull();
 
-  fireEvent.press(screen.getByRole('button', { name: 'Tháng 3 2024' }));
-  expect(screen.getByText('Tháng 3 2024')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Tháng 3/2024' }));
+  expect(screen.getByText('Tháng 3/2024')).toBeTruthy();
   expect(screen.getByRole('tab', { name: `${formatWeekdayLabel(new Date(2024, 2, 1, 12))} 1` })).toBeTruthy();
   expect(screen.getByRole('tab', { name: `${formatWeekdayLabel(new Date(2024, 2, 17, 12))} 17` })).toBeTruthy();
   const lastDay = `${formatWeekdayLabel(new Date(2024, 2, 31, 12))} 31`;

@@ -37,7 +37,7 @@ function formatDateLabel(value) {
 
 function monthLabel(key) {
   const [year, month] = key.split('-').map(Number);
-  return `Tháng ${month} ${year}`;
+  return `Tháng ${month}/${year}`;
 }
 
 function getAccountMonthOptions(createdAt, today = new Date()) {
