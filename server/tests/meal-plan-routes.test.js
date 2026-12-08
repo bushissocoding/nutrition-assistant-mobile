@@ -174,6 +174,58 @@ test('meal-plan route forwards retained meals and persists same-day exclusions',
   });
 });
 
+test('daily route supports previewOnly without saving to the repository', async () => {
+  const { db } = requestContext();
+  let createCalls = 0;
+  let replayCalls = 0;
+  const repository = {
+    async replay() { replayCalls += 1; return null; },
+    async create() { createCalls += 1; throw new Error('Should not persist previewOnly'); },
+  };
+  const router = createMealPlanRouter({
+    repository,
+    requireCurrentConsent: testConsent(db),
+    planGenerator: async () => ({
+      status: 'feasible',
+      planFeasible: true,
+      plan: [{ slot: 'Bữa trưa', name: 'Bún bò', portions: [] }],
+      metadata: { catalogVersion: 'synthetic-test-v1' },
+    }),
+  });
+
+  await withServer(router, async base => {
+    const response = await fetch(base, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'preview-intent-001' },
+      body: JSON.stringify({
+        contractVersion: 1,
+        previewOnly: true,
+        scheduledDate: '2026-12-07',
+        excludedMealSignatures: [{ slot: 'Bữa trưa', foodIds: ['com-te'] }],
+      }),
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.planFeasible, true);
+    assert.equal(result.savedPlan, undefined);
+    assert.equal(createCalls, 0);
+    assert.equal(replayCalls, 0);
+  });
+
+  assert.equal(parseWeekInput({ weekStart: '2026-12-07', previewOnly: true }), null);
+  assert.ok(parsePlanInput({
+    previewOnly: true,
+    recentDaySignatures: [{
+      meals: [
+        { slot: 'Bữa sáng', foodIds: ['f1'] },
+        { slot: 'Bữa trưa', foodIds: ['f2'] },
+        { slot: 'Bữa tối', foodIds: ['f3'] },
+        { slot: 'Bữa phụ', foodIds: ['f4'] },
+      ],
+    }],
+  }));
+});
+
 test('weekly route generates seven dated plans with a two-day meal cooldown', async () => {
   const { db } = requestContext();
   const stored = [];

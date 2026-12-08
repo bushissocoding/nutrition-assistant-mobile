@@ -160,12 +160,10 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
       dietaryVariety: input.dietaryVariety,
       includeSnack: input.includeSnack,
       budgetVnd: input.budgetVnd,
-      recentMealSignatures: uniqueRecentFoodSignatures([
-        ...(Array.isArray(input.recentMealSignatures) ? input.recentMealSignatures : []),
-        ...(Array.isArray(input.excludedMealSignatures) ? input.excludedMealSignatures : []),
-      ]),
+      recentMealSignatures: uniqueRecentFoodSignatures(Array.isArray(input.recentMealSignatures) ? input.recentMealSignatures : []),
       recentDaySignatures: input.recentDaySignatures,
       fixedMeals: input.fixedMeals,
+      excludedMealSignatures: uniqueRecentFoodSignatures(Array.isArray(input.excludedMealSignatures) ? input.excludedMealSignatures : []),
       specialDiets: input.specialDiets,
       avoidedIngredients: input.avoidedIngredients,
       allergies,
@@ -182,6 +180,7 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
     const availableIds = new Set(snapshotPlanner.foods.map(food => food.id));
     request.recentMealSignatures = request.recentMealSignatures.filter(signature => signature.foodIds.every(id => availableIds.has(id)));
     request.recentDaySignatures = request.recentDaySignatures.filter(day => day.meals.every(signature => signature.foodIds.every(id => availableIds.has(id))));
+    request.excludedMealSignatures = request.excludedMealSignatures.filter(signature => signature.foodIds.every(id => availableIds.has(id)));
     const requestedFixedMeals = request.fixedMeals;
     const retainedMealsAvailable = requestedFixedMeals.every(meal => meal.portions.every(portion => availableIds.has(portion.foodId)));
     if (!retainedMealsAvailable) request.fixedMeals = [];
@@ -267,6 +266,7 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
   const availableIds = new Set(sourcedFoods.map(food => food.id));
   request.recentMealSignatures = request.recentMealSignatures.filter(signature => signature.foodIds.every(id => availableIds.has(id)));
   request.recentDaySignatures = request.recentDaySignatures.filter(day => day.meals.every(signature => signature.foodIds.every(id => availableIds.has(id))));
+  request.excludedMealSignatures = request.excludedMealSignatures.filter(signature => signature.foodIds.every(id => availableIds.has(id)));
   const requestedFixedMeals = request.fixedMeals;
   const retainedMealsAvailable = requestedFixedMeals.every(meal => meal.portions.every(portion => availableIds.has(portion.foodId)));
   if (!retainedMealsAvailable) request.fixedMeals = [];

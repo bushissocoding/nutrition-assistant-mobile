@@ -406,3 +406,36 @@ test('negative free-text preferences do not trigger positive PREFERENCE_UNMET or
   assert.equal(result.plan.flatMap(m => m.portions).some(p => p.foodId === 'neg-fish'), false);
   assert.equal(result.warnings.some(w => w.code === 'PREFERENCE_UNMET'), false);
 });
+
+test('excludedMealSignatures strictly removes plain steamed rice without staple cooldown exemption', async () => {
+  const completeRole = { staple: true, protein: true, vegetable: true, soup: false, completeMeal: true, dessert: false, snack: false };
+  const savoryPer100 = { energyKcal: 180, proteinG: 8, carbohydrateG: 20, fatG: 6, fiberG: 2, sodiumMg: 120 };
+  const dishNames = [
+    'Phở bò', 'Cơm rang thập cẩm', 'Cháo gà', 'Cơm sườn', 'Mỳ xào bò', 'Cơm nắm muối vừng',
+    'Món hoàn chỉnh 1', 'Món hoàn chỉnh 2', 'Món hoàn chỉnh 3', 'Món hoàn chỉnh 4',
+    'Món hoàn chỉnh 5', 'Món hoàn chỉnh 6', 'Món hoàn chỉnh 7', 'Món hoàn chỉnh 8',
+    'Món hoàn chỉnh 9', 'Món hoàn chỉnh 10', 'Món hoàn chỉnh 11', 'Món hoàn chỉnh 12',
+  ];
+  const extraFoods = dishNames.map((name, index) => ({
+    ...foods[0],
+    id: `filler-${index}`,
+    name,
+    aliases: [],
+    tags: [],
+    per100g: savoryPer100,
+    mealRoles: completeRole,
+  }));
+  const pool = [
+    { ...foods[0], id: 'com-te', name: 'Cơm tẻ miệng bát', aliases: [], tags: [], mealRoles: { staple: true, protein: false, vegetable: false, soup: false, completeMeal: false, dessert: false, snack: false } },
+    { ...foods[1], id: 'thit-kho', name: 'Thịt kho tàu', aliases: [], tags: [], mealRoles: { staple: false, protein: true, vegetable: false, soup: false, completeMeal: false, dessert: false, snack: false } },
+    { ...foods[3], id: 'rau-muong', name: 'Rau muống xào', aliases: [], tags: [], mealRoles: { staple: false, protein: false, vegetable: true, soup: false, completeMeal: false, dessert: false, snack: false } },
+    ...extraFoods,
+  ];
+  const result = await generatePlan({
+    foods: pool,
+    catalog,
+    excludedMealSignatures: [{ slot: 'Bữa trưa', foodIds: ['com-te'] }],
+  }, { mealEnergyDistribution: true });
+  assert.equal(result.status, 'feasible');
+  assert.equal(result.plan.flatMap(m => m.portions).some(p => p.foodId === 'com-te'), false);
+});

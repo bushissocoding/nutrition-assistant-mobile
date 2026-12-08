@@ -450,11 +450,13 @@ export default function MealPlanScreen({
   const [selectedMeal, setSelectedMeal] = useState(null);
   const [editing, setEditing] = useState(false);
   const [editDraftPlan, setEditDraftPlan] = useState(null);
+  const [hasDraftChanges, setHasDraftChanges] = useState(false);
   const [selectedForDeletion, setSelectedForDeletion] = useState([]);
   const [deleteDialogVisible, setDeleteDialogVisible] = useState(false);
   const [restoreError, setRestoreError] = useState('');
   const [suggestionError, setSuggestionError] = useState('');
   const [regeneratingDay, setRegeneratingDay] = useState(false);
+  const [savingEditedPlan, setSavingEditedPlan] = useState(false);
   const [menuHistoryLoaded, setMenuHistoryLoaded] = useState(false);
   const [generatingWeek, setGeneratingWeek] = useState(false);
   const [weekGenerationError, setWeekGenerationError] = useState('');
@@ -470,6 +472,7 @@ export default function MealPlanScreen({
   const [budgetLoading, setBudgetLoading] = useState(true);
   const [budgetError, setBudgetError] = useState('');
   const deletePlanIntentRef = useRef(null);
+  const savePlanIntentRef = useRef(null);
   const weekGenerationKeyRef = useRef(new Set());
   const previousMenusProp = useRef(weeklyMenusFromShell);
 
@@ -702,32 +705,100 @@ export default function MealPlanScreen({
   }
 
   function openDeleteDialog() {
-    if (!selectedForDeletion.length) return;
+    if (!selectedForDeletion.length || regeneratingDay || savingEditedPlan) return;
     setDeleteDialogVisible(true);
   }
 
   function startEditing() {
     if (!canEdit) return;
     setEditDraftPlan(activePlan);
+    setHasDraftChanges(false);
     setSuggestionError('');
     setReplacementSuccess('');
+    deletePlanIntentRef.current = null;
+    savePlanIntentRef.current = null;
     setEditing(true);
   }
 
   function cancelEditing() {
     setEditing(false);
     setEditDraftPlan(null);
+    setHasDraftChanges(false);
     setSelectedForDeletion([]);
     setDeleteDialogVisible(false);
     setSuggestionError('');
     setReplacementSuccess('');
     deletePlanIntentRef.current = null;
+    savePlanIntentRef.current = null;
   }
 
-  function confirmEditing() {
-    if (!editable || !editDraftPlan) return;
-    setMenuForDate(selectedDateKey, editDraftPlan);
-    cancelEditing();
+  function buildDayReplanContextPayload(planForDaySignature) {
+    const recentDaySignatures = getMealDaysAroundDate(weeklyMenus, selectedDate, 13)
+      .map(day => day.meals)
+      .filter(meals => meals.filter(meal => ['Bữa sáng', 'Bữa trưa', 'Bữa tối'].includes(meal.slot)).length === 3)
+      .map(meals => ({ meals }));
+    const sameDaySignature = getCompleteDaySignature(planForDaySignature);
+    if (sameDaySignature) recentDaySignatures.push(sameDaySignature);
+    return {
+      contractVersion: 1,
+      dietaryVariety,
+      scheduledDate: selectedDateKey,
+      recentMealSignatures: getAdjacentMealSignatures(weeklyMenus, selectedDate),
+      recentDaySignatures,
+      ...(dailyBudgetVnd === null ? {} : { budgetVnd: dailyBudgetVnd }),
+      ...(specialDiets.length ? { specialDiets } : {}),
+      ...(avoidedIngredients.length ? { avoidedIngredients } : {}),
+      includeSnack,
+    };
+  }
+
+  async function confirmEditing() {
+    if (!editable || !editDraftPlan || savingEditedPlan || regeneratingDay) return;
+    if (!hasDraftChanges) {
+      cancelEditing();
+      return;
+    }
+    const fixedMeals = (Array.isArray(editDraftPlan.plan) ? editDraftPlan.plan : []).map(meal => ({
+      slot: meal.slot,
+      portions: (Array.isArray(meal.portions) ? meal.portions : []).map(({ foodId, grams }) => ({ foodId, grams })),
+    }));
+    const excludedMealSignatures = Array.isArray(editDraftPlan.metadata?.excludedMealSignatures)
+      ? editDraftPlan.metadata.excludedMealSignatures
+      : [];
+    const basePayload = buildDayReplanContextPayload(null);
+    const savedOriginSignature = getCompleteDaySignature(weeklyMenus[selectedDateKey]);
+    const draftSignature = getCompleteDaySignature(editDraftPlan);
+    if (savedOriginSignature && JSON.stringify(savedOriginSignature) !== JSON.stringify(draftSignature)) {
+      basePayload.recentDaySignatures.push(savedOriginSignature);
+    }
+    const payload = {
+      ...basePayload,
+      fixedMeals,
+      ...(excludedMealSignatures.length ? { excludedMealSignatures } : {}),
+    };
+    if (!savePlanIntentRef.current) {
+      savePlanIntentRef.current = {
+        payload,
+        idempotencyKey: `meal-day-save-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`,
+      };
+    }
+    const intent = savePlanIntentRef.current;
+    setSavingEditedPlan(true);
+    setSuggestionError('');
+    try {
+      const saved = await api.createMyMealPlan(intent.payload, intent.idempotencyKey);
+      if (!isDisplayablePlan(saved) || typeof saved.savedPlan?.id !== 'string') {
+        setSuggestionError(saved?.unavailability?.message || saved?.infeasibility?.message || saved?.error || 'Chưa lưu được thực đơn mới cho ngày này.');
+        return;
+      }
+      setMenuForDate(selectedDateKey, saved);
+      cancelEditing();
+      setReplacementSuccess('Đã lưu thực đơn mới cho ngày đã chọn.');
+    } catch (error) {
+      setSuggestionError(error?.message || 'Không thể lưu thực đơn mới cho ngày này. Hãy thử lại.');
+    } finally {
+      setSavingEditedPlan(false);
+    }
   }
 
   function toggleDeleteSelection(id) {
@@ -748,7 +819,7 @@ export default function MealPlanScreen({
   }
 
   async function confirmDelete() {
-    if (!editable || !selectedForDeletion.length || !editDraftPlan || regeneratingDay) return;
+    if (!editable || !selectedForDeletion.length || !editDraftPlan || regeneratingDay || savingEditedPlan) return;
     const selectedIds = new Set(selectedForDeletion);
     const deletedMeals = getMealDisplayItems(editDraftPlan.plan)
       .filter(item => selectedIds.has(item.id))
@@ -763,30 +834,19 @@ export default function MealPlanScreen({
       return [`${signature.slot}:${foodIds.join(',')}`, { slot: signature.slot, foodIds }];
     }));
     const excludedMealSignatures = [...excludedByKey.values()];
-    const recentDaySignatures = getMealDaysAroundDate(weeklyMenus, selectedDate, 13)
-      .map(day => day.meals)
-      .filter(meals => meals.length === 3 && new Set(meals.map(meal => meal.slot)).size === 3)
-      .map(meals => ({ meals }));
-    const sameDaySignature = getCompleteDaySignature(editDraftPlan);
-    if (sameDaySignature) recentDaySignatures.push(sameDaySignature);
+    const basePayload = buildDayReplanContextPayload(editDraftPlan);
     const payload = {
-      contractVersion: 1,
-      dietaryVariety,
-      scheduledDate: selectedDateKey,
+      ...basePayload,
+      previewOnly: true,
       recentMealSignatures: [
-        ...getAdjacentMealSignatures(weeklyMenus, selectedDate),
+        ...basePayload.recentMealSignatures,
         ...deletedMealSignatures,
       ],
-      recentDaySignatures,
       fixedMeals: retainedMeals.map(meal => ({
         slot: meal.slot,
         portions: meal.portions.map(({ foodId, grams }) => ({ foodId, grams })),
       })),
       excludedMealSignatures,
-      ...(dailyBudgetVnd === null ? {} : { budgetVnd: dailyBudgetVnd }),
-      ...(specialDiets.length ? { specialDiets } : {}),
-      ...(avoidedIngredients.length ? { avoidedIngredients } : {}),
-      includeSnack,
     };
     if (!deletePlanIntentRef.current) {
       deletePlanIntentRef.current = {
@@ -798,22 +858,29 @@ export default function MealPlanScreen({
     setRegeneratingDay(true);
     setSuggestionError('');
     try {
-      const saved = await api.createMyMealPlan(intent.payload, intent.idempotencyKey);
-      if (!isDisplayablePlan(saved) || typeof saved.savedPlan?.id !== 'string') {
-        setSuggestionError(saved?.unavailability?.message || saved?.infeasibility?.message || saved?.error || 'Chưa tạo được thực đơn mới cho ngày này.');
+      const preview = await api.createMyMealPlan(intent.payload, intent.idempotencyKey);
+      if (!isDisplayablePlan(preview)) {
+        setSuggestionError(preview?.unavailability?.message || preview?.infeasibility?.message || preview?.error || 'Chưa tạo được thực đơn dự kiến mới cho ngày này.');
         setDeleteDialogVisible(false);
         return;
       }
-      setMenuForDate(selectedDateKey, saved);
+      const nextDraft = {
+        ...preview,
+        metadata: {
+          ...preview.metadata,
+          excludedMealSignatures,
+        },
+      };
       deletePlanIntentRef.current = null;
-      setEditing(false);
-      setEditDraftPlan(null);
+      savePlanIntentRef.current = null;
+      setEditDraftPlan(nextDraft);
+      setHasDraftChanges(true);
       setSelectedForDeletion([]);
       setDeleteDialogVisible(false);
       setSuggestionError('');
-      setReplacementSuccess(saved.metadata?.replacementMode === 'full-day-fallback'
-        ? 'Không thể giữ nguyên các món còn lại nên đã lập lại cả ngày; món đã xóa vẫn được loại trừ.'
-        : 'Đã thay món và giữ nguyên các món còn lại cho ngày đã chọn.');
+      setReplacementSuccess(preview.metadata?.replacementMode === 'full-day-fallback'
+        ? 'Thực đơn dự kiến (chưa lưu): không thể giữ nguyên các món còn lại nên đã gợi ý lại cả ngày; món đã chọn vẫn được loại trừ. Tiếp tục xóa thêm món hoặc nhấn Xác nhận thực đơn để lưu.'
+        : 'Thực đơn dự kiến (chưa lưu): đã thay món và giữ các món còn lại. Bạn có thể tiếp tục xóa thêm món hoặc nhấn Xác nhận thực đơn để lưu.');
     } catch (error) {
       setSuggestionError(error?.message || 'Không thể lập lại thực đơn cho ngày này. Hãy thử lại.');
       setDeleteDialogVisible(false);
@@ -981,21 +1048,35 @@ export default function MealPlanScreen({
             </View>
             {editing && (
               <View testID="edit-actions" style={styles.editActions}>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại, hủy thay đổi" onPress={cancelEditing} style={styles.cancelEditButton}>
-                  <Text style={styles.cancelEditText}>Quay lại</Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Hủy thay đổi"
+                  accessibilityState={{ disabled: regeneratingDay || savingEditedPlan }}
+                  disabled={regeneratingDay || savingEditedPlan}
+                  onPress={cancelEditing}
+                  style={[styles.cancelEditButton, (regeneratingDay || savingEditedPlan) && styles.actionDisabled]}
+                >
+                  <Text style={styles.cancelEditText}>Hủy thay đổi</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   accessibilityRole="button"
                   accessibilityLabel={'Xóa (' + selectedForDeletion.length + ')'}
-                  accessibilityState={{ disabled: selectedForDeletion.length === 0 }}
-                  disabled={selectedForDeletion.length === 0}
+                  accessibilityState={{ disabled: selectedForDeletion.length === 0 || regeneratingDay || savingEditedPlan }}
+                  disabled={selectedForDeletion.length === 0 || regeneratingDay || savingEditedPlan}
                   onPress={openDeleteDialog}
-                  style={[styles.deleteButton, !selectedForDeletion.length && styles.actionDisabled]}
+                  style={[styles.deleteButton, (!selectedForDeletion.length || regeneratingDay || savingEditedPlan) && styles.actionDisabled]}
                 >
                   <Text style={styles.deleteButtonText}>Xóa ({selectedForDeletion.length})</Text>
                 </TouchableOpacity>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Xác nhận thực đơn" onPress={confirmEditing} style={styles.confirmEditButton}>
-                  <Text style={styles.confirmEditText}>Xác nhận thực đơn</Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Xác nhận thực đơn"
+                  accessibilityState={{ disabled: regeneratingDay || savingEditedPlan }}
+                  disabled={regeneratingDay || savingEditedPlan}
+                  onPress={confirmEditing}
+                  style={[styles.confirmEditButton, (regeneratingDay || savingEditedPlan) && styles.actionDisabled]}
+                >
+                  {savingEditedPlan ? <ActivityIndicator color={colors.surface} /> : <Text style={styles.confirmEditText}>Xác nhận thực đơn</Text>}
                 </TouchableOpacity>
               </View>
             )}
@@ -1015,14 +1096,28 @@ export default function MealPlanScreen({
             {!editable && <Text style={styles.readOnlyText}>Ngày đã qua — chế độ chỉ xem.</Text>}
             {editing && (
               <View testID="edit-actions" style={[styles.editActions, styles.emptyEditActions]}>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quay lại, hủy thay đổi" onPress={cancelEditing} style={styles.cancelEditButton}>
-                  <Text style={styles.cancelEditText}>Quay lại</Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Hủy thay đổi"
+                  accessibilityState={{ disabled: regeneratingDay || savingEditedPlan }}
+                  disabled={regeneratingDay || savingEditedPlan}
+                  onPress={cancelEditing}
+                  style={[styles.cancelEditButton, (regeneratingDay || savingEditedPlan) && styles.actionDisabled]}
+                >
+                  <Text style={styles.cancelEditText}>Hủy thay đổi</Text>
                 </TouchableOpacity>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel="Xóa (0)" accessibilityState={{ disabled: true }} disabled style={[styles.deleteButton, styles.actionDisabled]}>
                   <Text style={styles.deleteButtonText}>Xóa (0)</Text>
                 </TouchableOpacity>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel="Xác nhận thực đơn" onPress={confirmEditing} style={styles.confirmEditButton}>
-                  <Text style={styles.confirmEditText}>Xác nhận thực đơn</Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Xác nhận thực đơn"
+                  accessibilityState={{ disabled: regeneratingDay || savingEditedPlan }}
+                  disabled={regeneratingDay || savingEditedPlan}
+                  onPress={confirmEditing}
+                  style={[styles.confirmEditButton, (regeneratingDay || savingEditedPlan) && styles.actionDisabled]}
+                >
+                  {savingEditedPlan ? <ActivityIndicator color={colors.surface} /> : <Text style={styles.confirmEditText}>Xác nhận thực đơn</Text>}
                 </TouchableOpacity>
               </View>
             )}
@@ -1034,7 +1129,7 @@ export default function MealPlanScreen({
         <View style={styles.modalBackdrop}>
           <View accessibilityViewIsModal style={styles.deleteDialog}>
             <Text accessibilityRole="header" style={styles.dialogTitle}>Lập lại thực đơn ngày này?</Text>
-            <Text style={styles.dialogCopy}>Chọn món muốn bỏ. Sau khi xác nhận, bộ lập thực đơn sẽ tạo và lưu đề xuất mới cho ngày đang xem.</Text>
+            <Text style={styles.dialogCopy}>Chọn món muốn bỏ. Hệ thống sẽ tạo thực đơn dự kiến mới để bạn xem trước; chỉ khi bấm Xác nhận thực đơn mới lưu thay đổi.</Text>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Chọn tất cả món" onPress={toggleAllDeleteSelection} style={styles.selectAllButton}>
               <Text style={styles.selectAllText}>{selectedForDeletion.length === activeDisplayItems.length ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}</Text>
             </TouchableOpacity>
@@ -1119,7 +1214,7 @@ const styles = StyleSheet.create({
   editActions: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.xs, marginBottom: spacing.md },
   emptyEditActions: { marginTop: spacing.md, marginBottom: 0 },
   cancelEditButton: { flex: 1, minWidth: 0, minHeight: 42, paddingHorizontal: spacing.xs, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.softBlue },
-  cancelEditText: { color: colors.primaryDark, fontSize: 11, fontWeight: '800' },
+  cancelEditText: { color: colors.primaryDark, fontSize: 11, lineHeight: 14, fontWeight: '800', textAlign: 'center' },
   confirmEditButton: { flex: 1, minWidth: 0, minHeight: 42, paddingHorizontal: spacing.xs, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.primary },
   confirmEditText: { color: colors.surface, fontSize: 11, lineHeight: 14, fontWeight: '800', textAlign: 'center' },
   actionDisabled: { opacity: 0.45 },

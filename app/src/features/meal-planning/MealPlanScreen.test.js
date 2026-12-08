@@ -493,13 +493,34 @@ test('normal menu actions enter an edit mode with meal checkboxes, counted delet
   expect(onOpenGrocery).toHaveBeenCalledTimes(1);
 
   fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
-  expect(screen.getByRole('button', { name: 'Quay lại, hủy thay đổi' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Hủy thay đổi' })).toBeTruthy();
   expect(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Cơm trắng' }).props.accessibilityState.checked).toBe(false);
   expect(screen.getByRole('button', { name: 'Xóa (0)' }).props.accessibilityState.disabled).toBe(true);
   expect(screen.getByRole('button', { name: 'Xác nhận thực đơn' })).toBeTruthy();
   expect(screen.getByTestId('edit-actions').props.children.map(button => button.props.accessibilityLabel)).toEqual([
-    'Quay lại, hủy thay đổi', 'Xóa (0)', 'Xác nhận thực đơn',
+    'Hủy thay đổi', 'Xóa (0)', 'Xác nhận thực đơn',
   ]);
+
+  const draftPreview = {
+    ...replacement,
+    savedPlan: undefined,
+    plan: [
+      { ...replacement.plan[0], id: 'draft-1', name: 'Phở gà', portions: [{ foodId: 'pho-ga', food: 'Phở gà', grams: 300 }] },
+      { ...replacement.plan[1], id: 'draft-2', name: 'Bún cá', portions: [{ foodId: 'bun-ca', food: 'Bún cá', grams: 300 }] },
+    ],
+  };
+  const secondDraftPreview = {
+    ...replacement,
+    savedPlan: undefined,
+    plan: [
+      { ...replacement.plan[0], id: 'draft-1', name: 'Phở gà', portions: [{ foodId: 'pho-ga', food: 'Phở gà', grams: 300 }] },
+      { ...replacement.plan[1], id: 'draft-2-b', name: 'Cơm rang', portions: [{ foodId: 'com-rang', food: 'Cơm rang', grams: 300 }] },
+    ],
+  };
+  api.createMyMealPlan
+    .mockResolvedValueOnce(draftPreview)
+    .mockResolvedValueOnce(secondDraftPreview)
+    .mockResolvedValueOnce(replacement);
 
   fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Cơm trắng' }));
   expect(screen.getByRole('button', { name: 'Xóa (1)' })).toBeTruthy();
@@ -510,23 +531,46 @@ test('normal menu actions enter an edit mode with meal checkboxes, counted delet
   expect(screen.getByRole('checkbox', { name: 'Bữa trưa · Cà chua' })).toBeTruthy();
   await pressButton(screen, 'Lập lại thực đơn ngày này');
 
-  await waitFor(() => expect(screen.getByText('Đã thay món và giữ nguyên các món còn lại cho ngày đã chọn.')).toBeTruthy());
-  expect(screen.getByRole('button', { name: 'Xem công thức Món mới 1' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Xem công thức Món mới 2' })).toBeTruthy();
+  await waitFor(() => expect(screen.getByText(/Thực đơn dự kiến \(chưa lưu\)/)).toBeTruthy());
+  expect(screen.getByRole('button', { name: 'Xem công thức Phở gà' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Xem công thức Bún cá' })).toBeTruthy();
+  // Stays in edit mode and does not persist to weeklyMenus before user confirms.
+  expect(screen.getByRole('button', { name: 'Xác nhận thực đơn' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Chỉnh sửa thực đơn' })).toBeNull();
+  expect(onWeeklyMenusChange.mock.calls.some(([menus]) => menus?.[todayKey]?.savedPlan?.id === replacement.savedPlan.id)).toBe(false);
   expect(api.createMyMealPlan).toHaveBeenCalledTimes(1);
+  expect(api.createMyMealPlan.mock.calls[0][0].previewOnly).toBe(true);
   expect(api.createMyMealPlan.mock.calls[0][0].scheduledDate).toBe(todayKey);
   expect(api.createMyMealPlan.mock.calls[0][0].fixedMeals).toEqual([
     { slot: 'Bữa sáng', portions: [{ foodId: 'egg-boiled', grams: 50 }] },
     { slot: 'Bữa trưa', portions: [{ foodId: 'tomato', grams: 80 }] },
   ]);
-  expect(api.createMyMealPlan.mock.calls[0][0].recentMealSignatures).toContainEqual({
-    slot: 'Bữa sáng',
-    foodIds: ['rice-steamed'],
-  });
   expect(api.createMyMealPlan.mock.calls[0][0].excludedMealSignatures).toContainEqual({
     slot: 'Bữa sáng',
     foodIds: ['rice-steamed'],
   });
+
+  // Continue deleting another dish on the preview draft while still in edit mode.
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa trưa · Bún cá' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Xóa (1)' }));
+  await pressButton(screen, 'Lập lại thực đơn ngày này');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Xem công thức Cơm rang' })).toBeTruthy());
+  expect(api.createMyMealPlan).toHaveBeenCalledTimes(2);
+  expect(api.createMyMealPlan.mock.calls[1][0].previewOnly).toBe(true);
+  expect(api.createMyMealPlan.mock.calls[1][0].excludedMealSignatures).toEqual([
+    { slot: 'Bữa sáng', foodIds: ['rice-steamed'] },
+    { slot: 'Bữa trưa', foodIds: ['bun-ca'] },
+  ]);
+
+  // Press "Xác nhận thực đơn" to commit and exit edit mode.
+  await pressButton(screen, 'Xác nhận thực đơn');
+  await waitFor(() => expect(screen.getByText('Đã lưu thực đơn mới cho ngày đã chọn.')).toBeTruthy());
+  expect(api.createMyMealPlan).toHaveBeenCalledTimes(3);
+  expect(api.createMyMealPlan.mock.calls[2][0].previewOnly).toBeUndefined();
+  expect(api.createMyMealPlan.mock.calls[2][0].fixedMeals).toEqual([
+    { slot: 'Bữa sáng', portions: [{ foodId: 'pho-ga', grams: 300 }] },
+    { slot: 'Bữa trưa', portions: [{ foodId: 'com-rang', grams: 300 }] },
+  ]);
   expect(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' })).toBeTruthy();
   await waitFor(() => expect(onWeeklyMenusChange.mock.calls.some(([menus]) => menus?.[todayKey]?.savedPlan?.id === replacement.savedPlan.id)).toBe(true));
 });
@@ -558,11 +602,41 @@ test('back cancels a pending delete before any day plan is generated', async () 
   fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Cơm trắng' }));
   fireEvent.press(screen.getByRole('button', { name: 'Xóa (1)' }));
   fireEvent.press(screen.getByRole('button', { name: 'Hủy xóa món' }));
-  fireEvent.press(screen.getByRole('button', { name: 'Quay lại, hủy thay đổi' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Hủy thay đổi' }));
   expect(screen.getByRole('button', { name: 'Xem công thức Cơm trứng và bắp cải' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' })).toBeTruthy();
   expect(api.createMyMealPlan).not.toHaveBeenCalled();
   expect(onWeeklyMenusChange.mock.calls.some(([menus]) => menus?.[todayKey]?.savedPlan?.id === 'saved-plan-1')).toBe(true);
+});
+
+test('cancel button reverts unsaved preview deletions back to the original menu', async () => {
+  const onWeeklyMenusChange = jest.fn();
+  const todayKey = toDateKey(new Date());
+  api.createMyMealPlan.mockResolvedValueOnce({
+    ...replacementPlanForDate(todayKey),
+    savedPlan: undefined,
+    plan: [
+      { ...replacementPlanForDate(todayKey).plan[0], id: 'preview-1', name: 'Món dự kiến 1', portions: [{ foodId: 'p1', food: 'Món dự kiến 1', grams: 250 }] },
+      { ...replacementPlanForDate(todayKey).plan[1], id: 'preview-2', name: 'Món dự kiến 2', portions: [{ foodId: 'p2', food: 'Món dự kiến 2', grams: 250 }] },
+    ],
+  });
+  const screen = render(<MealPlanScreen
+    profile={profile}
+    weeklyMenus={savedWeekMenus('current', { [todayKey]: persistedPlan })}
+    onWeeklyMenusChange={onWeeklyMenusChange}
+  />);
+  await waitForMenuEditing(screen);
+  fireEvent.press(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' }));
+  fireEvent.press(screen.getByRole('checkbox', { name: 'Chọn món Bữa sáng · Cơm trắng' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Xóa (1)' }));
+  await pressButton(screen, 'Lập lại thực đơn ngày này');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Xem công thức Món dự kiến 1' })).toBeTruthy());
+
+  fireEvent.press(screen.getByRole('button', { name: 'Hủy thay đổi' }));
+  expect(screen.getByRole('button', { name: 'Xem công thức Cơm trứng và bắp cải' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Xem công thức Món dự kiến 1' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' })).toBeTruthy();
+  expect(api.createMyMealPlan).toHaveBeenCalledTimes(1);
 });
 
 test.each([
