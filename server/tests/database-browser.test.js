@@ -122,12 +122,12 @@ test('local browser indexes aligned datasets and every recipe/price points to an
     nutrition: 1024, basisEvidenceRecords: 0, verifiedNutritionBases: 0,
     estimatedNutritionBases: 1024,
     sourceImageTranscribedPilotRecipes: 5,
-    sourceImageOcrCandidateRecipes: 806,
-    sourceDocumentTranscribedRecipes: 10,
-    generatedRecipeMassEstimates: 203,
+    sourceImageOcrCandidateRecipes: 820,
+    sourceDocumentTranscribedRecipes: 17,
+    generatedRecipeMassEstimates: 182,
     recipes: 1024, prices: 1024, exactPriceMatches: 2, priceEstimates: 1022, priceCategories: 13,
-    ingredientRecords: 2056, groceryIngredients: 1836, ingredientUnitReviewRequired: 4,
-    ingredientCompositionReviewRequired: 127, ingredientReviewRequired: 220,
+    ingredientRecords: 1385, groceryIngredients: 1171, ingredientUnitReviewRequired: 12,
+    ingredientCompositionReviewRequired: 133, ingredientReviewRequired: 214,
     allergenEvidenceRecords: 1024,
     hospitalDiets: 104, hospitalDietExpectedTotal: 104,
   });
@@ -519,7 +519,7 @@ test('database browser exposes estimated source foods for development-only MILP 
 
   const plannerContext = browser.createMealPlanningContext();
   assert.equal(plannerContext.catalog.status, 'development-snapshot');
-  assert.equal(plannerContext.foods.length, 244);
+  assert.equal(plannerContext.foods.length, 249);
   assert.ok(plannerContext.foods.every(food => food.nutrition.basis.status === 'estimated'));
   assert.equal(Object.hasOwn(plannerContext, 'mealTemplates'), false);
   assert.equal(plannerContext.catalog.environmentScope, 'development-and-test-only');
@@ -537,10 +537,10 @@ test('database browser exposes estimated source foods for development-only MILP 
   assert.deepEqual(rice.measurement.allowedUnits, ['g', 'kg']);
   assert.equal(rice.provenance.license, 'CC-BY-4.0');
   assert.equal(browser.searchIngredients('Gạo').some(record => record.name === 'Gạo'), false);
-  const riceBroth = browser.searchIngredients('Nước dùng ninh gạo').find(record => record.name === 'Nước dùng ninh gạo');
-  assert.ok(riceBroth);
-  assert.deepEqual(riceBroth.measurement.allowedUnits, ['ml', 'l']);
-  assert.equal(riceBroth.measurement.group, 'liquid_ingredient');
+  const beefBroth = browser.searchIngredients('Nước dùng bò').find(record => record.name === 'Nước dùng bò');
+  assert.ok(beefBroth);
+  assert.deepEqual(beefBroth.measurement.allowedUnits, ['ml', 'l']);
+  assert.equal(beefBroth.measurement.group, 'liquid_ingredient');
   assert.equal(browser.searchIngredients('Hành lá tiêu xay').some(record => record.name === 'Hành lá, tiêu xay'), false);
   assert.equal(browser.index.counts.ingredientRecords, require('../../database/data/ingredients/ingredients.json').records.length);
 });
@@ -556,7 +556,7 @@ test('ingredient dataset API returns paged grocery ingredients with safe unit me
   assert.equal(body.items[0].source.id, 'project-recipe-drafts');
   assert.equal(body.items[0].provenance.reviewStatus, 'demo-estimate');
   assert.equal(body.items[0].provenance.estimateConfidence, 'low');
-  assert.equal(body.totalCatalogCount, 1836);
+  assert.equal(body.totalCatalogCount, 1171);
   assert.match(body.sourceNotice, /chưa được thẩm định/);
   assert.match(body.sourceNotice, /không có lượng riêng/);
 });

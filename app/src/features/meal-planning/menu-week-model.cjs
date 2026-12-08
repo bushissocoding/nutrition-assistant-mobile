@@ -41,16 +41,10 @@ function getWeekDates(referenceDate, mode = 'current') {
   });
 }
 
-function getMaximumVisibleWeekOffset(referenceDate, leadDays = 24) {
-  if (!Number.isInteger(leadDays) || leadDays < 0 || leadDays > 90) {
-    throw new RangeError('Week visibility lead time must be between 0 and 90 days.');
-  }
-  const today = asLocalDate(referenceDate);
-  const monday = getWeekDates(today, 0)[0];
-  const latestVisibleDate = new Date(today);
-  latestVisibleDate.setDate(latestVisibleDate.getDate() + leadDays);
-  const utcDay = date => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-  return Math.floor((utcDay(latestVisibleDate) - utcDay(monday)) / (7 * 24 * 60 * 60 * 1000));
+const MAXIMUM_VISIBLE_WEEK_OFFSET = 1;
+
+function getMaximumVisibleWeekOffset() {
+  return MAXIMUM_VISIBLE_WEEK_OFFSET;
 }
 
 function dateInWeek(referenceDate, mode, dayIndex) {
@@ -286,6 +280,7 @@ function replaceMenuItemsWithSuggestions(plan, selectedMealIds, excludedMeals = 
 
 module.exports = {
   CORE_MEAL_SLOTS,
+  MAXIMUM_VISIBLE_WEEK_OFFSET,
   dateInWeek,
   getMenuItemId,
   getMealDisplayItems,

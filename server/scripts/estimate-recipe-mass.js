@@ -164,9 +164,103 @@ const NIN_RECIPE_TRANSCRIPTIONS = new Map([
       { name: 'Muối', amount: 0.1, unit: 'g', sourceText: 'Muối: 0,1g' },
     ],
   }],
+  ['HAP-211043', {
+    documentTitle: 'Dữ liệu thành phần món ăn Viện Dinh dưỡng · Gà tần',
+    sourceReference: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/08/screenshot_27.webp',
+    page: 1,
+    ingredients: [
+      { name: 'Thịt gà ta đùi hầm', amount: 119, unit: 'g', sourceText: 'Thịt gà ta đùi hầm: 62g + 57g' },
+      { name: 'Ngải cứu nấu', amount: 199, unit: 'g', sourceText: 'Ngải cứu nấu: 199g' },
+      { name: 'Nước dùng', amount: 99, unit: 'g', sourceText: 'Nước dùng: 99g' },
+      { name: 'Quất', amount: 14, unit: 'g', sourceText: 'Quất: 14g' },
+      { name: 'Gừng tươi', amount: 8, unit: 'g', sourceText: 'Gừng tươi: 8g' },
+      { name: 'Bột canh', amount: 3, unit: 'g', sourceText: 'Bột canh: 3g' },
+      { name: 'Ớt đỏ', amount: 3, unit: 'g', sourceText: 'Ớt đỏ: 3g' },
+      { name: 'Táo tàu', amount: 5, unit: 'g', sourceText: 'Táo tàu: 5g' },
+    ],
+  }],
+  ['HAP-213077', {
+    documentTitle: 'Dữ liệu thành phần món ăn Viện Dinh dưỡng · Bánh bèo 2 cái',
+    sourceReference: 'https://viendinhduong.vn/storage/app/uploads/public/2025/11/10/banh_beo_2_cai_hp.webp',
+    page: 1,
+    ingredients: [
+      { name: 'Bánh bèo Hải Phòng', amount: 212.8, unit: 'g', sourceText: 'Bánh bèo Hải phòng: 212,8g' },
+      { name: 'Thịt lợn viên', amount: 13, unit: 'g', sourceText: 'Thịt lợn viên: 13g' },
+      { name: 'Hành phi', amount: 10, unit: 'g', sourceText: 'Hành phi: 10g' },
+      { name: 'Nước chấm pha', amount: 120, unit: 'g', sourceText: 'Nước chấm pha: 120g' },
+      { name: 'Chả lợn', amount: 25, unit: 'g', sourceText: 'Chả lợn: 25g' },
+    ],
+  }],
+  ['HAP-213078', {
+    documentTitle: 'Dữ liệu thành phần món ăn Viện Dinh dưỡng · Bánh giò',
+    sourceReference: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/09/screenshot_113.webp',
+    page: 1,
+    ingredients: [
+      { name: 'Bánh giò', amount: 218, unit: 'g', sourceText: 'Bánh giò (1 cái): 218g' },
+      { name: 'Giò lụa', amount: 48, unit: 'g', sourceText: 'Giò lụa (2 miếng): 48g' },
+    ],
+  }],
+  ['SFF-111004', {
+    documentTitle: 'Dữ liệu thành phần món ăn Viện Dinh dưỡng · Bánh mỳ bít tết',
+    sourceReference: 'https://viendinhduong.vn/storage/app/uploads/public/2025/03/31/68.PNG',
+    page: 1,
+    ingredients: [
+      { name: 'Bánh mỳ', amount: 108, unit: 'g', sourceText: 'Bánh mỳ: 108g' },
+      { name: 'Nước sốt', amount: 240, unit: 'g', sourceText: 'Nước sốt: 240g' },
+      { name: 'Thịt bò loại 1', amount: 100, unit: 'g', sourceText: 'Thịt bò loại I sống: 100g' },
+      { name: 'Dưa chuột muối', amount: 194, unit: 'g', sourceText: 'Dưa chuột muối: 194g' },
+      { name: 'Pate', amount: 50, unit: 'g', sourceText: 'Pate: 50g' },
+      { name: 'Khoai tây rán', amount: 82, unit: 'g', sourceText: 'Khoai tây rán: 82g' },
+      { name: 'Trứng gà ốp', amount: 38, unit: 'g', sourceText: 'Trứng gà ốp: 38g' },
+      { name: 'Hành lá', amount: 0.5, unit: 'g', sourceText: 'Hành lá: 0,5g' },
+      { name: 'Tương ớt', amount: 10, unit: 'g', sourceText: 'Tương ớt: 10g' },
+      { name: 'Cà chua', amount: 4, unit: 'g', sourceText: 'Cà chua: 4g' },
+      { name: 'Xì dầu', amount: 7, unit: 'g', sourceText: 'Xì dầu: 7g' },
+    ],
+  }],
+  ['SFF-113013', {
+    documentTitle: 'Dữ liệu thành phần món ăn Viện Dinh dưỡng · Bún riêu cua, giò, bò',
+    sourceReference: 'https://viendinhduong.vn/storage/app/uploads/public/2025/03/26/35-1742979826.PNG',
+    page: 1,
+    ingredients: [
+      { name: 'Bún tươi', amount: 150, unit: 'g', sourceText: 'Bún tươi: 150g' },
+      { name: 'Thịt bò loại 1', amount: 43, unit: 'g', sourceText: 'Thịt bò loại I: 43g' },
+      { name: 'Giò tai', amount: 20, unit: 'g', sourceText: 'Giò tai: 20g' },
+      { name: 'Đậu phụ rán', amount: 19, unit: 'g', sourceText: 'Đậu phụ rán: 19g' },
+      { name: 'Cà chua', amount: 30, unit: 'g', sourceText: 'Cà chua: 30g' },
+      { name: 'Hành lá', amount: 4, unit: 'g', sourceText: 'Hành lá: 4g' },
+      { name: 'Nước riêu cua', amount: 221, unit: 'g', sourceText: 'Nước riêu cua: 221g' },
+    ],
+  }],
+  ['SFF-113050', {
+    documentTitle: 'Dữ liệu thành phần món ăn Viện Dinh dưỡng · Miến riêu cua (nước)',
+    sourceReference: 'https://viendinhduong.vn/storage/app/uploads/public/2025/03/31/54.PNG',
+    page: 1,
+    ingredients: [
+      { name: 'Miến dong', amount: 53, unit: 'g', sourceText: 'Miến dong: 53g' },
+      { name: 'Rau muống luộc', amount: 74, unit: 'g', sourceText: 'Rau muống luộc: 74g' },
+      { name: 'Cần ta', amount: 37, unit: 'g', sourceText: 'Cần ta: 37g' },
+      { name: 'Giá đậu xanh', amount: 42, unit: 'g', sourceText: 'Giá đậu xanh: 42g' },
+      { name: 'Giò tai', amount: 15, unit: 'g', sourceText: 'Giò tai: 15g' },
+      { name: 'Chả cá', amount: 14, unit: 'g', sourceText: 'Chả cá: 14g' },
+      { name: 'Thịt bò loại 1', amount: 31, unit: 'g', sourceText: 'Thịt bò loại I: 31g' },
+      { name: 'Đậu phụ rán', amount: 14, unit: 'g', sourceText: 'Đậu phụ rán: 14g' },
+      { name: 'Gạch cua', amount: 14, unit: 'g', sourceText: 'Gạch cua: 14g' },
+      { name: 'Hành lá', amount: 9, unit: 'g', sourceText: 'Hành lá: 9g' },
+    ],
+  }],
+  ['SFF-111032', {
+    documentTitle: 'Dữ liệu thành phần món ăn Viện Dinh dưỡng · Cốm làng vòng',
+    sourceReference: 'https://viendinhduong.vn/storage/app/uploads/public/2025/03/31/116-1.PNG',
+    page: 1,
+    ingredients: [
+      { name: 'Cốm làng vòng', amount: 1000, unit: 'g', sourceText: 'Cốm làng vòng: 1000g (2992 Kcal)' },
+    ],
+    plannerExclusionReason: 'Bản ghi tính cho 1 kg cốm làng vòng (2992 kcal) chứ không phải 1 suất ăn đơn lẻ.',
+  }],
 ]);
 const OCR_INGREDIENT_ALIASES = new Map([
-  ['dauiv', 'Dầu TV'],
+  ['dauiv', 'Dầu thực vật'],
   ['hatnem', 'Hạt nêm'],
   ['mchinh', 'Mì chính'],
   ['midiinh', 'Mì chính'],
@@ -176,10 +270,29 @@ const OCR_INGREDIENT_ALIASES = new Map([
   ['nuocdungcachua', 'Nước dùng + cà chua'],
   ['hanhphi', 'Hành phi'],
 ]);
-const RECIPE_DISPLAY_NAMES = new Map([['VPF-000048', 'Đậu phụ kho nấm thịt băm']]);
+const RECIPE_DISPLAY_NAMES = new Map([
+  ['VPF-000048', 'Đậu phụ kho nấm thịt băm'],
+  ['VPF-000003', 'Cơm hến'],
+  ['VPF-000005', 'Cơm suất văn phòng (Thịt nạc vai, đậu phụ)'],
+  ['VPF-000020', 'Canh bí đỏ thịt nạc'],
+  ['VPF-000021', 'Canh cá lóc (cá quả) nấu chua'],
+  ['VPF-000307', 'Bánh mỳ kẹp thập cẩm'],
+  ['VPF-000408', 'Roi (mận)'],
+  ['HAN-123019', 'Bánh mỳ pate trứng'],
+  ['HAP-213055', 'Mỳ trộn bò'],
+  ['SFF-123024', 'Phô mai que chiên 2 cái'],
+  ['SFF-213009', 'Sữa chua trân châu'],
+  ['SFF-112057', 'Bún ốc nguội'],
+  ['SFF-221022', 'Bắp xào tép'],
+  ['SFF-223010', 'Trứng gà rán ngải cứu'],
+  ['SFF-223019', 'Chả lợn mỡ'],
+  ['SFF-223025', 'Tiết luộc'],
+]);
 const RECIPE_PLANNER_EXCLUSIONS = new Map([
   ...['VPF-000305', 'VPF-000306', 'VPF-000309', 'VPF-000310', 'VPF-000312'].map(code => [code,
     'Bản ghi chỉ có một nguyên liệu dự thảo trùng tên món với khẩu phần ước tính 50 g; chưa đủ dữ liệu công thức để dùng làm khẩu phần của món ăn hoàn chỉnh.']),
+  ['VPF-000148', 'Tên và số liệu dinh dưỡng ghi "Cua đồng rang" nhưng ảnh thành phần trên trang nguồn là món "Thịt gà ta" (150 g gà, 20 g gừng), không nhất quán để lập thực đơn.'],
+  ['VPF-000207', 'Bản ghi tính cho một mẹt lớn nhiều người ăn (2460 kcal), không phải một suất ăn cá nhân.'],
 ]);
 
 function sha256(bytes) {
@@ -309,7 +422,8 @@ function prepareImageOcrIngredients(evidence, nutritionRow, recipeRecordsOrIndex
       throw new Error(`${nutritionRow.code}: OCR ingredient has unsupported mass units.`);
     }
     const amount = Math.round((candidate.amount * (massFactor ?? volumeFactor) + Number.EPSILON) * 1000) / 1000;
-    const useSourceName = evidence.ingredientCandidates.length === 1;
+    const rawGrainCandidate = /^(?:gạo(?:\s+(?:tẻ|nếp|lứt))?|miến|bún khô|mỳ khô|phở khô|bột\s+m[yì]|bột\s+gạo)$/iu.test(String(candidate.name || '').trim());
+    const useSourceName = evidence.ingredientCandidates.length === 1 && !rawGrainCandidate;
     return {
       name: useSourceName ? nutritionRow.name_vi : canonicalImageIngredientName(candidate.name, ingredientNameIndex),
       amount,

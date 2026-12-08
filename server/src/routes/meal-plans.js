@@ -139,7 +139,7 @@ function parseWeekInput(input) {
       || !isDateKey(day.date)
       || day.date < minimumHistoryDate || day.date >= input.weekStart
       || (index > 0 && day.date <= recentDays[index - 1].date)) return null;
-    const meals = parseMealSignatures(day.meals, 3);
+    const meals = parseMealSignatures(day.meals, 4);
     if (!meals) return null;
     recentDays.push({ date: day.date, meals });
   }
@@ -241,7 +241,7 @@ function createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, snaps
           .map(historyDate => recentByDate.get(historyDate))
           .filter(meals => Array.isArray(meals)
             && meals.filter(meal => CORE_MEAL_SLOTS.includes(meal.slot)).length === CORE_MEAL_SLOTS.length)
-          .map(meals => meals.filter(meal => CORE_MEAL_SLOTS.includes(meal.slot)))
+          .map(meals => meals.filter(meal => MEAL_SLOTS.includes(meal.slot)))
           .map(meals => ({ meals }));
         const dailyInput = { ...input, scheduledDate: date, recentMealSignatures, recentDaySignatures };
         delete dailyInput.weekStart;

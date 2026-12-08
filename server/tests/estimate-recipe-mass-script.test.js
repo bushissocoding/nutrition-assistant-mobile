@@ -64,7 +64,7 @@ test('demo dataset expands HAP-213075 to the exact 93 g ingredient ratio and ret
     { name: 'Bột canh', amount: 1 },
   ]);
   assert.equal(xoiBanhKhuc.ingredientSource.sourceReference, 'https://viendinhduong.vn/FileUpload/Documents/TLTT%20BKLN/%2821%29%20Xoi.PDF#page=1');
-  assert.equal(xoiBanhKhuc.massAccounting.estimatedPreparedMassGrams, 203);
+  assert.equal(xoiBanhKhuc.massAccounting.estimatedPreparedMassGrams, 197);
   assert.equal(banhTe.plannerEligibility, 'excluded');
   assert.match(banhTe.plannerExclusion.reason, /40 g|40g/);
   assert.deepEqual(banhBotLoc.ingredients.map(({ name, amount }) => ({ name, amount })), [
@@ -332,7 +332,7 @@ test('standardizes frequent OCR errors for common seasonings and preserves their
   ]);
 
   assert.deepEqual(ingredients.map(({ name, ocrCandidateName }) => ({ name, ocrCandidateName })), [
-    { name: 'Dầu TV', ocrCandidateName: '~Dáu ÏV' },
+    { name: 'Dầu thực vật', ocrCandidateName: '~Dáu ÏV' },
     { name: 'Mì chính', ocrCandidateName: 'Mchính' },
     { name: 'Hạt nêm', ocrCandidateName: 'Hatnêm' },
   ]);

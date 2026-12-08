@@ -25,8 +25,8 @@ const CORE_NUTRIENTS = Object.freeze({
   energyKcal: { sourceKeys: ['nang-luong', 'energy'], unit: 'kcal', max: 1000 },
   proteinG: { sourceKeys: ['chat-dam', 'protein'], unit: 'g', max: 100 },
   fatG: { sourceKeys: ['chat-beo', 'lipid', 'fat'], unit: 'g', max: 100 },
-  carbohydrateG: { sourceKeys: ['chat-bot-duong', 'carbohydrate', 'glucid'], unit: 'g', max: 100 },
-  fiberG: { sourceKeys: ['xo', 'fiber'], unit: 'g', max: 100 },
+  carbohydrateG: { sourceKeys: ['chat-bot-duong', 'carbohydrate', 'glucid', 'carbglucid'], unit: 'g', max: 100 },
+  fiberG: { sourceKeys: ['xo', 'chat-xo', 'fiber'], unit: 'g', max: 100 },
   sodiumMg: { sourceKeys: ['natri', 'sodium'], unit: 'mg', max: 100000 },
 });
 const CORE_NUTRIENT_KEYS = Object.freeze(Object.keys(CORE_NUTRIENTS));
@@ -132,7 +132,14 @@ function mapSnapshotNutrition(components, sourceReference) {
     const component = matches[0];
     const raw = component.amount;
     const unit = component.unit_name === 'Kcal' ? 'kcal' : component.unit_name;
-    const factors = { g: { g: 1, mg: 1000 }, mg: { mg: 1, g: 0.001 }, kcal: { kcal: 1 } };
+    const factors = {
+      g: { g: 1, mg: 1000 },
+      mg: { mg: 1, g: 0.001 },
+      '\u03bcg': { g: 1e-6, mg: 0.001 },
+      '\u00b5g': { g: 1e-6, mg: 0.001 },
+      ug: { g: 1e-6, mg: 0.001 },
+      kcal: { kcal: 1 },
+    };
     const factor = factors[unit]?.[spec.unit];
     if (raw === null || raw === undefined || raw === '') {
       values[nutrientKey] = { value: null, unit: spec.unit, status: 'missing', reason: 'Source component is blank or null.' };
@@ -628,10 +635,10 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
     const per100g = plannerProjection(values, detail.nutrition.basis);
     if (!per100g) return null;
     const cookingMinutes = detail.recipeDraft?.cookingTimeMinutes;
-    // OCR/generated drafts can contain name confusions. Use manually transcribed image
-    // components and NIN document transcriptions for meal roles.
-    const roleIngredients = (detail.recipeDraft?.ingredients || []).filter(item => [
-      'source-image-listed-ingredient', 'source-document-transcribed-ingredient',
+    // Exclude generated cooking/noodle hydration liquid rows; recipe names and
+    // cleaned ingredient lists are both sanitized against unresolved OCR noise.
+    const roleIngredients = (detail.recipeDraft?.ingredients || []).filter(item => ![
+      'estimated-cooking-water', 'estimated-noodle-hydration',
     ].includes(item?.role));
     const plannerName = detail.recipeDraft?.displayName || detail.name;
     const recipeRoles = classifyRecipeRoles({ name: plannerName, ingredients: roleIngredients });

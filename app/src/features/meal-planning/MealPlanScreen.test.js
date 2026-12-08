@@ -408,23 +408,22 @@ test('replaces cached week plans created by an older meal-planner algorithm vers
   expect(api.createMyMealPlanWeek.mock.calls[0][1]).toContain('meal-planner-milp-v23');
 });
 
-test('prepares a week as soon as it becomes visible 24 days in advance', async () => {
+test('limits meal plan navigation and generation to the current week and the next week', async () => {
   jest.useFakeTimers();
   jest.setSystemTime(new Date(2026, 10, 13, 12));
   const visibleWeekCount = getMaximumVisibleWeekOffset(new Date()) + 1;
+  expect(visibleWeekCount).toBe(2);
   api.createMyMealPlanWeek.mockImplementation(async () => savedWeekResponse(api.createMyMealPlanWeek.mock.calls.length - 1));
 
   const screen = render(<MealPlanScreen profile={profile} />);
-  await waitFor(() => expect(api.createMyMealPlanWeek).toHaveBeenCalledTimes(visibleWeekCount));
+  await waitFor(() => expect(api.createMyMealPlanWeek).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(screen.getByText('Đã tạo và lưu đề xuất cho các tuần có thể xem.')).toBeTruthy());
 
-  expect(api.createMyMealPlanWeek.mock.calls.map(([payload]) => payload.weekStart)).toContain('2026-12-07');
-  const targetWeekCall = api.createMyMealPlanWeek.mock.calls.find(([payload]) => payload.weekStart === '2026-12-07');
-  expect(targetWeekCall[0].recentDays.filter(day => day.meals.length === 3)).toHaveLength(13);
-  for (let offset = 0; offset < getMaximumVisibleWeekOffset(new Date()); offset += 1) {
-    await pressButton(screen, 'Tuần sau');
-  }
-  expect(screen.getByText('SAU 4 TUẦN')).toBeTruthy();
+  expect(api.createMyMealPlanWeek.mock.calls.map(([payload]) => payload.weekStart)).toEqual(['2026-11-09', '2026-11-16']);
+  const nextWeekCall = api.createMyMealPlanWeek.mock.calls[1];
+  expect(nextWeekCall[0].recentDays.filter(day => day.meals.length === 3)).toHaveLength(7);
+  await pressButton(screen, 'Tuần sau');
+  expect(screen.getByText('TUẦN SAU')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Tuần sau' }).props.accessibilityState.disabled).toBe(true);
 });
 

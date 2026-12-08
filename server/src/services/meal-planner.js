@@ -23,6 +23,7 @@ const MAX_PORTIONS_PER_DAY = 12;
 const MIN_COMBO_STAPLE_GRAMS = 80;
 const MAX_BREAKFAST_COMBO_DISHES = 2;
 const MAX_NOODLE_BASED_MAIN_MEALS = 1;
+const MAX_XOI_MAIN_MEALS = 1;
 const NUTRIENTS = {
   energyKcal: { unit: 'kcal', maximum: 100000 },
   proteinG: { unit: 'g', maximum: 10000 },
@@ -215,8 +216,8 @@ function validateRecentDaySignatures(value, issues) {
       issues.push({ path, code: 'INVALID_SHAPE', message: 'Thực đơn gần đây cần có danh sách meals.' });
       return;
     }
-    const meals = validateMealSignatureList(day.meals, `${path}.meals`, issues, CORE_MEAL_SLOTS.length);
-    if (meals.length === CORE_MEAL_SLOTS.length
+    const meals = validateMealSignatureList(day.meals, `${path}.meals`, issues, MEAL_SLOTS.length);
+    if (meals.length >= CORE_MEAL_SLOTS.length
       && CORE_MEAL_SLOTS.every(slot => meals.some(meal => meal.slot === slot))) days.push({ meals });
     else if (Array.isArray(day.meals) && day.meals.length !== 0) {
       issues.push({ path: `${path}.meals`, code: 'INCOMPLETE_DAY', message: 'Thực đơn gần đây phải có đủ ba bữa.' });
@@ -481,10 +482,70 @@ function targetPenalty(totals, targets) {
   return Math.round(score * 1000000) / 1000000;
 }
 
+function parsePreferenceDirectives(preferences) {
+  const positivePhrases = [];
+  const negativeEntries = [];
+  const segments = String(preferences || '').split(/[;\n.]+/).map(s => s.trim()).filter(Boolean);
+  for (const segment of segments) {
+    let inNegativeList = false;
+    const clauses = segment.split(',').map(s => s.trim()).filter(Boolean);
+    for (const clause of clauses) {
+      const negMatch = clause.match(/^(?:không|ko|tránh|kiêng|đừng|bỏ|no|avoid|without)\s+(.+)$/iu);
+      const posMatch = clause.match(/^(?:thích|ưu tiên|muốn|thêm|tăng|nhiều|cần)\s+(.+)$/iu);
+      let target = clause;
+      if (negMatch) {
+        inNegativeList = true;
+        target = negMatch[1].replace(/^(?:ăn|uống|dùng|món|đồ|thịt)\s+/iu, '').trim();
+      } else if (posMatch) {
+        inNegativeList = false;
+        target = posMatch[1].replace(/^(?:ăn|uống|dùng|món|đồ)\s+/iu, '').trim();
+      } else if (inNegativeList) {
+        target = clause.replace(/^thịt\s+/iu, '').trim();
+      }
+      const phrase = normalizeLabel(target);
+      if (phrase.length <= 1) continue;
+      if (inNegativeList) negativeEntries.push({ phrase, raw: target });
+      else positivePhrases.push(phrase);
+    }
+  }
+  const positiveWords = positivePhrases.flatMap(phrase => phrase.split(/\s+/).filter(word => word.length > 1));
+  const negativePhrases = [];
+  const rawNegativeByPhrase = new Map();
+  for (const entry of negativeEntries) {
+    if (!rawNegativeByPhrase.has(entry.phrase)) {
+      negativePhrases.push(entry.phrase);
+      rawNegativeByPhrase.set(entry.phrase, entry.raw);
+    }
+  }
+  const negativeWords = negativePhrases.flatMap(phrase => phrase.split(/\s+/).filter(word => word.length > 1));
+  return {
+    words: [...new Set(positiveWords)],
+    phrases: [...new Set(positivePhrases)],
+    negativeWords: [...new Set(negativeWords)],
+    negativePhrases,
+    rawNegativeByPhrase,
+  };
+}
+
+function phraseMatchesText(normalizedText, phrase) {
+  return (` ${normalizedText} `).includes(` ${phrase} `);
+}
+
 function preferenceMatches(meals, preferences) {
-  const words = normalizeLabel(preferences).split(/[\s,;.]+/).filter(word => word.length > 1);
+  const { words, phrases, negativePhrases, rawNegativeByPhrase } = parsePreferenceDirectives(preferences);
   const text = normalizeLabel(meals.flatMap(meal => [meal.name, ...meal.portions.flatMap(portion => [portion.food, ...(portion.aliases || [])])]).join(' '));
-  return { words, matched: words.filter(word => text.includes(word)) };
+  const matched = words.filter(word => phraseMatchesText(text, word) || phrases.some(p => p.includes(word) && phraseMatchesText(text, p)));
+  const violatedNegativeLabels = negativePhrases
+    .filter(phrase => phraseMatchesText(text, phrase))
+    .map(phrase => rawNegativeByPhrase.get(phrase) || phrase);
+  return { words, matched, violatedNegativeLabels };
+}
+
+function isComboAccompanimentFood(food) {
+  const roles = food?.mealRoles || {};
+  if (roles.soup === true) return true;
+  if (roles.vegetable !== true) return false;
+  return !/^thit\b.*\bkho\b/.test(canonicalDishName(food));
 }
 
 function ingredientDiversity(meals) {
@@ -544,24 +605,121 @@ function buildFoodIndexesByDishName(foods) {
   return indexesByDishName;
 }
 
-function buildMilp({ foods, request, goals, prices, includeHardLimits = true, includeBudget = true, objectiveMode = 'targets' }) {
+function isBaseRiceFood(food) {
+  const dishName = canonicalDishName(food);
+  return food?.mealRoles?.staple === true
+    && !food?.mealRoles?.protein
+    && !food?.mealRoles?.completeMeal
+    && /^com (?:te|trang|nam)(?: |$)/.test(dishName);
+}
+
+function isPlainSteamedRice(food) {
+  const dishName = canonicalDishName(food);
+  return food?.mealRoles?.staple === true
+    && !food?.mealRoles?.protein
+    && !food?.mealRoles?.completeMeal
+    && /^com (?:te|trang)(?: |$)/.test(dishName);
+}
+
+function isCooldownExemptStaple(food, request, foods, relaxStapleCooldown) {
+  if (relaxStapleCooldown && isBaseRiceFood(food)) return true;
+  return request?.mealEnergyDistribution === true && Array.isArray(foods) && foods.length > 20 && isPlainSteamedRice(food);
+}
+
+function allowsDailyLunchDinnerRice(food, request, foods, relaxStapleCooldown) {
+  if (relaxStapleCooldown && isBaseRiceFood(food)) return true;
+  return request?.mealEnergyDistribution === true
+    && Array.isArray(foods)
+    && foods.length > 20
+    && ((request.recentMealSignatures?.length || 0) > 0 || (request.recentDaySignatures?.length || 0) > 0)
+    && isPlainSteamedRice(food);
+}
+
+function splitCooldownSignatures(signatures) {
+  if (!Array.isArray(signatures) || !signatures.length) return { strictSignatures: [], relaxableOlderSignatures: [] };
+  const breakfastIndices = signatures.reduce((acc, sig, idx) => (sig?.slot === 'Bữa sáng' ? [...acc, idx] : acc), []);
+  if (breakfastIndices.length >= 2) {
+    const splitAt = breakfastIndices[breakfastIndices.length - 1];
+    return {
+      strictSignatures: signatures.slice(splitAt),
+      relaxableOlderSignatures: signatures.slice(0, splitAt),
+    };
+  }
+  if (signatures.length >= 6) {
+    const splitAt = Math.ceil(signatures.length / 2);
+    return {
+      strictSignatures: signatures.slice(splitAt),
+      relaxableOlderSignatures: signatures.slice(0, splitAt),
+    };
+  }
+  return { strictSignatures: signatures, relaxableOlderSignatures: [] };
+}
+
+function buildPastDishFrequency(recentDaySignatures, foodIndexesById, foods) {
+  const freq = new Map();
+  if (!Array.isArray(recentDaySignatures) || !recentDaySignatures.length) return freq;
+  const total = recentDaySignatures.length;
+  recentDaySignatures.forEach((day, idx) => {
+    // Slightly stronger freshness weight for the most recent 4 days
+    const recencyWeight = idx >= total - 4 ? 1.3 : 0.8;
+    const seenToday = new Set();
+    for (const sig of day.meals || []) {
+      for (const foodId of sig.foodIds || []) {
+        const foodIdx = foodIndexesById.get(foodId);
+        if (foodIdx === undefined) continue;
+        const food = foods[foodIdx];
+        if (isBaseRiceFood(food)) continue;
+        const dishName = canonicalDishName(food);
+        if (seenToday.has(dishName)) continue;
+        seenToday.add(dishName);
+        freq.set(dishName, (freq.get(dishName) || 0) + recencyWeight);
+      }
+    }
+  });
+  return freq;
+}
+
+function buildMilp({ foods, request, goals, prices, includeHardLimits = true, includeBudget = true, objectiveMode = 'targets', preferencesRelaxed = false, relaxStapleCooldown = false, relaxOldestCooldownDay = false }) {
   const objective = [];
   const constraints = [];
   const integerVariables = [];
   const binaryVariables = [];
   const portionSelectionVariables = [];
-  const preferenceWords = normalizeLabel(request.preferences).split(/[\s,;.]+/).filter(word => word.length > 1);
+  const foodIndexesById = new Map(foods.map((food, index) => [food.id, index]));
+  const foodIndexesByDishName = buildFoodIndexesByDishName(foods);
+  const pastDishFrequency = buildPastDishFrequency(request.recentDaySignatures, foodIndexesById, foods);
+  const { phrases: preferencePhrases, negativePhrases } = parsePreferenceDirectives(request.preferences);
+  const { strictSignatures, relaxableOlderSignatures } = relaxOldestCooldownDay
+    ? splitCooldownSignatures(request.recentMealSignatures)
+    : { strictSignatures: request.recentMealSignatures, relaxableOlderSignatures: [] };
+  const olderCooldownDishNames = new Set();
+  for (const signature of relaxableOlderSignatures) {
+    for (const foodId of signature.foodIds || []) {
+      const idx = foodIndexesById.get(foodId);
+      if (idx === undefined) continue;
+      const food = foods[idx];
+      if (!isBaseRiceFood(food)) olderCooldownDishNames.add(canonicalDishName(food));
+    }
+  }
   const selectionPenalty = request.dietaryVariety === 'simple' ? 0.5 : request.dietaryVariety === 'varied' ? 0.02 : 0.1;
+  const pastRepeatWeight = request.dietaryVariety === 'simple' ? 2.5 : request.dietaryVariety === 'varied' ? 24 : 15;
 
   foods.forEach((food, foodIndex) => {
     const normalizedFoodName = normalizeLabel([food.name, ...(food.aliases || [])].join(' '));
-    const matchedWords = preferenceWords.filter(word => normalizedFoodName.includes(word)).length;
+    const dishName = canonicalDishName(food);
+    const matchedWords = preferencePhrases.filter(phrase => phraseMatchesText(normalizedFoodName, phrase)).length;
+    const matchedNegativeWords = negativePhrases.filter(phrase => phraseMatchesText(normalizedFoodName, phrase)).length;
+    const pastFreq = pastDishFrequency.get(dishName) || 0;
+    const pastRepeatPenalty = (pastFreq + 0.55 * pastFreq * pastFreq) * pastRepeatWeight;
+    const olderCooldownPenalty = olderCooldownDishNames.has(dishName) ? 45 : 0;
     const personalization = evaluateMealPersonalization({
       name: food.name,
       tags: food.tags,
+      aliases: food.aliases || [],
       portions: [{ food: food.name, aliases: food.aliases || [] }],
     }, request);
-    const personalizationPenalty = (personalization.violatedDiets.length + personalization.violatedIngredients.length) * 1000000;
+    const violationCount = personalization.violatedDiets.length + personalization.violatedIngredients.length;
+    const personalizationPenalty = violationCount * (preferencesRelaxed ? 50 : 1000000) + matchedNegativeWords * 25;
     const price = prices.get(food.id);
     MEAL_SLOTS.forEach((slot, mealIndex) => {
       const portion = `g_${foodIndex}_${mealIndex}`;
@@ -579,9 +737,12 @@ function buildMilp({ foods, request, goals, prices, includeHardLimits = true, in
       } else if (CORE_MEAL_SLOTS.includes(slot) && roles.snack === true && roles.completeMeal !== true) {
         addConstraint(constraints, `no_core_snack_${foodIndex}_${mealIndex}`, [{ name: selected, coefficient: 1 }], '=', 0);
       }
+      const lunchXoiPenalty = slot === 'Bữa trưa' && /^xoi(?: |$)/.test(dishName) ? 120 : 0;
+      const sweetXoiPenalty = /^xoi (?:dua|gac|do xanh|do den|vo)(?: |$)/.test(dishName) && roles.completeMeal !== true ? 400 : 0;
+      const breakfastRicePenalty = slot === 'Bữa sáng' && isBaseRiceFood(food) ? 35 : 0;
       objective.push({ name: selected, coefficient: objectiveMode === 'cost'
         ? 0.000001
-        : personalizationPenalty + (objectiveMode === 'feasibility' ? 0.000001 : selectionPenalty - matchedWords * 0.02) + foodIndex * 0.000001 });
+        : personalizationPenalty + (objectiveMode === 'feasibility' ? 0.000001 : selectionPenalty + pastRepeatPenalty + olderCooldownPenalty + lunchXoiPenalty + sweetXoiPenalty + breakfastRicePenalty - matchedWords * 0.02) + foodIndex * 0.000001 });
       if (objectiveMode === 'cost' && price) objective.push({ name: portion, coefficient: price.value / 100 });
       addConstraint(constraints, `portion_min_${foodIndex}_${mealIndex}`, [
         { name: portion, coefficient: 1 }, { name: selected, coefficient: -policy.minGrams }
@@ -640,11 +801,23 @@ function buildMilp({ foods, request, goals, prices, includeHardLimits = true, in
         [...roleSelection('protein'), { name: comboMode, coefficient: -1 }], '>=', 0);
       const accompanimentTerms = foods.map((food, foodIndex) => ({
         name: `y_${foodIndex}_${mealIndex}`,
-        coefficient: food.mealRoles?.vegetable === true || food.mealRoles?.soup === true ? 1 : 0,
+        coefficient: isComboAccompanimentFood(food) ? 1 : 0,
       }));
       if (slot !== 'Bữa sáng') {
         addConstraint(constraints, `meal_combo_accompaniment_${mealIndex}`,
           [...accompanimentTerms, { name: comboMode, coefficient: -1 }], '>=', 0);
+      }
+      if (foods.length > 20) {
+        const SAME_MEAL_INGREDIENT_GUARDS = ['cu cai', 'rau muong', 'muop dang', 'bi xanh', 'bi do', 'dau phu', 'su hao', 'khoai tay'];
+        for (const key of SAME_MEAL_INGREDIENT_GUARDS) {
+          const matchingTerms = foods.flatMap((food, foodIndex) => {
+            if (isCompleteMealForSlot(food, slot)) return [];
+            return phraseMatchesText(canonicalDishName(food), key) ? [{ name: `y_${foodIndex}_${mealIndex}`, coefficient: 1 }] : [];
+          });
+          if (matchingTerms.length > 1) {
+            addConstraint(constraints, `meal_no_dup_${key.replace(/\s+/g, '_')}_${mealIndex}`, matchingTerms, '<=', 1);
+          }
+        }
       }
     } else {
       addConstraint(constraints, `meal_max_${mealIndex}`, selected, '<=', 1);
@@ -652,9 +825,15 @@ function buildMilp({ foods, request, goals, prices, includeHardLimits = true, in
     }
   }
 
-  const foodIndexesById = new Map(foods.map((food, index) => [food.id, index]));
-  const foodIndexesByDishName = buildFoodIndexesByDishName(foods);
-  [...foodIndexesByDishName.values()].forEach((indexes, dishIndex) => {
+  [...foodIndexesByDishName.entries()].forEach(([dishName, indexes], dishIndex) => {
+    if (indexes.some(idx => allowsDailyLunchDinnerRice(foods[idx], request, foods, relaxStapleCooldown))) {
+      // Allow plain white rice once per meal slot (up to twice daily: lunch & dinner) without breaking daily dish variety.
+      MEAL_SLOTS.forEach((_slot, mealIndex) => {
+        const terms = indexes.map(foodIndex => ({ name: `y_${foodIndex}_${mealIndex}`, coefficient: 1 }));
+        addConstraint(constraints, `dish_once_per_slot_${dishIndex}_${mealIndex}`, terms, '<=', 1);
+      });
+      return;
+    }
     const terms = indexes.flatMap(foodIndex => MEAL_SLOTS.map((_slot, mealIndex) => ({
       name: `y_${foodIndex}_${mealIndex}`,
       coefficient: 1,
@@ -671,11 +850,12 @@ function buildMilp({ foods, request, goals, prices, includeHardLimits = true, in
         fixedGramsByFoodId.get(food.id) || 0);
     });
   });
-  request.recentMealSignatures.forEach((signature, signatureIndex) => {
+  strictSignatures.forEach((signature, signatureIndex) => {
     if (!MEAL_SLOTS.includes(signature.slot)) return;
     const dishNames = [...new Set(signature.foodIds
       .map(foodId => foodIndexesById.get(foodId))
       .filter(index => index !== undefined)
+      .filter(index => !isCooldownExemptStaple(foods[index], request, foods, relaxStapleCooldown))
       .map(index => canonicalDishName(foods[index])))];
     dishNames.forEach((dishName, dishIndex) => {
       const indexes = foodIndexesByDishName.get(dishName) || [];
@@ -706,6 +886,10 @@ function buildMilp({ foods, request, goals, prices, includeHardLimits = true, in
     ? CORE_MEAL_SLOTS.map(slot => ({ name: `y_${foodIndex}_${MEAL_SLOTS.indexOf(slot)}`, coefficient: 1 }))
     : []);
   addConstraint(constraints, 'day_max_noodle_based_meals', noodleMealSelections, '<=', MAX_NOODLE_BASED_MAIN_MEALS);
+  const xoiMealSelections = foods.flatMap((food, foodIndex) => /^xoi(?: |$)/.test(canonicalDishName(food))
+    ? CORE_MEAL_SLOTS.map(slot => ({ name: `y_${foodIndex}_${MEAL_SLOTS.indexOf(slot)}`, coefficient: 1 }))
+    : []);
+  addConstraint(constraints, 'day_max_xoi_meals', xoiMealSelections, '<=', MAX_XOI_MAIN_MEALS);
 
   for (const nutrient of NUTRIENT_KEYS) {
     const nutrientTerms = foods.flatMap((food, foodIndex) => MEAL_SLOTS.map((_slot, mealIndex) => ({
@@ -861,6 +1045,83 @@ function unavailableResult(base, code, message, details = []) {
   return { ...base, status: 'unavailable', planFeasible: false, unavailability: { code, message, details } };
 }
 
+function hasMinimalSlotViability(candidateFoods, request, prices, { relaxStapleCooldown = false, relaxOldestCooldownDay = false } = {}) {
+  if (!candidateFoods.length) return false;
+  const candidateIds = new Set(candidateFoods.map(food => food.id));
+  if (request.fixedMeals.some(meal => meal.portions.some(portion => !candidateIds.has(portion.foodId)))) return false;
+
+  const candidateById = new Map(candidateFoods.map(food => [food.id, food]));
+  const blockedDishNames = new Set();
+  const { strictSignatures } = relaxOldestCooldownDay
+    ? splitCooldownSignatures(request.recentMealSignatures)
+    : { strictSignatures: request.recentMealSignatures || [] };
+  for (const signature of strictSignatures) {
+    for (const foodId of signature.foodIds || []) {
+      const food = candidateById.get(foodId);
+      if (!food) continue;
+      if (isCooldownExemptStaple(food, request, candidateFoods, relaxStapleCooldown)) continue;
+      blockedDishNames.add(canonicalDishName(food));
+    }
+  }
+  const activeFoods = candidateFoods.filter(food => !blockedDishNames.has(canonicalDishName(food)));
+
+  let minSlotCostSum = 0;
+  for (const slot of CORE_MEAL_SLOTS) {
+    const slotFoods = activeFoods.filter(food => food.mealPolicy?.allowedSlots?.includes(slot));
+    if (!slotFoods.length) return false;
+    const energyBounds = mealEnergyBounds(slot, request);
+    const fitsEnergy = food => {
+      const kcalPer100 = food.per100g.energyKcal;
+      const minE = kcalPer100 * food.mealPolicy.minGrams / 100;
+      const maxE = kcalPer100 * food.mealPolicy.maxGrams / 100;
+      if (energyBounds.min !== undefined && maxE < energyBounds.min) return false;
+      if (energyBounds.max !== undefined && minE > energyBounds.max) return false;
+      return true;
+    };
+    const hasComplete = slotFoods.some(food => isCompleteMealForSlot(food, slot) && fitsEnergy(food));
+    const hasStaple = slotFoods.some(food => food.mealRoles?.staple === true);
+    const hasProtein = slotFoods.some(food => food.mealRoles?.protein === true);
+    const needsSide = slot !== 'Bữa sáng';
+    const hasSide = !needsSide || slotFoods.some(food => isComboAccompanimentFood(food));
+    if (!hasComplete && !(hasStaple && hasProtein && hasSide)) return false;
+
+    if (request.budgetVnd !== undefined) {
+      const minFoodCost = food => (prices.get(food.id)?.value ?? 0) * food.mealPolicy.minGrams / 100;
+      const completeCost = Math.min(...slotFoods.filter(f => isCompleteMealForSlot(f, slot) && fitsEnergy(f)).map(minFoodCost), Infinity);
+      const comboCost = hasStaple && hasProtein && hasSide
+        ? Math.min(...slotFoods.filter(f => f.mealRoles?.staple === true).map(minFoodCost))
+          + Math.min(...slotFoods.filter(f => f.mealRoles?.protein === true).map(minFoodCost))
+          + (needsSide ? Math.min(...slotFoods.filter(f => isComboAccompanimentFood(f)).map(minFoodCost)) : 0)
+        : Infinity;
+      const cheapest = Math.min(completeCost, comboCost);
+      if (!Number.isFinite(cheapest)) return false;
+      minSlotCostSum += cheapest;
+    }
+  }
+  if (request.includeSnack) {
+    const snackFoods = candidateFoods.filter(food => food.mealPolicy?.allowedSlots?.includes('Bữa phụ') && food.mealRoles?.snack === true);
+    if (!snackFoods.length) return false;
+    if (request.budgetVnd !== undefined) {
+      const minSnackCost = Math.min(...snackFoods.map(food => (prices.get(food.id)?.value ?? 0) * food.mealPolicy.minGrams / 100));
+      if (Number.isFinite(minSnackCost)) minSlotCostSum += minSnackCost;
+    }
+  }
+  if (request.budgetVnd !== undefined && minSlotCostSum > request.budgetVnd + 1e-6) return false;
+  return true;
+}
+
+function buildRelaxationSubsets(avoidedIngredients) {
+  if (!Array.isArray(avoidedIngredients) || !avoidedIngredients.length) return [];
+  const subsets = [];
+  if (avoidedIngredients.length > 1) {
+    for (let dropIdx = 0; dropIdx < avoidedIngredients.length; dropIdx += 1) {
+      subsets.push(avoidedIngredients.filter((_, idx) => idx !== dropIdx));
+    }
+  }
+  subsets.push([]);
+  return subsets;
+}
+
 function buildBaseResult(request, catalog, blockedFoodIds) {
   const targets = Object.fromEntries(Object.entries(DEFAULT_TARGETS).map(([key, range]) => [key, { ...range, unit: NUTRIENTS[key].unit }]));
   for (const [key, range] of Object.entries(request.targets)) targets[key] = { ...range, unit: NUTRIENTS[key].unit };
@@ -959,20 +1220,17 @@ async function generatePlan(input, { solve = solveMilp, mealEnergyDistribution =
   }
   const allEligibleCandidates = candidates;
   const allEligiblePrices = new Map(prices);
-  const compatibleWithDiet = food => evaluateMealPersonalization({
+  const foodMatchesPersonalization = (food, avoidedSubset) => evaluateMealPersonalization({
     name: food.name,
     tags: food.tags,
+    aliases: food.aliases || [],
     portions: [{ food: food.name, aliases: food.aliases || [], recipeIngredients: food.recipeIngredients || [] }],
-  }, { ...request, avoidedIngredients: [] }).compatible;
-  const dietCompatibleCandidates = allEligibleCandidates.filter(compatibleWithDiet);
+  }, { ...request, avoidedIngredients: avoidedSubset }).compatible;
+  const dietCompatibleCandidates = allEligibleCandidates.filter(food => foodMatchesPersonalization(food, []));
   if (!dietCompatibleCandidates.length && request.specialDiets.length) {
     return infeasibleResult(base, 'SPECIAL_DIET_UNSATISFIABLE', 'Danh mục hiện tại không có đủ món để đáp ứng chế độ ăn đã chọn; thực đơn chưa được tạo.', request.specialDiets.map(diet => ({ diet })));
   }
-  const preferenceCompatibleCandidates = dietCompatibleCandidates.filter(food => evaluateMealPersonalization({
-    name: food.name,
-    tags: food.tags,
-    portions: [{ food: food.name, aliases: food.aliases || [], recipeIngredients: food.recipeIngredients || [] }],
-  }, request).compatible);
+  const preferenceCompatibleCandidates = dietCompatibleCandidates.filter(food => foodMatchesPersonalization(food, request.avoidedIngredients));
   const canRelaxPreferences = request.avoidedIngredients.length > 0
     && preferenceCompatibleCandidates.length < dietCompatibleCandidates.length;
   let preferencesRelaxed = canRelaxPreferences && preferenceCompatibleCandidates.length === 0;
@@ -983,45 +1241,109 @@ async function generatePlan(input, { solve = solveMilp, mealEnergyDistribution =
     candidates = dietCompatibleCandidates;
     prices = new Map(candidates.map(food => [food.id, allEligiblePrices.get(food.id)]));
   }
-  const relaxPreferences = () => {
-    candidates = dietCompatibleCandidates;
+  const relaxPreferences = (avoidedSubset = []) => {
+    candidates = dietCompatibleCandidates.filter(food => foodMatchesPersonalization(food, avoidedSubset));
     prices = new Map(candidates.map(food => [food.id, allEligiblePrices.get(food.id)]));
     preferencesRelaxed = true;
   };
   const availableCandidateIds = new Set(candidates.map(food => food.id));
   let unavailableFixedMeal = request.fixedMeals.find(meal => meal.portions.some(portion => !availableCandidateIds.has(portion.foodId)));
   if (unavailableFixedMeal && canRelaxPreferences && !preferencesRelaxed) {
-    relaxPreferences();
+    relaxPreferences([]);
     unavailableFixedMeal = request.fixedMeals.find(meal => meal.portions.some(portion => !new Set(candidates.map(food => food.id)).has(portion.foodId)));
   }
   if (unavailableFixedMeal) {
     return infeasibleResult(base, 'RETAINED_MEAL_UNAVAILABLE', 'Không thể giữ nguyên món đã chọn trong điều kiện dữ liệu, dị ứng hoặc ngân sách hiện tại.', [{ slot: unavailableFixedMeal.slot }]);
   }
 
+  const usingDefaultSolver = solve === solveMilp;
+  let relaxStapleCooldown = false;
+  let relaxOldestCooldownDay = false;
+  const hasMultiDayCooldown = splitCooldownSignatures(request.recentMealSignatures).relaxableOlderSignatures.length > 0;
   const runModel = options => solve({
     foods: candidates,
     request,
     goals: base.goals,
     prices,
+    preferencesRelaxed,
+    relaxStapleCooldown,
+    relaxOldestCooldownDay,
     ...options,
   });
   let solved;
-  try {
-    solved = await runModel({ includeHardLimits: true, includeBudget: true });
-  } catch (error) {
-    return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể khởi chạy solver MILP để tạo thực đơn.', [{ reason: error?.message || 'Solver initialization failed.' }]);
+  const strictViable = !usingDefaultSolver || hasMinimalSlotViability(candidates, request, prices, { relaxStapleCooldown: false, relaxOldestCooldownDay: false });
+  if (strictViable) {
+    try {
+      solved = await runModel({ includeHardLimits: true, includeBudget: true });
+    } catch (error) {
+      return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể khởi chạy solver MILP để tạo thực đơn.', [{ reason: error?.message || 'Solver initialization failed.' }]);
+    }
+  } else {
+    solved = { status: 'Infeasible', result: null };
+  }
+  if (solved.status === 'Infeasible' && request.recentMealSignatures.length && !relaxStapleCooldown) {
+    relaxStapleCooldown = true;
+    const riceRelaxedViable = !usingDefaultSolver || hasMinimalSlotViability(candidates, request, prices, { relaxStapleCooldown: true, relaxOldestCooldownDay: false });
+    if (riceRelaxedViable) {
+      try { solved = await runModel({ includeHardLimits: true, includeBudget: true }); }
+      catch (error) {
+        return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể khởi chạy solver MILP với cơm trắng hàng ngày.', [{ reason: error?.message || 'Staple cooldown retry failed.' }]);
+      }
+    }
+  }
+  if (solved.status === 'Infeasible' && hasMultiDayCooldown && !relaxOldestCooldownDay) {
+    relaxOldestCooldownDay = true;
+    const oneDayStrictViable = !usingDefaultSolver || hasMinimalSlotViability(candidates, request, prices, { relaxStapleCooldown: true, relaxOldestCooldownDay: true });
+    if (oneDayStrictViable) {
+      try { solved = await runModel({ includeHardLimits: true, includeBudget: true }); }
+      catch (error) {
+        return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể tìm phương án với giới hạn không lặp món ngày liền trước.', [{ reason: error?.message || 'Cooldown relaxation failed.' }]);
+      }
+    }
   }
   if (solved.status === 'Infeasible' && canRelaxPreferences && !preferencesRelaxed) {
-    relaxPreferences();
-    try { solved = await runModel({ includeHardLimits: true, includeBudget: true }); }
-    catch (error) {
-      return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể tìm phương án sau khi nới sở thích mềm.', [{ reason: error?.message || 'Preference fallback failed.' }]);
+    const subsets = buildRelaxationSubsets(request.avoidedIngredients);
+    for (const subset of subsets) {
+      relaxPreferences(subset);
+      relaxStapleCooldown = false;
+      relaxOldestCooldownDay = false;
+      const subsetStrictViable = !usingDefaultSolver || hasMinimalSlotViability(candidates, request, prices, { relaxStapleCooldown: false, relaxOldestCooldownDay: false });
+      if (!subsetStrictViable) {
+        relaxStapleCooldown = request.recentMealSignatures.length > 0;
+        if (usingDefaultSolver && !hasMinimalSlotViability(candidates, request, prices, { relaxStapleCooldown, relaxOldestCooldownDay: false })) {
+          relaxOldestCooldownDay = hasMultiDayCooldown;
+          if (!relaxOldestCooldownDay || !hasMinimalSlotViability(candidates, request, prices, { relaxStapleCooldown, relaxOldestCooldownDay: true })) continue;
+        }
+      }
+      try { solved = await runModel({ includeHardLimits: true, includeBudget: true }); }
+      catch (error) {
+        return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể tìm phương án sau khi nới sở thích mềm.', [{ reason: error?.message || 'Preference fallback failed.' }]);
+      }
+      if (solved.status === 'Infeasible' && request.recentMealSignatures.length && !relaxStapleCooldown) {
+        relaxStapleCooldown = true;
+        if (!usingDefaultSolver || hasMinimalSlotViability(candidates, request, prices, { relaxStapleCooldown: true, relaxOldestCooldownDay: false })) {
+          try { solved = await runModel({ includeHardLimits: true, includeBudget: true }); }
+          catch (error) {
+            return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể tìm phương án sau khi nới sở thích mềm.', [{ reason: error?.message || 'Preference fallback failed.' }]);
+          }
+        }
+      }
+      if (solved.status === 'Infeasible' && hasMultiDayCooldown && !relaxOldestCooldownDay) {
+        relaxOldestCooldownDay = true;
+        if (!usingDefaultSolver || hasMinimalSlotViability(candidates, request, prices, { relaxStapleCooldown: true, relaxOldestCooldownDay: true })) {
+          try { solved = await runModel({ includeHardLimits: true, includeBudget: true }); }
+          catch (error) {
+            return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể tìm phương án sau khi nới sở thích mềm.', [{ reason: error?.message || 'Preference cooldown fallback failed.' }]);
+          }
+        }
+      }
+      if (solved.status !== 'Infeasible') break;
     }
   }
   let optimizationMode = 'targets';
   if (solved.status !== 'Optimal' && solved.status !== 'Infeasible') {
     const incumbent = extractSelection(solved.result, candidates);
-    if (selectionMeetsConstraints(incumbent, candidates, request, prices)) {
+    if (selectionMeetsConstraints(incumbent, candidates, request, prices, { relaxStapleCooldown, relaxOldestCooldownDay })) {
       optimizationMode = 'feasible-incumbent';
     } else {
       let feasible;
@@ -1030,16 +1352,23 @@ async function generatePlan(input, { solve = solveMilp, mealEnergyDistribution =
         return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể tìm phương án khả thi cho thực đơn.', [{ reason: error?.message || 'Feasibility fallback failed.' }]);
       }
       if (feasible.status === 'Infeasible' && canRelaxPreferences && !preferencesRelaxed) {
-        relaxPreferences();
-        try { feasible = await runModel({ includeHardLimits: true, includeBudget: true, objectiveMode: 'feasibility' }); }
-        catch (error) {
-          return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể tìm phương án sau khi nới sở thích mềm.', [{ reason: error?.message || 'Preference feasibility fallback failed.' }]);
+        const subsets = buildRelaxationSubsets(request.avoidedIngredients);
+        for (const subset of subsets) {
+          relaxPreferences(subset);
+          relaxStapleCooldown = request.recentMealSignatures.length > 0;
+          relaxOldestCooldownDay = hasMultiDayCooldown;
+          if (usingDefaultSolver && !hasMinimalSlotViability(candidates, request, prices, { relaxStapleCooldown, relaxOldestCooldownDay })) continue;
+          try { feasible = await runModel({ includeHardLimits: true, includeBudget: true, objectiveMode: 'feasibility' }); }
+          catch (error) {
+            return unavailableResult(base, 'MILP_SOLVER_UNAVAILABLE', 'Không thể tìm phương án sau khi nới sở thích mềm.', [{ reason: error?.message || 'Preference feasibility fallback failed.' }]);
+          }
+          if (feasible.status !== 'Infeasible') break;
         }
       }
       const fallbackSelection = extractSelection(feasible.result, candidates);
       if (feasible.status === 'Infeasible') {
         solved = feasible;
-      } else if (selectionMeetsConstraints(fallbackSelection, candidates, request, prices)) {
+      } else if (selectionMeetsConstraints(fallbackSelection, candidates, request, prices, { relaxStapleCooldown, relaxOldestCooldownDay })) {
         solved = feasible;
         optimizationMode = 'feasibility-fallback';
       } else {
@@ -1086,7 +1415,7 @@ async function generatePlan(input, { solve = solveMilp, mealEnergyDistribution =
   }
 
   const selectedByMeal = extractSelection(solved.result, candidates);
-  if (!selectionMeetsConstraints(selectedByMeal, candidates, request, prices)) return unavailableResult(base, 'MILP_SOLUTION_INVALID', 'Solver MILP trả về nghiệm không đầy đủ; không tạo kế hoạch một phần.');
+  if (!selectionMeetsConstraints(selectedByMeal, candidates, request, prices, { relaxStapleCooldown, relaxOldestCooldownDay })) return unavailableResult(base, 'MILP_SOLUTION_INVALID', 'Solver MILP trả về nghiệm không đầy đủ; không tạo kế hoạch một phần.');
   const candidateById = new Map(candidates.map(food => [food.id, food]));
   const meals = MEAL_SLOTS.map((slot, mealIndex) => makeMeal(slot, selectedByMeal[mealIndex], candidateById, prices, sources, catalog, optimizationMode))
     .filter(meal => meal.portions.length > 0);
@@ -1148,25 +1477,37 @@ async function generatePlan(input, { solve = solveMilp, mealEnergyDistribution =
       message: `Danh mục hiện tại chưa thể tránh hoàn toàn: ${names.join(', ')}.`,
     });
   }
+  const effectiveSoftRelaxed = preferencesRelaxed || preference.violatedNegativeLabels.length > 0;
   if (preferencesRelaxed && (personalization.violatedDietIds.length || personalization.violatedIngredientIds.length)) {
     const names = [
       ...personalization.violatedDietIds.map(id => SPECIAL_DIET_BY_ID[id]?.title || id),
       ...personalization.violatedIngredientIds.map(id => AVOIDED_INGREDIENT_BY_ID[id]?.label || id),
+      ...preference.violatedNegativeLabels,
     ];
     warnings.push({
       code: 'SOFT_PREFERENCES_RELAXED',
       diets: personalization.violatedDietIds,
       ingredients: personalization.violatedIngredientIds,
-      message: `Không tìm được thực đơn khả thi khi giữ đủ sở thích; thực đơn này có món thuộc lựa chọn ${names.join(', ')}.`,
+      message: `Không tìm được thực đơn khả thi khi giữ đủ sở thích; thực đơn đã tạm bỏ qua sở thích tránh ${names.join(', ')} và có món chứa thành phần này.`,
+    });
+  } else if (preference.violatedNegativeLabels.length) {
+    warnings.push({
+      code: 'SOFT_PREFERENCES_RELAXED',
+      diets: [],
+      ingredients: [],
+      message: `Không tìm được thực đơn khả thi khi tránh mọi thành phần theo sở thích; thực đơn đã tạm nới sở thích tránh ${preference.violatedNegativeLabels.join(', ')}.`,
     });
   }
   if (preference.words.length && preference.matched.length < preference.words.length) {
     const unmet = preference.words.filter(word => !preference.matched.includes(word));
     warnings.push({ code: 'PREFERENCE_UNMET', message: `Không thể áp dụng đầy đủ sở thích: ${unmet.join(', ')}.` });
   }
+  if (preference.violatedNegativeLabels.length) {
+    warnings.push({ code: 'PREFERENCE_UNMET', message: `Không thể tránh hoàn toàn theo sở thích: ${preference.violatedNegativeLabels.join(', ')}.` });
+  }
   const plan = meals.map(meal => ({
     ...meal,
-    warnings: [...meal.warnings, ...warnings.filter(warning => ['SOFT_TARGET_UNMET', 'PREFERENCE_UNMET', 'SPECIAL_DIET_UNMET', 'AVOIDED_INGREDIENT_UNMET'].includes(warning.code))]
+    warnings: [...meal.warnings, ...warnings.filter(warning => ['SOFT_TARGET_UNMET', 'PREFERENCE_UNMET', 'SPECIAL_DIET_UNMET', 'AVOIDED_INGREDIENT_UNMET', 'SOFT_PREFERENCES_RELAXED'].includes(warning.code))]
   }));
   const groceryTotals = new Map();
   for (const meal of plan) for (const portion of meal.portions) groceryTotals.set(portion.foodId, (groceryTotals.get(portion.foodId) || 0) + portion.grams);
@@ -1187,7 +1528,7 @@ async function generatePlan(input, { solve = solveMilp, mealEnergyDistribution =
       solver: 'HiGHS',
       solverStatus: solved.status,
       optimizationMode,
-      softPreferencesRelaxed: preferencesRelaxed,
+      softPreferencesRelaxed: effectiveSoftRelaxed,
       candidateFoodCount: candidates.length,
       integerPortionUnit: 'g',
       portionBoundsGrams: { min: MIN_PORTION_GRAMS, max: MAX_PORTION_GRAMS },
@@ -1225,7 +1566,7 @@ async function generatePlanWithRetainedMeals(input, options) {
   return fallback;
 }
 
-function selectionMeetsConstraints(selection, foods, request, prices) {
+function selectionMeetsConstraints(selection, foods, request, prices, { relaxStapleCooldown = false, relaxOldestCooldownDay = false } = {}) {
   if (!Array.isArray(selection) || selection.length !== MEAL_SLOTS.length) return false;
   if (selection.some((items, index) => !Array.isArray(items)
     || (CORE_MEAL_SLOTS.includes(MEAL_SLOTS[index]) && (items.length < 1 || items.length > MAX_PORTIONS_PER_MEAL))
@@ -1233,6 +1574,7 @@ function selectionMeetsConstraints(selection, foods, request, prices) {
   if (selection.reduce((count, items) => count + items.length, 0) > MAX_PORTIONS_PER_DAY) return false;
   const foodById = new Map(foods.map(food => [food.id, food]));
   const selectedDishNames = new Set();
+  const selectedNonRiceDishNames = new Set();
   const selectedDishNamesByMeal = selection.map(() => new Set());
   for (const [mealIndex, items] of selection.entries()) {
     if (CORE_MEAL_SLOTS.includes(MEAL_SLOTS[mealIndex])) {
@@ -1248,27 +1590,43 @@ function selectionMeetsConstraints(selection, foods, request, prices) {
       } else if (slot === 'Bữa sáng') {
         if (items.length !== MAX_BREAKFAST_COMBO_DISHES || !roles.some(role => role.staple) || !roles.some(role => role.protein)) return false;
       } else if (items.length < 2 || !roles.some(role => role.staple) || !roles.some(role => role.protein)
-        || !roles.some(role => role.vegetable || role.soup)) return false;
+        || !items.some(item => isComboAccompanimentFood(foodById.get(item.foodId)))) return false;
       if (!completeMealIndexes.length
         && items.reduce((total, item) => total + (foodById.get(item.foodId)?.mealRoles?.staple ? item.grams : 0), 0) < MIN_COMBO_STAPLE_GRAMS) return false;
       if (roles.some(role => role.snack && !role.completeMeal)) return false;
     }
+    const mealDishNames = new Set();
     for (const item of items) {
       const food = foodById.get(item.foodId);
       if (!food) return false;
       const dishName = canonicalDishName(food);
-      if (selectedDishNames.has(dishName)) return false;
+      if (allowsDailyLunchDinnerRice(food, request, foods, relaxStapleCooldown)) {
+        if (mealDishNames.has(dishName)) return false;
+        mealDishNames.add(dishName);
+      } else if (selectedDishNames.has(dishName)) {
+        return false;
+      }
+      if (!isCooldownExemptStaple(food, request, foods, relaxStapleCooldown)) {
+        selectedNonRiceDishNames.add(dishName);
+      }
       selectedDishNames.add(dishName);
       selectedDishNamesByMeal[mealIndex].add(dishName);
     }
   }
-  for (const signature of request.recentMealSignatures) {
+  const { strictSignatures } = relaxOldestCooldownDay
+    ? splitCooldownSignatures(request.recentMealSignatures)
+    : { strictSignatures: request.recentMealSignatures };
+  for (const signature of strictSignatures) {
     if (!MEAL_SLOTS.includes(signature.slot)) return false;
     const recentDishNames = new Set(signature.foodIds
       .map(foodId => foodById.get(foodId))
       .filter(Boolean)
+      .filter(food => !isCooldownExemptStaple(food, request, foods, relaxStapleCooldown))
       .map(canonicalDishName));
-    const repeatsRecentDish = [...recentDishNames].some(name => selectedDishNames.has(name));
+    const checkSet = (relaxStapleCooldown || (request.mealEnergyDistribution === true && foods.length > 20))
+      ? selectedNonRiceDishNames
+      : selectedDishNames;
+    const repeatsRecentDish = [...recentDishNames].some(name => checkSet.has(name));
     if (repeatsRecentDish) return false;
   }
   for (const day of request.recentDaySignatures) {
@@ -1292,15 +1650,18 @@ function selectionMeetsConstraints(selection, foods, request, prices) {
   const totals = emptyTotals();
   let totalCost = 0;
   let noodleBasedMealCount = 0;
+  let xoiMealCount = 0;
   for (const [mealIndex, items] of selection.entries()) {
     let mealEnergy = 0;
     let mealHasNoodles = false;
+    let mealHasXoi = false;
     for (const item of items) {
       const food = foodById.get(item.foodId);
       if (!food || !Number.isSafeInteger(item.grams) || item.grams < food.mealPolicy.minGrams) return false;
       const policy = food.mealPolicy;
       if (!policy.allowedSlots.includes(MEAL_SLOTS[mealIndex])) return false;
       if (CORE_MEAL_SLOTS.includes(MEAL_SLOTS[mealIndex]) && food.mealRoles?.noodleBased === true) mealHasNoodles = true;
+      if (CORE_MEAL_SLOTS.includes(MEAL_SLOTS[mealIndex]) && /^xoi(?: |$)/.test(canonicalDishName(food))) mealHasXoi = true;
       if (policy.portionMode === 'fixed' ? item.grams !== policy.fixedGrams : item.grams > policy.maxGrams) return false;
       if (SNACK_MEAL_SLOTS.includes(MEAL_SLOTS[mealIndex]) && food.mealRoles?.snack !== true) return false;
       for (const nutrient of NUTRIENT_KEYS) {
@@ -1320,9 +1681,11 @@ function selectionMeetsConstraints(selection, foods, request, prices) {
     if (bounds.min !== undefined && mealEnergy < bounds.min) return false;
     if (bounds.max !== undefined && mealEnergy > bounds.max) return false;
     if (mealHasNoodles) noodleBasedMealCount += 1;
+    if (mealHasXoi) xoiMealCount += 1;
   }
 
   if (noodleBasedMealCount > MAX_NOODLE_BASED_MAIN_MEALS) return false;
+  if (xoiMealCount > MAX_XOI_MAIN_MEALS) return false;
   if (!compareLimits(finishTotals(totals), request.hardLimits)) return false;
   if (request.budgetVnd !== undefined && totalCost > request.budgetVnd) return false;
   return true;

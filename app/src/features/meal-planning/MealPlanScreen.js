@@ -591,7 +591,7 @@ export default function MealPlanScreen({
   const hasMeals = activeMeals.length > 0;
   const activePlanWarnings = visiblePlanWarnings(activePlan);
   const canEdit = editable && hasMeals && !isSample && menuHistoryLoaded && personalizationLoaded && !budgetLoading && !generatingWeek;
-  const weekLabel = weekOffset === 0 ? 'TUẦN NÀY' : weekOffset === 1 ? 'TUẦN SAU' : `SAU ${weekOffset} TUẦN`;
+  const weekLabel = weekOffset === 0 ? 'TUẦN NÀY' : 'TUẦN SAU';
   const dailyBudgetVnd = getDailyMealBudgetVnd(monthlyBudgetVnd, selectedDate);
   const generationOffsets = Array.from({ length: maxWeekOffset + 1 }, (_value, offset) => offset);
   const firstMissingWeekOffset = generationOffsets.find(offset => !getWeekDates(new Date(), offset)

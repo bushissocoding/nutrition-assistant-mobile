@@ -63,7 +63,15 @@ test('a reviewed ingredient name is not replaced by a different OCR candidate co
   const recipe = readRecipes().records.find(row => row.nutritionFoodCode === 'SFF-211035');
   const reviewed = reviewRecipeDocument({ records: [recipe] }).document.records[0];
 
-  assert.equal(reviewed.ingredients[1].name, 'Xôi nếp dừa/Coconut sticky rice');
+  assert.equal(reviewed.ingredients[1].name, 'Cơm nếp nấu lá dứa');
+  const synthetic = reviewRecipeDocument({
+    records: [{
+      nutritionFoodCode: 'SYN-001',
+      name: 'Món thử nghiệm',
+      ingredients: [{ name: 'Cà rốt', ocrCandidateName: '~DáuTV', amount: 10, unit: 'g' }],
+    }],
+  }).document.records[0];
+  assert.equal(synthetic.ingredients[0].name, 'Cà rốt');
 });
 
 test('the complete recipe catalog has reviewed ingredient names and the review is idempotent', () => {
@@ -72,7 +80,7 @@ test('the complete recipe catalog has reviewed ingredient names and the review i
   const secondReview = reviewRecipeDocument(result.document);
 
   assert.equal(audit.recipeCount, 1024);
-  assert.equal(audit.ingredientCount, 5337);
+  assert.equal(audit.ingredientCount, 5543);
   assert.equal(audit.unreviewedRecipeCount, 0);
   assert.deepEqual(audit.unresolvedNames, []);
   assert.equal(secondReview.correctionCount, 0);
