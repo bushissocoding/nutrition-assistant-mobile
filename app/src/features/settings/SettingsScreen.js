@@ -25,6 +25,7 @@ const helpQuestions = [
 ];
 
 const settingsRows = [
+  ['sliders-horizontal', 'Cá nhân hóa', 'personalization', 'Tùy chỉnh khẩu vị, ngân sách và mục tiêu bữa ăn'],
   ['bell', 'Cài đặt thông báo', 'settings-notifications', 'Tùy chỉnh cách nhận thông báo'],
   ['type', 'Điều chỉnh giao diện', 'settings-display', 'Chọn cỡ chữ dễ đọc hơn'],
   ['lock-keyhole', 'Quản lý mật khẩu', 'settings-password', 'Cập nhật mật khẩu tài khoản'],

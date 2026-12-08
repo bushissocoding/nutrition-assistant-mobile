@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import HomeScreen from './HomeScreen';
 import { api } from '../../services/api';
@@ -16,7 +16,7 @@ beforeEach(() => {
   api.getMyMealEntries.mockImplementation(async ({ date }) => ({ date, items: [], hasEntries: false, totals: null }));
 });
 
-test('shows the designed shortcuts and routes them to their matching features', () => {
+test('groups six illustrated shortcuts by priority and routes them to matching features', () => {
   const onNavigate = jest.fn();
   const screen = render(<HomeScreen onNavigate={onNavigate} />);
 
@@ -27,15 +27,23 @@ test('shows the designed shortcuts and routes them to their matching features', 
   expect(screen.getByRole('button', { name: 'Kho dữ liệu' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Nhật ký' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Đi chợ' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Cá nhân hóa' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Cá nhân hóa' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Trợ lý AI' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Hướng dẫn' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Bác sĩ' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Báo cáo' })).toBeNull();
   expect(StyleSheet.flatten(screen.getByLabelText('Tìm món ăn và ghi nhật ký').props.style).flex).toBe(1);
   expect(screen.getByRole('button', { name: 'Mở báo cáo tổng quát' })).toBeTruthy();
-  expect(screen.getByTestId('shortcut-icon-medical-record')).toBeTruthy();
-  expect(screen.getByTestId('shortcut-icon-chat')).toBeTruthy();
+  expect(within(screen.getByTestId('primary-shortcuts')).getAllByRole('button').map(button => button.props.accessibilityLabel)).toEqual(['Thực đơn', 'Nhật ký', 'Đi chợ']);
+  expect(within(screen.getByTestId('secondary-shortcuts')).getAllByRole('button').map(button => button.props.accessibilityLabel)).toEqual(['Hồ sơ y tế', 'Kho dữ liệu', 'Trợ lý AI', 'Hướng dẫn']);
+  for (const target of ['planner', 'diary', 'grocery', 'medical-record', 'database', 'chat', 'settings-help']) {
+    const iconContainer = screen.getByTestId(`shortcut-icon-${target}`);
+    const svg = iconContainer.findByProps({ testID: `home-feature-icon-${target}` });
+    expect(svg.props.viewBox).toBe('0 0 40 40');
+    expect(svg.props.accessibilityElementsHidden).toBe(true);
+    expect(svg.props.importantForAccessibility).toBe('no-hide-descendants');
+  }
+  expect(StyleSheet.flatten(screen.getByTestId('shortcut-section').props.style).backgroundColor).toBe('#EEF4FF');
   expect(screen.getByTestId('home-dashboard-icon')).toBeTruthy();
 
   fireEvent.press(screen.getByRole('button', { name: 'Kho dữ liệu' }));
