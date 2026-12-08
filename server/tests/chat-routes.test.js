@@ -4,7 +4,6 @@ const express = require('express');
 const { createChatRouter } = require('../src/routes/chat');
 
 const user = { id: '7f35a680-01cf-4db5-b92c-ea734130c17c' };
-const appointmentId = 'e56e881f-9514-45a3-a404-9d9d849b1a6a';
 const clientMessageId = '56a3227e-742e-4713-993c-3f78c41acd49';
 
 async function withServer(router, callback) {
@@ -84,22 +83,4 @@ test('assistant route refuses input before provider configuration, consent and p
     const noConsent = await fetch(`${base}/assistant/turns`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clientMessageId, message: 'hello' }) });
     assert.equal(noConsent.status, 403);
   });
-});
-
-test('appointment chat validates identity and uses the same API for history and idempotent send', async () => {
-  const calls = [];
-  const repository = {
-    async getAppointmentMessages(input) { calls.push(['read', input]); return { appointmentId, items: [] }; },
-    async sendAppointmentMessage(input) { calls.push(['send', input]); return { message: { id: 'message-1', body: input.body }, replayed: false }; },
-  };
-  await withServer(createChatRouter({ repository, assistantProvider: { configured: false }, requireCurrentConsent: (_req, _res, next) => next() }), async base => {
-    const read = await fetch(`${base}/appointments/${appointmentId}/messages`);
-    assert.equal(read.status, 200);
-    const sent = await fetch(`${base}/appointments/${appointmentId}/messages`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ clientMessageId, body: 'Xin chào' }) });
-    assert.equal(sent.status, 201);
-    const invalid = await fetch(`${base}/appointments/not-a-uuid/messages`);
-    assert.equal(invalid.status, 404);
-  });
-  assert.deepEqual(calls.map(([name]) => name), ['read', 'send']);
-  assert.equal(calls[1][1].userId, user.id);
 });

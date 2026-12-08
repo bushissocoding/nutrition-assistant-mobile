@@ -23,9 +23,10 @@ test('sends bounded chat history to stateless Responses API with fixed host and 
   const body = JSON.parse(calls[0].options.body);
   assert.equal(body.model, 'synthetic-model');
   assert.equal(body.store, false);
-  assert.equal(body.max_output_tokens, 500);
+  assert.equal(body.max_output_tokens, 700);
   assert.deepEqual(body.input, [{ role: 'user', content: 'Hãy hướng dẫn ghi nhật ký.' }]);
   assert.match(body.instructions, /không chẩn đoán|không chẩn đoán bệnh/i);
+  assert.match(body.instructions, /PHẠM VI BẮT BUỘC|TỪ CHỐI NGOÀI PHẠM VI/);
   assert.equal(JSON.stringify(body).includes('profile'), false);
   assert.equal(calls[0].options.signal.aborted, false);
 });
@@ -113,7 +114,47 @@ test('sends bounded history to Gemini generateContent with header key, mapped ro
     { role: 'model', parts: [{ text: 'Chào bạn, mình có thể hướng dẫn cách dùng ứng dụng.' }] },
     { role: 'user', parts: [{ text: 'Làm sao ghi nhật ký ăn uống?' }] },
   ]);
-  assert.equal(body.generationConfig.maxOutputTokens, 500);
+  assert.equal(body.generationConfig.maxOutputTokens, 1200);
+});
+
+test('injects matched food catalog data into system instructions without altering user history and strips Markdown in reply', async () => {
+  const { loadDatabaseBrowser } = require('../src/services/database-browser');
+  const databaseBrowser = loadDatabaseBrowser();
+  const foodSource = databaseBrowser.createNutritionFoodSource();
+  let capturedBody;
+
+  const provider = createAssistantProvider({
+    config: geminiConfig,
+    databaseBrowser,
+    foodSource,
+    fetchImpl: async (_url, options) => {
+      capturedBody = JSON.parse(options.body);
+      return {
+        ok: true,
+        json: async () => ({
+          candidates: [{
+            content: {
+              role: 'model',
+              parts: [{ text: 'Món **Bánh canh thịt heo** (100 g) cung cấp:\n* **Năng lượng**: 547 kcal\n* **Chất đạm**: 23,7 g' }],
+            },
+          }],
+        }),
+      };
+    },
+  });
+
+  const reply = await provider.generateReply([
+    { role: 'user', content: 'món bánh canh thịt heo có các chỉ số dinh dưỡng thế nào' },
+  ]);
+
+  assert.match(capturedBody.system_instruction.parts[0].text, /Bánh canh thịt heo \(mã VPF-000216/);
+  assert.match(capturedBody.system_instruction.parts[0].text, /Năng lượng: 547 kcal/);
+  assert.equal(JSON.stringify(capturedBody).includes('profile'), false);
+  assert.deepEqual(capturedBody.contents, [
+    { role: 'user', parts: [{ text: 'món bánh canh thịt heo có các chỉ số dinh dưỡng thế nào' }] },
+  ]);
+  assert.equal(reply.includes('**'), false);
+  assert.match(reply, /- Năng lượng: 547 kcal/);
 });
 
 test('handles malformed Gemini output and quota errors safely without leaking secrets', async () => {

@@ -62,23 +62,15 @@ jest.mock('../features/meal-planning/MealPlanScreen', () => {
 });
 jest.mock('../features/home/HomeScreen', () => {
   const RN = require('react-native');
-  return function MockHome({ onNavigate }) { return <><RN.Text>Account Home</RN.Text><RN.Pressable onPress={() => onNavigate('planner')}><RN.Text>Open meal plan</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('grocery')}><RN.Text>Open grocery from home</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('profile')}><RN.Text>Open profile</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('appointments')}><RN.Text>Open appointments</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('appointments-list')}><RN.Text>Open appointment list</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings-help')}><RN.Text>Open help center</RN.Text></RN.Pressable></>; };
+  return function MockHome({ onNavigate }) { return <><RN.Text>Account Home</RN.Text><RN.Pressable onPress={() => onNavigate('planner')}><RN.Text>Open meal plan</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('grocery')}><RN.Text>Open grocery from home</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('profile')}><RN.Text>Open profile</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings-help')}><RN.Text>Open help center</RN.Text></RN.Pressable></>; };
 });
 jest.mock('../features/profile/ProfileScreen', () => {
   const RN = require('react-native');
-  return function MockProfile({ account, profile, onExitDemo, onSaveProfile, onNavigate }) { return <><RN.Text>{account?.email}</RN.Text><RN.Pressable onPress={onExitDemo}><RN.Text>Sign out</RN.Text></RN.Pressable><RN.Pressable onPress={() => onSaveProfile({ ...profile, username: 'Khang Updated', age: 17 })}><RN.Text>Save personal details</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings')}><RN.Text>Open account settings</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('profile-payment-methods')}><RN.Text>Open payment methods</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('diary')}><RN.Text>Open diary</RN.Text></RN.Pressable></>; };
-});
-jest.mock('../features/profile/PaymentMethodsScreen', () => {
-  const RN = require('react-native');
-  return function MockPaymentMethods({ onBack }) { return <><RN.Text>Profile payment methods mock</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Payment methods back</RN.Text></RN.Pressable></>; };
+  return function MockProfile({ account, profile, onExitDemo, onSaveProfile, onNavigate }) { return <><RN.Text>{account?.email}</RN.Text><RN.Pressable onPress={onExitDemo}><RN.Text>Sign out</RN.Text></RN.Pressable><RN.Pressable onPress={() => onSaveProfile({ ...profile, username: 'Khang Updated', age: 17 })}><RN.Text>Save personal details</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings')}><RN.Text>Open account settings</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('diary')}><RN.Text>Open diary</RN.Text></RN.Pressable></>; };
 });
 jest.mock('../features/chat/ChatScreen', () => {
   const RN = require('react-native');
-  return function MockChatScreen({ contact, onBack }) { return <><RN.Text>{`Conversation: ${contact?.name || 'Trợ lý ảo ViCi'}`}</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Conversation back</RN.Text></RN.Pressable></>; };
-});
-jest.mock('../features/chat/ChatInboxScreen', () => {
-  const RN = require('react-native');
-  return function MockChatInbox({ onOpenAssistant, onOpenDoctorChat }) { return <><RN.Text>Chat inbox mock</RN.Text><RN.Pressable onPress={onOpenAssistant}><RN.Text>Open ViCi chat</RN.Text></RN.Pressable><RN.Pressable onPress={() => onOpenDoctorChat({ id: 'provider-1', role: 'provider', name: 'Bác sĩ An', appointmentId: 'appointment-1' })}><RN.Text>Open doctor chat</RN.Text></RN.Pressable></>; };
+  return function MockChatScreen({ onBack }) { return <><RN.Text>Conversation: Trợ lý ảo ViCi</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Conversation back</RN.Text></RN.Pressable></>; };
 });
 jest.mock('../features/notifications/NotificationsScreen', () => ({ __esModule: true, default: () => null }));
 jest.mock('../features/settings/SettingsScreen', () => {
@@ -88,10 +80,6 @@ jest.mock('../features/settings/SettingsScreen', () => {
     if (screen === 'settings') return <><RN.Text>Account settings mock</RN.Text><RN.Pressable onPress={() => onNavigate('settings-password')}><RN.Text>Open password settings</RN.Text></RN.Pressable><RN.Pressable onPress={onBack}><RN.Text>Settings root back</RN.Text></RN.Pressable></>;
     return <><RN.Text>Password settings mock</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Settings subpage back</RN.Text></RN.Pressable></>;
   };
-});
-jest.mock('../features/appointments/AppointmentScreen', () => {
-  const RN = require('react-native');
-  return function MockAppointments({ initialView, onBack, onNavigate, onOpenDoctorChat }) { return <><RN.Text>Appointment Screen</RN.Text><RN.Text>{`Appointment view: ${initialView}`}</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Appointment back</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('appointments-list')}><RN.Text>Open appointments list</RN.Text></RN.Pressable><RN.Pressable onPress={() => onOpenDoctorChat({ id: 'appointment-2', providerId: 'provider-2', provider: { name: 'Bác sĩ Bình' } })}><RN.Text>Open provider chat</RN.Text></RN.Pressable></>; };
 });
 jest.mock('../features/medical-record/MedicalRecordScreen', () => () => null);
 jest.mock('../features/personalization/PersonalizationScreen', () => () => null);
@@ -103,8 +91,7 @@ test('top padding uses the surface color of the active screen', () => {
   expect(getTopPaddingSurface('home')).toBe(colors.surface);
   expect(getTopPaddingSurface('diary')).toBe(colors.surface);
   expect(getTopPaddingSurface('settings-help')).toBe(colors.primary);
-  expect(getTopPaddingSurface('assistant-chat')).toBe(colors.primary);
-  expect(getTopPaddingSurface('doctor-chat')).toBe(colors.primary);
+  expect(getTopPaddingSurface('chat')).toBe(colors.primary);
   expect(getTopPaddingSurface('auth-login')).toBe(colors.primary);
 });
 
@@ -146,25 +133,6 @@ test('restores an account and loads server consent/profile before opening Home',
   expect(api.getCurrentUser).toHaveBeenCalledTimes(1);
   expect(api.getMyConsent).toHaveBeenCalledTimes(1);
   expect(api.getMyProfile).toHaveBeenCalledTimes(1);
-});
-
-test('appointment list returns to the route that opened it', async () => {
-  const screen = render(<AppShell />);
-  await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
-
-  await press(screen, 'Open appointment list');
-  expect(screen.getByText('Appointment view: appointments-list')).toBeTruthy();
-  expect(screen.queryAllByRole('tab')).toHaveLength(0);
-  await press(screen, 'Appointment back');
-  await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
-
-  await press(screen, 'Open appointments');
-  expect(screen.getByText('Appointment view: appointments')).toBeTruthy();
-  expect(screen.queryAllByRole('tab')).toHaveLength(0);
-  await press(screen, 'Open appointments list');
-  expect(screen.getByText('Appointment view: appointments-list')).toBeTruthy();
-  await press(screen, 'Appointment back');
-  expect(screen.getByText('Appointment view: appointments')).toBeTruthy();
 });
 
 test('meal plan opens as a focused screen without tabs and returns Home', async () => {
@@ -218,19 +186,6 @@ test('settings subpages return to Settings, then Settings returns to the opening
   expect(screen.getByText('user@example.test')).toBeTruthy();
 });
 
-test('profile payment methods open their dedicated screen and return to Profile', async () => {
-  const screen = render(<AppShell />);
-  await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
-
-  await press(screen, 'Open profile');
-  await press(screen, 'Open payment methods');
-  expect(screen.getByText('Profile payment methods mock')).toBeTruthy();
-  expect(screen.queryAllByRole('tab')).toHaveLength(0);
-
-  await press(screen, 'Payment methods back');
-  expect(screen.getByText('user@example.test')).toBeTruthy();
-});
-
 test('the last bottom tab opens the weekly report dashboard', async () => {
   const screen = render(<AppShell />);
   await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
@@ -240,40 +195,18 @@ test('the last bottom tab opens the weekly report dashboard', async () => {
   expect(screen.getAllByRole('tab')[3].props.accessibilityState.selected).toBe(true);
 });
 
-test('chat tab opens the inbox and hides the main tabs inside an assistant conversation', async () => {
+test('chat tab opens Trợ lý ảo ViCi directly, hides the floating tabs, and returns to the opening screen', async () => {
   const screen = render(<AppShell />);
   await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
   await act(async () => { fireEvent.press(screen.getByLabelText('Trò chuyện')); });
-  expect(screen.getByText('Chat inbox mock')).toBeTruthy();
-  expect(screen.getAllByRole('tab')).toHaveLength(4);
 
-  await press(screen, 'Open ViCi chat');
   expect(screen.getByText('Conversation: Trợ lý ảo ViCi')).toBeTruthy();
+  expect(StyleSheet.flatten(screen.getByTestId('app-safe-area').props.style).backgroundColor).toBe(colors.primary);
   expect(screen.queryAllByRole('tab')).toHaveLength(0);
 
   await press(screen, 'Conversation back');
-  expect(screen.getByText('Chat inbox mock')).toBeTruthy();
+  expect(screen.getByText('Account Home')).toBeTruthy();
   expect(screen.getAllByRole('tab')).toHaveLength(4);
-});
-
-test('doctor conversations return to the screen from which they were opened', async () => {
-  const screen = render(<AppShell />);
-  await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
-  await act(async () => { fireEvent.press(screen.getByLabelText('Trò chuyện')); });
-  await press(screen, 'Open doctor chat');
-  expect(screen.getByText('Conversation: Bác sĩ An')).toBeTruthy();
-  expect(screen.queryAllByRole('tab')).toHaveLength(0);
-  await press(screen, 'Conversation back');
-  expect(screen.getByText('Chat inbox mock')).toBeTruthy();
-  expect(screen.getAllByRole('tab')).toHaveLength(4);
-
-  await act(async () => { fireEvent.press(screen.getByLabelText('Trang chủ')); });
-  await press(screen, 'Open appointments');
-  expect(screen.getByText('Appointment Screen')).toBeTruthy();
-  await press(screen, 'Open provider chat');
-  expect(screen.getByText('Conversation: Bác sĩ Bình')).toBeTruthy();
-  await press(screen, 'Conversation back');
-  expect(screen.getByText('Appointment Screen')).toBeTruthy();
 });
 
 test('Home help shortcut opens the support center and can return Home', async () => {

@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('node:fs');
 const { spawn } = require('node:child_process');
 const net = require('node:net');
 const path = require('node:path');
@@ -58,12 +59,6 @@ function startApi(port, settings) {
     SUPABASE_URL: settings.url,
     SUPABASE_PUBLISHABLE_KEY: settings.publishableKey,
     SUPABASE_SECRET_KEY: settings.secretKey,
-    PAYOS_CLIENT_ID: '',
-    PAYOS_API_KEY: '',
-    PAYOS_CHECKSUM_KEY: '',
-    PAYOS_RETURN_URL: '',
-    PAYOS_CANCEL_URL: '',
-    PAYOS_WEBHOOK_URL: '',
     ASSISTANT_PROVIDER: '',
     GEMINI_API_KEY: '',
     GEMINI_MODEL: '',
@@ -183,6 +178,7 @@ async function runJourney() {
     const profileA = {
       username: `e2e_${randomUUID().replaceAll('-', '').slice(0, 18)}`,
       dateOfBirth: null,
+      hospitalDietCode: 'BT01-X',
       mode: 'healthy',
       gender: 'unspecified',
       age: 30,
@@ -198,7 +194,7 @@ async function runJourney() {
       medicalLimitsConfirmed: false,
     };
     const savedProfileA = (await api.saveMyProfile(profileA)).profile;
-    ensure(savedProfileA?.username === profileA.username && savedProfileA.dateOfBirth === null, 'first account profile save with an omitted date of birth');
+    ensure(savedProfileA?.username === profileA.username && savedProfileA.dateOfBirth === null && savedProfileA.hospitalDietCode === 'BT01-X', 'first account profile save with an omitted date of birth and hospital diet code');
     stage = 'save first account personalization';
     const personalization = {
       dietaryVariety: 'balanced',
@@ -211,16 +207,11 @@ async function runJourney() {
     ensure((await api.saveMyPersonalization(budgetPersonalization)).preferences?.monthlyBudgetVnd === 3_200_000, 'monthly budget personalization save');
     ensure((await api.getMyPersonalization()).preferences?.monthlyBudgetVnd === 3_200_000, 'monthly budget personalization read');
     const notificationPreferences = {
-      inAppAppointments: true,
-      inAppPayments: true,
-      inAppMessages: false,
+      inAppNotifications: false,
       pushEnabled: false,
-      pushAppointments: true,
-      pushPayments: false,
-      pushMessages: true,
     };
     stage = 'save first account notification preferences';
-    ensure((await api.saveMyNotificationPreferences(notificationPreferences)).preferences?.inAppMessages === false, 'notification preference save');
+    ensure((await api.saveMyNotificationPreferences(notificationPreferences)).preferences?.inAppNotifications === false, 'notification preference save');
     stage = 'read first account notification preferences';
     ensure((await api.getMyNotificationPreferences()).preferences?.pushEnabled === false, 'notification preference read');
 
@@ -296,11 +287,89 @@ async function runJourney() {
     ensure(manualCustomShopping.item?.name === 'Hành lá' && manualCustomShopping.item?.source?.id === 'USER-ENTERED', 'manual custom shopping list item persists');
     const manualList = await api.getMyShoppingList();
     ensure(manualList.list?.items?.length === 2, 'manual shopping list contains both sourced and custom items before meal plan replacement');
+    const batchAdd = await api.batchAddMyShoppingListItems({
+      items: [{ foodId: searchedFood.id, amount: 50, unit: 'g' }],
+      mergeExisting: true,
+    });
+    ensure(batchAdd.items?.length === 1 && batchAdd.items[0].amount === 200 && Boolean(batchAdd.list?.items?.find(item => item.foodId === searchedFood.id)?.priceReference), 'batch shopping upsert merges amounts and preserves price reference');
+    const markedAll = await api.markAllMyShoppingListItems(true);
+    ensure(markedAll.list?.items?.every(item => item.purchased === true) && Boolean(markedAll.list.items.find(item => item.foodId === searchedFood.id)?.priceReference), 'mark-all updates purchased state and preserves price reference');
+    const syncedToPantry = await api.syncPurchasedMyGroceryToPantry({ overwriteIncompatible: false });
+    ensure(syncedToPantry.syncedCount === 2 && syncedToPantry.list?.items?.length === 0 && Boolean(syncedToPantry.pantry?.items?.find(item => item.foodId === searchedFood.id)?.priceReference), 'atomic sync-purchased merges into pantry and preserves price reference');
+    ensure(syncedToPantry.pantry.items.find(item => item.foodId === searchedFood.id)?.amount === 450, 'atomic sync-purchased sums existing pantry and purchased shopping quantities');
+
+    stage = 'verify stateless food label recognition endpoint and user-entered nutrition label diary lifecycle';
+    await expectStatus(
+      () => api.recognizeMyNutritionLabelImage(Buffer.from('not-an-image'), 'image/jpeg'),
+      400,
+      'recognize-label rejects non-image payloads',
+    );
+    const samplePng = fs.readFileSync(path.join(repositoryRoot, 'assets/design/ui-reference/UI/18. Nhật kí/18.1.png'));
+    if (process.platform === 'darwin') {
+      const recognized = await api.recognizeMyNutritionLabelImage(samplePng, 'image/png');
+      ensure(recognized.extractor === 'vision-ocr' && typeof recognized.text === 'string' && recognized.text.length > 0, 'recognize-label extracts text ephemerally via local macOS Vision OCR');
+    } else {
+      await expectStatus(
+        () => api.recognizeMyNutritionLabelImage(samplePng, 'image/png'),
+        503,
+        'recognize-label returns 503 when neither VLM nor macOS Vision is configured',
+      );
+    }
+
+    const labelKey = randomUUID();
+    const labelPayload = {
+      nutritionLabel: {
+        name: 'Bánh gạo lứt rong biển',
+        ingredients: 'Gạo lứt (75%), dầu thực vật, rong biển khô, muối i-ốt.',
+        netWeightG: 200,
+        basisAmountG: 30,
+        nutrients: { energyKcal: 100, proteinG: 2, carbohydrateG: 20, fatG: 1, fiberG: 1, sodiumMg: 150 },
+      },
+      portion: { amount: 60, unit: 'g' },
+      mealType: 'SNACK',
+      foodPriceVnd: 32000,
+      mealSource: 'eat_out',
+      consumedAt: `${reportDate}T15:30:00+07:00`,
+      timeZone,
+      notes: 'Synthetic nutrition label entry',
+    };
+    const labelEntryCreated = await api.createMyMealEntry(labelPayload, labelKey);
+    const labelEntryId = labelEntryCreated.item?.id;
+    ensure(
+      typeof labelEntryId === 'string'
+      && labelEntryCreated.item?.source?.id === 'user-entered-label'
+      && labelEntryCreated.item?.nutrients?.energyKcal === 200
+      && labelEntryCreated.item?.foodPriceVnd === 32000
+      && labelEntryCreated.item?.mealSource === 'eat_out'
+      && labelEntryCreated.item?.foodSnapshot?.ingredients === labelPayload.nutritionLabel.ingredients
+      && labelEntryCreated.item?.foodSnapshot?.netWeightG === 200
+      && labelEntryCreated.item?.foodSnapshot?.labelNutrition?.basis?.amount === 30,
+      'user-entered nutrition label diary entry persists and computes portion nutrients on the server',
+    );
+    const labelReplay = await api.createMyMealEntry(labelPayload, labelKey);
+    ensure(labelReplay.item?.id === labelEntryId, 'user-entered label diary create replays idempotently');
+    await expectStatus(
+      () => api.createMyMealEntry({ ...labelPayload, portion: { amount: 90, unit: 'g' } }, labelKey),
+      409,
+      'reusing label diary idempotency key with changed portion returns 409',
+    );
+    const labelUpdated = await api.updateMyMealEntry(labelEntryId, {
+      ...labelPayload,
+      portion: { amount: 90, unit: 'g' },
+      nutritionLabel: { ...labelPayload.nutritionLabel, ingredients: 'Gạo lứt (75%), mè rang, rong biển, muối.' },
+    });
+    ensure(
+      labelUpdated.item?.nutrients?.energyKcal === 300
+      && labelUpdated.item?.foodSnapshot?.ingredients === 'Gạo lứt (75%), mè rang, rong biển, muối.',
+      'updating user-entered label diary entry recalculates nutrients and updates snapshot',
+    );
 
     const mealEntryResult = await api.createMyMealEntry({
       foodId: searchedFood.id,
       portion: { amount: 120, unit: 'g' },
       mealType: 'LUNCH',
+      foodPriceVnd: 18000,
+      mealSource: 'home_cooked',
       consumedAt: `${reportDate}T12:00:00+07:00`,
       timeZone,
       notes: 'Synthetic sourced diary entry',
@@ -308,9 +377,19 @@ async function runJourney() {
     const mealEntryId = mealEntryResult.item?.id;
     ensure(typeof mealEntryId === 'string' && Number.isFinite(mealEntryResult.item?.nutrients?.energyKcal), 'sourced meal diary create calculates nutrients');
     const populatedDiary = await api.getMyMealEntries({ date: reportDate, timeZone });
-    ensure(populatedDiary.hasEntries === true && populatedDiary.items.some(item => item.id === mealEntryId), 'populated account diary returns sourced entry');
+    ensure(populatedDiary.hasEntries === true && populatedDiary.items.some(item => item.id === mealEntryId) && populatedDiary.items.some(item => item.id === labelEntryId), 'populated account diary returns both sourced and label entries');
     const populatedReport = await api.getMyNutritionReport({ date: reportDate, timeZone, days: 7 });
-    ensure(populatedReport.days.some(day => day.date === reportDate && day.hasEntries === true), 'nutrition report reflects sourced diary entry');
+    ensure(populatedReport.days.some(day => day.date === reportDate && day.hasEntries === true), 'nutrition report reflects sourced and label diary entries');
+    const monthlyReport = await api.getMyNutritionReport({ month: reportDate.slice(0, 7), timeZone });
+    const reportToday = monthlyReport.days?.find(day => day.date === reportDate);
+    ensure(
+      monthlyReport.requestedMonth === reportDate.slice(0, 7)
+      && reportToday?.spending?.totalVnd === 50000
+      && reportToday?.spending?.eatOutVnd === 32000
+      && reportToday?.spending?.homeCookedVnd === 18000
+      && reportToday?.spending?.pricedEntries === 2,
+      'monthly nutrition report aggregates eat-out label and home-cooked sourced spending totals',
+    );
 
     const mealPlanResult = await api.createMyMealPlan({
       contractVersion: 1,
@@ -330,14 +409,15 @@ async function runJourney() {
     stage = 'verify account export';
     const firstExport = await api.getMyAccountExport();
     ensure(firstExport.identity?.id === first.id, 'first account export identity');
-    ensure(firstExport.profile?.username === profileA.username, 'first account export profile');
+    ensure(firstExport.profile?.username === profileA.username && firstExport.profile?.hospitalDietCode === 'BT01-X', 'first account export profile');
     ensure(firstExport.mealPlans?.some(item => item.id === savedPlanId), 'first account export meal plan');
     ensure(firstExport.mealEntries?.some(item => item.id === mealEntryId), 'first account export meal entry');
+    ensure(firstExport.mealEntries?.some(item => item.id === labelEntryId && item.source?.id === 'user-entered-label' && item.foodSnapshot?.labelNutrition?.basis?.amount === 30), 'first account export user-entered label meal entry');
     ensure(firstExport.shoppingLists?.some(item => item.id === shoppingListId), 'first account export shopping list');
     ensure(firstExport.pantryItems?.some(item => item.id === pantryId), 'first account export pantry');
     ensure(firstExport.pantryItems?.some(item => item.id === pantryId && item.source?.id === 'vietnam-nin'), 'first account export pantry provenance');
     ensure(firstExport.healthRecords?.some(record => record.id === healthRecordId), 'first account export health record');
-    ensure(firstExport.notificationPreferences?.inAppMessages === false, 'first account export notification preferences');
+    ensure(firstExport.notificationPreferences?.inAppNotifications === false, 'first account export notification preferences');
 
     stage = 'restart API and verify persisted account data';
     await stopApi(child);
@@ -348,6 +428,7 @@ async function runJourney() {
     ensure((await api.getMyMealPlans({ limit: 5, offset: 0 })).items?.some(item => item.id === savedPlanId), 'meal plan survives API restart');
     ensure((await api.getMyShoppingList()).list?.id === shoppingListId, 'shopping list survives API restart');
     ensure((await api.getMyPantryItem(pantryId)).item?.amount === 2, 'pantry survives API restart');
+    ensure((await api.getMyMealEntry(labelEntryId)).item?.source?.id === 'user-entered-label', 'user-entered label diary entry survives API restart');
     ensure((await api.getMyHealthRecord(healthRecordId)).record?.id === healthRecordId, 'health record survives API restart');
 
     stage = 'verify second account isolation';
@@ -363,6 +444,7 @@ async function runJourney() {
     ensure((await api.getMyPantry()).items.length === 0, 'second account sees no first account pantry rows');
     ensure((await api.getMyHealthRecords()).items.length === 0, 'second account sees no first account health records');
     await expectStatus(() => api.getMyMealEntry(mealEntryId), 404, 'second account cannot read first account meal entry');
+    await expectStatus(() => api.getMyMealEntry(labelEntryId), 404, 'second account cannot read first account label meal entry');
     await expectStatus(() => api.getMyPantryItem(pantryId), 404, 'second account cannot read first account pantry item');
     await expectStatus(() => api.getMyHealthRecord(healthRecordId), 404, 'second account cannot read first account health record');
     await expectStatus(() => api.getMyHealthRecordSource(healthRecordId), 404, 'second account cannot access first account health record source');
@@ -373,6 +455,12 @@ async function runJourney() {
     ensure(!secondExport.shoppingLists?.some(item => item.id === shoppingListId), 'second account export excludes first account shopping list');
     ensure(!secondExport.pantryItems?.some(item => item.id === pantryId), 'second account export excludes first account pantry');
     ensure(!secondExport.healthRecords?.some(record => record.id === healthRecordId), 'second account export excludes first account record');
+
+    stage = 'delete user-entered label diary entry and verify idempotency tombstone';
+    activeToken = first.token;
+    await api.deleteMyMealEntry(labelEntryId);
+    await expectStatus(() => api.getMyMealEntry(labelEntryId), 404, 'deleted label meal entry returns 404');
+    await expectStatus(() => api.createMyMealEntry(labelPayload, labelKey), 410, 'retrying deleted label diary idempotency key returns 410');
 
     stage = 'delete health record and its private source files';
     activeToken = first.token;

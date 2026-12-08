@@ -34,7 +34,6 @@ export default function ProfileScreen({ profile, account, onSaveProfile, onNavig
       </View>
       <View style={styles.menuCard}>
         <ProfileLink icon="user" label="Thông tin cá nhân" onPress={() => setShowPersonalInfo(true)} />
-        <ProfileLink icon="credit-card" label="Phương thức thanh toán" onPress={() => onNavigate?.('profile-payment-methods')} />
         <ProfileLink icon="shield" label="Chính sách và quyền riêng tư" onPress={() => onNavigate?.('settings-privacy')} />
         <ProfileLink icon="settings" label="Cài đặt" onPress={() => onNavigate?.('settings')} />
         <ProfileLink icon="circle-help" label="Hỗ trợ" onPress={() => onNavigate?.('settings-help')} />

@@ -8,13 +8,14 @@ Expo mobile app + Node.js/Express API. The `codex/app-100-percent` branch contai
 - `app/src/` — feature-first mobile app: app shell, Supabase identity, assessment/consent, nutrition, diary/grocery, care/payment, chat, notifications, settings, personalization and medical records.
 - `server/server.js` — Express API entry point.
 - `server/src/` — authenticated account APIs, repositories, request middleware, catalog validation, domain services and provider adapters.
-- `server/data/` — versioned demonstration catalog, source/license registry, meal templates and a synthetic import-only fixture.
+- `server/data/` — versioned demonstration catalog, source/license registry and a synthetic import-only fixture.
 - `server/scripts/import-food-catalog.js` — deterministic catalog validation/import and change-report CLI; it does not fetch or scrape sources.
 - `server/tests/` — deterministic unit tests for nutrition and meal-planning logic; `server/server.test.js` contains API smoke tests.
 - [`CAPABILITY-MAP.md`](CAPABILITY-MAP.md) — cross-issue module boundaries and implementation dependencies for GitHub issues #1–#5.
 - [`spec/SPEC-full-app-v1.md`](spec/SPEC-full-app-v1.md) and [`spec/capability-map-full-app.md`](spec/capability-map-full-app.md) — complete patient/provider feature contract and module map.
 - [`spec/SPEC-release-operations-v1.md`](spec/SPEC-release-operations-v1.md) — release, rollback, backup, support and external gate requirements.
 - [`docs/security-and-operations.md`](docs/security-and-operations.md) — implemented controls, current risk review and deployment blockers.
+- [`docs/setup-macos-expo-go.md`](docs/setup-macos-expo-go.md) — macOS setup and daily start/stop guide for Docker, local Supabase, Express API, Gemini label scanning, and Expo Go.
 - [`docs/setup-windows-android.md`](docs/setup-windows-android.md) — Windows setup for Docker, local Supabase, Android SDK/emulator, API and app.
 - [`docs/runbooks/release-operations.md`](docs/runbooks/release-operations.md) — staged deployment, rollback, restore drill and incident response steps.
 - `assets/design/ui-reference/` — supplied UI PNG references; implemented meal and dashboard screens use their visual direction.

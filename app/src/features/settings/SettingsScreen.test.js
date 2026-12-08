@@ -8,7 +8,7 @@ import SettingsScreen from './SettingsScreen';
 jest.mock('../../services/api', () => ({ api: { getMyNotificationPreferences: jest.fn(), saveMyNotificationPreferences: jest.fn() } }));
 jest.mock('../../services/push-notifications', () => ({ registerPushDevice: jest.fn() }));
 
-const notificationPreferences = { inAppAppointments: true, inAppPayments: true, inAppMessages: true, pushEnabled: false, pushAppointments: true, pushPayments: true, pushMessages: true };
+const notificationPreferences = { inAppNotifications: true, pushEnabled: false };
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -18,12 +18,12 @@ beforeEach(() => {
 
 test('notification preferences load from the account and save changes to the API', async () => {
   const screen = render(<SettingsScreen screen="settings-notifications" account={{ id: 'account-1' }} />);
-  const appointments = await screen.findByRole('switch', { name: 'Lịch hẹn' });
-  await waitFor(() => expect(appointments.props.accessibilityState.disabled).toBe(false));
-  expect(appointments.props.accessibilityState.checked).toBe(true);
-  fireEvent.press(appointments);
-  await waitFor(() => expect(api.saveMyNotificationPreferences).toHaveBeenCalledWith({ ...notificationPreferences, inAppAppointments: false }));
-  expect(screen.getByRole('switch', { name: 'Lịch hẹn' }).props.accessibilityState.checked).toBe(false);
+  const inAppToggle = await screen.findByRole('switch', { name: 'Thông báo trong ứng dụng' });
+  await waitFor(() => expect(inAppToggle.props.accessibilityState.disabled).toBe(false));
+  expect(inAppToggle.props.accessibilityState.checked).toBe(true);
+  fireEvent.press(inAppToggle);
+  await waitFor(() => expect(api.saveMyNotificationPreferences).toHaveBeenCalledWith({ ...notificationPreferences, inAppNotifications: false }));
+  expect(screen.getByRole('switch', { name: 'Thông báo trong ứng dụng' }).props.accessibilityState.checked).toBe(false);
 });
 
 test('enables push only after OS device registration succeeds and records the account choice', async () => {
@@ -158,7 +158,8 @@ test('shows help center tabs and FAQ categories without a search field', () => {
   expect(screen.getByRole('tab', { name: 'Hỏi đáp' }).props.accessibilityState.selected).toBe(true);
   expect(screen.getByRole('button', { name: 'Phổ biến' })).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Dịch vụ' }));
-  expect(screen.getByText('Tôi có thể đặt lịch với nhà cung cấp không?')).toBeTruthy();
+  expect(screen.getByText('Tôi có thể chụp ảnh kết quả xét nghiệm không?')).toBeTruthy();
+  expect(screen.queryByText('Tôi có thể đặt lịch với nhà cung cấp không?')).toBeNull();
   expect(screen.queryByText('Ứng dụng có tư vấn y tế không?')).toBeNull();
 });
 

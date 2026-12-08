@@ -11,8 +11,9 @@ import { api } from '../../services/api';
 import AgeWheelPicker from './AgeWheelPicker';
 import { cacheHospitalDiets, formatHospitalDietDisplayName } from '../profile/hospital-diet-display';
 import { classifyNormalHospitalDietCode, isAdultNormalHospitalDietCode } from '../../../../shared/domain/hospital-diet-scaling.cjs';
+import { AVOIDED_INGREDIENTS } from '../../../../shared/domain/personalization.cjs';
 
-const ALLERGY_OPTIONS = ['Cá', 'Hải sản', 'Đậu phộng', 'Trứng', 'Sữa', 'Đậu nành', 'Lúa mì', 'Mè'];
+const ALLERGY_OPTIONS = AVOIDED_INGREDIENTS.map(item => item.label);
 const STEP_COUNT = 6;
 const HOSPITAL_DIET_PAGE_LIMIT = 100;
 const HOSPITAL_DIET_MAX_PAGES = 5;
@@ -213,7 +214,7 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
   }
 
   const stepTitles = ['Giới tính', 'Bạn nặng bao nhiêu?', 'Bạn cao bao nhiêu?', 'Bạn bao nhiêu tuổi?', 'Bạn đang bị bệnh gì?', 'Bạn có dị ứng gì không?'];
-  const stepSubtitles = ['Hãy chọn giới tính của bạn.', '', '', '', 'Tìm và chọn một mục hoặc bỏ qua nếu không muốn trả lời.', 'Chọn tất cả thực phẩm bạn cần tránh.'];
+  const stepSubtitles = ['Hãy chọn giới tính của bạn.', '', '', '', 'Tìm và chọn một mục hoặc bỏ qua nếu không muốn trả lời.', 'Chọn các mục phù hợp với hồ sơ demo; danh sách này không xác nhận dị ứng y tế hay nguy cơ nhiễm chéo.'];
   const unspecifiedSelected = !profile.hospitalDietCode && profile.conditionType === 'unspecified';
 
   const renderDiseaseRow = useCallback(({ item }) => {
@@ -309,7 +310,7 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
           })}</View>
           <Text style={styles.allergyCount}>{Math.min(selectedAllergies.length, 20)}/20</Text>
         </View>
-        <Text style={styles.helper}>Chọn nhiều mục hoặc nhập tên thực phẩm cần tránh. Luôn kiểm tra thành phần thực tế.</Text>
+        <Text style={styles.helper}>Danh sách lựa chọn dùng chung với bộ lọc nguyên liệu của thực đơn demo. Nó không xác nhận mức an toàn hoặc nguy cơ nhiễm chéo; hãy kiểm tra thành phần thực tế.</Text>
         <TextInput accessibilityLabel="Dị ứng hoặc thực phẩm cần tránh" value={allergyText} onChangeText={setAllergyText} style={styles.allergyInput} maxLength={1800} placeholder="Thêm mục khác, phân cách bằng dấu phẩy" />{errorFor('allergies')}
         <TouchableOpacity accessibilityRole="button" style={styles.noAllergy} onPress={() => setAllergyText('')}><Text style={styles.noAllergyText}>Tôi không khai báo dị ứng</Text></TouchableOpacity>
         {bmi != null && <Text style={styles.helper}>BMI tham khảo: {bmi}. Chỉ là phép tính từ số liệu đã nhập, không phải chẩn đoán.</Text>}

@@ -157,7 +157,14 @@ test('does not show or export a partial record list when a later page fails', as
   expect(Print.printToFileAsync).not.toHaveBeenCalled();
 });
 
-test('renders weight-adjusted dynamic nutrients and fixed caps without showing doctor hardLimits', async () => {
+test('opens the blood test scanner directly from the lab section when provided', async () => {
+  const onScanBloodTest = jest.fn();
+  const screen = render(<MedicalRecordScreen profile={{ age: 30, allergies: [], hardLimits: {} }} onScanBloodTest={onScanBloodTest} />);
+  fireEvent.press(screen.getByRole('button', { name: 'Quét / thêm kết quả xét nghiệm máu' }));
+  expect(onScanBloodTest).toHaveBeenCalledTimes(1);
+});
+
+test('renders weight-adjusted dynamic nutrients and fixed caps', async () => {
   api.searchDatasetHospitalDiets.mockResolvedValueOnce({
     items: [{
       code: 'BT02-X',
@@ -203,7 +210,6 @@ test('renders weight-adjusted dynamic nutrients and fixed caps without showing d
   expect(screen.getByText('Năng lượng: 2720–2970 kcal')).toBeTruthy();
   expect(screen.getByText('Chỉ số cố định (giữ nguyên theo QĐ 2879)')).toBeTruthy();
   expect(screen.getByText('Natri: ≤ 2400 mg')).toBeTruthy();
-  expect(screen.queryByText('Giới hạn cứng theo chỉ định bác sĩ đã nhập')).toBeNull();
   expect(screen.queryByText('Năng lượng: 1500–1700 kcal')).toBeNull();
 
   fireEvent.press(screen.getByRole('button', { name: 'Xem trước nội dung PDF' }));

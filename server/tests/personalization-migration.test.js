@@ -31,3 +31,25 @@ test('current personalization RPC counts JSON object keys with PostgreSQL-suppor
   assert.match(sql, /v_key_count not in \(4, 5\)/i);
   assert.doesNotMatch(sql, /jsonb_object_length/i);
 });
+
+test('special diets and avoided ingredients migration validates finite enums and preserves owner RLS', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '../../supabase/migrations/202612060001_personalization_diets_and_avoided.sql'), 'utf8');
+  assert.match(sql, /monthly_budget_vnd type bigint/i);
+  assert.match(sql, /monthly_budget_vnd >= 100000/i);
+  assert.match(sql, /cardinality\(special_diets\) <= 1/i);
+  assert.match(sql, /special_diets text\[\] not null default '\{\}'::text\[\]/i);
+  assert.match(sql, /avoided_ingredients text\[\] not null default '\{\}'::text\[\]/i);
+  assert.match(sql, /dairy_free.*gluten_free.*vegan.*vegetarian/i);
+  assert.match(sql, /p_preferences \? 'specialDiets'/i);
+  assert.match(sql, /p_preferences \? 'avoidedIngredients'/i);
+  assert.match(sql, /auth\.uid\(\)/i);
+  assert.match(sql, /grant execute on function public\.save_nutrition_preferences\(jsonb\) to authenticated/i);
+});
+
+test('follow-up personalization migration persists snack preference and removes unavailable mustard choice', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '../../supabase/migrations/202612070001_personalization_snack_and_ingredient_options.sql'), 'utf8');
+  assert.match(sql, /add column if not exists include_snack boolean not null default false/i);
+  assert.match(sql, /array_remove\(avoided_ingredients, 'mustard'\)/i);
+  assert.match(sql, /'includeSnack'/);
+  assert.doesNotMatch(sql.match(/add constraint nutrition_preferences_avoided_ingredients_check([\s\S]*?);/i)?.[1] || '', /'mustard'/);
+});

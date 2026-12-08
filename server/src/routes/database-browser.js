@@ -48,13 +48,16 @@ function createDatabaseBrowserRouter(databaseBrowser) {
     ['/nutrition', 'searchNutrition'],
     ['/recipes', 'searchRecipes'],
     ['/prices', 'searchPrices'],
+    ['/ingredients', 'searchIngredients'],
   ]) {
     router.get(route, (req, res) => {
       try {
         const options = parseListQuery(req.query);
         const matches = method === 'searchPrices'
           ? databaseBrowser[method](options.query, options.category)
-          : databaseBrowser[method](options.query);
+          : method === 'searchIngredients'
+            ? databaseBrowser[method](options.query).filter(item => !options.category || item.measurement?.group === options.category || item.category === options.category)
+            : databaseBrowser[method](options.query);
         const items = matches.slice(options.offset, options.offset + options.limit);
         return res.json({
           items,
@@ -62,6 +65,17 @@ function createDatabaseBrowserRouter(databaseBrowser) {
           pagination: { limit: options.limit, offset: options.offset, total: matches.length, hasMore: options.offset + items.length < matches.length },
           catalogVersion: databaseBrowser.index.version,
           disclaimer: databaseBrowser.index.notice,
+          ...(method === 'searchIngredients' ? {
+            totalCatalogCount: databaseBrowser.index.counts.groceryIngredients,
+            categories: [...new Map(databaseBrowser.searchIngredients('').map(item => [item.measurement.group, {
+              key: item.measurement.group,
+              label: item.measurement.categoryLabel,
+            }])).values()].map(category => ({
+              ...category,
+              count: databaseBrowser.searchIngredients('').filter(item => item.measurement.group === category.key).length,
+            })).sort((left, right) => left.label.localeCompare(right.label, 'vi')),
+            sourceNotice: 'Tên, đơn vị và lượng nguyên liệu lấy từ bản nháp công thức hoặc chép tay từ ảnh pilot; các lượng ước tính có độ tin cậy thấp và chỉ dùng cho demo. Danh sách chưa được thẩm định độc lập và không xác nhận dị ứng. Nhãn ghép hoặc lựa chọn tùy ý chưa thể chọn mua vì không có lượng riêng cho từng thành phần.',
+          } : {}),
         });
       } catch (error) { return sendError(res, error); }
     });

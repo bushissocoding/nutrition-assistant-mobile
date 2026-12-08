@@ -14,16 +14,11 @@ function readJson(fileName, dataDirectory) {
 function loadCatalog({ dataDirectory = path.join(__dirname, '..', '..', 'data') } = {}) {
   const catalogFile = readJson('foods.json', dataDirectory);
   if (catalogFile.status === 'synthetic-fixture') throw new Error('Synthetic fixture catalogs cannot be served by the API.');
-  const mealTemplates = readJson('meals.json', dataDirectory);
   const sourceRegistry = readJson('sources.json', dataDirectory);
   const validation = validateFoodCatalog(catalogFile, { sourceRegistry, strictImport: true, requireApprovedReview: true });
   if (validation.errors.length) {
     throw new Error(`Food catalog is invalid: ${validation.errors.join(' ')}`);
   }
-  if (!Array.isArray(mealTemplates)) {
-    throw new Error('Catalog files must contain JSON arrays.');
-  }
-
   const sourceById = new Map(sourceRegistry.records.map(source => [source.id, source]));
   const foods = catalogFile.foods.map(food => {
     const nutritionProvenance = food.provenance.groups.nutrition;
@@ -57,7 +52,7 @@ function loadCatalog({ dataDirectory = path.join(__dirname, '..', '..', 'data') 
     nutrientUnits: Object.fromEntries(Object.entries(NUTRIENTS).map(([key, nutrient]) => [key, nutrient.unit])),
     sources: sourceRegistry.records,
   };
-  return { foods, mealTemplates, catalog };
+  return { foods, catalog };
 }
 
 module.exports = { loadCatalog };

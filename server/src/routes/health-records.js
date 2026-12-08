@@ -1,5 +1,6 @@
 const express = require('express');
 const { logApiFailure } = require('../observability/request-telemetry');
+const { createUserRateLimitMiddleware } = require('../middleware/user-rate-limit');
 const { createHealthRecordRepository, HealthRecordError, MAX_SOURCE_BYTES } = require('../repositories/health-record-repository');
 const { hasRequiredConsent, readCurrentConsent } = require('../services/consent');
 
@@ -87,12 +88,23 @@ function createUploadConcurrencyMiddleware(limit) {
   };
 }
 
-function createHealthRecordRouter({ repository = createHealthRecordRepository(), requireHealthRecordConsent = createHealthRecordConsentMiddleware(), maxConcurrentUploads = MAX_CONCURRENT_SOURCE_UPLOADS } = {}) {
+function createHealthRecordRouter({ repository = createHealthRecordRepository(), labOcrService = null, requireHealthRecordConsent = createHealthRecordConsentMiddleware(), maxConcurrentUploads = MAX_CONCURRENT_SOURCE_UPLOADS } = {}) {
   const router = express.Router();
   const parseImage = express.raw({ type: 'application/octet-stream', limit: MAX_SOURCE_BYTES });
   const limitConcurrentUploads = createUploadConcurrencyMiddleware(maxConcurrentUploads);
+  const ocrRateLimit = createUserRateLimitMiddleware({ limit: 10 });
 
   router.get('/', asyncRoute(async (req, res) => res.json(await repository.list({ db: req.userDatabase, userId: req.auth.user.id, ...parsePage(req.query) }))));
+
+  router.post('/ocr', requireHealthRecordConsent, ocrRateLimit, limitConcurrentUploads, parseImage, asyncRoute(async (req, res) => {
+    if (!Buffer.isBuffer(req.body)) throw invalidInput('Ảnh tải lên không đúng định dạng.');
+    if (!labOcrService?.configured || typeof labOcrService.extractFromImage !== 'function') {
+      throw new HealthRecordError('Tính năng đọc ảnh xét nghiệm trên máy chủ chưa được cấu hình.', 503, 'HEALTH_RECORD_OCR_UNAVAILABLE');
+    }
+    const mimeType = req.get('X-Record-Content-Type');
+    const extracted = await labOcrService.extractFromImage({ bytes: req.body, mimeType });
+    return res.json(extracted);
+  }));
 
   router.post('/', requireHealthRecordConsent, asyncRoute(async (req, res) => {
     const requestKey = req.get('Idempotency-Key');

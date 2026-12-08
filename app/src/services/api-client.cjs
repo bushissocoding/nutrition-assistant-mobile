@@ -180,6 +180,15 @@ function createApiMethods(apiClient) {
       });
       return request(`/api/v1/foods/catalog?${params.toString()}`, { signal });
     },
+    browseIngredientCatalog: ({ query = '', category = '', page = 1, pageSize = 30, signal } = {}) => {
+      const params = new URLSearchParams({
+        ...(query ? { q: query } : {}),
+        ...(category ? { category } : {}),
+        limit: String(pageSize),
+        offset: String((page - 1) * pageSize),
+      });
+      return request(`/api/v1/datasets/ingredients?${params.toString()}`, { signal });
+    },
     getSourcedFood: (foodId, signal) => {
       const [sourceId, ...recordParts] = String(foodId).split(':');
       const recordId = recordParts.join(':');
@@ -245,6 +254,14 @@ function createApiMethods(apiClient) {
     createMyMealPlan: (payload, idempotencyKey) => request('/api/v1/me/meal-plans', {
       method: 'POST',
       authenticated: true,
+      timeoutMs: 60000,
+      headers: { 'Idempotency-Key': idempotencyKey },
+      body: JSON.stringify(payload),
+    }),
+    createMyMealPlanWeek: (payload, idempotencyKey) => request('/api/v1/me/meal-plans/week', {
+      method: 'POST',
+      authenticated: true,
+      timeoutMs: 180000,
       headers: { 'Idempotency-Key': idempotencyKey },
       body: JSON.stringify(payload),
     }),
@@ -258,6 +275,16 @@ function createApiMethods(apiClient) {
     getMyMealEntry: id => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { authenticated: true }),
     updateMyMealEntry: (id, payload) => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { method: 'PATCH', authenticated: true, body: JSON.stringify(payload) }),
     deleteMyMealEntry: id => request(`/api/v1/me/meal-entries/${encodeURIComponent(id)}`, { method: 'DELETE', authenticated: true }),
+    recognizeMyNutritionLabelImage: (bytes, mimeType, timeoutMs = 60000) => request('/api/v1/me/meal-entries/recognize-label', {
+      method: 'POST',
+      authenticated: true,
+      timeoutMs,
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        ...(mimeType ? { 'X-Record-Content-Type': mimeType } : {}),
+      },
+      body: bytes,
+    }),
     getMyNutritionReport: ({ date, month, timeZone, days = 7 }) => {
       const query = month ? { month, timeZone } : { date, timeZone, days: String(days) };
       return request(`/api/v1/me/nutrition-report?${new URLSearchParams(query)}`, { authenticated: true });
@@ -282,23 +309,8 @@ function createApiMethods(apiClient) {
     createMyPantryItem: payload => request('/api/v1/me/grocery/pantry', { method: 'POST', authenticated: true, body: JSON.stringify(payload) }),
     updateMyPantryItem: (id, payload) => request(`/api/v1/me/grocery/pantry/${encodeURIComponent(id)}`, { method: 'PATCH', authenticated: true, body: JSON.stringify(payload) }),
     deleteMyPantryItem: id => request(`/api/v1/me/grocery/pantry/${encodeURIComponent(id)}`, { method: 'DELETE', authenticated: true }),
-    getMyProviders: ({ query = '', specialty = '', limit = 25, offset = 0 } = {}) => request(`/api/v1/me/care/providers?${new URLSearchParams({ ...(query ? { q: query } : {}), ...(specialty ? { specialty } : {}), limit: String(limit), offset: String(offset) })}`, { authenticated: true }),
-    getMyProviderAvailability: (providerId, { from, to }) => request(`/api/v1/me/care/providers/${encodeURIComponent(providerId)}/availability?${new URLSearchParams({ from, to })}`, { authenticated: true }),
-    getMyProviderProfile: () => request('/api/v1/me/care/provider-profile', { authenticated: true }),
-    saveMyProviderApplication: ({ profile, credentials }) => request('/api/v1/me/care/provider-profile', { method: 'PUT', authenticated: true, body: JSON.stringify({ profile, credentials }) }),
-    getMyProviderAvailabilitySlots: ({ from, to }) => request(`/api/v1/me/care/provider/availability?${new URLSearchParams({ from, to })}`, { authenticated: true }),
-    createMyProviderAvailabilitySlot: payload => request('/api/v1/me/care/provider/availability', { method: 'POST', authenticated: true, body: JSON.stringify(payload) }),
-    deleteMyProviderAvailabilitySlot: id => request(`/api/v1/me/care/provider/availability/${encodeURIComponent(id)}`, { method: 'DELETE', authenticated: true }),
-    getMyAppointments: ({ limit = 25, offset = 0 } = {}) => request(`/api/v1/me/care/appointments?${new URLSearchParams({ limit: String(limit), offset: String(offset) })}`, { authenticated: true }),
-    createMyAppointment: (payload, idempotencyKey) => request('/api/v1/me/care/appointments', { method: 'POST', authenticated: true, headers: { 'Idempotency-Key': idempotencyKey }, body: JSON.stringify(payload) }),
-    getMyAppointment: id => request(`/api/v1/me/care/appointments/${encodeURIComponent(id)}`, { authenticated: true }),
-    cancelMyAppointment: (id, payload) => request(`/api/v1/me/care/appointments/${encodeURIComponent(id)}/cancel`, { method: 'POST', authenticated: true, body: JSON.stringify(payload) }),
-    createMyAppointmentPayment: (id, idempotencyKey) => request(`/api/v1/me/care/appointments/${encodeURIComponent(id)}/payment`, { method: 'POST', authenticated: true, headers: { 'Idempotency-Key': idempotencyKey }, body: '{}' }),
-    getMyAppointmentPayment: id => request(`/api/v1/me/care/appointments/${encodeURIComponent(id)}/payment`, { authenticated: true }),
-    getMyProviderAppointments: ({ limit = 25, offset = 0 } = {}) => request(`/api/v1/me/care/provider/appointments?${new URLSearchParams({ limit: String(limit), offset: String(offset) })}`, { authenticated: true }),
-    completeMyProviderAppointment: id => request(`/api/v1/me/care/provider/appointments/${encodeURIComponent(id)}/complete`, { method: 'POST', authenticated: true, body: '{}' }),
-    cancelMyProviderAppointment: (id, payload) => request(`/api/v1/me/care/provider/appointments/${encodeURIComponent(id)}/cancel`, { method: 'POST', authenticated: true, body: JSON.stringify(payload) }),
     getMyHealthRecords: ({ limit = 50, offset = 0 } = {}) => request(`/api/v1/me/health-records?${new URLSearchParams({ limit: String(limit), offset: String(offset) })}`, { authenticated: true }),
+    extractMyHealthRecordImage: (bytes, mimeType, timeoutMs = 30000) => request('/api/v1/me/health-records/ocr', { method: 'POST', authenticated: true, timeoutMs, headers: { 'Content-Type': 'application/octet-stream', 'X-Record-Content-Type': mimeType }, body: bytes }),
     getMyHealthRecord: id => request(`/api/v1/me/health-records/${encodeURIComponent(id)}`, { authenticated: true }),
     saveMyHealthRecord: (payload, id, requestKey) => request(`/api/v1/me/health-records${id ? `/${encodeURIComponent(id)}` : ''}`, { method: id ? 'PUT' : 'POST', authenticated: true, ...(id ? {} : { headers: { 'Idempotency-Key': requestKey } }), body: JSON.stringify(payload) }),
     uploadMyHealthRecordSource: (id, bytes, mimeType, timeoutMs = 60000) => request(`/api/v1/me/health-records/${encodeURIComponent(id)}/source`, { method: 'PUT', authenticated: true, timeoutMs, headers: { 'Content-Type': 'application/octet-stream', 'X-Record-Content-Type': mimeType }, body: bytes }),
@@ -316,8 +328,6 @@ function createApiMethods(apiClient) {
     getMyAssistantThread: () => request('/api/v1/me/chat/assistant', { authenticated: true }),
     saveMyAssistantConsent: ({ version, accepted }) => request('/api/v1/me/chat/assistant/consent', { method: 'POST', authenticated: true, body: JSON.stringify({ version, accepted }) }),
     sendMyAssistantTurn: ({ clientMessageId, message }) => request('/api/v1/me/chat/assistant/turns', { method: 'POST', authenticated: true, body: JSON.stringify({ clientMessageId, message }) }),
-    getMyAppointmentMessages: appointmentId => request(`/api/v1/me/chat/appointments/${encodeURIComponent(appointmentId)}/messages`, { authenticated: true }),
-    sendMyAppointmentMessage: (appointmentId, { clientMessageId, body }) => request(`/api/v1/me/chat/appointments/${encodeURIComponent(appointmentId)}/messages`, { method: 'POST', authenticated: true, body: JSON.stringify({ clientMessageId, body }) }),
   };
 }
 

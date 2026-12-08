@@ -3,6 +3,7 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import ProfileSetupScreen from './ProfileSetupScreen';
 import { api } from '../../services/api';
+import { AVOIDED_INGREDIENTS } from '../../../../shared/domain/personalization.cjs';
 
 jest.mock('../../services/api', () => ({ api: { searchDatasetHospitalDiets: jest.fn() } }));
 
@@ -139,6 +140,18 @@ test('moves through the 6-step assessment wizard without health status step and 
     hospitalDietCode: 'TN05-X',
     allergies: ['tôm'],
   }));
+});
+
+test('reuses all available recipe ingredient choices in the allergy selector', async () => {
+  const screen = render(<ProfileSetupScreen initialProfile={{ username: 'patient_1', weightKg: '65', heightCm: '170', age: '30' }} onComplete={jest.fn()} />);
+  openDiseaseStep(screen);
+  fireEvent.press(screen.getByText('Bỏ qua'));
+
+  expect(await screen.findByText('Bạn có dị ứng gì không?')).toBeTruthy();
+  for (const item of AVOIDED_INGREDIENTS) {
+    expect(screen.getByRole('checkbox', { name: item.label })).toBeTruthy();
+  }
+  expect(screen.getByText(/không xác nhận dị ứng y tế/)).toBeTruthy();
 });
 
 test('maps hospital diets without explicit conditionTypes to other while preserving hospitalDietCode', async () => {

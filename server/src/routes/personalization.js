@@ -1,35 +1,61 @@
 'use strict';
 
 const express = require('express');
+const {
+  AVOIDED_INGREDIENT_SET,
+  MAX_SPECIAL_DIETS,
+  MONTHLY_BUDGET_MIN_VND,
+  SPECIAL_DIET_SET,
+  isValidMonthlyBudget,
+} = require('../../../shared/domain/personalization.cjs');
 const { logApiFailure } = require('../observability/request-telemetry');
 const { PersonalizationRepositoryError, createPersonalizationRepository } = require('../repositories/personalization-repository');
 
 const VARIETY_VALUES = new Set(['simple', 'balanced', 'varied']);
 const FOOD_PREFERENCES = new Set(['vegetarian', 'low_sugar', 'low_salt', 'mild', 'Vietnamese', 'easy_cook']);
 const KEYS = ['dietaryVariety', 'foodPreferences', 'allergyReminder', 'trackConfirmedTargets'];
-const MONTHLY_BUDGET_MIN_VND = 100000;
-const MONTHLY_BUDGET_MAX_VND = 280000000;
+const OPTIONAL_KEYS = ['monthlyBudgetVnd', 'includeSnack', 'specialDiets', 'avoidedIngredients'];
+
+function isValidUniqueEnumList(value, allowedSet, maxLength = allowedSet.size) {
+  return Array.isArray(value)
+    && value.length <= maxLength
+    && value.every(item => typeof item === 'string' && allowedSet.has(item))
+    && new Set(value).size === value.length;
+}
 
 function normalizePersonalization(body) {
-  const hasMonthlyBudget = Boolean(body && typeof body === 'object' && Object.hasOwn(body, 'monthlyBudgetVnd'));
-  const allowedKeys = hasMonthlyBudget ? [...KEYS, 'monthlyBudgetVnd'] : KEYS;
-  const budget = body?.monthlyBudgetVnd;
-  if (!body || typeof body !== 'object' || Array.isArray(body)
-    || Object.keys(body).length !== allowedKeys.length || Object.keys(body).some(key => !allowedKeys.includes(key))
-    || !VARIETY_VALUES.has(body.dietaryVariety)
-    || !Array.isArray(body.foodPreferences) || body.foodPreferences.length > FOOD_PREFERENCES.size
-    || body.foodPreferences.some(value => typeof value !== 'string' || !FOOD_PREFERENCES.has(value))
-    || new Set(body.foodPreferences).size !== body.foodPreferences.length
-    || typeof body.allergyReminder !== 'boolean' || typeof body.trackConfirmedTargets !== 'boolean'
-    || (hasMonthlyBudget && budget !== null && (!Number.isSafeInteger(budget) || budget < MONTHLY_BUDGET_MIN_VND || budget > MONTHLY_BUDGET_MAX_VND))) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw new PersonalizationRepositoryError('Lựa chọn cá nhân hóa không hợp lệ.', 400, 'INVALID_PERSONALIZATION');
   }
+  const hasMonthlyBudget = Object.hasOwn(body, 'monthlyBudgetVnd');
+  const hasSpecialDiets = Object.hasOwn(body, 'specialDiets');
+  const hasAvoidedIngredients = Object.hasOwn(body, 'avoidedIngredients');
+  const hasIncludeSnack = Object.hasOwn(body, 'includeSnack');
+  const allowedKeys = new Set([...KEYS, ...OPTIONAL_KEYS]);
+  const bodyKeys = Object.keys(body);
+
+  if (KEYS.some(key => !Object.hasOwn(body, key))
+    || bodyKeys.some(key => !allowedKeys.has(key))
+    || !VARIETY_VALUES.has(body.dietaryVariety)
+    || !isValidUniqueEnumList(body.foodPreferences, FOOD_PREFERENCES)
+    || typeof body.allergyReminder !== 'boolean'
+    || typeof body.trackConfirmedTargets !== 'boolean'
+    || (hasMonthlyBudget && !isValidMonthlyBudget(body.monthlyBudgetVnd))
+    || (hasIncludeSnack && typeof body.includeSnack !== 'boolean')
+    || (hasSpecialDiets && !isValidUniqueEnumList(body.specialDiets, SPECIAL_DIET_SET, MAX_SPECIAL_DIETS))
+    || (hasAvoidedIngredients && !isValidUniqueEnumList(body.avoidedIngredients, AVOIDED_INGREDIENT_SET))) {
+    throw new PersonalizationRepositoryError('Lựa chọn cá nhân hóa không hợp lệ.', 400, 'INVALID_PERSONALIZATION');
+  }
+
   return {
     dietaryVariety: body.dietaryVariety,
     foodPreferences: [...body.foodPreferences],
     allergyReminder: body.allergyReminder,
     trackConfirmedTargets: body.trackConfirmedTargets,
-    ...(hasMonthlyBudget ? { monthlyBudgetVnd: budget } : {}),
+    ...(hasMonthlyBudget ? { monthlyBudgetVnd: body.monthlyBudgetVnd } : {}),
+    ...(hasIncludeSnack ? { includeSnack: body.includeSnack } : {}),
+    ...(hasSpecialDiets ? { specialDiets: [...body.specialDiets] } : {}),
+    ...(hasAvoidedIngredients ? { avoidedIngredients: [...body.avoidedIngredients] } : {}),
   };
 }
 
@@ -55,4 +81,14 @@ function createPersonalizationRouter({ repository = createPersonalizationReposit
   return router;
 }
 
-module.exports = { FOOD_PREFERENCES, KEYS, MONTHLY_BUDGET_MAX_VND, MONTHLY_BUDGET_MIN_VND, VARIETY_VALUES, createPersonalizationRouter, normalizePersonalization };
+module.exports = {
+  AVOIDED_INGREDIENT_SET,
+  FOOD_PREFERENCES,
+  KEYS,
+  MAX_SPECIAL_DIETS,
+  MONTHLY_BUDGET_MIN_VND,
+  SPECIAL_DIET_SET,
+  VARIETY_VALUES,
+  createPersonalizationRouter,
+  normalizePersonalization,
+};

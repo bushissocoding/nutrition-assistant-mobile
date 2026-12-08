@@ -6,6 +6,7 @@ import BackButton from '../../shared/components/BackButton';
 import TextInput from '../../shared/components/ScalableTextInput';
 import { api } from '../../services/api';
 import { colors, radius } from '../../theme/tokens';
+import { normalizeAssistantReplyText } from '../../../../shared/domain/assistant-text.cjs';
 
 const AI_CONSENT_VERSION = 'ai-assistant-processing-v1';
 
@@ -17,22 +18,18 @@ function newClientMessageId() {
 }
 
 function assistantItems(thread) {
-  return (thread?.turns || []).flatMap(turn => [
-    { id: `${turn.id}-user`, from: 'user', text: turn.userMessage },
-    ...(turn.assistantMessage ? [{ id: `${turn.id}-assistant`, from: 'assistant', text: turn.assistantMessage }] : []),
-  ]);
+  return (thread?.turns || []).flatMap(turn => {
+    const cleanedReply = typeof turn.assistantMessage === 'string'
+      ? normalizeAssistantReplyText(turn.assistantMessage)
+      : '';
+    return [
+      { id: `${turn.id}-user`, from: 'user', text: turn.userMessage },
+      ...(cleanedReply ? [{ id: `${turn.id}-assistant`, from: 'assistant', text: cleanedReply }] : []),
+    ];
+  });
 }
 
-function appointmentItems(result, userId) {
-  return (result?.items || []).map(item => ({
-    ...item,
-    id: item.id,
-    from: item.senderUserId === userId ? 'user' : 'assistant',
-    text: item.body,
-  }));
-}
-
-export default function ChatScreen({ onNavigate, onBack, contact, account }) {
+export default function ChatScreen({ onNavigate, onBack }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
   const [aiConsent, setAiConsent] = useState(false);
@@ -49,20 +46,15 @@ export default function ChatScreen({ onNavigate, onBack, contact, account }) {
     setLoading(true);
     setError('');
     try {
-      if (contact?.appointmentId) {
-        const result = await api.getMyAppointmentMessages(contact.appointmentId);
-        setMessages(appointmentItems(result, account?.id));
-      } else {
-        const result = await api.getMyAssistantThread();
-        setAiConsent(result?.aiConsent === true);
-        setMessages(assistantItems(result));
-      }
+      const result = await api.getMyAssistantThread();
+      setAiConsent(result?.aiConsent === true);
+      setMessages(assistantItems(result));
     } catch (loadError) {
       setError(loadError?.message || 'Không tải được lịch sử hội thoại.');
     } finally {
       setLoading(false);
     }
-  }, [account?.id, contact?.appointmentId]);
+  }, []);
 
   useEffect(() => { loadMessages(); }, [loadMessages, version]);
 
@@ -71,7 +63,14 @@ export default function ChatScreen({ onNavigate, onBack, contact, account }) {
     setConsentError('');
     try {
       const result = await api.saveMyAssistantConsent({ version: AI_CONSENT_VERSION, accepted });
-      setAiConsent(result?.accepted === true);
+      const enabled = result?.accepted === true;
+      setAiConsent(enabled);
+      if (!enabled && retryRequest.current) {
+        const staleOptimisticId = `pending-${retryRequest.current.id}`;
+        retryRequest.current = null;
+        setError('');
+        setMessages(current => current.filter(item => item.id !== staleOptimisticId));
+      }
     } catch (saveError) {
       setConsentError(saveError?.message || 'Không lưu được lựa chọn trợ lý AI.');
     } finally {
@@ -82,47 +81,45 @@ export default function ChatScreen({ onNavigate, onBack, contact, account }) {
   async function send(value = draft, pendingRequest = null) {
     const text = value.trim();
     if (!text || sending || loading) return;
-    if (!contact && !aiConsent) return;
+    if (!aiConsent) return;
+    const abandonedOptimisticId = !pendingRequest && retryRequest.current
+      ? `pending-${retryRequest.current.id}`
+      : null;
     const request = pendingRequest || { id: newClientMessageId(), text };
     retryRequest.current = request;
     const optimisticId = `pending-${request.id}`;
-    setMessages(current => current.some(item => item.id === optimisticId)
-      ? current
-      : [...current, { id: optimisticId, from: 'user', text: request.text }]);
+    setMessages(current => {
+      const base = abandonedOptimisticId
+        ? current.filter(item => item.id !== abandonedOptimisticId)
+        : current;
+      return base.some(item => item.id === optimisticId)
+        ? base
+        : [...base, { id: optimisticId, from: 'user', text: request.text }];
+    });
     setDraft('');
     setSending(true);
     setError('');
     try {
-      if (contact?.appointmentId) {
-        const result = await api.sendMyAppointmentMessage(contact.appointmentId, { clientMessageId: request.id, body: request.text });
-        const message = result?.message;
-        if (!message || typeof message.id !== 'string' || typeof message.body !== 'string') {
-          throw new Error('Máy chủ chưa xác nhận tin nhắn. Hãy thử gửi lại.');
-        }
-        const [sentMessage] = appointmentItems({ items: [message] }, account?.id);
-        setMessages(current => {
-          const withoutPending = current.filter(item => item.id !== optimisticId);
-          return withoutPending.some(item => item.id === sentMessage.id) ? withoutPending : [...withoutPending, sentMessage];
-        });
-      } else {
-        const result = await api.sendMyAssistantTurn({ clientMessageId: request.id, message: request.text });
-        const turn = result?.turn;
-        if (!turn || typeof turn.id !== 'string' || typeof turn.userMessage !== 'string') {
-          throw new Error('Máy chủ chưa lưu được tin nhắn. Hãy thử gửi lại.');
-        }
-        const hasReply = turn.status === 'completed' && typeof turn.assistantMessage === 'string' && turn.assistantMessage.trim();
-        const nextItems = [
-          { id: `${turn.id}-user`, from: 'user', text: turn.userMessage },
-          ...(hasReply ? [{ id: `${turn.id}-assistant`, from: 'assistant', text: turn.assistantMessage }] : []),
-        ];
-        setMessages(current => {
-          const withoutPending = current.filter(item => item.id !== optimisticId);
-          const seen = new Set(withoutPending.map(item => item.id));
-          return [...withoutPending, ...nextItems.filter(item => !seen.has(item.id))];
-        });
-        if (!hasReply) {
-          throw new Error('Trợ lý AI đang xử lý yêu cầu trước đó. Hãy thử gửi lại sau ít giây.');
-        }
+      const result = await api.sendMyAssistantTurn({ clientMessageId: request.id, message: request.text });
+      const turn = result?.turn;
+      if (!turn || typeof turn.id !== 'string' || typeof turn.userMessage !== 'string') {
+        throw new Error('Máy chủ chưa lưu được tin nhắn. Hãy thử gửi lại.');
+      }
+      const cleanedReply = typeof turn.assistantMessage === 'string'
+        ? normalizeAssistantReplyText(turn.assistantMessage)
+        : '';
+      const hasReply = turn.status === 'completed' && Boolean(cleanedReply);
+      const nextItems = [
+        { id: `${turn.id}-user`, from: 'user', text: turn.userMessage },
+        ...(hasReply ? [{ id: `${turn.id}-assistant`, from: 'assistant', text: cleanedReply }] : []),
+      ];
+      setMessages(current => {
+        const withoutPending = current.filter(item => item.id !== optimisticId);
+        const seen = new Set(withoutPending.map(item => item.id));
+        return [...withoutPending, ...nextItems.filter(item => !seen.has(item.id))];
+      });
+      if (!hasReply) {
+        throw new Error('Trợ lý AI đang xử lý yêu cầu trước đó. Hãy thử gửi lại sau ít giây.');
       }
       retryRequest.current = null;
     } catch (sendError) {
@@ -134,26 +131,26 @@ export default function ChatScreen({ onNavigate, onBack, contact, account }) {
 
   return <View style={styles.screen}>
     <View style={styles.header}>
-      <BackButton tone="inverse" onPress={() => (onBack ? onBack() : onNavigate?.(contact ? 'appointments-list' : 'home'))} />
-      <View style={styles.headerCopy}><Text accessibilityRole="header" style={styles.title}>{contact?.name || 'Trợ lý ảo ViCi'}</Text><Text style={styles.online}>{contact ? 'Tin nhắn trong lịch hẹn đã xác nhận' : 'Trợ lý dinh dưỡng · dữ liệu tài khoản'}</Text></View>
+      <BackButton tone="inverse" onPress={() => (onBack ? onBack() : onNavigate?.('home'))} />
+      <View style={styles.headerCopy}><Text accessibilityRole="header" style={styles.title}>Trợ lý ảo ViCi</Text><Text style={styles.online}>Trợ lý dinh dưỡng · dữ liệu tài khoản</Text></View>
     </View>
-    {!contact && <View style={styles.consentCard}>
+    <View style={styles.consentCard}>
       <Text style={styles.consentTitle}>Chia sẻ tin nhắn với trợ lý AI</Text>
       <Text style={styles.consentCopy}>Khi bật, nội dung bạn gửi và tối đa 12 lượt chat gần nhất sẽ được gửi tới dịch vụ AI được cấu hình trên máy chủ (như Google Gemini hoặc OpenAI) để tạo câu trả lời. Không gửi hồ sơ, nhật ký hay hồ sơ y tế. Trợ lý không chẩn đoán hoặc điều trị.</Text>
       {aiConsent
         ? <TouchableOpacity accessibilityRole="button" onPress={() => chooseAiConsent(false)} disabled={savingConsent}><Text style={styles.consentAction}>{savingConsent ? 'Đang lưu…' : 'Tắt chia sẻ với trợ lý AI'}</Text></TouchableOpacity>
         : <TouchableOpacity accessibilityRole="button" style={styles.consentButton} onPress={() => chooseAiConsent(true)} disabled={savingConsent}><Text style={styles.consentButtonText}>{savingConsent ? 'Đang lưu…' : 'Đồng ý và bật trợ lý AI'}</Text></TouchableOpacity>}
       {!!consentError && <Text accessibilityRole="alert" style={styles.errorText}>{consentError}</Text>}
-    </View>}
+    </View>
     <ScrollView ref={scroll} style={styles.messages} contentContainerStyle={styles.messageContent} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
       {loading ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.empty}>Đang tải hội thoại…</Text></View> : null}
-      {!loading && messages.length === 0 && !error ? <Text style={styles.empty}>{contact ? 'Chưa có tin nhắn trong lịch hẹn này.' : 'Lịch sử hội thoại của bạn sẽ hiển thị tại đây.'}</Text> : null}
+      {!loading && messages.length === 0 && !error ? <Text style={styles.empty}>Lịch sử hội thoại của bạn sẽ hiển thị tại đây.</Text> : null}
       {messages.map(item => <View key={item.id} style={[styles.bubble, item.from === 'user' ? styles.userBubble : styles.assistantBubble]}><Text style={[styles.messageText, item.from === 'user' && styles.userText]}>{item.text}</Text></View>)}
       {!!error && <View style={styles.errorCard}><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text><TouchableOpacity accessibilityRole="button" onPress={() => retryRequest.current ? send(retryRequest.current.text, retryRequest.current) : setVersion(value => value + 1)}><Text style={styles.consentAction}>{retryRequest.current ? 'Thử gửi lại' : 'Tải lại'}</Text></TouchableOpacity></View>}
-      {sending && <Text style={styles.pending}>{contact ? 'Đang gửi tin nhắn…' : 'Đang chờ trợ lý trả lời…'}</Text>}
+      {sending && <Text style={styles.pending}>Đang chờ trợ lý trả lời…</Text>}
     </ScrollView>
-    <View style={styles.composer}><TextInput accessibilityLabel="Tin nhắn" value={draft} onChangeText={setDraft} onSubmitEditing={() => send()} returnKeyType="send" placeholder={contact ? 'Nhập tin nhắn cho nhà cung cấp…' : 'Nhập tin nhắn…'} style={styles.input} maxLength={2000} editable={!loading && !sending && (Boolean(contact) || aiConsent)} /><TouchableOpacity accessibilityRole="button" accessibilityLabel="Gửi tin nhắn" style={[styles.send, (loading || sending || (!contact && !aiConsent)) && styles.sendDisabled]} onPress={() => send()} disabled={loading || sending || (!contact && !aiConsent)}><AppIcon name="send" size={19} color="white" /></TouchableOpacity></View>
-    <Text style={styles.disclaimer}>{contact ? 'Tin nhắn chỉ gửi cho người cung cấp dịch vụ đã xác minh trong lịch hẹn này.' : 'Thông tin chỉ để tham khảo; không thay thế tư vấn của nhân viên y tế.'}</Text>
+    <View style={styles.composer}><TextInput accessibilityLabel="Tin nhắn" value={draft} onChangeText={setDraft} onSubmitEditing={() => send()} returnKeyType="send" placeholder="Nhập tin nhắn…" style={styles.input} maxLength={2000} editable={!loading && !sending && aiConsent} /><TouchableOpacity accessibilityRole="button" accessibilityLabel="Gửi tin nhắn" style={[styles.send, (loading || sending || !aiConsent) && styles.sendDisabled]} onPress={() => send()} disabled={loading || sending || !aiConsent}><AppIcon name="send" size={19} color="white" /></TouchableOpacity></View>
+    <Text style={styles.disclaimer}>Thông tin chỉ để tham khảo; không thay thế tư vấn của nhân viên y tế.</Text>
   </View>;
 }
 

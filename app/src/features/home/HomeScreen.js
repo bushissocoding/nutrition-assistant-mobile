@@ -11,8 +11,6 @@ import { formatLocalDateKey } from '../diary/diary-history.cjs';
 import { formatDateLabel, formatWeekdayLabel, getAccountMonthOptions, getDateInMonth, getMonthDateOptions, monthLabel } from './home-calendar.cjs';
 
 const shortcuts = [
-  ['calendar-plus', 'Đặt khám', 'appointments'],
-  ['calendar-clock', 'Lịch hẹn', 'appointments-list'],
   ['file-heart', 'Hồ sơ y tế', 'medical-record'],
   ['soup', 'Thực đơn', 'planner'],
   ['database', 'Kho dữ liệu', 'database'],

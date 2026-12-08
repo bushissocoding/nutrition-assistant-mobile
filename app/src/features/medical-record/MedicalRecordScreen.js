@@ -70,7 +70,7 @@ async function loadAllHealthRecords(isActive) {
   return records;
 }
 
-export default function MedicalRecordScreen({ profile, account, onBack, onNavigate }) {
+export default function MedicalRecordScreen({ profile, account, onBack, onNavigate, onScanBloodTest }) {
   const [showPreview, setShowPreview] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportFeedback, setExportFeedback] = useState(null);
@@ -209,7 +209,7 @@ export default function MedicalRecordScreen({ profile, account, onBack, onNaviga
         </View>
       ) : null}
       {!dietReference ? <Text style={styles.muted}>Chưa có chỉ tiêu dinh dưỡng được ghi nhận.</Text> : null}
-      {normalized.mode === 'patient' && <Text style={styles.confirmed}>Đã xác nhận đối chiếu với bác sĩ: {normalized.medicalLimitsConfirmed ? 'Có' : 'Chưa'}</Text>}
+      {normalized.mode === 'patient' && <Text style={styles.confirmed}>Bạn đã xác nhận đối chiếu các giới hạn dinh dưỡng: {normalized.medicalLimitsConfirmed ? 'Có' : 'Chưa'}</Text>}
     </Section>
     <Section title="Dị ứng thực phẩm"><View style={styles.allergyRow}>{normalized.allergies.length ? normalized.allergies.map(item => <Text key={item} style={styles.allergyChip}>{item}</Text>) : <Text style={styles.rowText}>Chưa khai báo dị ứng</Text>}</View><Text style={styles.muted}>Luôn kiểm tra nhãn và thành phần thực tế của thực phẩm.</Text></Section>
     <Section title="Hồ sơ xét nghiệm">
@@ -225,7 +225,7 @@ export default function MedicalRecordScreen({ profile, account, onBack, onNaviga
               </View>
               {sourcePreview?.recordId === record.id && <View><Image accessibilityLabel={'Ảnh nguồn ' + record.title} source={{ uri: sourcePreview.url }} style={styles.sourcePreview} resizeMode="contain" /><TouchableOpacity accessibilityRole="button" onPress={() => setSourcePreview(null)}><Text style={styles.outlineText}>Đóng ảnh nguồn</Text></TouchableOpacity></View>}
             </View>)}
-      <TouchableOpacity accessibilityRole="button" style={styles.outlineButton} onPress={() => onNavigate?.('personalization')}><Text style={styles.outlineText}>Thêm kết quả xét nghiệm</Text></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" style={styles.outlineButton} onPress={() => (onScanBloodTest ? onScanBloodTest() : onNavigate?.('personalization'))}><Text style={styles.outlineText}>Quét / thêm kết quả xét nghiệm máu</Text></TouchableOpacity>
       <Text style={styles.muted}>Các giá trị được người dùng xác nhận đã phiên âm; chưa được kiểm tra y tế.</Text>
     </Section>
     <TouchableOpacity accessibilityRole="button" accessibilityState={{ disabled: exporting || recordsUnavailable }} disabled={exporting || recordsUnavailable} style={styles.primary} onPress={exportPdf}>

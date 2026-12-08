@@ -44,6 +44,7 @@ test('exposes the existing API methods with their original v1 paths and payloads
   await api.deleteMyAccount();
   await api.getMyMealPlans({ limit: 10, offset: 20 });
   await api.createMyMealPlan({ contractVersion: 1, preferences: 'rice' }, 'plan-intent-0001');
+  await api.createMyMealPlanWeek({ weekStart: '2026-12-07' }, 'week-intent-0001');
 
   assert.deepEqual(foods, { ok: true });
   assert.deepEqual(calls, [
@@ -63,7 +64,8 @@ test('exposes the existing API methods with their original v1 paths and payloads
     { path: '/api/v1/me/export', options: { authenticated: true } },
     { path: '/api/v1/me', options: { method: 'DELETE', authenticated: true } },
     { path: '/api/v1/me/meal-plans?limit=10&offset=20', options: { authenticated: true } },
-    { path: '/api/v1/me/meal-plans', options: { method: 'POST', authenticated: true, headers: { 'Idempotency-Key': 'plan-intent-0001' }, body: JSON.stringify({ contractVersion: 1, preferences: 'rice' }) } },
+    { path: '/api/v1/me/meal-plans', options: { method: 'POST', authenticated: true, timeoutMs: 60000, headers: { 'Idempotency-Key': 'plan-intent-0001' }, body: JSON.stringify({ contractVersion: 1, preferences: 'rice' }) } },
+    { path: '/api/v1/me/meal-plans/week', options: { method: 'POST', authenticated: true, timeoutMs: 180000, headers: { 'Idempotency-Key': 'week-intent-0001' }, body: JSON.stringify({ weekStart: '2026-12-07' }) } },
   ]);
 });
 
@@ -103,6 +105,8 @@ test('account diary and report methods require bearer authentication without dem
   await api.getMyMealEntry('entry/one');
   await api.updateMyMealEntry('entry/one', entry);
   await api.deleteMyMealEntry('entry/one');
+  const labelBytes = new Uint8Array([0xff, 0xd8, 0xff]);
+  await api.recognizeMyNutritionLabelImage(labelBytes, 'image/jpeg');
   await api.getMyNutritionReport({ date: '2026-11-24', timeZone: 'Asia/Saigon', days: 7 });
   await api.getMyNutritionReport({ month: '2026-11', timeZone: 'Asia/Saigon' });
   assert.deepEqual(calls, [
@@ -111,6 +115,7 @@ test('account diary and report methods require bearer authentication without dem
     { path: '/api/v1/me/meal-entries/entry%2Fone', options: { authenticated: true } },
     { path: '/api/v1/me/meal-entries/entry%2Fone', options: { method: 'PATCH', authenticated: true, body: JSON.stringify(entry) } },
     { path: '/api/v1/me/meal-entries/entry%2Fone', options: { method: 'DELETE', authenticated: true } },
+    { path: '/api/v1/me/meal-entries/recognize-label', options: { method: 'POST', authenticated: true, timeoutMs: 60000, headers: { 'Content-Type': 'application/octet-stream', 'X-Record-Content-Type': 'image/jpeg' }, body: labelBytes } },
     { path: '/api/v1/me/nutrition-report?date=2026-11-24&timeZone=Asia%2FSaigon&days=7', options: { authenticated: true } },
     { path: '/api/v1/me/nutrition-report?month=2026-11&timeZone=Asia%2FSaigon', options: { authenticated: true } },
   ]);
@@ -341,41 +346,7 @@ test('account pantry and shopping-list methods use authenticated /me routes with
   ]);
 });
 
-test('care booking and provider workspace methods use authenticated account routes and stable booking idempotency', async () => {
-  const calls = [];
-  const client = createClient(async (url, options) => { calls.push({ url, options }); return createResponse(200, '{}'); }, { getAccessToken: async () => 'synthetic-access-token' });
-  const api = createApiMethods(client);
-  await api.getMyProviders({ query: 'Nguyễn An', limit: 10, offset: 0 });
-  await api.getMyProviderAvailability('provider-1', { from: '2026-11-25T00:00:00.000Z', to: '2026-12-02T00:00:00.000Z' });
-  await api.getMyProviderProfile();
-  await api.saveMyProviderApplication({ profile: {}, credentials: {} });
-  await api.getMyProviderAvailabilitySlots({ from: '2026-11-25T00:00:00.000Z', to: '2026-12-02T00:00:00.000Z' });
-  await api.createMyProviderAvailabilitySlot({ startsAt: '2026-11-25T09:00:00.000Z', endsAt: '2026-11-25T09:30:00.000Z' });
-  await api.deleteMyProviderAvailabilitySlot('slot-1');
-  await api.getMyAppointments();
-  await api.createMyAppointment({ patientName: 'An' }, 'appointment-intent-1');
-  await api.getMyAppointment('appointment-1');
-  await api.cancelMyAppointment('appointment-1', { reason: 'illness', note: '' });
-  await api.getMyProviderAppointments();
-  await api.completeMyProviderAppointment('appointment-1');
-  await api.cancelMyProviderAppointment('appointment-1', { reason: 'other', note: '' });
-  assert.deepEqual(calls.map(call => new URL(call.url).pathname), [
-    '/api/v1/me/care/providers', '/api/v1/me/care/providers/provider-1/availability',
-    '/api/v1/me/care/provider-profile', '/api/v1/me/care/provider-profile',
-    '/api/v1/me/care/provider/availability', '/api/v1/me/care/provider/availability',
-    '/api/v1/me/care/provider/availability/slot-1', '/api/v1/me/care/appointments',
-    '/api/v1/me/care/appointments', '/api/v1/me/care/appointments/appointment-1',
-    '/api/v1/me/care/appointments/appointment-1/cancel', '/api/v1/me/care/provider/appointments',
-    '/api/v1/me/care/provider/appointments/appointment-1/complete', '/api/v1/me/care/provider/appointments/appointment-1/cancel',
-  ]);
-  for (const call of calls) {
-    assert.equal(call.options.headers.Authorization, 'Bearer synthetic-access-token');
-    assert.equal(call.options.headers['X-Demo-Namespace'], undefined);
-  }
-  assert.equal(calls[8].options.headers['Idempotency-Key'], 'appointment-intent-1');
-});
-
-test('chat methods use authenticated account-scoped routes and send opaque client message identifiers', async () => {
+test('assistant chat methods use authenticated account-scoped routes and send opaque client message identifiers', async () => {
   const calls = [];
   const client = createClient(async (url, options) => { calls.push({ url, options }); return createResponse(200, '{}'); }, { getAccessToken: async () => 'synthetic-access-token' });
   const api = createApiMethods(client);
@@ -383,15 +354,11 @@ test('chat methods use authenticated account-scoped routes and send opaque clien
   await api.getMyAssistantThread();
   await api.saveMyAssistantConsent({ version: 'ai-assistant-processing-v1', accepted: true });
   await api.sendMyAssistantTurn({ clientMessageId, message: 'Xin chào' });
-  await api.getMyAppointmentMessages('appointment-1');
-  await api.sendMyAppointmentMessage('appointment-1', { clientMessageId, body: 'Xin chào bác sĩ' });
   assert.deepEqual(calls.map(call => new URL(call.url).pathname), [
     '/api/v1/me/chat/assistant', '/api/v1/me/chat/assistant/consent', '/api/v1/me/chat/assistant/turns',
-    '/api/v1/me/chat/appointments/appointment-1/messages', '/api/v1/me/chat/appointments/appointment-1/messages',
   ]);
   assert.deepEqual(JSON.parse(calls[1].options.body), { version: 'ai-assistant-processing-v1', accepted: true });
   assert.deepEqual(JSON.parse(calls[2].options.body), { clientMessageId, message: 'Xin chào' });
-  assert.deepEqual(JSON.parse(calls[4].options.body), { clientMessageId, body: 'Xin chào bác sĩ' });
   for (const call of calls) {
     assert.equal(call.options.headers.Authorization, 'Bearer synthetic-access-token');
     assert.equal(call.options.headers['X-Demo-Namespace'], undefined);
@@ -405,19 +372,23 @@ test('health record methods use private account routes and binary source upload 
   const payload = { title: 'Blood panel', sourceDate: '2026-11-24', note: '', results: [{ name: 'Glucose', value: '5.4', unit: 'mmol/L', referenceRange: '', confirmed: true }] };
   const bytes = new Uint8Array([0xff, 0xd8, 0xff]);
   await api.getMyHealthRecords({ limit: 10, offset: 20 });
+  await api.extractMyHealthRecordImage(bytes, 'image/jpeg');
   await api.saveMyHealthRecord(payload, null, '01380e6e-b95f-4bd5-8f38-a1391ae3bda1');
   await api.uploadMyHealthRecordSource('record-1', bytes, 'image/jpeg');
   await api.getMyHealthRecordSource('record-1');
   await api.deleteMyHealthRecord('record-1');
   assert.deepEqual(calls.map(call => new URL(call.url).pathname), [
-    '/api/v1/me/health-records', '/api/v1/me/health-records', '/api/v1/me/health-records/record-1/source',
+    '/api/v1/me/health-records', '/api/v1/me/health-records/ocr', '/api/v1/me/health-records', '/api/v1/me/health-records/record-1/source',
     '/api/v1/me/health-records/record-1/source', '/api/v1/me/health-records/record-1',
   ]);
-  assert.equal(calls[2].options.headers['Content-Type'], 'application/octet-stream');
-  assert.equal(calls[2].options.headers['X-Record-Content-Type'], 'image/jpeg');
-  assert.equal(calls[2].options.body, bytes);
-  assert.deepEqual(JSON.parse(calls[1].options.body), payload);
-  assert.equal(calls[1].options.headers['Idempotency-Key'], '01380e6e-b95f-4bd5-8f38-a1391ae3bda1');
+  assert.equal(calls[1].options.headers['Content-Type'], 'application/octet-stream');
+  assert.equal(calls[1].options.headers['X-Record-Content-Type'], 'image/jpeg');
+  assert.equal(calls[1].options.body, bytes);
+  assert.equal(calls[3].options.headers['Content-Type'], 'application/octet-stream');
+  assert.equal(calls[3].options.headers['X-Record-Content-Type'], 'image/jpeg');
+  assert.equal(calls[3].options.body, bytes);
+  assert.deepEqual(JSON.parse(calls[2].options.body), payload);
+  assert.equal(calls[2].options.headers['Idempotency-Key'], '01380e6e-b95f-4bd5-8f38-a1391ae3bda1');
   for (const call of calls) {
     assert.equal(call.options.headers.Authorization, 'Bearer synthetic-access-token');
     assert.equal(call.options.headers['X-Demo-Namespace'], undefined);
@@ -430,7 +401,7 @@ test('notification methods use authenticated owner routes and server-backed pref
     baseUrl: 'https://api.example.test', getAccessToken: async () => 'private-token',
     fetchImpl: async (url, options) => { calls.push({ url, options }); return createResponse(200, '{}'); },
   }));
-  const preferences = { inAppAppointments: true, inAppPayments: false, inAppMessages: true, pushEnabled: true, pushAppointments: false, pushPayments: true, pushMessages: true };
+  const preferences = { inAppNotifications: true, pushEnabled: true };
   const device = { expoPushToken: 'ExponentPushToken[device-token]', platform: 'ios' };
   await api.getMyNotifications({ limit: 10, offset: 20, unread: true });
   await api.markMyNotificationRead('notice-1');
@@ -464,24 +435,6 @@ test('personalization methods use the authenticated account boundary', async () 
   assert.equal(calls[0].options.headers.Authorization, 'Bearer private-token');
   assert.deepEqual(JSON.parse(calls[1].options.body), preferences);
   assert.equal(calls[1].options.headers['X-Demo-Namespace'], undefined);
-});
-
-test('appointment payment methods are authenticated and carry a stable idempotency key', async () => {
-  const requests = [];
-  const api = createApiMethods(createApiClient({
-    baseUrl: 'https://api.example.test',
-    getAccessToken: async () => 'synthetic-user-token',
-    fetchImpl: async (url, options) => { requests.push({ url, options }); return createResponse(200, JSON.stringify({ payment: { status: 'pending' } })); },
-  }));
-  await api.createMyAppointmentPayment('appointment-id', 'appointment-payment-appointment-id');
-  await api.getMyAppointmentPayment('appointment-id');
-  assert.deepEqual(requests.map(request => request.url), [
-    'https://api.example.test/api/v1/me/care/appointments/appointment-id/payment',
-    'https://api.example.test/api/v1/me/care/appointments/appointment-id/payment',
-  ]);
-  assert.equal(requests[0].options.headers.Authorization, 'Bearer synthetic-user-token');
-  assert.equal(requests[0].options.headers['Idempotency-Key'], 'appointment-payment-appointment-id');
-  assert.equal(requests[1].options.headers.Authorization, 'Bearer synthetic-user-token');
 });
 
 test('caller abort settles even when fetch ignores abort', async () => {

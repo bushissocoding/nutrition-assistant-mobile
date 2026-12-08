@@ -1,5 +1,6 @@
 const round = value => Math.round(value * 10) / 10;
 const NUTRIENT_KEYS = ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'];
+const { isEstimatedBasis } = require('./nutrition-basis');
 
 function convertQuantityToGrams(amount, unit, food) {
   if (!Number.isFinite(amount) || amount <= 0) throw new Error('Portion amount must be a positive finite number.');
@@ -19,8 +20,22 @@ function nutrientValues(food) {
   return Object.fromEntries(NUTRIENT_KEYS.map(key => [key, food.per100g?.[key] ?? null]));
 }
 
+function nutritionBasisAmount(food) {
+  if (!food.nutrition?.values) return 100;
+  const basis = food.nutrition.basis || food.basis;
+  const verified = basis && (basis.status === undefined || basis.status === 'verified');
+  const estimated = isEstimatedBasis(basis);
+  if (!basis || (!verified && !estimated)
+    || !Number.isFinite(basis.amount) || basis.amount <= 0 || basis.unit !== 'g') {
+    const error = new Error('A verified gram-based nutrition basis or scoped low-confidence demo estimate is required for source nutrient values.');
+    error.code = 'NUTRITION_BASIS_UNVERIFIED';
+    throw error;
+  }
+  return basis.amount;
+}
+
 function calculateFood(food, grams) {
-  const factor = grams / 100;
+  const factor = grams / nutritionBasisAmount(food);
   return Object.fromEntries(Object.entries(nutrientValues(food)).map(([key, value]) => [key, value === null ? null : round(value * factor)]));
 }
 

@@ -75,7 +75,7 @@ async function withTestApi(t, { profileWriteError, onLog } = {}) {
   const app = express();
   app.use(express.json());
   app.use((req, res, next) => { req.requestId = 'synthetic-request-id'; req.logApiFailure = onLog; next(); });
-  app.use('/api/v1', createApiRouter({ foods: [], mealTemplates: [], catalog: {} }, context, { authMiddleware: createTestAuth(pool) }));
+  app.use('/api/v1', createApiRouter({ foods: [], catalog: {} }, context, { authMiddleware: createTestAuth(pool) }));
   const server = app.listen(0);
   await once(server, 'listening');
   t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
@@ -168,9 +168,6 @@ test('identity routes require auth, require current consent for profile, and ign
   const { request, pool } = await withTestApi(t);
   assert.equal((await request('/me/profile', { token: null })).status, 401);
   assert.equal((await request('/me/profile')).status, 403);
-  assert.equal((await request('/me/care/providers', { token: null })).status, 401);
-  assert.equal((await request('/me/care/providers')).status, 403);
-  assert.equal((await request('/webhooks/payos', { token: null, method: 'POST', body: {} })).status, 503);
 
   const consentResponse = await request('/me/consent', { method: 'PUT', body: { choices: consentInput } });
   assert.equal(consentResponse.status, 201);
