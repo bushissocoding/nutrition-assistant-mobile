@@ -28,6 +28,90 @@ test('CSV reader handles UTF-8 BOM, quoted commas, escaped quotes, and multiline
   assert.throws(() => parseCsv('id,text\n1,"unfinished'), /inside a quoted field/);
 });
 
+test('planner classifies the source dish name rather than generic draft categories or seasonings', () => {
+  const foods = loadDatabaseBrowser().createMealPlanningContext().foods;
+  const find = name => foods.find(food => food.name === name);
+  assert.equal(find('Canh bầu nấu tôm').mealRoles.completeMeal, false);
+  assert.equal(find('Canh rau cua').mealRoles.staple, false);
+  assert.equal(find('Rau cải ngồng xào tỏi').mealRoles.staple, false);
+  assert.equal(find('Mướp đắng xào trứng').mealRoles.completeMeal, false);
+  assert.equal(find('Mực xào thập cẩm').mealRoles.completeMeal, false);
+  assert.equal(find('Xôi thịt').mealRoles.completeMeal, true);
+  assert.equal(find('Xôi thịt').mealRoles.snack, false);
+  assert.equal(find('Cơm sườn').nutrition.basis.amount, 415);
+  assert.equal(find('Cơm sườn').mealRoles.protein, true);
+  assert.equal(find('Thịt mông sấn kho cùi dừa').mealRoles.staple, false);
+  assert.equal(find('Măng cụt').mealRoles.snack, true);
+  assert.equal(find('Măng cụt').mealRoles.vegetable, false);
+  assert.equal(find('Bánh Chocopie').mealRoles.snack, true);
+  assert.equal(find('Đậu đũa luộc').mealRoles.vegetable, true);
+  assert.equal(find('Trạch tẩm bột chiên').mealRoles.protein, true);
+});
+
+test('uses source-transcribed recipes and keeps unresolved serving data out of meal plans', () => {
+  const browser = loadDatabaseBrowser();
+  const planning = browser.createMealPlanningContext();
+  const sourceRecipe = browser.getFoodReference('vietnam-nin:VPF-000251-182');
+  const banhBotLoc = browser.getFoodReference('vietnam-nin:VPF-000288-145');
+  const xoiCha = browser.getFoodReference('vietnam-nin:VPF-000349-84');
+  const xoiDua = browser.getFoodReference('vietnam-nin:VPF-000350-83');
+  const banhTe = browser.getFoodReference('vietnam-nin:VPF-000300-133');
+  const banhChuoi = browser.getFoodReference('vietnam-nin:VPF-000330-103');
+
+  assert.equal(sourceRecipe.recipeDraft.ingredientReviewStatus, 'source-document-transcribed-demo-estimate');
+  assert.equal(sourceRecipe.recipeDraft.ingredientSource.page, 15);
+  assert.equal(banhBotLoc.recipeDraft.ingredientSource.page, 3);
+  assert.equal(planning.foods.find(food => food.name === 'Bánh bột lọc').mealRoles.protein, true);
+  assert.equal(planning.foods.find(food => food.name === 'Bánh bột lọc').mealRoles.completeMeal, true);
+  assert.equal(xoiCha.recipeDraft.ingredientSource.page, 2);
+  assert.equal(xoiDua.recipeDraft.ingredientReviewStatus, 'source-document-transcribed-demo-estimate');
+  assert.equal(xoiDua.recipeDraft.ingredientSource.page, 3);
+  assert.deepEqual(xoiDua.recipeDraft.ingredients.filter(item => item.role === 'source-document-transcribed-ingredient')
+    .map(item => [item.name, item.amount]), [
+      ['Gạo nếp', 120], ['Cùi dừa', 10], ['Nước cốt dừa', 2.5], ['Đường kính', 15], ['Vừng', 2], ['Muối', 0.1],
+    ]);
+  assert.equal(banhTe.recipeDraft.plannerEligibility, 'excluded');
+  assert.equal(planning.foods.some(food => food.name === 'Bánh tẻ'), false);
+  assert.ok(banhChuoi.recipeDraft.ingredients.every(item => !/trà ấm/i.test(item.name)));
+});
+
+test('planner provides ingredient-specific reference steps without marking draft methods as verified', () => {
+  const context = loadDatabaseBrowser().createMealPlanningContext();
+  const corn = context.foods.find(food => food.name === 'Ngô chiên');
+  assert.ok(corn);
+  const enriched = context.enrichMeal({
+    slot: 'Bữa phụ',
+    portions: [{ foodId: corn.id, food: corn.name, grams: 100 }],
+  });
+  assert.equal(enriched.cookingInstructionsVerified, false);
+  assert.equal(enriched.cookingInstructionBasis, 'generated-reference');
+  assert.equal(enriched.preparationTimeEstimate.status, 'estimated');
+  assert.ok(enriched.instructions.length > 0);
+  assert.match(enriched.instructions[0], /Ngô chiên/);
+  assert.match(enriched.instructions[0], /tham khảo/i);
+});
+
+test('planner labels tofu braised with minced pork so the meat is visible in meal choices', () => {
+  const context = loadDatabaseBrowser().createMealPlanningContext();
+  const food = context.foods.find(item => item.name === 'Đậu phụ kho nấm thịt băm');
+
+  assert.ok(food);
+  assert.equal(context.foods.some(item => item.name === 'Đậu phụ kho nấm'), false);
+});
+
+test('preparation-ready fixed servings do not receive invented home-cooking steps or durations', () => {
+  const context = loadDatabaseBrowser().createMealPlanningContext();
+  const porkRice = context.foods.find(food => food.name === 'Cơm sườn');
+  assert.ok(porkRice);
+  const enriched = context.enrichMeal({
+    slot: 'Bữa trưa',
+    portions: [{ foodId: porkRice.id, food: porkRice.name, grams: 415, portionMode: 'fixed' }],
+  });
+  assert.equal(enriched.cookingInstructionBasis, 'prepared-serving');
+  assert.deepEqual(enriched.instructions, []);
+  assert.equal(enriched.preparationTimeMinutes, null);
+});
+
 test('database snapshots hash the same text across Windows and Unix line endings', () => {
   assert.equal(sha256(Buffer.from('name,value\r\nRice,1\r\n')), sha256(Buffer.from('name,value\nRice,1\n')));
 });
@@ -38,11 +122,12 @@ test('local browser indexes aligned datasets and every recipe/price points to an
     nutrition: 1024, basisEvidenceRecords: 0, verifiedNutritionBases: 0,
     estimatedNutritionBases: 1024,
     sourceImageTranscribedPilotRecipes: 5,
-    sourceImageOcrCandidateRecipes: 806,
-    generatedRecipeMassEstimates: 213,
+    sourceImageOcrCandidateRecipes: 820,
+    sourceDocumentTranscribedRecipes: 17,
+    generatedRecipeMassEstimates: 182,
     recipes: 1024, prices: 1024, exactPriceMatches: 2, priceEstimates: 1022, priceCategories: 13,
-    ingredientRecords: 2068, groceryIngredients: 1845, ingredientUnitReviewRequired: 4,
-    ingredientCompositionReviewRequired: 129, ingredientReviewRequired: 223,
+    ingredientRecords: 1385, groceryIngredients: 1171, ingredientUnitReviewRequired: 12,
+    ingredientCompositionReviewRequired: 133, ingredientReviewRequired: 214,
     allergenEvidenceRecords: 1024,
     hospitalDiets: 104, hospitalDietExpectedTotal: 104,
   });
@@ -134,7 +219,11 @@ test('local browser indexes aligned datasets and every recipe/price points to an
   assert.equal(estimate.priceKind, 'category-estimate');
   assert.equal(estimate.effectivePriceVnd, null);
   assert.equal(estimate.budgetEligible, true);
-  assert.equal(estimate.budgetPriceVnd, Math.round((estimate.priceEstimateRangeVnd.lowVnd + estimate.priceEstimateRangeVnd.highVnd) / 2));
+  assert.equal(estimate.budgetPriceVnd, Math.round(((estimate.priceEstimateRangeVnd.lowVnd + estimate.priceEstimateRangeVnd.highVnd) / 2) / 500) * 500);
+  const roundedEstimate = browser.searchPrices('Cá nục sốt cà chua').find(item => item.id === 'price-estimate-VPF-000431-2');
+  assert.ok(roundedEstimate);
+  assert.equal((roundedEstimate.priceEstimateRangeVnd.lowVnd + roundedEstimate.priceEstimateRangeVnd.highVnd) / 2, 13200);
+  assert.equal(roundedEstimate.budgetPriceVnd, 13000, 'use the rounded arithmetic mean rather than the typical-range value');
   assert.ok(browser.index.sources.every(source => /^[a-f0-9]{64}$/.test(source.snapshot)));
 });
 
@@ -430,11 +519,17 @@ test('database browser exposes estimated source foods for development-only MILP 
 
   const plannerContext = browser.createMealPlanningContext();
   assert.equal(plannerContext.catalog.status, 'development-snapshot');
-  assert.equal(plannerContext.foods.length, 253);
+  assert.equal(plannerContext.foods.length, 249);
   assert.ok(plannerContext.foods.every(food => food.nutrition.basis.status === 'estimated'));
   assert.equal(Object.hasOwn(plannerContext, 'mealTemplates'), false);
   assert.equal(plannerContext.catalog.environmentScope, 'development-and-test-only');
   assert.equal(plannerContext.catalog.sources.find(source => source.id === 'project-synthetic-allergen-fixture').kind, 'synthetic-fixture');
+  const roundedMidpointFood = plannerContext.foods.find(food => food.id === 'vietnam-nin:VPF-000422-11');
+  assert.equal((roundedMidpointFood.priceReference.priceEstimateRangeVnd.lowVnd
+    + roundedMidpointFood.priceReference.priceEstimateRangeVnd.highVnd) / 2, 7600);
+  assert.equal(roundedMidpointFood.price.valueVndPer100g, 7500);
+  assert.equal(roundedMidpointFood.priceReference.budgetPriceVnd, 7500);
+  assert.match(roundedMidpointFood.price.provenance.method, /rounded to the nearest 500 VND/);
 
   const rice = browser.searchIngredients('Bánh gạo')[0];
   assert.equal(rice.name, 'Bánh gạo');
@@ -442,10 +537,10 @@ test('database browser exposes estimated source foods for development-only MILP 
   assert.deepEqual(rice.measurement.allowedUnits, ['g', 'kg']);
   assert.equal(rice.provenance.license, 'CC-BY-4.0');
   assert.equal(browser.searchIngredients('Gạo').some(record => record.name === 'Gạo'), false);
-  const riceBroth = browser.searchIngredients('Nước dùng ninh gạo').find(record => record.name === 'Nước dùng ninh gạo');
-  assert.ok(riceBroth);
-  assert.deepEqual(riceBroth.measurement.allowedUnits, ['ml', 'l']);
-  assert.equal(riceBroth.measurement.group, 'liquid_ingredient');
+  const beefBroth = browser.searchIngredients('Nước dùng bò').find(record => record.name === 'Nước dùng bò');
+  assert.ok(beefBroth);
+  assert.deepEqual(beefBroth.measurement.allowedUnits, ['ml', 'l']);
+  assert.equal(beefBroth.measurement.group, 'liquid_ingredient');
   assert.equal(browser.searchIngredients('Hành lá tiêu xay').some(record => record.name === 'Hành lá, tiêu xay'), false);
   assert.equal(browser.index.counts.ingredientRecords, require('../../database/data/ingredients/ingredients.json').records.length);
 });
@@ -461,7 +556,7 @@ test('ingredient dataset API returns paged grocery ingredients with safe unit me
   assert.equal(body.items[0].source.id, 'project-recipe-drafts');
   assert.equal(body.items[0].provenance.reviewStatus, 'demo-estimate');
   assert.equal(body.items[0].provenance.estimateConfidence, 'low');
-  assert.equal(body.totalCatalogCount, 1845);
+  assert.equal(body.totalCatalogCount, 1171);
   assert.match(body.sourceNotice, /chưa được thẩm định/);
   assert.match(body.sourceNotice, /không có lượng riêng/);
 });

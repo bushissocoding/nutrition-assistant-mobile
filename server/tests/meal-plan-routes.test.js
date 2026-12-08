@@ -37,6 +37,8 @@ test('daily and weekly plan parsers accept a boolean optional snack choice and r
 });
 
 test('daily parser validates retained meal portions and same-day exclusions', () => {
+  assert.ok(parsePlanInput({ fixedMeals: [{ slot: 'Bữa trưa', portions: [{ foodId: 'office-lunch', grams: 688 }] }] }));
+  assert.equal(parsePlanInput({ fixedMeals: [{ slot: 'Bữa trưa', portions: [{ foodId: 'office-lunch', grams: 10001 }] }] }), null);
   const parsed = parsePlanInput({
     contractVersion: 1,
     fixedMeals: [{ slot: 'Bữa trưa', portions: [{ foodId: 'food-1', grams: 320 }] }],
@@ -115,6 +117,8 @@ test('meal-plan route stores only feasible account-owned sourced snapshots with 
     id: record.id,
     name: record.name,
     sourceSearchTerm: record.name,
+    // This route fixture models synthetic complete dishes; composition is tested separately.
+    mealRoles: { completeMeal: true, staple: true, protein: true, vegetable: true },
   }));
   const router = createMealPlanRouter({ foods: candidates, catalog, foodSource, repository, requireCurrentConsent: testConsent(db) });
   await withServer(router, async base => {
@@ -170,7 +174,59 @@ test('meal-plan route forwards retained meals and persists same-day exclusions',
   });
 });
 
-test('weekly route generates and saves seven dated plans with rolling two-day meal history', async () => {
+test('daily route supports previewOnly without saving to the repository', async () => {
+  const { db } = requestContext();
+  let createCalls = 0;
+  let replayCalls = 0;
+  const repository = {
+    async replay() { replayCalls += 1; return null; },
+    async create() { createCalls += 1; throw new Error('Should not persist previewOnly'); },
+  };
+  const router = createMealPlanRouter({
+    repository,
+    requireCurrentConsent: testConsent(db),
+    planGenerator: async () => ({
+      status: 'feasible',
+      planFeasible: true,
+      plan: [{ slot: 'Bữa trưa', name: 'Bún bò', portions: [] }],
+      metadata: { catalogVersion: 'synthetic-test-v1' },
+    }),
+  });
+
+  await withServer(router, async base => {
+    const response = await fetch(base, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': 'preview-intent-001' },
+      body: JSON.stringify({
+        contractVersion: 1,
+        previewOnly: true,
+        scheduledDate: '2026-12-07',
+        excludedMealSignatures: [{ slot: 'Bữa trưa', foodIds: ['com-te'] }],
+      }),
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.planFeasible, true);
+    assert.equal(result.savedPlan, undefined);
+    assert.equal(createCalls, 0);
+    assert.equal(replayCalls, 0);
+  });
+
+  assert.equal(parseWeekInput({ weekStart: '2026-12-07', previewOnly: true }), null);
+  assert.ok(parsePlanInput({
+    previewOnly: true,
+    recentDaySignatures: [{
+      meals: [
+        { slot: 'Bữa sáng', foodIds: ['f1'] },
+        { slot: 'Bữa trưa', foodIds: ['f2'] },
+        { slot: 'Bữa tối', foodIds: ['f3'] },
+        { slot: 'Bữa phụ', foodIds: ['f4'] },
+      ],
+    }],
+  }));
+});
+
+test('weekly route generates seven dated plans with a two-day meal cooldown', async () => {
   const { db } = requestContext();
   const stored = [];
   const generated = [];
@@ -222,11 +278,16 @@ test('weekly route generates and saves seven dated plans with rolling two-day me
       'sat-0', 'sat-1', 'sat-2', 'sun-0', 'sun-1', 'sun-2',
     ]);
     assert.deepEqual(generated[1].recentMealSignatures.map(item => item.foodIds[0]), [
-      'sun-0', 'sun-1', 'sun-2', '2026-12-07-food-0', '2026-12-07-food-1', '2026-12-07-food-2',
+      'sun-0', 'sun-1', 'sun-2',
+      '2026-12-07-food-0', '2026-12-07-food-1', '2026-12-07-food-2',
     ]);
     assert.deepEqual(generated[2].recentMealSignatures.map(item => item.foodIds[0]), [
       '2026-12-07-food-0', '2026-12-07-food-1', '2026-12-07-food-2',
       '2026-12-08-food-0', '2026-12-08-food-1', '2026-12-08-food-2',
+    ]);
+    assert.deepEqual(generated[3].recentMealSignatures.map(item => item.foodIds[0]), [
+      '2026-12-08-food-0', '2026-12-08-food-1', '2026-12-08-food-2',
+      '2026-12-09-food-0', '2026-12-09-food-1', '2026-12-09-food-2',
     ]);
     assert.equal(generated[0].recentDaySignatures.length, 2);
     assert.equal(generated[2].recentDaySignatures.length, 4);

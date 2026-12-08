@@ -35,6 +35,9 @@ function makeFood(id, index, allergens = []) {
       },
     },
     tags: ['synthetic-test'],
+    // Synthetic complete dishes keep unrelated nutrient/allergen tests independent
+    // of Vietnamese recipe classification and allow scalable test portions.
+    mealRoles: { completeMeal: true, staple: true, protein: true, vegetable: true },
     preparation: { state: 'cooked', maturity: 'not-applicable', description: 'Synthetic test fixture only.' },
     serving: { amount: 100, unit: 'g', household: 'synthetic test amount', conversions: [] },
     nutrition: { basis: { amount: 100, unit: 'g', ediblePortion: true }, values: nutritionValues },

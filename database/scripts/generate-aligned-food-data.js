@@ -454,13 +454,11 @@ function buildCulinaryDraft(name, lower, group, baseUnit) {
     return {
       mainAmount: 50,
       cookingTimeMinutes: 5,
-      support: [
-        { name: 'Trà ấm không đường dùng kèm (tùy chọn)', amount: 150, unit: 'ml' },
-      ],
+      support: [],
       steps: [
         `Kiểm tra hạn sử dụng và hướng dẫn bảo quản của ${name}.`,
         'Chia ra một khẩu phần nhỏ vừa ăn, đậy kín phần còn lại để tránh ỉu.',
-        'Có thể thưởng thức cùng một tách trà ấm không đường.',
+        'Dùng trực tiếp như món ăn nhẹ.',
       ],
     };
   }

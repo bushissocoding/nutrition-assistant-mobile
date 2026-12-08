@@ -4,6 +4,7 @@ const { createSourcedMealPlan, toPlannerFood } = require('../src/services/source
 const { loadDatabaseBrowser } = require('../src/services/database-browser');
 const { createSyntheticPlannerFixture } = require('./helpers/synthetic-planner-data');
 const { evaluateMealPersonalization } = require('../../shared/domain/personalization.cjs');
+const { classifyMealPolicy } = require('../../shared/domain/meal-roles.cjs');
 
 const profile = { mode: 'healthy', allergies: [], red_flags: [], hard_limits: {}, updated_at: '2026-11-24T00:00:00.000Z' };
 
@@ -92,6 +93,7 @@ test('maps approved source nutrients from a prepared yield basis to planner per-
   assert.equal(plannerFood.per100g.proteinG, 9.5);
   assert.equal(plannerFood.per100g.fiberG, null);
   assert.equal(plannerFood.review.status, 'approved');
+  assert.deepEqual(toPlannerFood({ category: 'synthetic', aliases: ['Tôm'] }, sourceDetail).aliases, ['Tôm']);
   assert.equal(sourceDetail.nutrition.values.energyKcal.value, 198);
 
   assert.equal(toPlannerFood({ category: 'synthetic' }, {
@@ -169,10 +171,68 @@ test('meal planning generates three core meals with optional snacks from estimat
   assert.equal(new Set(estimatedPlanDishNames).size, estimatedPlanDishNames.length, 'one dish must not appear in multiple slots on the same day');
   const mainMealSlots = new Set(['Bữa sáng', 'Bữa trưa', 'Bữa tối']);
   const estimatedFoodsById = new Map(estimatedSnapshot.foods.map(food => [food.id, food]));
-  assert.ok(estimatedPlan.plan
-    .filter(meal => mainMealSlots.has(meal.slot))
-    .flatMap(meal => meal.portions)
-    .every(portion => estimatedFoodsById.get(portion.foodId)?.mealRoles?.dessert !== true), 'desserts should stay in optional snack slots');
+  for (const meal of estimatedPlan.plan.filter(item => mainMealSlots.has(item.slot))) {
+    assert.ok(meal.portions.every(portion => {
+      const food = estimatedFoodsById.get(portion.foodId);
+      return food?.mealRoles?.dessert !== true && food?.mealRoles?.snack !== true;
+    }), 'desserts and fruit stay in optional snack slots');
+    if (meal.mealRoles.completeMeal) {
+      assert.equal(meal.portions.length, 1, 'a prepared single-dish meal is served by itself');
+      const portion = meal.portions[0];
+      const sourceMass = estimatedFoodsById.get(portion.foodId).nutrition.basis.amount;
+      assert.equal(portion.portionMode, 'fixed');
+      assert.equal(portion.grams, sourceMass, 'prepared restaurant mass remains unchanged');
+    } else {
+      assert.ok(meal.portions.length <= 3, 'home-style meals contain at most three dishes');
+      assert.equal(meal.mealRoles.staple, true);
+      assert.equal(meal.mealRoles.protein, true);
+      if (meal.slot === 'Bữa sáng') assert.ok(meal.portions.length <= 2);
+      else assert.ok(meal.mealRoles.vegetable || meal.mealRoles.soup);
+      assert.ok(meal.portions.reduce((sum, portion) => sum + portion.grams, 0) <= 650);
+      for (const portion of meal.portions) {
+        const policy = classifyMealPolicy(estimatedFoodsById.get(portion.foodId));
+        assert.ok(portion.grams >= policy.minGrams && portion.grams <= policy.maxGrams);
+      }
+    }
+    if (meal.slot === 'Bữa sáng') {
+      assert.equal(meal.mealRoles.protein, true, 'breakfast includes a protein source');
+      if (meal.mealRoles.completeMeal) assert.equal(meal.portions.length, 1, 'a complete breakfast dish is served alone');
+      else {
+        assert.equal(meal.portions.length, 2, 'a simple breakfast combination has two dishes');
+        assert.equal(meal.mealRoles.staple, true);
+      }
+    }
+    if (/Cơm suất văn phòng/i.test(meal.name)) assert.equal(meal.slot, 'Bữa trưa');
+  }
+
+  const breakfastStaple = estimatedSnapshot.foods.find(food => food.name === 'Xôi ngô');
+  const breakfastProtein = estimatedSnapshot.foods.find(food => food.name === 'Trứng gà ngải cứu');
+  assert.ok(breakfastStaple);
+  assert.ok(breakfastProtein);
+  const breakfastCombo = await createSourcedMealPlan({
+    foods: [],
+    catalog: estimatedSnapshot.catalog,
+    profile,
+    snapshotPlanner: estimatedSnapshot,
+    input: {
+      contractVersion: 1,
+      fixedMeals: [{
+        slot: 'Bữa sáng',
+        portions: [
+          { foodId: breakfastStaple.id, grams: classifyMealPolicy(breakfastStaple).fixedGrams },
+          { foodId: breakfastProtein.id, grams: 80 },
+        ],
+      }],
+    },
+  });
+  assert.equal(breakfastCombo.status, 'feasible');
+  const preparedBreakfast = breakfastCombo.plan.find(meal => meal.slot === 'Bữa sáng');
+  assert.equal(preparedBreakfast.mealRoles.completeMeal, false, 'a protein-light prepared breakfast can pair with a protein source');
+  assert.equal(preparedBreakfast.portions.length, 2);
+  assert.equal(preparedBreakfast.mealRoles.staple, true);
+  assert.equal(preparedBreakfast.mealRoles.protein, true);
+  assert.equal(preparedBreakfast.portions.find(portion => portion.foodId === breakfastStaple.id).grams,
+    breakfastStaple.nutrition.basis.amount, 'the prepared sticky-rice serving remains fixed');
 
   const snapshotPlanner = createSyntheticPricedSnapshotPlanner();
 
@@ -294,6 +354,219 @@ test('meal planning generates three core meals with optional snacks from estimat
   assert.deepEqual(avoidedPlan.constraintsApplied.avoidedIngredients, ['beef', 'shrimp', 'egg', 'mushroom']);
   assert.equal(avoidedPlan.warnings.some(warning => warning.code === 'AVOIDED_INGREDIENT_UNMET'), false);
   assert.ok(avoidedPlan.plan.every(meal => !/bò|tôm|ốp la|trứng|nấm/i.test(meal.name)));
+});
+
+test('generated daily meals avoid one slot dominating the menu energy estimate', async () => {
+  const snapshot = loadDatabaseBrowser().createMealPlanningContext();
+  const foodById = new Map(snapshot.foods.map(food => [food.id, food]));
+  let recentMealSignatures = [];
+  for (let dayIndex = 0; dayIndex < 7; dayIndex += 1) {
+    const result = await createSourcedMealPlan({
+      foods: [], catalog: snapshot.catalog, snapshotPlanner: snapshot, profile,
+      input: {
+        contractVersion: 1,
+        includeSnack: true,
+        specialDiets: ['dairy_free'],
+        avoidedIngredients: ['fish'],
+        recentMealSignatures,
+      },
+    });
+
+    assert.equal(result.status, 'feasible', `week day ${dayIndex + 1} should have a feasible plan`);
+    const referenceEnergy = result.goals.energyKcal.min;
+    for (const meal of result.plan) {
+      const energy = meal.nutrients.energyKcal;
+      if (['Bữa sáng', 'Bữa trưa', 'Bữa tối'].includes(meal.slot)) {
+        assert.ok(energy >= referenceEnergy * 0.15, `day ${dayIndex + 1} ${meal.slot} should be a full meal (${energy} kcal)`);
+        assert.ok(energy <= referenceEnergy * 0.45, `day ${dayIndex + 1} ${meal.slot} should not dominate the day (${energy} kcal)`);
+      } else {
+        assert.ok(energy <= referenceEnergy * 0.2, `day ${dayIndex + 1} snack should remain smaller than a main meal (${energy} kcal)`);
+      }
+      const mealFoods = meal.portions.map(portion => foodById.get(portion.foodId));
+      if (['Bữa sáng', 'Bữa trưa', 'Bữa tối'].includes(meal.slot)
+        && !mealFoods.some(food => food.mealRoles?.completeMeal === true)) {
+        const stapleGrams = meal.portions.reduce((total, portion) =>
+          total + (foodById.get(portion.foodId)?.mealRoles?.staple ? portion.grams : 0), 0);
+        assert.ok(stapleGrams >= 80, `day ${dayIndex + 1} ${meal.slot} should have a substantial staple portion (${stapleGrams} g)`);
+      }
+    }
+    const noodleMeals = result.plan.filter(meal => ['Bữa sáng', 'Bữa trưa', 'Bữa tối'].includes(meal.slot)
+      && meal.portions.some(portion => foodById.get(portion.foodId)?.mealRoles?.noodleBased));
+    assert.ok(noodleMeals.length <= 1, `day ${dayIndex + 1} should serve at most one noodle-based main meal`);
+    recentMealSignatures.push(...result.plan.map(meal => ({ slot: meal.slot, foodIds: meal.portions.map(portion => portion.foodId) })));
+  }
+});
+
+test('keeps a no-snack week feasible and gives breakfast a protein source', async () => {
+  const snapshotPlanner = loadDatabaseBrowser().createMealPlanningContext();
+  const foodById = new Map(snapshotPlanner.foods.map(food => [food.id, food]));
+  const savedDays = [];
+
+  for (let dayIndex = 0; dayIndex < 7; dayIndex += 1) {
+    const recentMealSignatures = savedDays.slice(-2).flatMap(day => day.plan.map(meal => ({
+      slot: meal.slot,
+      foodIds: meal.portions.map(portion => portion.foodId),
+    })));
+    const recentDaySignatures = savedDays.map(day => ({
+      meals: day.plan.filter(meal => ['Bữa sáng', 'Bữa trưa', 'Bữa tối'].includes(meal.slot)).map(meal => ({
+        slot: meal.slot,
+        foodIds: meal.portions.map(portion => portion.foodId),
+      })),
+    }));
+    const result = await createSourcedMealPlan({
+      foods: [],
+      catalog: snapshotPlanner.catalog,
+      profile,
+      snapshotPlanner,
+      input: { contractVersion: 1, includeSnack: false, recentMealSignatures, recentDaySignatures },
+    });
+
+    assert.equal(result.status, 'feasible', `day ${dayIndex + 1} should remain feasible`);
+    assert.deepEqual(result.plan.map(meal => meal.slot).sort(), ['Bữa sáng', 'Bữa tối', 'Bữa trưa'].sort());
+    const breakfast = result.plan.find(meal => meal.slot === 'Bữa sáng');
+    assert.equal(breakfast.mealRoles.protein, true, `day ${dayIndex + 1} breakfast should include protein`);
+    assert.ok(breakfast.portions.some(portion => foodById.get(portion.foodId)?.mealRoles?.protein === true));
+    assert.ok(!/nộm|gỏi/i.test(breakfast.name), `day ${dayIndex + 1} should not serve a salad as the breakfast main`);
+    for (const meal of result.plan.filter(item => ['Bữa sáng', 'Bữa trưa', 'Bữa tối'].includes(item.slot))) {
+      assert.equal(meal.mealRoles.protein, true, `day ${dayIndex + 1} ${meal.slot} should include a protein source`);
+      const completeMealCount = meal.portions.filter(portion => foodById.get(portion.foodId)?.mealRoles?.completeMeal === true
+        && (meal.slot !== 'Bữa sáng' || foodById.get(portion.foodId)?.mealRoles?.protein === true
+          || foodById.get(portion.foodId)?.mealRoles?.noodleBased === true)).length;
+      if (completeMealCount) assert.equal(meal.portions.length, 1, `day ${dayIndex + 1} ${meal.slot} should not add a side dish to a complete bowl/plate`);
+    }
+    savedDays.push(result);
+  }
+});
+
+test('keeps a budgeted single-day plan feasible when optional snacks are turned off', async () => {
+  const snapshotPlanner = loadDatabaseBrowser().createMealPlanningContext();
+  const result = await createSourcedMealPlan({
+    foods: [], catalog: snapshotPlanner.catalog, profile, snapshotPlanner,
+    input: { contractVersion: 1, includeSnack: false, budgetVnd: 161290 },
+  });
+
+  assert.equal(result.status, 'feasible');
+  assert.deepEqual(result.plan.map(meal => meal.slot).sort(), ['Bữa sáng', 'Bữa tối', 'Bữa trưa'].sort());
+  assert.ok(result.estimatedCostVnd <= 161290);
+  assert.ok(result.plan.every(meal => meal.mealRoles.protein));
+});
+
+test('budgeted vegan plans exclude source-confirmed pork and shrimp recipes', async () => {
+  const snapshotPlanner = loadDatabaseBrowser().createMealPlanningContext();
+  const result = await createSourcedMealPlan({
+    foods: [], catalog: snapshotPlanner.catalog, snapshotPlanner, profile,
+    input: { contractVersion: 1, includeSnack: false, budgetVnd: 166667, specialDiets: ['vegan'] },
+  });
+
+  assert.equal(result.status, 'feasible');
+  assert.equal(result.warnings.some(warning => warning.code === 'SPECIAL_DIET_UNMET'), false);
+  assert.ok(result.plan.every(meal => evaluateMealPersonalization(meal, { specialDiets: ['vegan'] }).compatible));
+  assert.ok(result.plan.every(meal => !/xôi lạp xưởng|bánh bột lọc/i.test(meal.name)));
+});
+
+test('low-budget vegan and vegetarian plans do not classify meat dishes as compatible', async () => {
+  const snapshotPlanner = loadDatabaseBrowser().createMealPlanningContext();
+  const scenarios = [
+    { diet: 'vegan', budgetVnd: 100000, includeSnack: false },
+    { diet: 'vegetarian', budgetVnd: 166667, includeSnack: true },
+  ];
+
+  for (const scenario of scenarios) {
+    const result = await createSourcedMealPlan({
+      foods: [], catalog: snapshotPlanner.catalog, snapshotPlanner, profile,
+      input: { contractVersion: 1, includeSnack: scenario.includeSnack, budgetVnd: scenario.budgetVnd, specialDiets: [scenario.diet] },
+    });
+    if (scenario.diet === 'vegan' && result.status === 'infeasible') {
+      assert.equal(result.infeasibility.code, 'BUDGET_TOO_LOW');
+      assert.deepEqual(result.plan, []);
+      assert.equal(result.warnings.some(warning => warning.code === 'SPECIAL_DIET_UNMET'), false);
+      continue;
+    }
+    assert.equal(result.status, 'feasible', `${scenario.diet} plan should fit its budget`);
+    assert.ok(result.estimatedCostVnd <= scenario.budgetVnd);
+    assert.equal(result.warnings.some(warning => warning.code === 'SPECIAL_DIET_UNMET'), false);
+    assert.ok(result.plan.every(meal => evaluateMealPersonalization(meal, { specialDiets: [scenario.diet] }).compatible));
+    assert.ok(result.plan.every(meal => !/sốt vang|kẹp chả|chim câu|xôi bánh khúc|xôi lạp xưởng/i.test(meal.name)));
+  }
+});
+
+test('vegetarian plans remain feasible without snacks at ordinary budgets', async () => {
+  const snapshotPlanner = loadDatabaseBrowser().createMealPlanningContext();
+  for (const budgetVnd of [166667, 258064]) {
+    const result = await createSourcedMealPlan({
+      foods: [], catalog: snapshotPlanner.catalog, snapshotPlanner, profile,
+      input: { contractVersion: 1, includeSnack: false, budgetVnd, specialDiets: ['vegetarian'] },
+    });
+    assert.equal(result.status, 'feasible', `vegetarian plan should fit ${budgetVnd} VND/day`);
+    assert.deepEqual(result.plan.map(meal => meal.slot).sort(), ['Bữa sáng', 'Bữa tối', 'Bữa trưa'].sort());
+    assert.ok(result.plan.every(meal => evaluateMealPersonalization(meal, { specialDiets: ['vegetarian'] }).compatible));
+    assert.ok(result.estimatedCostVnd <= budgetVnd);
+  }
+});
+
+test('avoided fish may be relaxed with a warning but a fish allergy stays hard', async () => {
+  const snapshotPlanner = loadDatabaseBrowser().createMealPlanningContext();
+  const fishNoodle = snapshotPlanner.foods.find(food => food.name === 'Bún cá');
+  assert.ok(fishNoodle);
+  const fishServingGrams = classifyMealPolicy(fishNoodle).fixedGrams;
+  const fixedDinner = [{ slot: 'Bữa tối', portions: [{ foodId: fishNoodle.id, grams: fishServingGrams }] }];
+
+  const preferencePlan = await createSourcedMealPlan({
+    foods: [], catalog: snapshotPlanner.catalog, snapshotPlanner, profile,
+    input: { contractVersion: 1, fixedMeals: fixedDinner, avoidedIngredients: ['fish'] },
+  });
+  assert.equal(preferencePlan.status, 'feasible');
+  assert.ok(preferencePlan.plan.find(meal => meal.slot === 'Bữa tối').name.includes('Bún cá'));
+  assert.ok(preferencePlan.warnings.some(warning => warning.code === 'SOFT_PREFERENCES_RELAXED'));
+  assert.ok(preferencePlan.warnings.some(warning => warning.code === 'AVOIDED_INGREDIENT_UNMET'));
+
+  const allergyPlan = await createSourcedMealPlan({
+    foods: [], catalog: snapshotPlanner.catalog, snapshotPlanner,
+    profile: { ...profile, allergies: ['fish'] },
+    input: { contractVersion: 1, fixedMeals: fixedDinner, avoidedIngredients: ['fish'] },
+  });
+  assert.equal(allergyPlan.status, 'feasible');
+  assert.equal(allergyPlan.metadata.replacementMode, 'full-day-fallback');
+  assert.ok(allergyPlan.plan.every(meal => meal.portions.every(portion => {
+    const food = snapshotPlanner.foods.find(candidate => candidate.id === portion.foodId);
+    return !food.allergens.includes('fish');
+  })), 'the fallback still honors the hard fish allergy');
+  assert.equal(allergyPlan.warnings.some(warning => warning.code === 'SOFT_PREFERENCES_RELAXED'), false);
+});
+
+test('hard pork allergy is not relaxed when vegetarian preference is applied', async () => {
+  const snapshotPlanner = loadDatabaseBrowser().createMealPlanningContext();
+  const foodById = new Map(snapshotPlanner.foods.map(food => [food.id, food]));
+  const result = await createSourcedMealPlan({
+    foods: [], catalog: snapshotPlanner.catalog, snapshotPlanner,
+    profile: { ...profile, allergies: ['pork'] },
+    input: { contractVersion: 1, includeSnack: false, budgetVnd: 166667, specialDiets: ['vegetarian'] },
+  });
+
+  assert.equal(result.status, 'feasible');
+  assert.ok(result.plan.every(meal => meal.portions.every(portion => !foodById.get(portion.foodId).allergens.includes('pork'))));
+  assert.ok(result.plan.every(meal => !/xôi bánh khúc|xôi lạp xưởng|xôi chả|kẹp chả/i.test(meal.name)));
+});
+
+test('a special diet remains a hard constraint when no compatible foods exist', async () => {
+  const snapshotPlanner = loadDatabaseBrowser().createMealPlanningContext();
+  const meatOnlySnapshot = {
+    ...snapshotPlanner,
+    foods: snapshotPlanner.foods.filter(food => !evaluateMealPersonalization({
+      name: food.name,
+      tags: food.tags,
+      portions: [{ food: food.name, aliases: food.aliases || [], recipeIngredients: food.recipeIngredients || [] }],
+    }, { specialDiets: ['vegan'] }).compatible),
+  };
+  const result = await createSourcedMealPlan({
+    foods: [], catalog: snapshotPlanner.catalog, snapshotPlanner: meatOnlySnapshot, profile,
+    input: { contractVersion: 1, includeSnack: false, specialDiets: ['vegan'] },
+  });
+
+  assert.equal(result.status, 'infeasible');
+  assert.deepEqual(result.plan, []);
+  assert.equal(result.infeasibility.code, 'SPECIAL_DIET_UNSATISFIABLE');
+  assert.equal(result.warnings.some(warning => warning.code === 'SPECIAL_DIET_UNMET'), false);
 });
 
 test('recent composite meals block each dish individually during the two-day cooldown', async () => {
