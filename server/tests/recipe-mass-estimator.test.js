@@ -159,3 +159,30 @@ test('converts only explicitly identified liquids with documented demo density e
   });
   assert.equal(liters.estimatedPreparedMassGrams, 200);
 });
+
+test('does not mistake chảo/lấu or rice flour/powder/crackers for porridge broth or raw cooking rice', () => {
+  const banhMiChao = estimateRecipeMass({
+    name: 'Bánh mì chảo',
+    ingredients: [{ name: 'Bánh mỳ', amount: 112, unit: 'g' }, { name: 'Pate gan', amount: 70, unit: 'g' }],
+  });
+  assert.equal(banhMiChao.estimatedAddedWaterMl, 0);
+  assert.equal(banhMiChao.estimatedPreparedMassGrams, 182);
+
+  const phaLau = estimateRecipeMass({
+    name: 'Phá lấu',
+    ingredients: [{ name: 'Lòng bò luộc', amount: 100, unit: 'g' }, { name: 'Nước dùng', amount: 120, unit: 'g' }],
+  });
+  assert.equal(phaLau.estimatedAddedWaterMl, 0);
+
+  const nemThinh = estimateRecipeMass({
+    name: 'Nem thính',
+    ingredients: [
+      { name: 'Thịt lợn ba chỉ', amount: 150, unit: 'g' },
+      { name: 'Thính gạo', amount: 50, unit: 'g' },
+      { name: 'Bột gạo tẻ', amount: 20, unit: 'g' },
+      { name: 'Bánh gạo', amount: 30, unit: 'g' },
+    ],
+  });
+  assert.equal(nemThinh.estimatedAddedWaterMl, 0);
+  assert.equal(nemThinh.estimatedPreparedMassGrams, 250);
+});

@@ -1,5 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { evaluateMealPersonalization } = require('../../shared/domain/personalization.cjs');
+const { classifyRecipeRoles } = require('../../shared/domain/meal-roles.cjs');
 const { generatePlan, generatePlanWithRetainedMeals } = require('../src/services/meal-planner');
 const { createSyntheticPlannerFixture } = require('./helpers/synthetic-planner-data');
 
@@ -14,10 +16,46 @@ test('MILP planner builds three meals directly from foods without meal templates
   for (const meal of result.plan) {
     assert.equal(meal.name, meal.portions.map(portion => portion.food).join(' · '));
   }
-  assert.equal(result.metadata.algorithmVersion, 'meal-planner-milp-v4');
+  assert.equal(result.metadata.algorithmVersion, 'meal-planner-milp-v23');
   assert.equal(result.metadata.solver, 'HiGHS');
   assert.ok(result.plan.flatMap(meal => meal.portions).every(portion => Number.isInteger(portion.grams)));
   assert.ok(result.plan.flatMap(meal => meal.portions).some(portion => portion.grams !== 100));
+});
+
+test('relaxes a soft fish preference only when required to fill the day', async () => {
+  const mealRoles = { staple: true, protein: true, vegetable: true, soup: false, completeMeal: true, dessert: false, snack: false };
+  const preferenceFoods = [
+    { ...foods[2], id: 'preference-tofu', name: 'Đậu phụ hấp', aliases: [], tags: [], mealRoles },
+    { ...foods[5], id: 'preference-chicken', name: 'Thịt gà luộc', aliases: [], tags: [], mealRoles },
+    { ...foods[6], id: 'preference-fish', name: 'Cá rô phi nướng', aliases: [], tags: [], mealRoles },
+  ];
+  const result = await generatePlan({ foods: preferenceFoods, catalog, avoidedIngredients: ['fish'] });
+
+  assert.equal(result.status, 'feasible');
+  assert.ok(result.plan.flatMap(meal => meal.portions).some(portion => portion.foodId === 'preference-fish'));
+  assert.equal(result.metadata.softPreferencesRelaxed, true);
+  assert.ok(result.warnings.some(warning => warning.code === 'SOFT_PREFERENCES_RELAXED'));
+  assert.ok(result.warnings.some(warning => warning.code === 'AVOIDED_INGREDIENT_UNMET'));
+});
+
+test('never relaxes an allergy even when it prevents a complete meal plan', async () => {
+  const mealRoles = { staple: true, protein: true, vegetable: true, soup: false, completeMeal: true, dessert: false, snack: false };
+  const foodsWithOneAllergenDish = [
+    { ...foods[2], id: 'allergy-tofu', name: 'Đậu phụ hấp', aliases: [], tags: [], mealRoles },
+    { ...foods[5], id: 'allergy-chicken', name: 'Thịt gà luộc', aliases: [], tags: [], mealRoles },
+    { ...foods[6], id: 'allergy-fish', name: 'Cá rô phi nướng', aliases: [], tags: [], mealRoles },
+  ];
+  const result = await generatePlan({
+    foods: foodsWithOneAllergenDish,
+    catalog,
+    allergies: ['fish'],
+    avoidedIngredients: ['fish'],
+  });
+
+  assert.notEqual(result.status, 'feasible');
+  assert.deepEqual(result.plan, []);
+  assert.deepEqual(result.constraintsApplied.allergies, ['fish']);
+  assert.equal(result.warnings.some(warning => warning.code === 'SOFT_PREFERENCES_RELAXED'), false);
 });
 
 test('enables exactly one optional snack only when requested', async () => {
@@ -131,6 +169,7 @@ test('MILP replans the full day only when retained meals cannot meet hard limits
     foods,
     catalog,
     fixedMeals: [{ slot: 'Bữa sáng', portions: [{ foodId: 'chicken-breast', grams: 500 }] }],
+    recentMealSignatures: [{ slot: 'Bữa sáng', foodIds: ['chicken-breast'] }],
     hardLimits: { energyKcal: { max: 700, unit: 'kcal' } },
   });
 
@@ -307,4 +346,96 @@ test('MILP planner accepts a timed-out incumbent only after rechecking complete 
   assert.equal(result.metadata.optimizationMode, 'feasible-incumbent');
   assert.ok(result.plan.every(meal => meal.portions.length > 0));
   assert.ok(result.warnings.some(warning => warning.code === 'TARGET_OPTIMIZATION_INCOMPLETE'));
+});
+
+test('minimal subset soft relaxation drops only what is infeasible and keeps hard allergies strict', async () => {
+  const mealRoles = { staple: true, protein: true, vegetable: true, soup: false, completeMeal: true, dessert: false, snack: false };
+  const subsetFoods = [
+    { ...foods[2], id: 'sub-tofu', name: 'Đậu phụ hấp', aliases: [], tags: [], mealRoles },
+    { ...foods[5], id: 'sub-chicken', name: 'Thịt gà luộc', aliases: [], tags: [], mealRoles },
+    { ...foods[6], id: 'sub-fish', name: 'Cá rô phi nướng', aliases: [], tags: [], mealRoles },
+    { ...foods[1], id: 'sub-pork', name: 'Thịt lợn kho', aliases: [], tags: [], mealRoles },
+  ];
+  const result = await generatePlan({
+    foods: subsetFoods,
+    catalog,
+    avoidedIngredients: ['pork', 'fish'],
+  });
+
+  assert.equal(result.status, 'feasible');
+  assert.equal(result.metadata.softPreferencesRelaxed, true);
+  const selectedIds = result.plan.flatMap(m => m.portions.map(p => p.foodId));
+  // Minimal drop allows at most one relaxed preference (e.g., pork OR fish), never gratuitously relaxing both when one suffices.
+  assert.equal(selectedIds.includes('sub-pork') && selectedIds.includes('sub-fish'), false);
+  const relaxedWarning = result.warnings.find(w => w.code === 'SOFT_PREFERENCES_RELAXED');
+  assert.ok(relaxedWarning);
+});
+
+test('negative free-text preferences do not trigger positive PREFERENCE_UNMET or false allergen blocks', async () => {
+  const eggChickenCheck = evaluateMealPersonalization(
+    { name: 'Trứng gà ngải cứu', aliases: ['Trứng gà', 'Ngải cứu'], tags: ['protein'] },
+    { avoidedIngredients: ['chicken'], specialDiets: ['vegetarian'] },
+  );
+  assert.equal(eggChickenCheck.compatible, true);
+
+  const eggVeganCheck = evaluateMealPersonalization(
+    { name: 'Trứng gà ngải cứu', aliases: ['Trứng gà', 'Ngải cứu'], tags: ['protein'] },
+    { specialDiets: ['vegan'] },
+  );
+  assert.equal(eggVeganCheck.compatible, false);
+
+  const milkFalseCheck = evaluateMealPersonalization(
+    { name: 'Vú sữa', aliases: ['Vú sữa'], tags: ['snack'] },
+    { avoidedIngredients: ['milk'], specialDiets: ['dairy_free', 'vegan'] },
+  );
+  assert.equal(milkFalseCheck.compatible, true);
+
+  const plumRoles = classifyRecipeRoles({ name: 'Mận cơm' });
+  assert.equal(plumRoles.snack, true);
+  assert.equal(plumRoles.staple, false);
+
+  const mealRoles = { staple: true, protein: true, vegetable: true, soup: false, completeMeal: true, dessert: false, snack: false };
+  const fishAvoidFoods = [
+    { ...foods[1], id: 'neg-pork', name: 'Thịt lợn kho', aliases: [], tags: [], mealRoles },
+    { ...foods[2], id: 'neg-tofu', name: 'Đậu phụ hấp', aliases: [], tags: [], mealRoles },
+    { ...foods[5], id: 'neg-chicken', name: 'Thịt gà luộc', aliases: [], tags: [], mealRoles },
+    { ...foods[6], id: 'neg-fish', name: 'Cá rô phi nướng', aliases: [], tags: [], mealRoles },
+  ];
+  const result = await generatePlan({ foods: fishAvoidFoods, catalog, preferences: 'tránh cá' });
+  assert.equal(result.status, 'feasible');
+  assert.equal(result.plan.flatMap(m => m.portions).some(p => p.foodId === 'neg-fish'), false);
+  assert.equal(result.warnings.some(w => w.code === 'PREFERENCE_UNMET'), false);
+});
+
+test('excludedMealSignatures strictly removes plain steamed rice without staple cooldown exemption', async () => {
+  const completeRole = { staple: true, protein: true, vegetable: true, soup: false, completeMeal: true, dessert: false, snack: false };
+  const savoryPer100 = { energyKcal: 180, proteinG: 8, carbohydrateG: 20, fatG: 6, fiberG: 2, sodiumMg: 120 };
+  const dishNames = [
+    'Phở bò', 'Cơm rang thập cẩm', 'Cháo gà', 'Cơm sườn', 'Mỳ xào bò', 'Cơm nắm muối vừng',
+    'Món hoàn chỉnh 1', 'Món hoàn chỉnh 2', 'Món hoàn chỉnh 3', 'Món hoàn chỉnh 4',
+    'Món hoàn chỉnh 5', 'Món hoàn chỉnh 6', 'Món hoàn chỉnh 7', 'Món hoàn chỉnh 8',
+    'Món hoàn chỉnh 9', 'Món hoàn chỉnh 10', 'Món hoàn chỉnh 11', 'Món hoàn chỉnh 12',
+  ];
+  const extraFoods = dishNames.map((name, index) => ({
+    ...foods[0],
+    id: `filler-${index}`,
+    name,
+    aliases: [],
+    tags: [],
+    per100g: savoryPer100,
+    mealRoles: completeRole,
+  }));
+  const pool = [
+    { ...foods[0], id: 'com-te', name: 'Cơm tẻ miệng bát', aliases: [], tags: [], mealRoles: { staple: true, protein: false, vegetable: false, soup: false, completeMeal: false, dessert: false, snack: false } },
+    { ...foods[1], id: 'thit-kho', name: 'Thịt kho tàu', aliases: [], tags: [], mealRoles: { staple: false, protein: true, vegetable: false, soup: false, completeMeal: false, dessert: false, snack: false } },
+    { ...foods[3], id: 'rau-muong', name: 'Rau muống xào', aliases: [], tags: [], mealRoles: { staple: false, protein: false, vegetable: true, soup: false, completeMeal: false, dessert: false, snack: false } },
+    ...extraFoods,
+  ];
+  const result = await generatePlan({
+    foods: pool,
+    catalog,
+    excludedMealSignatures: [{ slot: 'Bữa trưa', foodIds: ['com-te'] }],
+  }, { mealEnergyDistribution: true });
+  assert.equal(result.status, 'feasible');
+  assert.equal(result.plan.flatMap(m => m.portions).some(p => p.foodId === 'com-te'), false);
 });

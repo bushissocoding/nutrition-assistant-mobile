@@ -5,6 +5,7 @@ const { getProfile } = require('../repositories/profile-repository');
 const { createMealPlanRepository, MealPlanRepositoryError, validIdempotencyKey } = require('../repositories/meal-plan-repository');
 const { createCurrentConsentMiddleware } = require('../middleware/current-consent');
 const { createSourcedMealPlan } = require('../services/sourced-meal-plans');
+const { MAX_FIXED_SERVING_GRAMS } = require('../../../shared/domain/meal-roles.cjs');
 
 const CORE_MEAL_SLOTS = ['Bữa sáng', 'Bữa trưa', 'Bữa tối'];
 const SNACK_MEAL_SLOTS = ['Bữa phụ'];
@@ -53,7 +54,7 @@ function parseFixedMeals(value) {
       if (!portion || typeof portion !== 'object' || Array.isArray(portion)
         || Object.keys(portion).some(key => !['foodId', 'grams'].includes(key))
         || typeof portion.foodId !== 'string' || !portion.foodId.trim() || portion.foodId.length > 100
-        || !Number.isSafeInteger(portion.grams) || portion.grams < 20 || portion.grams > 500
+        || !Number.isSafeInteger(portion.grams) || portion.grams < 20 || portion.grams > MAX_FIXED_SERVING_GRAMS
         || portions.some(existing => existing.foodId === portion.foodId)) return null;
       portions.push({ foodId: portion.foodId, grams: portion.grams });
     }
@@ -68,8 +69,8 @@ function parseRecentDaySignatures(value) {
   for (const day of value) {
     if (!day || typeof day !== 'object' || Array.isArray(day)
       || Object.keys(day).some(key => key !== 'meals')) return null;
-    const meals = parseMealSignatures(day.meals, CORE_MEAL_SLOTS.length);
-    if (!meals || meals.length !== CORE_MEAL_SLOTS.length
+    const meals = parseMealSignatures(day.meals, MEAL_SLOTS.length);
+    if (!meals || meals.length < CORE_MEAL_SLOTS.length
       || !CORE_MEAL_SLOTS.every(slot => meals.some(meal => meal.slot === slot))) return null;
     days.push({ meals });
   }
@@ -85,10 +86,11 @@ function isValidUniqueList(value, allowedSet, maxLength = allowedSet.size) {
 
 function parsePlanInput(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
-  if (Object.keys(input).some(key => !['contractVersion', 'preferences', 'dietaryVariety', 'includeSnack', 'budgetVnd', 'scheduledDate', 'recentMealSignatures', 'recentDaySignatures', 'fixedMeals', 'excludedMealSignatures', 'specialDiets', 'avoidedIngredients'].includes(key))) return null;
+  if (Object.keys(input).some(key => !['contractVersion', 'preferences', 'dietaryVariety', 'includeSnack', 'budgetVnd', 'scheduledDate', 'recentMealSignatures', 'recentDaySignatures', 'fixedMeals', 'excludedMealSignatures', 'specialDiets', 'avoidedIngredients', 'previewOnly'].includes(key))) return null;
   if (input.contractVersion !== undefined && input.contractVersion !== 1) return null;
   if (input.preferences !== undefined && (typeof input.preferences !== 'string' || input.preferences.length > 200)) return null;
   if (input.includeSnack !== undefined && typeof input.includeSnack !== 'boolean') return null;
+  if (input.previewOnly !== undefined && typeof input.previewOnly !== 'boolean') return null;
   if (input.budgetVnd !== undefined && (!Number.isSafeInteger(input.budgetVnd) || input.budgetVnd < 0 || input.budgetVnd > 10000000)) return null;
   if (input.scheduledDate !== undefined && !isDateKey(input.scheduledDate)) return null;
   const recentMealSignatures = input.recentMealSignatures === undefined ? [] : parseMealSignatures(input.recentMealSignatures);
@@ -113,6 +115,7 @@ function parsePlanInput(input) {
     ...(input.excludedMealSignatures === undefined ? {} : { excludedMealSignatures }),
     ...(input.specialDiets === undefined ? {} : { specialDiets: [...input.specialDiets] }),
     ...(input.avoidedIngredients === undefined ? {} : { avoidedIngredients: [...input.avoidedIngredients] }),
+    ...(input.previewOnly === undefined ? {} : { previewOnly: input.previewOnly }),
   };
 }
 
@@ -138,7 +141,7 @@ function parseWeekInput(input) {
       || !isDateKey(day.date)
       || day.date < minimumHistoryDate || day.date >= input.weekStart
       || (index > 0 && day.date <= recentDays[index - 1].date)) return null;
-    const meals = parseMealSignatures(day.meals, 3);
+    const meals = parseMealSignatures(day.meals, 4);
     if (!meals) return null;
     recentDays.push({ date: day.date, meals });
   }
@@ -165,26 +168,36 @@ function createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, snaps
   }
 
   async function createSavedPlan(req, { input, requestKey, profile }) {
+    const { previewOnly, ...plannerInput } = input;
+    if (previewOnly === true) {
+      const result = await planGenerator({ foods, mealTemplates, catalog, profile, foodSource, snapshotPlanner, input: plannerInput });
+      if (result.status === 'feasible' && result.planFeasible === true
+        && Array.isArray(plannerInput.excludedMealSignatures) && plannerInput.excludedMealSignatures.length) {
+        result.metadata = { ...result.metadata, excludedMealSignatures: plannerInput.excludedMealSignatures };
+      }
+      return { result, preview: true };
+    }
+
     const replay = await repository.replay({
       db: req.userDatabase,
       userId: req.auth.user.id,
       requestKey,
-      input,
+      input: plannerInput,
       profileUpdatedAt: profile.updated_at || null,
       catalogVersion: effectiveCatalogVersion,
     });
     if (replay) return { record: replay.record, replayed: true };
 
-    const result = await planGenerator({ foods, mealTemplates, catalog, profile, foodSource, snapshotPlanner, input });
+    const result = await planGenerator({ foods, mealTemplates, catalog, profile, foodSource, snapshotPlanner, input: plannerInput });
     if (result.status !== 'feasible' || result.planFeasible !== true) return { result };
-    if (Array.isArray(input.excludedMealSignatures) && input.excludedMealSignatures.length) {
-      result.metadata = { ...result.metadata, excludedMealSignatures: input.excludedMealSignatures };
+    if (Array.isArray(plannerInput.excludedMealSignatures) && plannerInput.excludedMealSignatures.length) {
+      result.metadata = { ...result.metadata, excludedMealSignatures: plannerInput.excludedMealSignatures };
     }
     const saved = await repository.create({
       db: req.userDatabase,
       userId: req.auth.user.id,
       requestKey,
-      input,
+      input: plannerInput,
       plan: result,
       profileUpdatedAt: profile.updated_at || null,
       catalogVersion: result.metadata.catalogVersion,
@@ -232,15 +245,15 @@ function createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, snaps
       const days = [];
       for (let index = 0; index < 7; index += 1) {
         const date = dateKeyOffset(input.weekStart, index);
-        const recentMealSignatures = [
-          ...(recentByDate.get(dateKeyOffset(date, -2)) || []),
-          ...(recentByDate.get(dateKeyOffset(date, -1)) || []),
-        ];
+        const recentMealSignatures = [];
+        for (let previousIndex = Math.max(-2, index - 2); previousIndex < index; previousIndex += 1) {
+          recentMealSignatures.push(...(recentByDate.get(dateKeyOffset(input.weekStart, previousIndex)) || []));
+        }
         const recentDaySignatures = Array.from({ length: 13 }, (_value, historyIndex) => dateKeyOffset(date, historyIndex - 13))
           .map(historyDate => recentByDate.get(historyDate))
           .filter(meals => Array.isArray(meals)
             && meals.filter(meal => CORE_MEAL_SLOTS.includes(meal.slot)).length === CORE_MEAL_SLOTS.length)
-          .map(meals => meals.filter(meal => CORE_MEAL_SLOTS.includes(meal.slot)))
+          .map(meals => meals.filter(meal => MEAL_SLOTS.includes(meal.slot)))
           .map(meals => ({ meals }));
         const dailyInput = { ...input, scheduledDate: date, recentMealSignatures, recentDaySignatures };
         delete dailyInput.weekStart;
@@ -281,7 +294,7 @@ function createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, snaps
 
     try {
       const saved = await createSavedPlan(req, { input, requestKey, profile });
-      if (!saved.record) return res.json(saved.result);
+      if (saved.preview || !saved.record) return res.json(saved.result);
       return res.status(saved.replayed ? 200 : 201).json(savedResponse(saved.record));
     } catch (error) {
       if (error instanceof MealPlanRepositoryError) return res.status(error.status).json({ error: error.message, code: error.code });

@@ -44,3 +44,37 @@ test('uses a safe reheat method for canned food', () => {
   assert.match(result.cookingMethod, /hâm nóng/i);
   assert.match(result.cookingMethod, /Không hâm nóng hộp còn kín/i);
 });
+
+test('gives fresh fruit preparation steps without telling the user to cook it', () => {
+  const result = generateRecipeCookingDraft({
+    name: 'Hồng xiêm (sapochê)',
+    ingredients: [{ name: 'Hồng xiêm (sapochê)', amount: 100, unit: 'g' }],
+  });
+
+  assert.match(result.cookingMethod, /Rửa sạch/);
+  assert.match(result.cookingMethod, /gọt vỏ|bỏ hạt/i);
+  assert.doesNotMatch(result.cookingMethod, /nấu|đun sôi|chiên|luộc/i);
+});
+
+test('gives xôi dừa concrete reference steps instead of generic cooking instructions', () => {
+  const result = generateRecipeCookingDraft({
+    name: 'Xôi dừa',
+    ingredients: [
+      { name: 'Gạo nếp', amount: 120, unit: 'g' },
+      { name: 'Cùi dừa', amount: 10, unit: 'g' },
+      { name: 'Nước cốt dừa', amount: 2.5, unit: 'g' },
+      { name: 'Đường kính', amount: 15, unit: 'g' },
+      { name: 'Vừng', amount: 2, unit: 'g' },
+      { name: 'Muối', amount: 0.1, unit: 'g' },
+    ],
+  });
+
+  assert.match(result.cookingMethod, /Gạo nếp/);
+  assert.match(result.cookingMethod, /Hấp/);
+  assert.match(result.cookingMethod, /Nước cốt dừa/);
+  assert.match(result.cookingMethod, /Cùi dừa/);
+  assert.match(result.cookingMethod, /Vừng/);
+  assert.match(result.cookingMethod, /Bước 1/);
+  assert.match(result.cookingMethod, /Bước 2/);
+  assert.equal(result.cookingTimeEstimate.confidence, 'low');
+});

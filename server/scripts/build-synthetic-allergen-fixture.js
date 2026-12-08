@@ -6,6 +6,7 @@ const {
   AVOIDED_INGREDIENTS,
   containsKeyword,
   normalizeVietnameseText,
+  textMatchesKeywords,
 } = require('../../shared/domain/personalization.cjs');
 const { ALLERGEN_ALIASES, canonicalizeAllergen } = require('../src/services/allergen-evidence');
 
@@ -15,8 +16,12 @@ const nutritionRows = JSON.parse(fs.readFileSync(path.join(root, 'database/data/
 const fixturePath = path.join(root, 'database/data/fixtures/synthetic-allergen-evidence.json');
 const existingFixture = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));
 const NUT_ALLERGEN_KEYWORDS = Object.freeze({
-  peanuts: Object.freeze(['peanut', 'groundnut', 'lạc', 'đậu phộng']),
-  tree_nuts: Object.freeze(['almond', 'hạnh nhân', 'cashew', 'hạt điều', 'walnut', 'óc chó', 'macadamia', 'mắc ca', 'macca']),
+  peanuts: Object.freeze(['peanut', 'groundnut', 'lạc', 'lạc rang', 'lạc hạt', 'lạc đồ', 'muối vừng lạc', 'đậu phộng']),
+  tree_nuts: Object.freeze(['almond', 'hạnh nhân', 'cashew', 'hạt điều', 'walnut', 'óc chó', 'macadamia', 'mắc ca', 'macca', 'hạt dẻ']),
+});
+// Strict allergy-only keywords that do not belong in soft culinary avoidance (e.g. fermented fish sauce for severe fish allergy).
+const ALLERGEN_ONLY_KEYWORDS = Object.freeze({
+  fish: Object.freeze(['nước mắm', 'nước mắm cá', 'nước mắm cô đặc', 'nước chấm (nước mắm)', 'mắm cá', 'rươi', 'chả rươi']),
 });
 
 function findSpecificNutAllergens(ingredientNames) {
@@ -46,12 +51,13 @@ function buildFixture() {
     }
     const recordId = `${nutrition.code}-${sourceRow}`;
     const existing = existingRecords[recordId] || {};
-    const ingredientNames = (recipe.ingredients || []).map(item => item?.name).filter(name => typeof name === 'string' && name.trim());
+    const ingredientNames = [recipe.name, ...(recipe.ingredients || []).map(item => item?.name)]
+      .filter(name => typeof name === 'string' && name.trim());
     const normalizedIngredients = ingredientNames.map(normalizeVietnameseText);
-    const contains = new Set(existing.contains || []);
+    const contains = new Set();
 
     for (const item of AVOIDED_INGREDIENTS) {
-      if (!item.keywords.some(keyword => normalizedIngredients.some(name => containsKeyword(name, keyword)))) continue;
+      if (!normalizedIngredients.some(name => textMatchesKeywords(name, item.keywords, { ignorePhrases: item.ignorePhrases }))) continue;
       matchedIngredients.add(item.id);
       const allergen = canonicalizeAllergen(item.id);
       if (!allergen || !supportedSet.has(allergen)) {
@@ -62,6 +68,11 @@ function buildFixture() {
     for (const allergen of findSpecificNutAllergens(ingredientNames)) {
       if (!supportedSet.has(allergen)) throw new Error(`Specific nut category ${allergen} is not in the synthetic allergen catalog.`);
       contains.add(allergen);
+    }
+    for (const [allergen, extraKeywords] of Object.entries(ALLERGEN_ONLY_KEYWORDS)) {
+      if (extraKeywords.some(keyword => normalizedIngredients.some(name => containsKeyword(name, keyword)))) {
+        contains.add(allergen);
+      }
     }
 
     records[recordId] = {
@@ -76,10 +87,10 @@ function buildFixture() {
 
   return {
     schemaVersion: 1,
-    version: 'school-project-allergen-demo-v2-recipe-ingredient-index',
+    version: 'school-project-allergen-demo-v6-trai-mollusc-index',
     status: 'synthetic-demo-only',
     environmentScope: 'development-and-test-only',
-    notice: 'Dữ liệu tổng hợp chỉ để minh họa bộ lọc demo, suy ra từ tên nguyên liệu công thức trong catalog và một số rủi ro giả lập cũ. Không lấy từ nhãn, nhà sản xuất, xét nghiệm hay thẩm định y tế; không xác nhận an toàn hoặc nhiễm chéo và không dùng để quyết định ăn uống.',
+    notice: 'Dữ liệu tổng hợp chỉ để minh họa bộ lọc demo, suy ra từ tên món, tên nguyên liệu trong catalog và một số rủi ro giả lập cũ. Không lấy từ nhãn, nhà sản xuất, xét nghiệm hay thẩm định y tế; không xác nhận an toàn hoặc nhiễm chéo và không dùng để quyết định ăn uống.',
     supportedAllergens,
     records,
   };
