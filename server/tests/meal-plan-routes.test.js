@@ -226,16 +226,14 @@ test('weekly route generates seven dated plans with a two-day meal cooldown', as
       'sat-0', 'sat-1', 'sat-2', 'sun-0', 'sun-1', 'sun-2',
     ]);
     assert.deepEqual(generated[1].recentMealSignatures.map(item => item.foodIds[0]), [
-      'sat-0', 'sat-1', 'sat-2', 'sun-0', 'sun-1', 'sun-2',
+      'sun-0', 'sun-1', 'sun-2',
       '2026-12-07-food-0', '2026-12-07-food-1', '2026-12-07-food-2',
     ]);
     assert.deepEqual(generated[2].recentMealSignatures.map(item => item.foodIds[0]), [
-      'sat-0', 'sat-1', 'sat-2', 'sun-0', 'sun-1', 'sun-2',
       '2026-12-07-food-0', '2026-12-07-food-1', '2026-12-07-food-2',
       '2026-12-08-food-0', '2026-12-08-food-1', '2026-12-08-food-2',
     ]);
     assert.deepEqual(generated[3].recentMealSignatures.map(item => item.foodIds[0]), [
-      'sat-0', 'sat-1', 'sat-2', 'sun-0', 'sun-1', 'sun-2',
       '2026-12-08-food-0', '2026-12-08-food-1', '2026-12-08-food-2',
       '2026-12-09-food-0', '2026-12-09-food-1', '2026-12-09-food-2',
     ]);

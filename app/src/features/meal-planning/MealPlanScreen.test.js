@@ -49,7 +49,7 @@ const generatedPlan = {
   limitations: ['Gợi ý demo; không phải tư vấn điều trị.'],
   metadata: {
     catalogVersion: 'catalog-1',
-    algorithmVersion: 'meal-planner-milp-v22',
+    algorithmVersion: 'meal-planner-milp-v23',
     personalizationFingerprint: '{"dietaryVariety":"balanced","includeSnack":false,"specialDiets":[],"avoidedIngredients":[]}',
   },
 };
@@ -396,7 +396,7 @@ test('replaces cached week plans created by an older meal-planner algorithm vers
       const dateKey = toDateKey(date);
       const plan = savedPlanForDate(dateKey);
       return [dateKey, offset === 0
-        ? { ...plan, metadata: { ...plan.metadata, algorithmVersion: 'meal-planner-milp-v2' } }
+        ? { ...plan, metadata: { ...plan.metadata, algorithmVersion: 'meal-planner-milp-v22' } }
         : plan];
     }),
   ).flat());
@@ -405,7 +405,7 @@ test('replaces cached week plans created by an older meal-planner algorithm vers
 
   await waitFor(() => expect(api.createMyMealPlanWeek).toHaveBeenCalledTimes(1));
   expect(api.createMyMealPlanWeek.mock.calls[0][0].weekStart).toBe(currentWeekDates[0]);
-  expect(api.createMyMealPlanWeek.mock.calls[0][1]).toContain('meal-planner-milp-v22');
+  expect(api.createMyMealPlanWeek.mock.calls[0][1]).toContain('meal-planner-milp-v23');
 });
 
 test('prepares a week as soon as it becomes visible 24 days in advance', async () => {
