@@ -77,12 +77,15 @@ jest.mock('../features/settings/SettingsScreen', () => {
   const RN = require('react-native');
   return function MockSettings({ screen, onBack, onNavigate }) {
     if (screen === 'settings-help') return <><RN.Text>Support center mock</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Close help center</RN.Text></RN.Pressable></>;
-    if (screen === 'settings') return <><RN.Text>Account settings mock</RN.Text><RN.Pressable onPress={() => onNavigate('settings-password')}><RN.Text>Open password settings</RN.Text></RN.Pressable><RN.Pressable onPress={onBack}><RN.Text>Settings root back</RN.Text></RN.Pressable></>;
+    if (screen === 'settings') return <><RN.Text>Account settings mock</RN.Text><RN.Pressable onPress={() => onNavigate('personalization')}><RN.Text>Open personalization</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings-password')}><RN.Text>Open password settings</RN.Text></RN.Pressable><RN.Pressable onPress={onBack}><RN.Text>Settings root back</RN.Text></RN.Pressable></>;
     return <><RN.Text>Password settings mock</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Settings subpage back</RN.Text></RN.Pressable></>;
   };
 });
 jest.mock('../features/medical-record/MedicalRecordScreen', () => () => null);
-jest.mock('../features/personalization/PersonalizationScreen', () => () => null);
+jest.mock('../features/personalization/PersonalizationScreen', () => {
+  const RN = require('react-native');
+  return function MockPersonalization({ onBack }) { return <><RN.Text>Personalization mock</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Personalization back</RN.Text></RN.Pressable></>; };
+});
 
 const user = { id: 'synthetic-user-a', email: 'user@example.test', username: 'patient_a', createdAt: '2025-04-12T08:00:00.000Z' };
 const choices = { profile_processing: true, nutrition_processing: true, data_lifecycle: true, ai_processing: false, health_record_storage: false };
@@ -184,6 +187,17 @@ test('settings subpages return to Settings, then Settings returns to the opening
 
   await press(screen, 'Settings root back');
   expect(screen.getByText('user@example.test')).toBeTruthy();
+});
+
+test('Profile -> Settings -> Personalization -> Back returns to Settings', async () => {
+  const screen = render(<AppShell />);
+  await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
+  await press(screen, 'Open profile');
+  await press(screen, 'Open account settings');
+  await press(screen, 'Open personalization');
+  expect(screen.getByText('Personalization mock')).toBeTruthy();
+  await press(screen, 'Personalization back');
+  expect(screen.getByText('Account settings mock')).toBeTruthy();
 });
 
 test('the last bottom tab opens the weekly report dashboard', async () => {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
+import HomeFeatureIcon, { HomeMealIcon } from './HomeFeatureIcon';
 import MotionPressable from '../../shared/components/MotionPressable';
 import { api } from '../../services/api';
 import { colors, radius } from '../../theme/tokens';
@@ -10,14 +11,15 @@ import DropdownMenu from '../../shared/components/DropdownMenu';
 import { formatLocalDateKey } from '../diary/diary-history.cjs';
 import { formatDateLabel, formatWeekdayLabel, getAccountMonthOptions, getDateInMonth, getMonthDateOptions, monthLabel } from './home-calendar.cjs';
 
-const shortcuts = [
-  ['file-heart', 'Hồ sơ y tế', 'medical-record'],
-  ['soup', 'Thực đơn', 'planner'],
-  ['database', 'Kho dữ liệu', 'database'],
-  ['book-open', 'Nhật ký', 'diary'],
-  ['shopping-cart', 'Đi chợ', 'grocery'],
-  ['sliders-horizontal', 'Cá nhân hóa', 'personalization'],
-  ['circle-help', 'Hướng dẫn', 'settings-help'],
+const primaryShortcuts = [
+  ['Thực đơn', 'planner', 'Gợi ý bữa ăn'],
+  ['Nhật ký', 'diary', 'Ghi món ăn'],
+  ['Đi chợ', 'grocery', 'Danh sách mua'],
+];
+const secondaryShortcuts = [
+  ['Hồ sơ y tế', 'medical-record'],
+  ['Kho dữ liệu', 'database'],
+  ['Hướng dẫn', 'settings-help'],
 ];
 
 const mealLabels = { BREAKFAST: 'Bữa sáng', LUNCH: 'Bữa trưa', DINNER: 'Bữa tối', SNACK: 'Bữa phụ' };
@@ -121,19 +123,34 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
       </MotionPressable>
     </View>
 
-    <View style={styles.shortcutSection}>
-      <View style={styles.shortcutGrid}>
-        {shortcuts.map(([icon, label, target]) => <MotionPressable
-          key={label}
+    <View testID="shortcut-section" style={styles.shortcutSection}>
+      <View testID="primary-shortcuts" style={styles.primaryShortcutGrid}>
+        {primaryShortcuts.map(([label, target, subtitle]) => <MotionPressable
+          key={target}
+          accessibilityRole="button"
+          accessibilityLabel={label}
+          haptic="selection"
+          pressScale={0.97}
+          style={styles.primaryShortcut}
+          onPress={() => onNavigate(target)}
+        >
+          <View style={styles.primaryShortcutIcon} testID={`shortcut-icon-${target}`}><HomeFeatureIcon target={target} size={42} /></View>
+          <Text style={styles.primaryShortcutText}>{label}</Text>
+          <Text style={styles.primaryShortcutSubtitle}>{subtitle}</Text>
+        </MotionPressable>)}
+      </View>
+      <View testID="secondary-shortcuts" style={styles.secondaryShortcutGrid}>
+        {secondaryShortcuts.map(([label, target]) => <MotionPressable
+          key={target}
           accessibilityRole="button"
           accessibilityLabel={label}
           haptic="selection"
           pressScale={0.95}
-          style={styles.shortcut}
+          style={styles.secondaryShortcut}
           onPress={() => onNavigate(target)}
         >
-          <View style={styles.shortcutIcon} testID={`shortcut-icon-${target}`}><AppIcon name={icon} size={22} /></View>
-          <Text style={styles.shortcutText}>{label}</Text>
+          <View style={styles.secondaryShortcutIcon} testID={`shortcut-icon-${target}`}><HomeFeatureIcon target={target} size={42} /></View>
+          <Text style={styles.secondaryShortcutText}>{label}</Text>
         </MotionPressable>)}
       </View>
     </View>
@@ -172,7 +189,7 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
           {index < events.length - 1 && <View style={styles.timelineLine} />}
         </View>
         <MotionPressable accessibilityRole="button" haptic="selection" pressScale={motionOffsets.pressScaleCard} style={[styles.mealCard, entry && styles.mealCardLogged]} onPress={() => onNavigate('diary')}>
-          <View testID={`home-meal-icon-${type.toLowerCase()}-${mealIcons[type]}`} style={[styles.mealIcon, type === 'BREAKFAST' ? styles.breakfastIcon : type === 'LUNCH' ? styles.lunchIcon : styles.otherMealIcon]}><AppIcon name={mealIcons[type]} size={18} color="#27B9C6" /></View>
+          <View testID={`home-meal-icon-${type.toLowerCase()}-${mealIcons[type]}`} style={[styles.mealIcon, type === 'BREAKFAST' ? styles.breakfastIcon : type === 'LUNCH' ? styles.lunchIcon : type === 'SNACK' ? styles.snackIcon : styles.dinnerIcon]}><HomeMealIcon mealType={type} size={26} /></View>
           <View style={styles.mealCopy}>
             <Text style={styles.mealName}>{entry?.foodName || mealLabels[type]}</Text>
             <Text style={styles.mealDetails}>{entry ? `${formatNumber(entry.nutrients?.energyKcal)} kcal` : (showingToday ? diaryLoading ? 'Đang tải nhật ký…' : 'Chưa ghi món ăn' : selectedDateLoading ? 'Đang tải nhật ký…' : selectedDateError ? 'Không tải được nhật ký' : 'Chưa ghi món ăn')}</Text>
@@ -214,17 +231,22 @@ const styles = StyleSheet.create({
   welcome: { color: colors.primary, fontSize: 12, fontWeight: '700' },
   name: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: 1 },
   headerActions: { flexDirection: 'row', gap: 7 },
-  headerAction: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#CED9FF' },
+  headerAction: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E8F0FF' },
   quickRow: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 20, paddingBottom: 7 },
-  searchAction: { flex: 1, minWidth: 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, borderRadius: 24, backgroundColor: '#CED9FF' },
+  searchAction: { flex: 1, minWidth: 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, borderRadius: 24, backgroundColor: '#E8F0FF' },
   searchGlass: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: 'white', borderRadius: 16, overflow: 'hidden' },
   searchPlaceholder: { flex: 1, color: '#71809D', fontSize: 14, marginLeft: 7 },
   searchIcon: { marginHorizontal: 2 },
-  shortcutSection: { backgroundColor: '#CED9FF', paddingHorizontal: 10, paddingVertical: 10 },
-  shortcutGrid: { flexDirection: 'row', flexWrap: 'wrap' },
-  shortcut: { width: '25%', minHeight: 82, alignItems: 'center', justifyContent: 'center', paddingVertical: 4 },
-  shortcutIcon: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderRadius: 14, overflow: 'hidden' },
-  shortcutText: { color: colors.text, fontSize: 12, fontWeight: '700', marginTop: 5, textAlign: 'center' },
+  shortcutSection: { backgroundColor: '#EEF4FF', paddingHorizontal: 10, paddingVertical: 12, gap: 12 },
+  primaryShortcutGrid: { flexDirection: 'row', gap: 8 },
+  primaryShortcut: { flex: 1, minWidth: 0, minHeight: 96, alignItems: 'center', justifyContent: 'flex-start', paddingHorizontal: 4, paddingVertical: 4 },
+  primaryShortcutIcon: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderRadius: 17, borderWidth: 1, borderColor: '#C8DBFF', overflow: 'hidden', elevation: 2, shadowColor: '#183B7A', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.08, shadowRadius: 4 },
+  primaryShortcutText: { color: '#183B7A', fontSize: 13, fontWeight: '800', marginTop: 6, textAlign: 'center' },
+  primaryShortcutSubtitle: { color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 1, textAlign: 'center' },
+  secondaryShortcutGrid: { flexDirection: 'row', gap: 8 },
+  secondaryShortcut: { flex: 1, minWidth: 0, minHeight: 80, alignItems: 'center', justifyContent: 'flex-start', paddingHorizontal: 4, paddingVertical: 2 },
+  secondaryShortcutIcon: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderRadius: 17, borderWidth: 1, borderColor: '#C8DBFF', overflow: 'hidden', elevation: 1, shadowColor: '#183B7A', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2 },
+  secondaryShortcutText: { color: '#183B7A', fontSize: 12, fontWeight: '800', marginTop: 6, textAlign: 'center' },
   calendarHeader: { minHeight: 54, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 13, paddingTop: 3 },
   monthSelect: { minHeight: 38, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 11, borderRadius: 20, borderWidth: 1, borderColor: '#E2E4E9', backgroundColor: 'white' },
   monthLabel: { color: colors.text, fontSize: 12, fontWeight: '700' },
@@ -245,10 +267,11 @@ const styles = StyleSheet.create({
   timelineLine: { position: 'absolute', width: 1, height: '100%', backgroundColor: '#E1E4E9' },
   mealCard: { minHeight: 68, flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 17, borderWidth: 1, borderColor: '#E4E7EB', backgroundColor: 'white', marginLeft: 5, marginBottom: 4 },
   mealCardLogged: { backgroundColor: '#D7F4FF', borderColor: '#4BBEFF' },
-  mealIcon: { width: 37, height: 37, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  breakfastIcon: { backgroundColor: '#D8F8F3' },
-  lunchIcon: { backgroundColor: '#D7F4FF' },
-  otherMealIcon: { backgroundColor: '#EBF0FF' },
+  mealIcon: { width: 42, height: 42, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  breakfastIcon: { backgroundColor: '#E8F7FF', borderColor: '#BCE3FA' },
+  lunchIcon: { backgroundColor: '#EAF8F4', borderColor: '#BFE9DC' },
+  snackIcon: { backgroundColor: '#EEF2FF', borderColor: '#CBD5FF' },
+  dinnerIcon: { backgroundColor: '#E9F0FF', borderColor: '#BDD2FF' },
   mealCopy: { flex: 1, minWidth: 0 },
   mealName: { color: '#252B37', fontSize: 14, fontWeight: '800' },
   mealDetails: { color: '#616875', fontSize: 12, marginTop: 3 },

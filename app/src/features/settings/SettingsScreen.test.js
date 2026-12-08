@@ -60,6 +60,15 @@ test('settings main screen groups account controls and opens notification settin
   expect(screen.queryByText(/Hồ sơ cá nhân được tải từ API/)).toBeNull();
 });
 
+test('account settings exposes Personalization and navigates to it', () => {
+  const onNavigate = jest.fn();
+  const screen = render(<SettingsScreen screen="settings" onNavigate={onNavigate} />);
+  const personalizationRow = screen.getByRole('button', { name: /Cá nhân hóa/ });
+  expect(screen.getByText('Tùy chỉnh khẩu vị, ngân sách và mục tiêu bữa ăn')).toBeTruthy();
+  fireEvent.press(personalizationRow);
+  expect(onNavigate).toHaveBeenCalledWith('personalization');
+});
+
 test('display settings expose an accessible elderly mode switch that updates app typography', () => {
   const onToggleElderlyMode = jest.fn();
   const screen = render(<SettingsScreen screen="settings-display" elderlyMode={false} onToggleElderlyMode={onToggleElderlyMode} />);

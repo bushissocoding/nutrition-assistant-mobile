@@ -580,6 +580,16 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
           </View>
         </View>
       </View>
+      <View testID="chart-legend" accessibilityLabel="Chú giải biểu đồ dinh dưỡng" style={styles.chartLegend}>
+        <View style={styles.chartLegendItem}>
+          <View style={[styles.chartLegendSwatch, { backgroundColor: CHART_BLUE }]} />
+          <Text style={styles.chartLegendText}>{confirmedRange ? 'Trong giới hạn xác nhận' : 'Lượng dinh dưỡng đã ghi nhận'}</Text>
+        </View>
+        {confirmedRange ? <View style={styles.chartLegendItem}>
+          <View style={[styles.chartLegendSwatch, { backgroundColor: colors.warningChart }]} />
+          <Text style={styles.chartLegendText}>Ngoài giới hạn đã xác nhận</Text>
+        </View> : null}
+      </View>
       {confirmedRange && (hasOutOfRangeValue
         ? <View testID="chart-range-warning" accessibilityRole="alert" accessibilityLiveRegion="assertive" style={styles.rangeNoticeWarning}>
           <AppIcon name="triangle-alert" size={18} color={colors.warning} style={styles.rangeNoticeWarningIcon} />
@@ -744,8 +754,12 @@ const styles = StyleSheet.create({
   weekdayLabel: { color: colors.muted, fontSize: 9, lineHeight: 12, textAlign: 'center' },
   dateLabel: { color: colors.text, fontSize: 9, lineHeight: 12, fontWeight: '700', textAlign: 'center' },
   dayLabelTextCurrent: { color: colors.primaryDark, fontWeight: '800' },
-  rangeNotice: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 7 },
-  rangeNoticeWarning: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 10, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: '#F3CF7D', borderLeftWidth: 4, borderLeftColor: colors.warning, backgroundColor: '#FFF3D9' },
+  chartLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10, paddingVertical: 5 },
+  chartLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 24 },
+  chartLegendSwatch: { width: 12, height: 12, borderRadius: 4 },
+  chartLegendText: { color: colors.text, fontSize: 12, lineHeight: 18, fontWeight: '700', flexShrink: 1 },
+  rangeNotice: { color: '#354B68', fontSize: 13, lineHeight: 19, fontWeight: '600', marginTop: 8, padding: 10, borderRadius: 10, backgroundColor: '#F2F7FF' },
+  rangeNoticeWarning: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#EABF57', borderLeftWidth: 5, borderLeftColor: colors.warning, backgroundColor: '#FFF3D9', elevation: 1 },
   rangeNoticeWarningIcon: { marginTop: 1 },
   rangeNoticeWarningText: { flex: 1, color: '#5B4000', fontSize: 13, lineHeight: 19, fontWeight: '800' },
   chartNotice: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 7 },
