@@ -608,7 +608,11 @@ export default function MealPlanScreen({
           let changed = false;
           const next = { ...current };
           for (const [dateKey, restored] of restoredByDate) {
-            if (!isDisplayablePlan(next[dateKey]) || next[dateKey] === SAMPLE_PLAN) {
+            const existing = next[dateKey];
+            const isSameSavedPlanUpdated = existing?.savedPlan?.id
+              && existing.savedPlan.id === restored.savedPlan?.id
+              && JSON.stringify(existing.plan) !== JSON.stringify(restored.plan);
+            if (!isDisplayablePlan(existing) || existing === SAMPLE_PLAN || isSameSavedPlanUpdated) {
               next[dateKey] = restored;
               changed = true;
             }

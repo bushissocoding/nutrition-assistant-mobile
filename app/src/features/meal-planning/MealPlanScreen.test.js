@@ -956,3 +956,65 @@ test('adapts heuristic circular crop on image load when imageCrop is omitted and
   expect(screen.queryByTestId('meal-avatar-meal-wide-fallback-image', hidden)).toBeNull();
   expect(screen.getByTestId('meal-avatar-meal-wide-fallback', hidden)).toBeTruthy();
 });
+
+test('refreshes imageCrop on an already-loaded saved plan when getMyMealPlans returns updated crops for the same savedPlan id', async () => {
+  const todayKey = toDateKey(new Date());
+  const oldCrop = { width: 668, height: 536, cx: 0.5, cy: 0.35, diameterW: 0.6, safe: [0.1, 0.05, 0.8, 0.65] };
+  const newCrop = { width: 668, height: 536, cx: 0.32, cy: 0.42, diameterW: 0.3, safe: [0, 0, 1, 1] };
+  const baseMeal = {
+    id: 'vn-live-crop-meal',
+    slot: 'Bữa trưa',
+    name: 'Cơm sườn',
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/11/screenshot_127.webp',
+    instructions: ['Dùng nóng.'],
+    portions: [{
+      foodId: 'vietnam-nin:VPF-000013-420',
+      food: 'Cơm sườn',
+      grams: 120,
+      imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/11/screenshot_127.webp',
+    }],
+    nutrients: { energyKcal: 420, proteinG: 24, carbohydrateG: 48, fatG: 14, fiberG: 3 },
+  };
+  const initialSavedPlan = {
+    ...persistedPlan,
+    savedPlan: { id: 'saved-live-1', createdAt: '2026-12-08T01:00:00.000Z', catalogVersion: 'v1', profileUpdatedAt: null },
+    metadata: { ...persistedPlan.metadata, scheduledDate: todayKey },
+    plan: [{
+      ...baseMeal,
+      imageCrop: oldCrop,
+      portions: [{ ...baseMeal.portions[0], imageCrop: oldCrop }],
+    }],
+  };
+  const refreshedSavedPlan = {
+    ...initialSavedPlan,
+    plan: [{
+      ...baseMeal,
+      imageCrop: newCrop,
+      portions: [{ ...baseMeal.portions[0], imageCrop: newCrop }],
+    }],
+  };
+  api.getMyMealPlans.mockResolvedValueOnce({
+    items: [{
+      id: 'saved-live-1',
+      createdAt: '2026-12-08T01:00:00.000Z',
+      catalogVersion: 'v1',
+      profileUpdatedAt: null,
+      plan: refreshedSavedPlan,
+    }],
+  });
+
+  const screen = render(
+    <MealPlanScreen
+      profile={profile}
+      weeklyMenus={savedWeekMenus('current', { [todayKey]: initialSavedPlan })}
+    />,
+  );
+  await waitForMenuEditing(screen);
+
+  const hidden = { includeHiddenElements: true };
+  // With diameterW=0.3 on size=58, imageWidth = 58 / 0.3 ~= 193.33 (vs 58 / 0.6 ~= 96.67 before refresh)
+  await waitFor(() => {
+    const imgWidth = screen.getByTestId('meal-avatar-vn-live-crop-meal-image', hidden).props.style[1].width;
+    expect(imgWidth).toBeGreaterThan(180);
+  });
+});

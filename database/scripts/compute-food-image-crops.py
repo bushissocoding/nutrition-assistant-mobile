@@ -380,7 +380,7 @@ def fetch_and_analyze_path(image_path: str, timeout: float = 15.0, retries: int 
     return image_path, None, last_error
 
 
-def run_batch(input_path: Path, output_path: Path, workers: int, force: bool) -> int:
+def run_batch(input_path: Path, output_path: Path, workers: int, force: bool, overwrite_manual: bool = False) -> int:
     nutrition_snapshot = sha256_normalized(input_path)
     rows = json.loads(input_path.read_text(encoding="utf-8"))
     if not isinstance(rows, list):
@@ -395,17 +395,24 @@ def run_batch(input_path: Path, output_path: Path, workers: int, force: bool) ->
     })
 
     existing_crops: dict[str, dict[str, object]] = {}
-    if not force and output_path.is_file():
+    manual_preserved = 0
+    if output_path.is_file() and not (force and overwrite_manual):
         try:
             prev = json.loads(output_path.read_text(encoding="utf-8"))
             if (
                 isinstance(prev, dict)
                 and prev.get("schemaVersion") == 1
-                and prev.get("nutritionSnapshot") == nutrition_snapshot
                 and isinstance(prev.get("crops"), dict)
             ):
+                snapshot_matches = prev.get("nutritionSnapshot") == nutrition_snapshot
                 for key, val in prev["crops"].items():
-                    if key in unique_paths and isinstance(val, dict):
+                    if key not in unique_paths or not isinstance(val, dict):
+                        continue
+                    is_manual = val.get("manual") is True
+                    if is_manual:
+                        existing_crops[key] = val
+                        manual_preserved += 1
+                    elif not force and snapshot_matches:
                         existing_crops[key] = val
         except (OSError, json.JSONDecodeError):
             pass
@@ -415,6 +422,9 @@ def run_batch(input_path: Path, output_path: Path, workers: int, force: bool) ->
     failed: list[tuple[str, str]] = []
 
     if pending:
+        if shutil.which("ffmpeg") is None:
+            print("ERROR: ffmpeg is required in PATH to decode WebP/PNG/JPEG images.", file=sys.stderr)
+            return 2
         with ThreadPoolExecutor(max_workers=max(1, workers)) as executor:
             futures = [executor.submit(fetch_and_analyze_path, path) for path in pending]
             for future in as_completed(futures):
@@ -433,9 +443,10 @@ def run_batch(input_path: Path, output_path: Path, workers: int, force: bool) ->
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
+    manual_note = f", {manual_preserved} manual preserved" if manual_preserved else ""
     print(
         f"Processed {len(unique_paths)} unique NIN images: "
-        f"{len(ordered_crops)} cropped ({len(existing_crops)} cached, {len(ordered_crops) - len(existing_crops)} new), "
+        f"{len(ordered_crops)} cropped ({len(existing_crops)} cached{manual_note}, {len(ordered_crops) - len(existing_crops)} new), "
         f"{len(failed)} failed."
     )
     if failed:
@@ -449,7 +460,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--input", type=Path, default=DEFAULT_INPUT, help="Path to vdd_mon_an.json")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="Path to write food_image_crops.json")
     parser.add_argument("--workers", type=int, default=12, help="Concurrent HTTP/ffmpeg workers")
-    parser.add_argument("--force", action="store_true", help="Recompute all entries even if cached")
+    parser.add_argument("--force", action="store_true", help="Recompute auto entries even if cached (preserves manual:true unless --overwrite-manual)")
+    parser.add_argument("--overwrite-manual", action="store_true", help="Recompute entries marked manual:true when used with --force")
     parser.add_argument("--single-image", type=Path, default=None, help="Analyze one local image file and print crop JSON")
     args = parser.parse_args(argv)
 
@@ -464,14 +476,10 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(detect_main_dish_crop(w, h, px), ensure_ascii=False))
         return 0
 
-    if shutil.which("ffmpeg") is None:
-        print("ERROR: ffmpeg is required in PATH to decode WebP/PNG/JPEG images.", file=sys.stderr)
-        return 2
-
     if not args.input.is_file():
         parser.error(f"Nutrition input JSON not found: {args.input}")
 
-    return run_batch(args.input, args.output, args.workers, args.force)
+    return run_batch(args.input, args.output, args.workers, args.force, overwrite_manual=args.overwrite_manual)
 
 
 if __name__ == "__main__":

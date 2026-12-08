@@ -29,6 +29,7 @@
     "database:recipe-images:validate": "node server/scripts/validate-recipe-image-evidence.js",
     "database:recipes:estimate-mass": "node server/scripts/estimate-recipe-mass.js",
     "database:audit": "python3 server/scripts/audit-database.py",
+    "crops:studio": "node database/scripts/food-crop-studio.js",
     "hospital-diets:validate": "node server/scripts/validate-hospital-diets.js",
     "ingredients:build": "node server/scripts/build-ingredient-catalog.js",
     "catalog:database:audit": "node server/scripts/prepare-database-catalog.js --input database/data/Nutrition/vdd_mon_an.json",

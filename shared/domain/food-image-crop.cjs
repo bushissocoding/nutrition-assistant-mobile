@@ -4,6 +4,10 @@ const DEFAULT_FOOD_IMAGE_WIDTH = 668;
 const DEFAULT_FOOD_IMAGE_HEIGHT = 536;
 const WIDE_MULTI_BOWL_ASPECT_THRESHOLD = 1.55;
 const SAFE_BOUND_EPSILON = 1.001;
+const MIN_CROP_DIAMETER_W = 0.08;
+const MAX_CROP_DIAMETER_W = 2.5;
+const MIN_SAFE_SPAN = 0.02;
+const FULL_IMAGE_SAFE_BOX = Object.freeze([0, 0, 1, 1]);
 
 function isFinitePositive(value) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0;
@@ -13,12 +17,20 @@ function isUnitRange(value) {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
 }
 
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function roundCropMetric(value) {
+  return Math.round(value * 10000) / 10000;
+}
+
 function isValidImageCrop(crop) {
   if (!crop || typeof crop !== 'object' || Array.isArray(crop)) return false;
   const { width, height, cx, cy, diameterW, safe } = crop;
   if (!isFinitePositive(width) || !isFinitePositive(height)) return false;
   if (!isUnitRange(cx) || !isUnitRange(cy)) return false;
-  if (typeof diameterW !== 'number' || !Number.isFinite(diameterW) || diameterW < 0.08 || diameterW > 2.5) return false;
+  if (typeof diameterW !== 'number' || !Number.isFinite(diameterW) || diameterW < MIN_CROP_DIAMETER_W || diameterW > MAX_CROP_DIAMETER_W) return false;
   if (!Array.isArray(safe) || safe.length !== 4) return false;
   const [sx, sy, sw, sh] = safe;
   if (typeof sx !== 'number' || !Number.isFinite(sx) || sx < 0 || sx >= 1) return false;
@@ -27,6 +39,30 @@ function isValidImageCrop(crop) {
   if (typeof sh !== 'number' || !Number.isFinite(sh) || sh <= 0 || sh > 1) return false;
   if (sx + sw > SAFE_BOUND_EPSILON || sy + sh > SAFE_BOUND_EPSILON) return false;
   return true;
+}
+
+function clampSafeBox(safe) {
+  if (!Array.isArray(safe) || safe.length !== 4) return FULL_IMAGE_SAFE_BOX;
+  const [rawSx, rawSy, rawSw, rawSh] = safe;
+  if (![rawSx, rawSy, rawSw, rawSh].every(value => typeof value === 'number' && Number.isFinite(value))) {
+    return FULL_IMAGE_SAFE_BOX;
+  }
+  const sx = roundCropMetric(clamp(rawSx, 0, 1 - MIN_SAFE_SPAN));
+  const sy = roundCropMetric(clamp(rawSy, 0, 1 - MIN_SAFE_SPAN));
+  const maxW = roundCropMetric(Math.max(MIN_SAFE_SPAN, 1 - sx));
+  const maxH = roundCropMetric(Math.max(MIN_SAFE_SPAN, 1 - sy));
+  let sw = roundCropMetric(clamp(rawSw, MIN_SAFE_SPAN, maxW));
+  let sh = roundCropMetric(clamp(rawSh, MIN_SAFE_SPAN, maxH));
+  if (sx + sw > 1) sw = roundCropMetric(Math.max(0.0001, 1 - sx));
+  if (sy + sh > 1) sh = roundCropMetric(Math.max(0.0001, 1 - sy));
+  return Object.freeze([sx, sy, sw, sh]);
+}
+
+function isPointInsideSafeBox(cx, cy, safe) {
+  if (typeof cx !== 'number' || !Number.isFinite(cx) || typeof cy !== 'number' || !Number.isFinite(cy)) return false;
+  if (!Array.isArray(safe) || safe.length !== 4) return false;
+  const [sx, sy, sw, sh] = safe;
+  return cx >= sx && cx <= (sx + sw) && cy >= sy && cy <= (sy + sh);
 }
 
 function normalizeImageCrop(crop) {
@@ -69,6 +105,31 @@ function computeHeuristicFoodCrop(width = DEFAULT_FOOD_IMAGE_WIDTH, height = DEF
   });
 }
 
+function buildAdjustedImageCrop(baseCrop, patch = {}) {
+  const safePatch = patch && typeof patch === 'object' ? patch : {};
+  const width = isFinitePositive(safePatch.width)
+    ? safePatch.width
+    : (isFinitePositive(baseCrop?.width) ? baseCrop.width : DEFAULT_FOOD_IMAGE_WIDTH);
+  const height = isFinitePositive(safePatch.height)
+    ? safePatch.height
+    : (isFinitePositive(baseCrop?.height) ? baseCrop.height : DEFAULT_FOOD_IMAGE_HEIGHT);
+  const active = normalizeImageCrop(baseCrop) || computeHeuristicFoodCrop(width, height);
+  const rawCx = typeof safePatch.cx === 'number' && Number.isFinite(safePatch.cx) ? safePatch.cx : active.cx;
+  const rawCy = typeof safePatch.cy === 'number' && Number.isFinite(safePatch.cy) ? safePatch.cy : active.cy;
+  const rawDiameterW = typeof safePatch.diameterW === 'number' && Number.isFinite(safePatch.diameterW)
+    ? safePatch.diameterW
+    : active.diameterW;
+  const safe = safePatch.safe !== undefined ? clampSafeBox(safePatch.safe) : clampSafeBox(active.safe);
+  return normalizeImageCrop({
+    width,
+    height,
+    cx: roundCropMetric(clamp(rawCx, 0, 1)),
+    cy: roundCropMetric(clamp(rawCy, 0, 1)),
+    diameterW: roundCropMetric(clamp(rawDiameterW, MIN_CROP_DIAMETER_W, MAX_CROP_DIAMETER_W)),
+    safe,
+  });
+}
+
 function computeCircleAvatarLayout(size, crop) {
   const diameter = isFinitePositive(size) ? size : 112;
   const active = normalizeImageCrop(crop) || computeHeuristicFoodCrop();
@@ -96,12 +157,60 @@ function computeCircleAvatarLayout(size, crop) {
   };
 }
 
+function panImageCropByPixels(crop, { deltaX = 0, deltaY = 0, viewportSize = 320, autoUnlockSafe = true } = {}) {
+  const diameter = isFinitePositive(viewportSize) ? viewportSize : 320;
+  const layout = computeCircleAvatarLayout(diameter, crop);
+  const dx = typeof deltaX === 'number' && Number.isFinite(deltaX) ? deltaX : 0;
+  const dy = typeof deltaY === 'number' && Number.isFinite(deltaY) ? deltaY : 0;
+  const nextCx = clamp(layout.crop.cx - (dx / layout.imageWidth), 0, 1);
+  const nextCy = clamp(layout.crop.cy - (dy / layout.imageHeight), 0, 1);
+  const nextSafe = autoUnlockSafe && !isPointInsideSafeBox(nextCx, nextCy, layout.crop.safe)
+    ? FULL_IMAGE_SAFE_BOX
+    : layout.crop.safe;
+  return buildAdjustedImageCrop(layout.crop, {
+    cx: nextCx,
+    cy: nextCy,
+    safe: nextSafe,
+  });
+}
+
+function zoomImageCrop(crop, scaleFactor, { focalOffsetX = 0, focalOffsetY = 0, viewportSize = 320 } = {}) {
+  const active = normalizeImageCrop(crop) || computeHeuristicFoodCrop();
+  if (!isFinitePositive(scaleFactor)) return active;
+  const diameter = isFinitePositive(viewportSize) ? viewportSize : 320;
+  const nextDiameterW = clamp(active.diameterW / scaleFactor, MIN_CROP_DIAMETER_W, MAX_CROP_DIAMETER_W);
+  const ox = typeof focalOffsetX === 'number' && Number.isFinite(focalOffsetX) ? focalOffsetX : 0;
+  const oy = typeof focalOffsetY === 'number' && Number.isFinite(focalOffsetY) ? focalOffsetY : 0;
+  const oldWidth = diameter / active.diameterW;
+  const oldHeight = (active.height / active.width) * oldWidth;
+  const newWidth = diameter / nextDiameterW;
+  const newHeight = (active.height / active.width) * newWidth;
+  const anchorX = active.cx + (ox / oldWidth);
+  const anchorY = active.cy + (oy / oldHeight);
+  const nextCx = clamp(anchorX - (ox / newWidth), 0, 1);
+  const nextCy = clamp(anchorY - (oy / newHeight), 0, 1);
+  return buildAdjustedImageCrop(active, {
+    cx: nextCx,
+    cy: nextCy,
+    diameterW: nextDiameterW,
+  });
+}
+
 module.exports = {
   DEFAULT_FOOD_IMAGE_HEIGHT,
   DEFAULT_FOOD_IMAGE_WIDTH,
+  FULL_IMAGE_SAFE_BOX,
+  MAX_CROP_DIAMETER_W,
+  MIN_CROP_DIAMETER_W,
   WIDE_MULTI_BOWL_ASPECT_THRESHOLD,
+  buildAdjustedImageCrop,
+  clampSafeBox,
   computeCircleAvatarLayout,
   computeHeuristicFoodCrop,
+  isPointInsideSafeBox,
   isValidImageCrop,
   normalizeImageCrop,
+  panImageCropByPixels,
+  roundCropMetric,
+  zoomImageCrop,
 };
