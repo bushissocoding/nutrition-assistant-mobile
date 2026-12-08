@@ -44,15 +44,18 @@ test('shows the user message immediately while the assistant reply is pending', 
   expect(screen.getAllByText('Câu hỏi mới')).toHaveLength(1);
 });
 
-test('requires explicit AI processing consent and records consent before enabling send', async () => {
+test('automatically records required AI processing consent on first send without showing the consent toggle card', async () => {
   api.getMyAssistantThread.mockResolvedValue({ threadId: 'thread-1', aiConsent: false, turns: [] });
   const screen = render(<ChatScreen account={{ id: 'patient-1' }} />);
-  await waitFor(() => expect(screen.getByText('Đồng ý và bật trợ lý AI')).toBeTruthy());
-  expect(screen.getByLabelText('Tin nhắn').props.editable).toBe(false);
-  expect(api.sendMyAssistantTurn).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByText('Đồng ý và bật trợ lý AI'));
+  await waitFor(() => expect(screen.getByText('Lịch sử hội thoại của bạn sẽ hiển thị tại đây.')).toBeTruthy());
+  expect(screen.queryByText('Chia sẻ tin nhắn với trợ lý AI')).toBeNull();
+  expect(screen.queryByText('Đồng ý và bật trợ lý AI')).toBeNull();
+  expect(screen.getByLabelText('Tin nhắn').props.editable).toBe(true);
+
+  fireEvent.changeText(screen.getByLabelText('Tin nhắn'), 'Cách dùng nhật ký?');
+  fireEvent.press(screen.getByLabelText('Gửi tin nhắn'));
   await waitFor(() => expect(api.saveMyAssistantConsent).toHaveBeenCalledWith({ version: 'ai-assistant-processing-v1', accepted: true }));
-  await waitFor(() => expect(screen.getByLabelText('Tin nhắn').props.editable).toBe(true));
+  await waitFor(() => expect(api.sendMyAssistantTurn).toHaveBeenCalledWith(expect.objectContaining({ message: 'Cách dùng nhật ký?' })));
 });
 
 test('retries an assistant request with the same idempotency identifier and does not invent a reply', async () => {
@@ -129,7 +132,7 @@ test('strips raw Markdown in assistant bubbles and removes abandoned optimistic 
   expect(screen.queryByText('Tin nhắn bị lỗi mạng')).toBeNull();
 });
 
-test('uses enlarged message typography and clears chat history from the top-right overflow menu', async () => {
+test('uses dashboard notice font size (13) and clears chat history from the top-right overflow menu', async () => {
   api.getMyAssistantThread.mockResolvedValue({
     threadId: 'thread-1',
     aiConsent: true,
@@ -138,8 +141,8 @@ test('uses enlarged message typography and clears chat history from the top-righ
   const screen = render(<ChatScreen account={{ id: 'patient-1' }} />);
   const reply = await screen.findByText('Trả lời mẫu');
   const replyStyle = StyleSheet.flatten(reply.props.style);
-  expect(replyStyle.fontSize).toBeGreaterThanOrEqual(21);
-  expect(replyStyle.fontSize).toBeLessThanOrEqual(24);
+  expect(replyStyle.fontSize).toBe(13);
+  expect(replyStyle.lineHeight).toBe(19);
   expect(screen.getByRole('header', { name: 'Trợ lý ảo ViCi' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Xóa lịch sử trò chuyện' })).toBeNull();
 
