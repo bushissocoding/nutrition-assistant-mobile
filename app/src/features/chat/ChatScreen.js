@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
-import BackButton from '../../shared/components/BackButton';
+import ScreenHeader from '../../shared/components/ScreenHeader';
 import TextInput from '../../shared/components/ScalableTextInput';
 import { api } from '../../services/api';
-import { colors, radius } from '../../theme/tokens';
+import { colors, radius, spacing } from '../../theme/tokens';
 import { normalizeAssistantReplyText } from '../../../../shared/domain/assistant-text.cjs';
 
 const AI_CONSENT_VERSION = 'ai-assistant-processing-v1';
@@ -36,10 +36,14 @@ export default function ChatScreen({ onNavigate, onBack }) {
   const [loading, setLoading] = useState(true);
   const [savingConsent, setSavingConsent] = useState(false);
   const [sending, setSending] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [menuVisible, setMenuVisible] = useState(false);
+  const [menuAnchor, setMenuAnchor] = useState(null);
   const [error, setError] = useState('');
   const [consentError, setConsentError] = useState('');
   const [version, setVersion] = useState(0);
   const scroll = useRef(null);
+  const menuButtonRef = useRef(null);
   const retryRequest = useRef(null);
 
   const loadMessages = useCallback(async () => {
@@ -129,16 +133,83 @@ export default function ChatScreen({ onNavigate, onBack }) {
     }
   }
 
+  function openMenu() {
+    setMenuAnchor({ top: 68, right: spacing.lg });
+    setMenuVisible(true);
+    const measureInWindow = menuButtonRef.current?.measureInWindow;
+    if (typeof measureInWindow === 'function') {
+      measureInWindow.call(menuButtonRef.current, (_x, y, _width, height) => {
+        if (Number.isFinite(y) && Number.isFinite(height)) {
+          setMenuAnchor({ top: y + height + 6, right: spacing.lg });
+        }
+      });
+    }
+  }
+
+  async function clearHistory() {
+    setMenuVisible(false);
+    if (clearing || loading || sending) return;
+    setClearing(true);
+    setError('');
+    try {
+      await api.clearMyAssistantHistory();
+      retryRequest.current = null;
+      setMessages([]);
+    } catch (clearError) {
+      setError(clearError?.message || 'Không xóa được lịch sử trò chuyện. Hãy thử lại.');
+    } finally {
+      setClearing(false);
+    }
+  }
+
   return <View style={styles.screen}>
-    <View style={styles.header}>
-      <BackButton tone="inverse" onPress={() => (onBack ? onBack() : onNavigate?.('home'))} />
-      <View style={styles.headerCopy}><Text accessibilityRole="header" style={styles.title}>Trợ lý ảo ViCi</Text><Text style={styles.online}>Trợ lý dinh dưỡng · dữ liệu tài khoản</Text></View>
-    </View>
+    <ScreenHeader
+      title="Trợ lý ảo ViCi"
+      onBack={() => (onBack ? onBack() : onNavigate?.('home'))}
+      style={styles.header}
+      right={
+        <TouchableOpacity
+          ref={menuButtonRef}
+          accessibilityRole="button"
+          accessibilityLabel="Tùy chọn hội thoại"
+          style={styles.menuButton}
+          onPress={openMenu}
+          disabled={clearing}
+        >
+          <AppIcon name="ellipsis-vertical" size={20} color={colors.primaryDark} />
+        </TouchableOpacity>
+      }
+    />
+    <Modal visible={menuVisible} transparent animationType="fade" onRequestClose={() => setMenuVisible(false)}>
+      <View style={styles.menuOverlay}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Đóng tùy chọn hội thoại"
+          style={styles.menuBackdrop}
+          onPress={() => setMenuVisible(false)}
+        />
+        <View style={[styles.menuCard, menuAnchor || { top: 68, right: spacing.lg }]}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Xóa lịch sử trò chuyện"
+            style={styles.menuAction}
+            onPress={clearHistory}
+            disabled={clearing || loading || sending}
+          >
+            <AppIcon name="trash-2" size={16} color={colors.danger} />
+            <Text style={styles.menuActionText}>Xóa lịch sử trò chuyện</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
     <View style={styles.consentCard}>
-      <Text style={styles.consentTitle}>Chia sẻ tin nhắn với trợ lý AI</Text>
+      <View style={styles.consentHeader}>
+        <View style={styles.consentAccent} />
+        <Text style={styles.consentTitle}>Chia sẻ tin nhắn với trợ lý AI</Text>
+      </View>
       <Text style={styles.consentCopy}>Khi bật, nội dung bạn gửi và tối đa 12 lượt chat gần nhất sẽ được gửi tới dịch vụ AI được cấu hình trên máy chủ (như Google Gemini hoặc OpenAI) để tạo câu trả lời. Không gửi hồ sơ, nhật ký hay hồ sơ y tế. Trợ lý không chẩn đoán hoặc điều trị.</Text>
       {aiConsent
-        ? <TouchableOpacity accessibilityRole="button" onPress={() => chooseAiConsent(false)} disabled={savingConsent}><Text style={styles.consentAction}>{savingConsent ? 'Đang lưu…' : 'Tắt chia sẻ với trợ lý AI'}</Text></TouchableOpacity>
+        ? <TouchableOpacity accessibilityRole="button" style={styles.consentToggle} onPress={() => chooseAiConsent(false)} disabled={savingConsent}><Text style={styles.consentAction}>{savingConsent ? 'Đang lưu…' : 'Tắt chia sẻ với trợ lý AI'}</Text></TouchableOpacity>
         : <TouchableOpacity accessibilityRole="button" style={styles.consentButton} onPress={() => chooseAiConsent(true)} disabled={savingConsent}><Text style={styles.consentButtonText}>{savingConsent ? 'Đang lưu…' : 'Đồng ý và bật trợ lý AI'}</Text></TouchableOpacity>}
       {!!consentError && <Text accessibilityRole="alert" style={styles.errorText}>{consentError}</Text>}
     </View>
@@ -149,17 +220,44 @@ export default function ChatScreen({ onNavigate, onBack }) {
       {!!error && <View style={styles.errorCard}><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text><TouchableOpacity accessibilityRole="button" onPress={() => retryRequest.current ? send(retryRequest.current.text, retryRequest.current) : setVersion(value => value + 1)}><Text style={styles.consentAction}>{retryRequest.current ? 'Thử gửi lại' : 'Tải lại'}</Text></TouchableOpacity></View>}
       {sending && <Text style={styles.pending}>Đang chờ trợ lý trả lời…</Text>}
     </ScrollView>
-    <View style={styles.composer}><TextInput accessibilityLabel="Tin nhắn" value={draft} onChangeText={setDraft} onSubmitEditing={() => send()} returnKeyType="send" placeholder="Nhập tin nhắn…" style={styles.input} maxLength={2000} editable={!loading && !sending && aiConsent} /><TouchableOpacity accessibilityRole="button" accessibilityLabel="Gửi tin nhắn" style={[styles.send, (loading || sending || !aiConsent) && styles.sendDisabled]} onPress={() => send()} disabled={loading || sending || !aiConsent}><AppIcon name="send" size={19} color="white" /></TouchableOpacity></View>
+    <View style={styles.composer}><TextInput accessibilityLabel="Tin nhắn" value={draft} onChangeText={setDraft} onSubmitEditing={() => send()} returnKeyType="send" placeholder="Nhập tin nhắn…" style={styles.input} maxLength={2000} editable={!loading && !sending && !clearing && aiConsent} /><TouchableOpacity accessibilityRole="button" accessibilityLabel="Gửi tin nhắn" style={[styles.send, (loading || sending || clearing || !aiConsent) && styles.sendDisabled]} onPress={() => send()} disabled={loading || sending || clearing || !aiConsent}><AppIcon name="send" size={19} color="white" /></TouchableOpacity></View>
     <Text style={styles.disclaimer}>Thông tin chỉ để tham khảo; không thay thế tư vấn của nhân viên y tế.</Text>
   </View>;
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.surface }, header: { minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: colors.primary },
-  headerCopy: { flex: 1 }, title: { color: 'white', fontSize: 18, fontWeight: '800' }, online: { color: '#E1E9FF', fontSize: 11, marginTop: 2 },
-  consentCard: { margin: 12, padding: 12, borderRadius: 14, backgroundColor: '#F4F6FA' }, consentTitle: { color: colors.text, fontSize: 13, fontWeight: '800' }, consentCopy: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 5 }, consentAction: { color: colors.primary, fontSize: 12, fontWeight: '800', marginTop: 8 }, consentButton: { minHeight: 40, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 14, marginTop: 8, borderRadius: radius.pill, backgroundColor: colors.primary }, consentButtonText: { color: 'white', fontSize: 12, fontWeight: '800' },
-  messages: { flex: 1 }, messageContent: { paddingHorizontal: 15, paddingTop: 14, paddingBottom: 14 }, loading: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center' }, empty: { color: colors.muted, fontSize: 12, textAlign: 'center', alignSelf: 'center', marginVertical: 16 },
-  bubble: { maxWidth: '86%', padding: 12, borderRadius: 18, marginBottom: 10 }, assistantBubble: { alignSelf: 'flex-start', backgroundColor: '#EDF1FA', borderBottomLeftRadius: 4 }, userBubble: { alignSelf: 'flex-end', backgroundColor: '#CED9FF', borderBottomRightRadius: 4 }, messageText: { color: colors.text, fontSize: 12, lineHeight: 18 }, userText: { color: colors.text },
-  errorCard: { borderRadius: 12, backgroundColor: '#FFF0F0', padding: 10, marginBottom: 10 }, errorText: { color: colors.danger, fontSize: 11, lineHeight: 16 }, pending: { color: colors.muted, fontSize: 11, marginBottom: 8 },
-  composer: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 18, paddingVertical: 9, backgroundColor: '#CED9FF' }, input: { flex: 1, minHeight: 48, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.surface, color: colors.text, fontSize: 13 }, send: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24, backgroundColor: colors.primary }, sendDisabled: { opacity: 0.45 }, disclaimer: { color: colors.primaryDark, backgroundColor: '#CED9FF', fontSize: 9, textAlign: 'center', paddingHorizontal: 9, paddingBottom: 6 },
+  screen: { flex: 1, backgroundColor: colors.surface },
+  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
+  menuButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
+  menuOverlay: { flex: 1 },
+  menuBackdrop: { ...StyleSheet.absoluteFillObject },
+  menuCard: { position: 'absolute', backgroundColor: colors.surface, borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, paddingVertical: 4, paddingHorizontal: 6, shadowColor: '#1D2940', shadowOpacity: 0.16, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 8 },
+  menuAction: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, borderRadius: 8 },
+  menuActionText: { color: colors.danger, fontSize: 13, fontWeight: '700' },
+  consentCard: { marginHorizontal: spacing.lg, marginTop: spacing.sm, padding: 14, borderRadius: radius.md, backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border },
+  consentHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  consentAccent: { width: 4, height: 16, borderRadius: 4, backgroundColor: colors.primary },
+  consentTitle: { color: colors.text, fontSize: 14, fontWeight: '800' },
+  consentCopy: { color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 6 },
+  consentToggle: { alignSelf: 'flex-start', paddingVertical: 4 },
+  consentAction: { color: colors.primaryDark, fontSize: 12, fontWeight: '800', marginTop: 6 },
+  consentButton: { minHeight: 40, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 14, marginTop: 8, borderRadius: radius.pill, backgroundColor: colors.primary },
+  consentButtonText: { color: colors.surface, fontSize: 12, fontWeight: '800' },
+  messages: { flex: 1 },
+  messageContent: { paddingHorizontal: spacing.lg, paddingTop: 14, paddingBottom: 14 },
+  loading: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center' },
+  empty: { color: colors.muted, fontSize: 13, textAlign: 'center', alignSelf: 'center', marginVertical: 16 },
+  bubble: { maxWidth: '88%', paddingHorizontal: 14, paddingVertical: 12, borderRadius: 18, marginBottom: 12 },
+  assistantBubble: { alignSelf: 'flex-start', backgroundColor: colors.canvas, borderWidth: 1, borderColor: colors.border, borderBottomLeftRadius: 6 },
+  userBubble: { alignSelf: 'flex-end', backgroundColor: colors.softBlue, borderWidth: 1, borderColor: colors.selectionBorder, borderBottomRightRadius: 6 },
+  messageText: { color: colors.text, fontSize: 22, lineHeight: 30 },
+  userText: { color: colors.text },
+  errorCard: { borderRadius: radius.sm, backgroundColor: colors.dangerSoft, borderWidth: 1, borderColor: '#F2C7C4', padding: 12, marginBottom: 10 },
+  errorText: { color: colors.danger, fontSize: 12, lineHeight: 17 },
+  pending: { color: colors.muted, fontSize: 12, marginBottom: 8 },
+  composer: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: spacing.lg, paddingVertical: 10, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
+  input: { flex: 1, minHeight: 48, paddingHorizontal: 15, borderRadius: radius.pill, backgroundColor: colors.inputBg, borderWidth: 1, borderColor: colors.border, color: colors.text, fontSize: 14 },
+  send: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', borderRadius: 24, backgroundColor: colors.primary },
+  sendDisabled: { opacity: 0.45 },
+  disclaimer: { color: colors.muted, backgroundColor: colors.surface, fontSize: 11, lineHeight: 15, textAlign: 'center', paddingHorizontal: spacing.lg, paddingBottom: 8 },
 });

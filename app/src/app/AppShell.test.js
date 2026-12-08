@@ -91,7 +91,7 @@ test('top padding uses the surface color of the active screen', () => {
   expect(getTopPaddingSurface('home')).toBe(colors.surface);
   expect(getTopPaddingSurface('diary')).toBe(colors.surface);
   expect(getTopPaddingSurface('settings-help')).toBe(colors.primary);
-  expect(getTopPaddingSurface('chat')).toBe(colors.primary);
+  expect(getTopPaddingSurface('chat')).toBe(colors.surface);
   expect(getTopPaddingSurface('auth-login')).toBe(colors.primary);
 });
 
@@ -201,7 +201,7 @@ test('chat tab opens Trợ lý ảo ViCi directly, hides the floating tabs, and 
   await act(async () => { fireEvent.press(screen.getByLabelText('Trò chuyện')); });
 
   expect(screen.getByText('Conversation: Trợ lý ảo ViCi')).toBeTruthy();
-  expect(StyleSheet.flatten(screen.getByTestId('app-safe-area').props.style).backgroundColor).toBe(colors.primary);
+  expect(StyleSheet.flatten(screen.getByTestId('app-safe-area').props.style).backgroundColor).toBe(colors.surface);
   expect(screen.queryAllByRole('tab')).toHaveLength(0);
 
   await press(screen, 'Conversation back');

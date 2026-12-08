@@ -35,3 +35,17 @@ test('assistant repository creates an owner thread, lists bounded turns and repl
   assert.equal(calls.find(call => call[1] === 'begin_assistant_turn')[2].p_user_message, 'Hỏi');
   assert.equal(calls.filter(call => call[0] === 'assistant_turns' && call[1] === 'limit')[0][2], 100);
 });
+
+test('assistant repository clears the owner assistant history through the RPC', async () => {
+  const calls = [];
+  const db = {
+    async rpc(name, args) {
+      calls.push([name, args]);
+      return { data: { deletedCount: 4 }, error: null };
+    },
+  };
+  const repository = createChatRepository();
+  const result = await repository.clearAssistantHistory({ db });
+  assert.deepEqual(result, { deletedCount: 4 });
+  assert.deepEqual(calls, [['clear_assistant_history', undefined]]);
+});

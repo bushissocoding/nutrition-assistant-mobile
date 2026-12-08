@@ -38,7 +38,6 @@ const BOTTOM_TAB_KEYS = new Set(bottomTabs.map(tab => tab.key));
 
 export function getTopPaddingSurface(screen) {
   return screen === 'settings-help'
-    || screen === routes.chat
     || (typeof screen === 'string' && screen.startsWith('auth-'))
     ? colors.primary
     : colors.surface;

@@ -82,6 +82,11 @@ function createChatRouter({ repository = createChatRepository(), assistantProvid
     }
   }));
 
+  router.delete('/assistant/turns', asyncRoute(async (req, res) => {
+    const result = await repository.clearAssistantHistory({ db: req.userDatabase });
+    return res.json(result);
+  }));
+
   return router;
 }
 

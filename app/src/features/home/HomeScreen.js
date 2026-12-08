@@ -17,6 +17,7 @@ const shortcuts = [
   ['book-open', 'Nhật ký', 'diary'],
   ['shopping-cart', 'Đi chợ', 'grocery'],
   ['sliders-horizontal', 'Cá nhân hóa', 'personalization'],
+  ['message-circle', 'Trợ lý AI', 'chat'],
   ['circle-help', 'Hướng dẫn', 'settings-help'],
 ];
 

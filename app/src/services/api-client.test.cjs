@@ -354,9 +354,11 @@ test('assistant chat methods use authenticated account-scoped routes and send op
   await api.getMyAssistantThread();
   await api.saveMyAssistantConsent({ version: 'ai-assistant-processing-v1', accepted: true });
   await api.sendMyAssistantTurn({ clientMessageId, message: 'Xin chào' });
+  await api.clearMyAssistantHistory();
   assert.deepEqual(calls.map(call => new URL(call.url).pathname), [
-    '/api/v1/me/chat/assistant', '/api/v1/me/chat/assistant/consent', '/api/v1/me/chat/assistant/turns',
+    '/api/v1/me/chat/assistant', '/api/v1/me/chat/assistant/consent', '/api/v1/me/chat/assistant/turns', '/api/v1/me/chat/assistant/turns',
   ]);
+  assert.equal(calls[3].options.method, 'DELETE');
   assert.deepEqual(JSON.parse(calls[1].options.body), { version: 'ai-assistant-processing-v1', accepted: true });
   assert.deepEqual(JSON.parse(calls[2].options.body), { clientMessageId, message: 'Xin chào' });
   for (const call of calls) {

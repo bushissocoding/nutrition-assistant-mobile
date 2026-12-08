@@ -23,4 +23,13 @@ test('chat migrations keep assistant data owner-scoped and drop removed appointm
   assert.match(removalSql, /drop function if exists public\.send_appointment_message\(uuid, uuid, text\) cascade/i);
   assert.doesNotMatch(removalSql, /drop function if exists public\.assert_current_care_consent/i);
   assert.doesNotMatch(removalSql, /drop function if exists public\.has_current_care_consent/i);
+
+  const clearSql = fs.readFileSync(
+    path.join(__dirname, '../../supabase/migrations/202612090001_clear_assistant_history.sql'),
+    'utf8',
+  );
+  assert.match(clearSql, /create or replace function public\.clear_assistant_history/i);
+  assert.match(clearSql, /security definer/i);
+  assert.match(clearSql, /delete from public\.assistant_turns where user_id = v_user/i);
+  assert.match(clearSql, /grant execute on function public\.clear_assistant_history\(\) to authenticated/i);
 });
