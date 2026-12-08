@@ -87,7 +87,8 @@ test('development snapshot supports source search and deterministic calculations
     assert.equal(search.status, 200);
     const food = searchBody.items[0];
     assert.equal(food.name, 'Chuối khô');
-    assert.equal(food.basis.amount, 100);
+    assert.equal(food.basis.status, 'estimated');
+    assert.equal(food.basis.amount, 74);
     assert.equal(food.source.snapshot.length, 64);
 
     const calculation = await fetch(`${base}/nutrition/calculate-sourced`, {
@@ -97,9 +98,11 @@ test('development snapshot supports source search and deterministic calculations
     });
     const calculationBody = await calculation.json();
     assert.equal(calculation.status, 200);
-    assert.equal(calculationBody.items[0].nutrients.energyKcal, 80.5);
+    assert.equal(calculationBody.items[0].nutrients.energyKcal, 108.8);
     assert.equal(calculationBody.items[0].nutrients.carbohydrateG, null);
-    assert.match(calculationBody.disclaimer, /phát triển/);
+    assert.equal(calculationBody.items[0].nutritionBasis.status, 'estimated');
+    assert.equal(calculationBody.items[0].massAccounting.estimatedPreparedMassGrams, 74);
+    assert.match(calculationBody.disclaimer, /ước tính trong công thức demo/i);
 
     const catalogRes = await fetch(`${base}/foods/catalog?category=fruit&page=1&pageSize=10`);
     assert.equal(catalogRes.status, 200);
@@ -122,5 +125,39 @@ test('development snapshot supports source search and deterministic calculations
     const browseUnavailable = await fetch(`${base}/foods/browse?page=1`);
     assert.equal(browseUnavailable.status, 503);
     assert.equal((await browseUnavailable.json()).code, 'FOOD_SOURCE_UNAVAILABLE');
+  });
+});
+
+test('sourced calculation disclaimer separates verified prepared mass from input mass', async t => {
+  const foodId = 'vietnam-nin:VPF-000432-1';
+  const sourceReference = 'https://viendinhduong.vn/storage/app/uploads/public/test/prepared-food.webp';
+  const food = {
+    id: foodId,
+    name: 'Synthetic prepared dish',
+    nutrition: {
+      basis: {
+        amount: 300, unit: 'g', status: 'verified', kind: 'cooked-yield',
+        sourceReference, reviewer: 'synthetic reviewer', reviewedOn: '2026-01-02',
+      },
+      values: {
+        energyKcal: { value: 600 }, proteinG: { value: null }, carbohydrateG: { value: null },
+        fatG: { value: null }, fiberG: { value: null }, sodiumMg: { value: null },
+      },
+    },
+    source: { id: 'vietnam-nin', recordId: 'VPF-000432-1', edition: 'synthetic-test' },
+    catalogVersion: 'synthetic-test-v1',
+    qualityWarnings: [],
+  };
+  const foodSource = { async getFood(recordId) { assert.equal(recordId, 'VPF-000432-1'); return food; } };
+  await withServer(createSourcedFoodRouter({ foodSource }), async base => {
+    const response = await fetch(`${base}/nutrition/calculate-sourced`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items: [{ foodId, grams: 150 }] }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(body.items[0].nutrients.energyKcal, 300);
+    assert.match(body.disclaimer, /tổng lượng nguyên liệu đầu vào/i);
+    assert.match(body.disclaimer, /khối lượng món sau chế biến/i);
   });
 });

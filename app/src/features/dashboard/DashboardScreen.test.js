@@ -204,11 +204,15 @@ test('marks values outside the confirmed profile range and only exposes confirme
 
   expect(await screen.findByRole('button', { name: new RegExp(`Protein ${today}: 62 g · Ngoài giới hạn đã xác nhận`) })).toBeTruthy();
   expect(screen.getByText(/Cột vàng: vượt giới hạn đã xác nhận trong hồ sơ/)).toBeTruthy();
+  const rangeWarning = screen.getByTestId('chart-range-warning');
+  expect(rangeWarning.props.accessibilityRole).toBe('alert');
+  expect(StyleSheet.flatten(rangeWarning.props.style)).toMatchObject({ backgroundColor: '#FFF3D9', borderLeftWidth: 4 });
+  expect(StyleSheet.flatten(screen.getByText(/Cột vàng: vượt/).props.style)).toMatchObject({ fontSize: 13, fontWeight: '800' });
   const warningBar = await screen.findByTestId('chart-bar-warning');
   expect(StyleSheet.flatten(warningBar.props.style).backgroundColor).toBe(colors.warningChart);
 
   screen.rerender(<DashboardScreen profile={{ ...profile, medicalLimitsConfirmed: false }} diaryHasEntries diaryTotals={{ proteinG: 62 }} />);
-  await waitFor(() => expect(screen.queryByText('Cột vàng: vượt giới hạn đã xác nhận trong hồ sơ')).toBeNull());
+  await waitFor(() => expect(screen.queryByTestId('chart-range-warning')).toBeNull());
 });
 
 test('does not warn about an unrecorded day that has no nutrient value', async () => {

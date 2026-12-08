@@ -44,6 +44,7 @@ test('exposes the existing API methods with their original v1 paths and payloads
   await api.deleteMyAccount();
   await api.getMyMealPlans({ limit: 10, offset: 20 });
   await api.createMyMealPlan({ contractVersion: 1, preferences: 'rice' }, 'plan-intent-0001');
+  await api.createMyMealPlanWeek({ weekStart: '2026-12-07' }, 'week-intent-0001');
 
   assert.deepEqual(foods, { ok: true });
   assert.deepEqual(calls, [
@@ -63,7 +64,8 @@ test('exposes the existing API methods with their original v1 paths and payloads
     { path: '/api/v1/me/export', options: { authenticated: true } },
     { path: '/api/v1/me', options: { method: 'DELETE', authenticated: true } },
     { path: '/api/v1/me/meal-plans?limit=10&offset=20', options: { authenticated: true } },
-    { path: '/api/v1/me/meal-plans', options: { method: 'POST', authenticated: true, headers: { 'Idempotency-Key': 'plan-intent-0001' }, body: JSON.stringify({ contractVersion: 1, preferences: 'rice' }) } },
+    { path: '/api/v1/me/meal-plans', options: { method: 'POST', authenticated: true, timeoutMs: 60000, headers: { 'Idempotency-Key': 'plan-intent-0001' }, body: JSON.stringify({ contractVersion: 1, preferences: 'rice' }) } },
+    { path: '/api/v1/me/meal-plans/week', options: { method: 'POST', authenticated: true, timeoutMs: 180000, headers: { 'Idempotency-Key': 'week-intent-0001' }, body: JSON.stringify({ weekStart: '2026-12-07' }) } },
   ]);
 });
 
@@ -103,6 +105,8 @@ test('account diary and report methods require bearer authentication without dem
   await api.getMyMealEntry('entry/one');
   await api.updateMyMealEntry('entry/one', entry);
   await api.deleteMyMealEntry('entry/one');
+  const labelBytes = new Uint8Array([0xff, 0xd8, 0xff]);
+  await api.recognizeMyNutritionLabelImage(labelBytes, 'image/jpeg');
   await api.getMyNutritionReport({ date: '2026-11-24', timeZone: 'Asia/Saigon', days: 7 });
   await api.getMyNutritionReport({ month: '2026-11', timeZone: 'Asia/Saigon' });
   assert.deepEqual(calls, [
@@ -111,6 +115,7 @@ test('account diary and report methods require bearer authentication without dem
     { path: '/api/v1/me/meal-entries/entry%2Fone', options: { authenticated: true } },
     { path: '/api/v1/me/meal-entries/entry%2Fone', options: { method: 'PATCH', authenticated: true, body: JSON.stringify(entry) } },
     { path: '/api/v1/me/meal-entries/entry%2Fone', options: { method: 'DELETE', authenticated: true } },
+    { path: '/api/v1/me/meal-entries/recognize-label', options: { method: 'POST', authenticated: true, timeoutMs: 60000, headers: { 'Content-Type': 'application/octet-stream', 'X-Record-Content-Type': 'image/jpeg' }, body: labelBytes } },
     { path: '/api/v1/me/nutrition-report?date=2026-11-24&timeZone=Asia%2FSaigon&days=7', options: { authenticated: true } },
     { path: '/api/v1/me/nutrition-report?month=2026-11&timeZone=Asia%2FSaigon', options: { authenticated: true } },
   ]);

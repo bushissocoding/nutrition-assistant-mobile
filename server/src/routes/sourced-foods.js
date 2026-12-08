@@ -41,6 +41,9 @@ function parseFoodCatalogQuery(query, category, rawPage, rawPageSize) {
 }
 
 function sendFoodSourceError(res, error) {
+  if (error?.code === 'NUTRITION_BASIS_UNVERIFIED') {
+    return res.status(503).json({ error: 'Cần có cơ sở khối lượng nguyên liệu theo gam được dẫn nguồn trước khi tính giá trị dinh dưỡng.', code: error.code });
+  }
   if (error?.code === 'INVALID_FOOD_QUERY' || error?.code === 'INVALID_FOOD_PAGE' || error?.code === 'INVALID_FOOD_ID') {
     return res.status(400).json({ error: error.message, code: error.code });
   }
@@ -125,13 +128,27 @@ function createSourcedFoodRouter({ foodSource } = {}) {
         totals: calculateTotals(calculationItems, foods),
         items: calculationItems.map(item => {
           const food = foods.find(candidate => candidate.id === item.foodId);
-          return { food: food.name, foodId: food.id, grams: item.grams, nutrients: calculateFood(food, item.grams), source: food.source, catalogVersion: food.catalogVersion };
+          return {
+            food: food.name,
+            foodId: food.id,
+            grams: item.grams,
+            nutrients: calculateFood(food, item.grams),
+            nutritionBasis: food.nutrition.basis,
+            massAccounting: food.massAccounting,
+            source: food.source,
+            catalogVersion: food.catalogVersion,
+          };
         }),
         sources: [{ ...foods[0].source, catalogVersion: foods[0].catalogVersion }],
-        disclaimer: 'Kết quả tính từ bản chụp tra cứu trong môi trường phát triển. Nguồn xác định cơ sở 100 g phần ăn được; edition của snapshot chưa xác nhận. Giá trị thiếu hoặc ngoài phạm vi hợp lệ được giữ là chưa có dữ liệu, không phải 0. Không dùng làm tư vấn y tế hoặc kế hoạch ăn uống cá nhân.',
-        limitations: [...new Set(foods.flatMap(food => food.qualityWarnings || []))].length
-          ? ['Một số dưỡng chất thiếu hoặc không vượt qua kiểm tra đơn vị/giới hạn nên được hiển thị là chưa có dữ liệu.']
-          : [],
+        disclaimer: foods.some(food => food.nutrition?.basis?.status === 'estimated')
+          ? 'Kết quả giữ nguyên số liệu dinh dưỡng của bản chụp nguồn và tính trên cơ sở khối lượng thành phẩm ước tính trong công thức demo. Nước nấu, lượng nước gạo hút vào và quy đổi thể tích có độ tin cậy thấp; đây không phải khối lượng thành phẩm đã đo. Chỉ dùng trong demo, không phải tư vấn y tế hoặc kế hoạch ăn uống cá nhân.'
+          : 'Kết quả giữ nguyên số liệu dinh dưỡng của bản chụp nguồn và tính theo khối lượng món sau chế biến đã xác minh. Tổng lượng nguyên liệu đầu vào có thể khác khối lượng thành phẩm do nước và hao hụt khi nấu. Chỉ dùng để tham khảo, không phải tư vấn y tế hoặc kế hoạch ăn uống cá nhân.',
+        limitations: [
+          ...(foods.some(food => food.nutrition?.basis?.status === 'estimated')
+            ? ['Khối lượng mẫu số và lượng nước là ước tính demo chưa được đo hoặc xác minh chuyên môn.'] : []),
+          ...([...new Set(foods.flatMap(food => food.qualityWarnings || []))].length
+            ? ['Một số dưỡng chất thiếu hoặc không vượt qua kiểm tra đơn vị/giới hạn nên được hiển thị là chưa có dữ liệu.'] : []),
+        ],
       });
     } catch (error) { return sendFoodSourceError(res, error); }
   });

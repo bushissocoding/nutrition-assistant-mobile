@@ -28,6 +28,7 @@ const MEASUREMENT_GROUP_ORDER = Object.freeze([
   'egg',
   'dairy_packaged',
   'liquid_drink',
+  'liquid_ingredient',
   'grain_dry',
   'canned_food',
   'snack_packaged',
@@ -57,6 +58,12 @@ const MEASUREMENT_GROUPS = Object.freeze({
   liquid_drink: {
     group: 'liquid_drink',
     categoryLabel: 'Đồ uống & sữa lỏng',
+    defaultUnit: 'ml',
+    allowedUnits: ['ml', 'l', 'pack'],
+  },
+  liquid_ingredient: {
+    group: 'liquid_ingredient',
+    categoryLabel: 'Nước dùng & chất lỏng',
     defaultUnit: 'ml',
     allowedUnits: ['ml', 'l', 'pack'],
   },
@@ -176,6 +183,10 @@ const DRINK_PATTERN = phraseRegex([
   'sữa ngô', 'sữa chua uống',
 ]);
 
+const LIQUID_INGREDIENT_PATTERN = phraseRegex([
+  'nước dùng', 'nước cốt', 'nước hầm', 'nước luộc', 'sữa gạo',
+]);
+
 const DAIRY_PACKAGED_PATTERN = phraseRegex([
   'phô mai', 'váng sữa', 'sữa đặc', 'sữa bột', 'sữa chua',
 ]);
@@ -205,6 +216,7 @@ function resolveGroupKey(food) {
   const hasCanned = CANNED_PATTERN.test(name);
   const hasDairyPackaged = DAIRY_PACKAGED_PATTERN.test(name);
   const hasDrink = DRINK_PATTERN.test(name);
+  const hasLiquidIngredient = LIQUID_INGREDIENT_PATTERN.test(name);
   const hasSnack = DRIED_OR_SNACK_PATTERN.test(name);
   const isPrepared = PREPARED_PATTERN.test(name);
 
@@ -216,6 +228,7 @@ function resolveGroupKey(food) {
   }
 
   if (hasCanned && !hasDrink && !hasDairyPackaged) return 'canned_food';
+  if (hasLiquidIngredient) return 'liquid_ingredient';
   if (hasDrink && !phraseRegex(['kẹo', 'bánh', 'kem', 'trứng']).test(name)) return 'liquid_drink';
   if (hasDairyPackaged) return 'dairy_packaged';
   if (hasSnack) return 'snack_packaged';

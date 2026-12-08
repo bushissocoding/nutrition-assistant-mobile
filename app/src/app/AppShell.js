@@ -460,7 +460,7 @@ function AppShellContent() {
     }
     if (target === 'planner' && profile.mode === 'patient' && Object.keys(validateProfile(profile)).length > 0) {
       setScreen('profile-setup');
-      Alert.alert('Cần hoàn tất chỉ tiêu', 'Hồ sơ bệnh nhân cần có giới hạn dinh dưỡng được đối chiếu với bác sĩ trước khi tạo thực đơn.');
+      Alert.alert('Cần hoàn tất chỉ tiêu', 'Hồ sơ cần có ít nhất một giới hạn dinh dưỡng đã được xác nhận trước khi tạo thực đơn.');
       return;
     }
     setScreen(target);

@@ -17,11 +17,36 @@ const { createCurrentConsentMiddleware } = require('../middleware/current-consen
 const { validIdempotencyKey } = require('../repositories/meal-plan-repository');
 const { sendFoodSourceError } = require('./sourced-foods');
 const { FoodSourceError, parseFoodId } = require('../services/food-source');
+const { LabelOcrError, MAX_LABEL_IMAGE_BYTES, createLocalVisionLabelOcr, detectImageFormat } = require('../services/label-vision-ocr');
 
 const DISCLAIMER = 'Giá trị dinh dưỡng là ước tính tham khảo; thông tin từ nhãn do người dùng nhập chưa được xác minh và đây không phải tư vấn y tế.';
 const MAX_DAILY_ROWS = 500;
 const MAX_REPORT_DAYS = 31;
 const MAX_REPORT_ROWS = 2000;
+const MAX_CONCURRENT_LABEL_OCR = 2;
+
+function createOcrConcurrencyMiddleware(limit) {
+  if (!Number.isSafeInteger(limit) || limit < 1) throw new TypeError('Concurrent OCR limit must be a positive integer.');
+  let active = 0;
+  return function limitConcurrentOcr(_req, res, next) {
+    if (active >= limit) {
+      res.set('Retry-After', '1');
+      return res.status(503).json({ error: 'Đang xử lý ảnh nhãn khác. Hãy thử lại sau ít giây.', code: 'LABEL_OCR_BUSY' });
+    }
+    active += 1;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      active -= 1;
+      res.removeListener('finish', release);
+      res.removeListener('close', release);
+    };
+    res.once('finish', release);
+    res.once('close', release);
+    return next();
+  };
+}
 
 function parseReportQuery(query) {
   if (Object.keys(query).some(key => !['date', 'month', 'timeZone', 'days'].includes(key))) {
@@ -97,9 +122,59 @@ async function resolveFood(foodSource, foodId) {
   return food;
 }
 
-function createAccountMealEntryRouter({ foodSource, repository = createAccountMealEntryRepository(), requireCurrentConsent = createCurrentConsentMiddleware() } = {}) {
+function createAccountMealEntryRouter({
+  foodSource,
+  repository = createAccountMealEntryRepository(),
+  requireCurrentConsent = createCurrentConsentMiddleware(),
+  labelOcr = createLocalVisionLabelOcr(),
+  labelVlm = null,
+  maxConcurrentOcr = MAX_CONCURRENT_LABEL_OCR,
+} = {}) {
   const router = express.Router();
+  const parseLabelImage = express.raw({
+    type: ['application/octet-stream', 'image/jpeg', 'image/png', 'image/webp'],
+    limit: MAX_LABEL_IMAGE_BYTES,
+  });
+  const limitConcurrentOcr = createOcrConcurrencyMiddleware(maxConcurrentOcr);
   router.use(requireCurrentConsent);
+
+  router.post('/recognize-label', limitConcurrentOcr, parseLabelImage, asyncRoute(async (req, res) => {
+    if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
+      throw new LabelOcrError('Ảnh nhãn tải lên không hợp lệ.', 400, 'INVALID_LABEL_IMAGE');
+    }
+    if (req.body.length > MAX_LABEL_IMAGE_BYTES) {
+      throw new LabelOcrError('Ảnh nhãn vượt quá giới hạn 8 MB.', 413, 'PAYLOAD_TOO_LARGE');
+    }
+    const format = detectImageFormat(req.body);
+    if (!format) {
+      throw new LabelOcrError('Chỉ hỗ trợ ảnh nhãn JPEG, PNG hoặc WebP tối đa 8 MB.', 400, 'INVALID_LABEL_IMAGE');
+    }
+    if (labelVlm && await labelVlm.isConfigured()) {
+      try {
+        const label = await labelVlm.extractLabel(req.body, format);
+        return res.json({
+          label,
+          text: '',
+          blocks: [],
+          extractor: 'vlm',
+          extractedAt: new Date().toISOString(),
+          disclaimer: DISCLAIMER,
+        });
+      } catch (vlmError) {
+        if (!(vlmError instanceof LabelOcrError && vlmError.code === 'LABEL_VLM_UNAVAILABLE' && labelOcr?.configured)) {
+          throw vlmError;
+        }
+      }
+    }
+    const recognized = await labelOcr.recognizeImage(req.body);
+    return res.json({
+      text: recognized.text,
+      blocks: recognized.blocks,
+      extractor: 'vision-ocr',
+      extractedAt: new Date().toISOString(),
+      disclaimer: DISCLAIMER,
+    });
+  }));
 
   router.post('/', asyncRoute(async (req, res) => {
     const input = normalizeAccountMealEntryInput(req.body);

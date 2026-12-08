@@ -4,11 +4,11 @@ const { loadCatalog } = require('../src/repositories/catalog');
 const { createPendingInstituteFoodSource } = require('../src/services/food-source');
 
 test('the active catalog waits for authorized Institute data instead of serving comparator values', () => {
-  const { foods, mealTemplates, catalog } = loadCatalog();
+  const { foods, catalog } = loadCatalog();
 
   assert.equal(catalog.status, 'pending');
+  assert.equal(Object.hasOwn(loadCatalog(), 'mealTemplates'), false);
   assert.equal(foods.length, 0);
-  assert.equal(mealTemplates.length, 0);
   assert.match(catalog.notice, /Viện Dinh dưỡng/);
   assert.match(catalog.notice, /quyền tái phân phối/);
   assert.ok(catalog.sources.some(source => source.id === 'vietnam-nin'));

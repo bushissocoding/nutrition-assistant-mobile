@@ -52,8 +52,19 @@ async function resolveFood(foodSource, foodId) {
   return food;
 }
 
+async function resolveGroceryCatalogItem(foodSource, databaseBrowser, foodId) {
+  if (foodId.startsWith('ingredient:')) {
+    const ingredient = databaseBrowser?.getIngredientById?.(foodId);
+    if (!ingredient?.availableForGrocery || !ingredient.source?.id || !ingredient.source?.recordId || !ingredient.catalogVersion) {
+      throw new FoodSourceError('INVALID_FOOD_ID', 'Nguyên liệu không có đơn vị hoặc nguồn hợp lệ để thêm vào kho.');
+    }
+    return ingredient;
+  }
+  return resolveFood(foodSource, foodId);
+}
+
 function asyncRoute(handler) {
-  return (req, res) => Promise.resolve(handler(req, res)).catch(error => {
+  return (req, res) => Promise.resolve().then(() => handler(req, res)).catch(error => {
     if (error instanceof AccountGroceryValidationError || error instanceof AccountGroceryRepositoryError || Number.isInteger(error?.status)) {
       return res.status(error.status).json({ error: error.message, code: error.code || 'GROCERY_UNAVAILABLE' });
     }
@@ -63,8 +74,8 @@ function asyncRoute(handler) {
   });
 }
 
-async function buildGroceryItemRecord(foodSource, input) {
-  const food = await resolveFood(foodSource, input.foodId);
+async function buildGroceryItemRecord(foodSource, input, databaseBrowser = null) {
+  const food = await resolveGroceryCatalogItem(foodSource, databaseBrowser, input.foodId);
   validateFoodMeasurementUnit(food, input.unit);
   return {
     ...input,
@@ -73,8 +84,11 @@ async function buildGroceryItemRecord(foodSource, input) {
       id: food.source.id,
       recordId: food.source.recordId,
       edition: food.source.edition,
+      ...(food.source.label ? { label: food.source.label } : {}),
       ...(food.categoryId === undefined ? {} : { categoryId: food.categoryId }),
       ...(food.measurement ? { measurement: food.measurement } : {}),
+      ...(food.source.attribution ? { attribution: food.source.attribution } : {}),
+      ...(food.source.license ? { license: food.source.license } : {}),
     },
     catalogVersion: food.catalogVersion,
   };
@@ -94,7 +108,13 @@ function createAccountGroceryRouter({ foodSource, databaseBrowser = null, reposi
   router.use(requireCurrentConsent);
 
   function enrichGroceryItem(item) {
-    if (!item || typeof databaseBrowser?.getFoodReference !== 'function' || typeof item.foodId !== 'string') return item;
+    if (!item || typeof item.foodId !== 'string') return item;
+    if (item.foodId.startsWith('ingredient:') && typeof databaseBrowser?.getIngredientById === 'function') {
+      const ingredient = databaseBrowser.getIngredientById(item.foodId);
+      if (!ingredient) return item;
+      return { ...item, category: ingredient.category, measurement: ingredient.measurement, ingredientDraft: true };
+    }
+    if (typeof databaseBrowser?.getFoodReference !== 'function') return item;
     const reference = databaseBrowser.getFoodReference(item.foodId);
     if (!reference) return item;
     return {
@@ -147,7 +167,7 @@ function createAccountGroceryRouter({ foodSource, databaseBrowser = null, reposi
       name: input.customName,
       source: { id: 'USER-ENTERED' },
       catalogVersion: 'user-entered-v1',
-    } : await buildGroceryItemRecord(foodSource, input);
+    } : await buildGroceryItemRecord(foodSource, input, databaseBrowser);
     const item = await repository.addShoppingItem({
       db: req.userDatabase,
       userId: req.auth.user.id,
@@ -158,7 +178,7 @@ function createAccountGroceryRouter({ foodSource, databaseBrowser = null, reposi
 
   router.post('/shopping-list/items/batch', asyncRoute(async (req, res) => {
     const batch = normalizeShoppingBatchInput(req.body);
-    const itemRecords = await Promise.all(batch.items.map(item => buildGroceryItemRecord(foodSource, item)));
+    const itemRecords = await Promise.all(batch.items.map(item => buildGroceryItemRecord(foodSource, item, databaseBrowser)));
     const result = await repository.upsertShoppingItems({
       db: req.userDatabase,
       userId: req.auth.user.id,
@@ -166,7 +186,11 @@ function createAccountGroceryRouter({ foodSource, databaseBrowser = null, reposi
       mergeExisting: batch.mergeExisting,
       replaceIncompatible: batch.replaceIncompatible,
     });
-    return res.json(result);
+    return res.json({
+      ...result,
+      ...(Array.isArray(result.items) ? { items: result.items.map(enrichGroceryItem) } : {}),
+      ...(result.list ? { list: enrichShoppingList(result.list) } : {}),
+    });
   }));
 
   router.post('/shopping-list/mark-all', asyncRoute(async (req, res) => {
@@ -177,7 +201,7 @@ function createAccountGroceryRouter({ foodSource, databaseBrowser = null, reposi
       purchased: patch.purchased,
     });
     if (!result) return res.status(409).json({ error: 'Chưa có danh sách đi chợ hiện tại.', code: 'SHOPPING_LIST_REQUIRED' });
-    return res.json(result);
+    return res.json({ ...result, ...(result.list ? { list: enrichShoppingList(result.list) } : {}) });
   }));
 
   router.post('/shopping-list/sync-purchased', asyncRoute(async (req, res) => {
@@ -187,7 +211,14 @@ function createAccountGroceryRouter({ foodSource, databaseBrowser = null, reposi
       userId: req.auth.user.id,
       overwriteIncompatible: input.overwriteIncompatible,
     });
-    return res.json(result);
+    return res.json({
+      ...result,
+      ...(result.list ? { list: enrichShoppingList(result.list) } : {}),
+      ...(result.pantry ? { pantry: {
+        ...result.pantry,
+        items: Array.isArray(result.pantry.items) ? result.pantry.items.map(enrichGroceryItem) : [],
+      } } : {}),
+    });
   }));
 
   router.patch('/shopping-list/items/:id', asyncRoute(async (req, res) => {
@@ -233,8 +264,8 @@ function createAccountGroceryRouter({ foodSource, databaseBrowser = null, reposi
   }));
 
   router.post('/pantry', asyncRoute(async (req, res) => {
-    const input = normalizePantryMutation(req.body);
-    const item = await buildGroceryItemRecord(foodSource, input);
+    const input = normalizePantryMutation(req.body, { allowCustom: false });
+    const item = await buildGroceryItemRecord(foodSource, input, databaseBrowser);
     const result = await repository.createPantryItem({
       db: req.userDatabase,
       userId: req.auth.user.id,

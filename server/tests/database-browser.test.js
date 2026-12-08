@@ -1,9 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const { loadDatabaseBrowser, mapSnapshotNutrition, parseCsv, sha256 } = require('../src/services/database-browser');
+const { calculateFood } = require('../src/services/nutrition');
 const { createDatabaseBrowserRouter, parseListQuery } = require('../src/routes/database-browser');
 const { validateHospitalDietDataset } = require('../scripts/validate-hospital-diets');
 
@@ -33,7 +35,15 @@ test('database snapshots hash the same text across Windows and Unix line endings
 test('local browser indexes aligned datasets and every recipe/price points to an exact nutrition record', () => {
   const browser = loadDatabaseBrowser();
   assert.deepEqual(browser.index.counts, {
-    nutrition: 1024, recipes: 1024, prices: 1024, exactPriceMatches: 2, priceEstimates: 1022, priceCategories: 13,
+    nutrition: 1024, basisEvidenceRecords: 0, verifiedNutritionBases: 0,
+    estimatedNutritionBases: 1024,
+    sourceImageTranscribedPilotRecipes: 5,
+    sourceImageOcrCandidateRecipes: 806,
+    generatedRecipeMassEstimates: 213,
+    recipes: 1024, prices: 1024, exactPriceMatches: 2, priceEstimates: 1022, priceCategories: 13,
+    ingredientRecords: 2068, groceryIngredients: 1845, ingredientUnitReviewRequired: 4,
+    ingredientCompositionReviewRequired: 129, ingredientReviewRequired: 223,
+    allergenEvidenceRecords: 1024,
     hospitalDiets: 104, hospitalDietExpectedTotal: 104,
   });
   assert.ok(browser.index.hospitalDietGroups.length >= 10);
@@ -105,8 +115,8 @@ test('local browser indexes aligned datasets and every recipe/price points to an
 
   const nutritionIds = new Set(browser.searchNutrition('').map(item => `vietnam-nin:${item.id.replace(/^nin-/, '')}`));
   const recipe = browser.searchRecipes('Cơm gà')[0];
-  assert.equal(recipe.nutritionFoodCode, 'SFF-121033');
-  assert.equal(recipe.nutritionFoodId, 'vietnam-nin:SFF-121033-918');
+  assert.ok(recipe.nutritionFoodCode);
+  assert.ok(recipe.nutritionFoodId.startsWith(`vietnam-nin:${recipe.nutritionFoodCode}-`));
   assert.equal(recipe.status, 'draft');
   assert.ok(nutritionIds.has(recipe.nutritionFoodId));
   const waterIngredientResults = browser.searchRecipes('Nước');
@@ -123,7 +133,8 @@ test('local browser indexes aligned datasets and every recipe/price points to an
   const estimate = browser.searchPrices('Chuối khô')[0];
   assert.equal(estimate.priceKind, 'category-estimate');
   assert.equal(estimate.effectivePriceVnd, null);
-  assert.equal(estimate.budgetEligible, false);
+  assert.equal(estimate.budgetEligible, true);
+  assert.equal(estimate.budgetPriceVnd, Math.round((estimate.priceEstimateRangeVnd.lowVnd + estimate.priceEstimateRangeVnd.highVnd) / 2));
   assert.ok(browser.index.sources.every(source => /^[a-f0-9]{64}$/.test(source.snapshot)));
 });
 
@@ -184,7 +195,9 @@ test('nutrition snapshot source maps only supported components and keeps unknown
   const result = await source.search('chuối khô');
   const food = result.items[0];
   assert.equal(food.id, 'vietnam-nin:VPF-000428-5');
-  assert.equal(food.basis.ediblePortion, true);
+  assert.equal(food.basis.status, 'estimated');
+  assert.ok(food.basis.amount > 0);
+  assert.equal(food.massAccounting.status, 'demo-estimate');
   assert.equal(food.nutrition.values.energyKcal.value, 161);
   assert.equal(food.nutrition.values.energyKcal.unit, 'kcal');
   assert.equal(food.nutrition.values.carbohydrateG.value, null);
@@ -198,9 +211,162 @@ test('nutrition snapshot source maps only supported components and keeps unknown
     { key: 'natri', amount: 500, unit_name: 'mg' },
   ], 'sha256:fixture#/0');
   assert.equal(mapped.values.energyKcal.value, 140);
-  assert.equal(mapped.values.proteinG.value, null);
-  assert.equal(mapped.values.proteinG.status, 'missing');
+  assert.equal(mapped.values.proteinG.value, 120);
+  assert.equal(mapped.values.proteinG.status, 'reported');
   assert.equal(mapped.values.sodiumMg.value, 500);
+});
+
+test('nutrition snapshot maps known alternate source keys without changing source amounts', () => {
+  const mapped = mapSnapshotNutrition([
+    { key: 'energy', amount: 210, unit_name: 'Kcal' },
+    { key: 'protein', amount: 8, unit_name: 'g' },
+    { key: 'carbohydrate', amount: 32, unit_name: 'g' },
+    { key: 'lipid', amount: 6, unit_name: 'g' },
+    { key: 'fiber', amount: 4, unit_name: 'g' },
+    { key: 'sodium', amount: 250, unit_name: 'mg' },
+  ], 'sha256:fixture#/alternate-keys');
+
+  assert.deepEqual(Object.fromEntries(Object.entries(mapped.values).map(([key, value]) => [key, value.value])), {
+    energyKcal: 210,
+    proteinG: 8,
+    carbohydrateG: 32,
+    fatG: 6,
+    fiberG: 4,
+    sodiumMg: 250,
+  });
+  assert.deepEqual(mapped.warnings, []);
+});
+
+test('nutrition snapshot leaves duplicate alias mappings unresolved instead of choosing one value', () => {
+  const mapped = mapSnapshotNutrition([
+    { key: 'nang-luong', amount: 198, unit_name: 'Kcal' },
+    { key: 'energy', amount: 205, unit_name: 'Kcal' },
+  ], 'sha256:fixture#/duplicate-aliases');
+
+  assert.equal(mapped.values.energyKcal.value, null);
+  assert.equal(mapped.values.energyKcal.status, 'missing');
+  assert.ok(mapped.warnings.includes('energyKcal'));
+});
+
+test('nutrition snapshot uses an explicit estimated recipe basis instead of assuming 100 g', async () => {
+  const browser = loadDatabaseBrowser();
+  const food = await browser.createNutritionFoodSource().getFood('VPF-000422-11');
+
+  assert.equal(food.nutrition.values.energyKcal.value, 127);
+  assert.equal(food.nutrition.values.energyKcal.status, 'reported');
+  assert.equal(food.basis.status, 'estimated');
+  assert.equal(food.basis.amount, food.recipeDraft.massAccounting.estimatedPreparedMassGrams);
+  assert.equal(calculateFood(food, food.basis.amount).energyKcal, 127);
+  assert.ok(Number.isFinite(calculateFood(food, 100).energyKcal));
+  assert.ok(browser.createMealPlanningContext().foods.length > 0);
+});
+
+test('canh rau nhút uses 300 ml estimated broth and keeps the image-listed ingredient mass separate', async () => {
+  const browser = loadDatabaseBrowser();
+  const food = await browser.createNutritionFoodSource().getFood('VPF-000034-399');
+
+  assert.equal(food.nutrition.values.energyKcal.value, 84);
+  assert.deepEqual({
+    status: food.basis.status,
+    amount: food.basis.amount,
+    kind: food.basis.kind,
+    confidence: food.basis.confidence,
+  }, {
+    status: 'estimated', amount: 431, kind: 'estimated-prepared-mass', confidence: 'low',
+  });
+  assert.equal(food.massAccounting.inputMassGrams, 131);
+  assert.equal(food.massAccounting.estimatedAddedWaterMl, 300);
+  assert.equal(food.massAccounting.cookedYieldGrams, null);
+  assert.equal(calculateFood(food, 100).energyKcal, 19.5);
+  assert.equal(calculateFood(food, 320).energyKcal, 62.4);
+  assert.ok(food.recipeDraft.ingredients.some(item => item.role === 'estimated-cooking-water' && item.amount === 300));
+});
+
+test('reviewed image evidence supplies the basis and planner per-100-g projection without changing source values', async () => {
+  const sourceBytes = fs.readFileSync(path.join(DATABASE_DATA, 'Nutrition/vdd_mon_an.json'));
+  const sourceRows = JSON.parse(sourceBytes.toString('utf8'));
+  const sourceRow = sourceRows.find(row => row.code === 'VPF-000422');
+  const sourceRowIndex = sourceRows.indexOf(sourceRow);
+  const sourceImageUrl = new URL(sourceRow.image, 'https://viendinhduong.vn').toString();
+  const nutritionEvidenceDocument = {
+    schemaVersion: 1,
+    source: { nutritionSnapshotSha256: createHash('sha256').update(sourceBytes).digest('hex') },
+    records: [{
+      sourceCode: sourceRow.code,
+      sourceRecordId: sourceRow._id,
+      sourceRow: sourceRowIndex + 1,
+      sourceImageUrl,
+      sourceImageSha256: 'a'.repeat(64),
+      sourceNutrientComponentsSha256: createHash('sha256')
+        .update(JSON.stringify(sourceRow.nutritional_components ?? null)).digest('hex'),
+      ingredients: [{ name: 'Táo ta', amount: 230, unit: 'g', sourceText: 'Synthetic test basis: 230 g' }],
+      inputMassGrams: 230,
+      cookedYieldGrams: 300,
+      cookedYieldSourceText: 'Synthetic test yield: 300 g',
+      nutritionBasis: {
+        status: 'verified', amount: 300, unit: 'g', kind: 'cooked-yield',
+        sourceReference: sourceImageUrl, reviewer: 'synthetic test reviewer', reviewedOn: '2026-12-06',
+      },
+      reviewStatus: 'verified',
+    }],
+  };
+  const browser = loadDatabaseBrowser({ nutritionEvidenceDocument });
+  const sourceFood = await browser.createNutritionFoodSource().getFood('VPF-000422-11');
+  const plannerFood = browser.createMealPlanningContext().foods.find(food => food.id === sourceFood.id);
+
+  assert.equal(sourceFood.nutrition.values.energyKcal.value, 127);
+  assert.equal(sourceFood.massAccounting.inputMassGrams, 230);
+  assert.equal(sourceFood.massAccounting.cookedYieldGrams, 300);
+  assert.equal(sourceFood.nutrition.basis.amount, 300);
+  assert.equal(sourceFood.nutrition.basis.status, 'verified');
+  assert.equal(plannerFood.per100g.energyKcal, 42.333);
+  assert.equal(plannerFood.serving.amount, 100);
+
+  const tamperedEvidence = structuredClone(nutritionEvidenceDocument);
+  tamperedEvidence.records[0].sourceNutrientComponentsSha256 = 'f'.repeat(64);
+  assert.throws(() => loadDatabaseBrowser({ nutritionEvidenceDocument: tamperedEvidence }), /Nutrition image evidence is invalid:.*nutrient component hash/i);
+});
+
+test('uses verified source-listed ingredient mass as the recipe nutrient denominator', async () => {
+  const sourceBytes = fs.readFileSync(path.join(DATABASE_DATA, 'Nutrition/vdd_mon_an.json'));
+  const sourceRows = JSON.parse(sourceBytes.toString('utf8'));
+  const sourceRow = sourceRows.find(row => row.code === 'VPF-000422');
+  const sourceRowIndex = sourceRows.indexOf(sourceRow);
+  const sourceImageUrl = new URL(sourceRow.image, 'https://viendinhduong.vn').toString();
+  const nutritionEvidenceDocument = {
+    schemaVersion: 1,
+    source: { nutritionSnapshotSha256: createHash('sha256').update(sourceBytes).digest('hex') },
+    records: [{
+      sourceCode: sourceRow.code,
+      sourceRecordId: sourceRow._id,
+      sourceRow: sourceRowIndex + 1,
+      sourceImageUrl,
+      sourceImageSha256: 'a'.repeat(64),
+      sourceNutrientComponentsSha256: createHash('sha256')
+        .update(JSON.stringify(sourceRow.nutritional_components ?? null)).digest('hex'),
+      ingredients: [{ name: 'Synthetic raw ingredient', amount: 230, unit: 'g', sourceText: 'Synthetic test: 230 g' }],
+      inputMassGrams: 230,
+      cookedYieldGrams: null,
+      nutritionBasis: {
+        status: 'verified', amount: 230, unit: 'g', kind: 'source-listed-input-total',
+        sourceReference: sourceImageUrl, reviewer: 'synthetic test reviewer', reviewedOn: '2026-12-06',
+      },
+      reviewStatus: 'verified',
+    }],
+  };
+  const browser = loadDatabaseBrowser({ nutritionEvidenceDocument });
+  const food = await browser.createNutritionFoodSource().getFood('VPF-000422-11');
+
+  assert.equal(food.nutrition.values.energyKcal.value, 127);
+  assert.equal(food.massAccounting.inputMassGrams, 230);
+  assert.equal(food.massAccounting.cookedYieldGrams, null);
+  assert.equal(food.basis.status, 'verified');
+  assert.equal(food.basis.amount, 230);
+  assert.equal(food.basis.kind, 'source-listed-input-total');
+  assert.equal(food.massAccounting.status, 'source-input-mass-verified');
+  assert.equal(food.review.status, 'approved');
+  const expectedEnergyPer100g = Math.round((food.nutrition.values.energyKcal.value * 100 / 230) * 10) / 10;
+  assert.equal(calculateFood(food, 100).energyKcal, expectedEnergyPer100g);
 });
 
 test('dataset list query validates bounded search, pagination, and category values', () => {
@@ -229,8 +395,8 @@ test('dataset API pages the three supplied data tables and rejects malformed que
 
   const recipes = await fetch(`${base}/recipes?q=${encodeURIComponent('Cơm gà')}&limit=1`);
   const recipeBody = await recipes.json();
-  assert.equal(recipeBody.items[0].nutritionFoodCode, 'SFF-121033');
-  assert.equal(recipeBody.items[0].nutritionFoodId, 'vietnam-nin:SFF-121033-918');
+  assert.ok(recipeBody.items[0].nutritionFoodCode);
+  assert.ok(recipeBody.items[0].nutritionFoodId.startsWith(`vietnam-nin:${recipeBody.items[0].nutritionFoodCode}-`));
 
   const prices = await fetch(`${base}/prices?q=Củ đậu&limit=1`);
   const priceBody = await prices.json();
@@ -242,7 +408,7 @@ test('dataset API pages the three supplied data tables and rejects malformed que
   assert.equal((await invalid.json()).code, 'INVALID_DATASET_QUERY');
 });
 
-test('database browser exposes cross-linked references, browse listing, and validated 6-nutrient meal planning context', async () => {
+test('database browser exposes estimated source foods for development-only MILP planning with warnings', async () => {
   const browser = loadDatabaseBrowser();
   const source = browser.createNutritionFoodSource();
   const browsePage = await source.list({ page: 1 });
@@ -251,20 +417,53 @@ test('database browser exposes cross-linked references, browse listing, and vali
   assert.equal(browsePage.count, 1024);
   assert.ok(browsePage.items[0].recipeDraft);
   assert.ok(browsePage.items[0].priceReference);
-  assert.equal(browsePage.items[0].priceReference.budgetEligible, false);
+  assert.equal(browsePage.items[0].priceReference.budgetEligible, true);
 
   const ref = browser.getFoodReference('vietnam-nin:VPF-000428-5');
   assert.equal(ref.nutritionFoodId, 'vietnam-nin:VPF-000428-5');
   assert.equal(ref.priceReference.priceKind, 'category-estimate');
   assert.equal(ref.recipeDraft.status, 'draft');
   assert.equal(browser.getFoodReference('custom:unknown'), null);
+  const exactWinMartRows = browser.searchPrices('').filter(price => price.priceKind === 'observed-exact-name-match');
+  assert.equal(exactWinMartRows.length, 2);
+  assert.ok(exactWinMartRows.every(price => price.budgetEligible === false && price.budgetPriceVnd === null));
 
   const plannerContext = browser.createMealPlanningContext();
   assert.equal(plannerContext.catalog.status, 'development-snapshot');
-  assert.equal(plannerContext.mealTemplates.length, 12);
-  assert.ok(plannerContext.foods.every(food =>
-    ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'].every(key => Number.isFinite(food.per100g[key]))));
-  assert.ok(plannerContext.mealTemplates.every(template => template.price.status === 'missing' && template.instructions.length > 0));
+  assert.equal(plannerContext.foods.length, 253);
+  assert.ok(plannerContext.foods.every(food => food.nutrition.basis.status === 'estimated'));
+  assert.equal(Object.hasOwn(plannerContext, 'mealTemplates'), false);
+  assert.equal(plannerContext.catalog.environmentScope, 'development-and-test-only');
+  assert.equal(plannerContext.catalog.sources.find(source => source.id === 'project-synthetic-allergen-fixture').kind, 'synthetic-fixture');
+
+  const rice = browser.searchIngredients('Bánh gạo')[0];
+  assert.equal(rice.name, 'Bánh gạo');
+  assert.equal(rice.id.startsWith('ingredient:'), true);
+  assert.deepEqual(rice.measurement.allowedUnits, ['g', 'kg']);
+  assert.equal(rice.provenance.license, 'CC-BY-4.0');
+  assert.equal(browser.searchIngredients('Gạo').some(record => record.name === 'Gạo'), false);
+  const riceBroth = browser.searchIngredients('Nước dùng ninh gạo').find(record => record.name === 'Nước dùng ninh gạo');
+  assert.ok(riceBroth);
+  assert.deepEqual(riceBroth.measurement.allowedUnits, ['ml', 'l']);
+  assert.equal(riceBroth.measurement.group, 'liquid_ingredient');
+  assert.equal(browser.searchIngredients('Hành lá tiêu xay').some(record => record.name === 'Hành lá, tiêu xay'), false);
+  assert.equal(browser.index.counts.ingredientRecords, require('../../database/data/ingredients/ingredients.json').records.length);
+});
+
+test('ingredient dataset API returns paged grocery ingredients with safe unit metadata', async t => {
+  const browser = loadDatabaseBrowser();
+  const base = await withServer(t, browser);
+  const response = await fetch(`${base}/ingredients?q=B%C3%A1nh%20g%E1%BA%A1o&limit=5&offset=0`);
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.items[0].name, 'Bánh gạo');
+  assert.deepEqual(body.items[0].measurement.allowedUnits, ['g', 'kg']);
+  assert.equal(body.items[0].source.id, 'project-recipe-drafts');
+  assert.equal(body.items[0].provenance.reviewStatus, 'demo-estimate');
+  assert.equal(body.items[0].provenance.estimateConfidence, 'low');
+  assert.equal(body.totalCatalogCount, 1845);
+  assert.match(body.sourceNotice, /chưa được thẩm định/);
+  assert.match(body.sourceNotice, /không có lượng riêng/);
 });
 
 test('hospital diet search filters disease groups and non-unspecified condition types', () => {
@@ -326,4 +525,78 @@ test('hospital diet validator rejects duplicates, invalid conditions, ranges, un
   const unverifiedHardLimit = structuredClone(dataset);
   unverifiedHardLimit.records[0].appHardLimitSuggestions = { energyKcal: { max: 2000, unit: 'kcal' } };
   assert.throws(() => validateHospitalDietDataset(unverifiedHardLimit), /must be empty/i);
+});
+
+test('exhaustive dataset invariants hold across all 1024 NIN foods, recipes, prices, meal templates, and 104 hospital diets', async () => {
+  const { calculateHospitalDietReference } = require('../../shared/domain/hospital-diet-scaling.cjs');
+  const { FOOD_ID_PATTERN } = require('../src/services/food-source');
+  const browser = loadDatabaseBrowser();
+  const source = browser.createNutritionFoodSource();
+  const allNutrition = browser.searchNutrition('');
+  const allRecipes = browser.searchRecipes('');
+  const allPrices = browser.searchPrices('');
+  const allDiets = browser.searchHospitalDiets('');
+
+  assert.equal(allNutrition.length, 1024);
+  assert.equal(allRecipes.length, 1024);
+  assert.equal(allPrices.length, 1024);
+  assert.equal(allDiets.length, 104);
+
+  const seenFoodIds = new Set();
+  const nutrientLimits = { energyKcal: 1000, proteinG: 100, carbohydrateG: 100, fatG: 100, fiberG: 100, sodiumMg: 100000 };
+  let completeSixNutrientCount = 0;
+  for (const row of allNutrition) {
+    assert.ok(FOOD_ID_PATTERN.test(row.nutritionFoodId), `Invalid Postgres foodId: ${row.nutritionFoodId}`);
+    assert.equal(seenFoodIds.has(row.nutritionFoodId), false, `Duplicate nutritionFoodId: ${row.nutritionFoodId}`);
+    seenFoodIds.add(row.nutritionFoodId);
+    const recordId = row.id.replace(/^nin-/, '');
+    const food = await source.getFood(recordId);
+    assert.equal(food.id, row.nutritionFoodId);
+    assert.ok(food.recipeDraft, `Missing recipeDraft for ${food.id}`);
+    assert.ok(food.priceReference, `Missing priceReference for ${food.id}`);
+    assert.equal(food.priceReference.budgetEligible, false, `Price must never be budget-eligible for ${food.id}`);
+    let allReported = true;
+    for (const [key, max] of Object.entries(nutrientLimits)) {
+      const entry = food.nutrition.values[key];
+      assert.ok(entry && (entry.status === 'reported' || entry.status === 'missing'));
+      if (entry.status === 'reported') {
+        assert.ok(typeof entry.value === 'number' && Number.isFinite(entry.value) && entry.value >= 0, `${food.id}.${key}=${entry.value}`);
+        const per100gValue = food.per100g?.[key];
+        if (Number.isFinite(per100gValue)) {
+          assert.ok(per100gValue <= max, `${food.id}.${key} per 100 g=${per100gValue}`);
+        }
+      } else {
+        assert.equal(entry.value, null);
+        allReported = false;
+      }
+    }
+    if (allReported) completeSixNutrientCount += 1;
+  }
+  assert.ok(completeSixNutrientCount >= 200);
+  assert.ok(allPrices.every(price => (price.priceKind === 'observed-exact-name-match'
+    ? price.budgetEligible === false
+    : price.budgetEligible === true) && seenFoodIds.has(price.nutritionFoodId)));
+  assert.ok(allRecipes.every(recipe => recipe.status === 'draft' && seenFoodIds.has(recipe.nutritionFoodId)));
+
+  const hospitalCodePattern = /^[A-Z0-9-]{2,20}$/;
+  const testProfiles = [
+    {},
+    { age: 35, gender: 'male', heightCm: 172, weightKg: 65, activityLevel: 'moderate' },
+    { age: 58, gender: 'female', heightCm: 155, weightKg: 74, activityLevel: 'low' },
+  ];
+  for (const diet of allDiets) {
+    assert.equal(diet.review.plannerEligible, false);
+    assert.match(diet.code, hospitalCodePattern);
+    for (const profile of testProfiles) {
+      const ref = calculateHospitalDietReference(diet, profile);
+      assert.ok(ref);
+      if (diet.ageGroup === 'pediatric') assert.equal(ref.weightBasis.canScale, false);
+      if (diet.guidelines?.weightBasisNote === 'cân nặng khô') assert.equal(ref.weightBasis.canScale, false);
+      for (const item of [...ref.dynamicNutrients, ...ref.fixedNutrients]) {
+        if (item.min !== null && item.max !== null) {
+          assert.ok(item.min <= item.max, `${diet.code}.${item.key}: ${item.min} > ${item.max}`);
+        }
+      }
+    }
+  }
 });

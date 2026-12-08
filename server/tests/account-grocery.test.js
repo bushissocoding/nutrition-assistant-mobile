@@ -38,6 +38,36 @@ test('plan ingredients combine repeated nguồn thử nghiệm food IDs from ser
   assert.throws(() => combineSavedPlanPortions({ status: 'feasible', plan: [{ portions: [{ foodId: 'fake', food: 'x', grams: 2 }] }] }), error => error.code === 'PLAN_INVALID');
 });
 
+test('plan-derived groceries expand purchasable recipe ingredients, convert pantry staples out, and sum repeated items', () => {
+  const source = { sourceId: 'vietnam-nin', sourceRecordId: 'meal-1', edition: 'image-snapshot', catalogVersion: 'catalog-v1' };
+  const ingredientSource = { id: 'project-recipe-drafts', recordId: 'recipe-1', edition: 'recipe-snapshot', catalogVersion: 'catalog-v1' };
+  const result = combineSavedPlanPortions({
+    status: 'feasible',
+    plan: [
+      { portions: [{
+        foodId: 'vietnam-nin:meal-1', food: 'Thịt kho', grams: 100, provenance: source,
+        recipeIngredients: [
+          { foodId: 'ingredient:thit-ba-chi-a1b2c3d4e5f6', name: 'Thịt ba chỉ', amount: 45, unit: 'g', shoppingAmount: 45, shoppingUnit: 'g', groceryEligible: true, stockPolicy: 'tracked', source: ingredientSource },
+          { foodId: 'ingredient:duong-a1b2c3d4e5f6', name: 'Đường', amount: 3, unit: 'g', shoppingAmount: 3, shoppingUnit: 'g', groceryEligible: false, stockPolicy: 'assumed-household-staple', source: ingredientSource },
+        ],
+      }] },
+      { portions: [{
+        foodId: 'vietnam-nin:meal-2', food: 'Thịt rim', grams: 50,
+        provenance: { ...source, sourceRecordId: 'meal-2' },
+        recipeIngredients: [
+          { foodId: 'ingredient:thit-ba-chi-a1b2c3d4e5f6', name: 'Thịt ba chỉ', amount: 25, unit: 'g', shoppingAmount: 25, shoppingUnit: 'g', groceryEligible: true, stockPolicy: 'tracked', source: ingredientSource },
+          { foodId: 'ingredient:sua-tuoi-a1b2c3d4e5f6', name: 'Sữa tươi', amount: 100, unit: 'g', shoppingAmount: 97, shoppingUnit: 'ml', groceryEligible: true, stockPolicy: 'tracked', source: ingredientSource },
+        ],
+      }] },
+    ],
+  });
+
+  assert.deepEqual(result, [
+    { foodId: 'ingredient:sua-tuoi-a1b2c3d4e5f6', name: 'Sữa tươi', amount: 97, unit: 'ml', source: { id: 'project-recipe-drafts', recordId: 'recipe-1', edition: 'recipe-snapshot' }, catalogVersion: 'catalog-v1' },
+    { foodId: 'ingredient:thit-ba-chi-a1b2c3d4e5f6', name: 'Thịt ba chỉ', amount: 70, unit: 'g', source: { id: 'project-recipe-drafts', recordId: 'recipe-1', edition: 'recipe-snapshot' }, catalogVersion: 'catalog-v1' },
+  ]);
+});
+
 test('pantry create and update reject owner/source tampering, customName, and unsupported fields', () => {
   assert.deepEqual(normalizePantryMutation({ foodId: 'synthetic-test-source:12345', amount: 300, unit: 'g' }), { foodId: 'synthetic-test-source:12345', amount: 300, unit: 'g' });
   assert.throws(() => normalizePantryMutation({ foodId: 'synthetic-test-source:12345', amount: 300, unit: 'g', userId: 'other' }), error => error.code === 'VALIDATION_ERROR');
@@ -104,6 +134,13 @@ test('batch shopping, mark-all, and sync-purchased normalizers validate strict s
   }), error => error.code === 'INCOMPATIBLE_MEASUREMENT_UNIT');
 
   assert.throws(() => normalizeShoppingBatchInput({ items: [] }), error => error.code === 'VALIDATION_ERROR');
+  assert.throws(() => normalizeShoppingBatchInput({
+    items: [
+      { customName: 'Hành lá', amount: 50, unit: 'g' },
+      { customName: 'Ngò rí', amount: 30, unit: 'g' },
+    ],
+  }), error => error.code === 'VALIDATION_ERROR');
+  assert.throws(() => normalizePantryMutation({ customName: 'Hành lá', amount: 50, unit: 'g' }, { allowCustom: false }), error => error.code === 'VALIDATION_ERROR');
   assert.deepEqual(normalizeMarkAllPatch({ purchased: true }), { purchased: true });
   assert.throws(() => normalizeMarkAllPatch({ purchased: 'yes' }), error => error.code === 'VALIDATION_ERROR');
   assert.deepEqual(normalizeSyncPurchasedInput(undefined), { overwriteIncompatible: false });
