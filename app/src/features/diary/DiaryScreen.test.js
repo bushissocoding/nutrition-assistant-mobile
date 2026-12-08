@@ -116,7 +116,8 @@ test('reviews and edits scanned label values before saving a user-attributed dia
   api.createMyMealEntry.mockResolvedValue({ item: savedEntry });
   const screen = renderDiary();
   await openAddFood(screen);
-  await pressLabel(screen, 'Chụp nhãn dinh dưỡng');
+  await pressLabel(screen, 'Mở quét nhãn dinh dưỡng');
+  await pressLabel(screen, 'Chụp ảnh nhãn từ máy ảnh');
 
   expect(await screen.findByLabelText('Tên món từ nhãn')).toBeTruthy();
   expect(ImagePicker.requestCameraPermissionsAsync).toHaveBeenCalledTimes(1);
@@ -149,7 +150,8 @@ test('keeps a manual label form available when on-device OCR is unavailable', as
   api.createMyMealEntry.mockResolvedValue({ item: savedEntry });
   const screen = renderDiary();
   await openAddFood(screen);
-  await pressLabel(screen, 'Chọn ảnh nhãn dinh dưỡng');
+  await pressLabel(screen, 'Mở quét nhãn dinh dưỡng');
+  await pressLabel(screen, 'Chọn ảnh nhãn từ thư viện');
 
   expect(await screen.findByLabelText('Tên món từ nhãn')).toBeTruthy();
   expect(await screen.findByText('Thiết bị hiện không hỗ trợ nhận diện văn bản ngoại tuyến.')).toBeTruthy();
@@ -383,7 +385,7 @@ test('opens a calendar and disables future dates', async () => {
   expect(api.getMyMealEntries).toHaveBeenCalledTimes(1);
 });
 
-test('shows catalog version, food source, units and serving limits in search results', async () => {
+test('shows food name, kcal and portion units in search results with sticky footer and hides redundant notices', async () => {
   api.searchSourcedFoods.mockResolvedValue({
     catalogVersion: 'synthetic-test-v1',
     items: [{
@@ -403,9 +405,11 @@ test('shows catalog version, food source, units and serving limits in search res
 
   await openAddFood(screen);
   await pressLabel(screen, 'Tìm thực phẩm');
-  expect(screen.getByText(/Danh mục synthetic-test-v1 · live/)).toBeTruthy();
-  expect(screen.getByText(/Nguồn thử nghiệm · #12345 · edition 2025-04-01/)).toBeTruthy();
+  expect(screen.queryByText(/Danh mục synthetic-test-v1/)).toBeNull();
+  expect(screen.queryByText(/Nguồn thử nghiệm · #12345/)).toBeNull();
+  expect(screen.getByText('10 kcal · 100 g')).toBeTruthy();
   await press(screen, 'Synthetic food');
+  expect(screen.getByTestId('diary-sticky-selection-footer')).toBeTruthy();
   await pressLabel(screen, 'Xem khẩu phần (1)');
   expect(screen.getByText(/Dữ liệu nguồn theo 100 g/)).toBeTruthy();
 });
@@ -466,9 +470,8 @@ test('preserves the form on create failure and retries the same intent with the 
   expect(retryAttempt[0]).not.toHaveProperty('nutrients');
   expect(firstAttempt[0].consumedAt).toMatch(/(?:Z|[+-]\d{2}:\d{2})$/);
   expect(firstAttempt[0].timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
-  await waitFor(() => expect(screen.getByText('Đã lưu nhật ký.')).toBeTruthy());
-  expect(screen.getByText('Đã lưu nhật ký.').props.accessibilityLiveRegion).toBe('polite');
-  expect(screen.getAllByText('156 kcal').length).toBeGreaterThan(0);
+  await waitFor(() => expect(screen.getAllByText('156 kcal').length).toBeGreaterThan(0));
+  expect(screen.queryByText('Đã lưu nhật ký.')).toBeNull();
 });
 
 test('suggests an exact observed dataset price and saves the edited cost with its meal source', async () => {
@@ -538,7 +541,8 @@ test('confirms multiple selected foods sequentially with separate idempotency ke
   expect(first[1]).not.toBe(second[1]);
   expect(retry).toEqual(second);
   expect(first[0]).not.toHaveProperty('nutrients');
-  await waitFor(() => expect(screen.getByText('Đã lưu nhật ký.')).toBeTruthy());
+  await waitFor(() => expect(screen.getByText('Lịch trình bữa ăn')).toBeTruthy());
+  expect(screen.queryByText('Đã lưu nhật ký.')).toBeNull();
 });
 
 test('updates and deletes only after the API confirms each mutation', async () => {
@@ -546,10 +550,6 @@ test('updates and deletes only after the API confirms each mutation', async () =
   api.getMyMealEntries.mockResolvedValueOnce(savedDiary).mockResolvedValueOnce({ items: [updatedEntry], hasEntries: true, totals: savedEntry.nutrients }).mockResolvedValueOnce(emptyDiary);
   api.updateMyMealEntry.mockResolvedValue({ item: updatedEntry });
   api.deleteMyMealEntry.mockResolvedValue(null);
-  let deleteRequest;
-  const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
-    deleteRequest = buttons.find(button => button.style === 'destructive').onPress();
-  });
   const screen = renderDiary();
 
   await waitFor(() => expect(screen.getByText('Cơm trắng')).toBeTruthy());
@@ -559,15 +559,12 @@ test('updates and deletes only after the API confirms each mutation', async () =
   await waitFor(() => expect(api.updateMyMealEntry).toHaveBeenCalledWith('entry-1', expect.objectContaining({ notes: 'đã sửa' })));
   await waitFor(() => expect(screen.getByText('đã sửa')).toBeTruthy());
 
-  await act(async () => {
-    fireEvent.press(screen.getByText('Xóa'));
-    await deleteRequest;
-  });
+  await press(screen, 'Xóa');
+  expect(screen.getByText('Xóa món khỏi nhật ký?')).toBeTruthy();
+  await pressLabel(screen, 'Xác nhận xóa món');
   await waitFor(() => expect(api.deleteMyMealEntry).toHaveBeenCalledWith('entry-1'));
   await waitFor(() => expect(screen.getByText('Đã xóa bản ghi.').props.accessibilityLiveRegion).toBe('polite'));
   await waitFor(() => expect(screen.getByText('Chưa có món nào trong ngày này.')).toBeTruthy());
-  expect(alertSpy).toHaveBeenCalled();
-  alertSpy.mockRestore();
 });
 
 test('editing the date keeps invalid typing from crashing the diary screen', async () => {
@@ -631,9 +628,9 @@ test('allows adding another meal when entries already exist and shows linked rec
     await screen.findByText('Cơm sườn');
     await press(screen, 'Cơm sườn');
     await pressLabel(screen, 'Xem khẩu phần (1)');
-    expect(screen.getByText('Thông tin tham khảo từ kho dữ liệu')).toBeTruthy();
-    expect(screen.getByText(/Ước tính nhóm Cơm, xôi và cháo/)).toBeTruthy();
-    expect(screen.getByText(/Ướp sườn rồi nướng chín/)).toBeTruthy();
+    expect(screen.queryByText('Thông tin tham khảo từ kho dữ liệu')).toBeNull();
+    expect(screen.queryByText('Dữ liệu nguồn')).toBeNull();
+    expect(screen.getByText('Cơm sườn')).toBeTruthy();
   } finally {
     delete api.browseSourcedFoods;
   }

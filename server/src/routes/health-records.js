@@ -2,6 +2,8 @@ const express = require('express');
 const { logApiFailure } = require('../observability/request-telemetry');
 const { createUserRateLimitMiddleware } = require('../middleware/user-rate-limit');
 const { createHealthRecordRepository, HealthRecordError, MAX_SOURCE_BYTES } = require('../repositories/health-record-repository');
+const { getProfile } = require('../repositories/profile-repository');
+const { toProfileDto } = require('../services/profile');
 const { hasRequiredConsent, readCurrentConsent } = require('../services/consent');
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -88,11 +90,12 @@ function createUploadConcurrencyMiddleware(limit) {
   };
 }
 
-function createHealthRecordRouter({ repository = createHealthRecordRepository(), labOcrService = null, requireHealthRecordConsent = createHealthRecordConsentMiddleware(), maxConcurrentUploads = MAX_CONCURRENT_SOURCE_UPLOADS } = {}) {
+function createHealthRecordRouter({ repository = createHealthRecordRepository(), labOcrService = null, labNutritionAnalyzer = null, loadProfile = getProfile, requireHealthRecordConsent = createHealthRecordConsentMiddleware(), maxConcurrentUploads = MAX_CONCURRENT_SOURCE_UPLOADS } = {}) {
   const router = express.Router();
   const parseImage = express.raw({ type: 'application/octet-stream', limit: MAX_SOURCE_BYTES });
   const limitConcurrentUploads = createUploadConcurrencyMiddleware(maxConcurrentUploads);
   const ocrRateLimit = createUserRateLimitMiddleware({ limit: 10 });
+  const analysisRateLimit = createUserRateLimitMiddleware({ limit: 10 });
 
   router.get('/', asyncRoute(async (req, res) => res.json(await repository.list({ db: req.userDatabase, userId: req.auth.user.id, ...parsePage(req.query) }))));
 
@@ -104,6 +107,70 @@ function createHealthRecordRouter({ repository = createHealthRecordRepository(),
     const mimeType = req.get('X-Record-Content-Type');
     const extracted = await labOcrService.extractFromImage({ bytes: req.body, mimeType });
     return res.json(extracted);
+  }));
+
+  router.post('/analyze-nutrition', requireHealthRecordConsent, analysisRateLimit, asyncRoute(async (req, res) => {
+    if (!labNutritionAnalyzer?.configured || typeof labNutritionAnalyzer.analyze !== 'function') {
+      throw new HealthRecordError(
+        'Tính năng AI phân tích xét nghiệm máu chưa được cấu hình API key trên máy chủ (GEMINI_API_KEY/GEMINI_MODEL hoặc OPENAI_API_KEY/OPENAI_MODEL trong server/.env).',
+        503,
+        'LAB_NUTRITION_ANALYSIS_UNAVAILABLE',
+      );
+    }
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw invalidInput('Dữ liệu yêu cầu phân tích không hợp lệ.');
+    }
+    let results = Array.isArray(body.results) ? body.results : null;
+    if (!results && typeof body.recordId === 'string') {
+      if (!UUID.test(body.recordId)) throw new HealthRecordError('Không tìm thấy hồ sơ xét nghiệm.', 404, 'HEALTH_RECORD_NOT_FOUND');
+      const record = await repository.get({ db: req.userDatabase, userId: req.auth.user.id, recordId: body.recordId.toLowerCase() });
+      if (!record) throw new HealthRecordError('Không tìm thấy hồ sơ xét nghiệm.', 404, 'HEALTH_RECORD_NOT_FOUND');
+      results = record.results;
+    }
+    if (!Array.isArray(results) || results.length < 1 || results.length > 50) {
+      throw invalidInput('Cần ít nhất 1 chỉ số xét nghiệm máu hợp lệ để phân tích.');
+    }
+    let profile = null;
+    if (typeof loadProfile === 'function') {
+      try {
+        const row = await loadProfile(req.userDatabase, req.auth.user.id);
+        profile = row ? (row.hardLimits ? row : toProfileDto(row)) : null;
+      } catch {
+        profile = null;
+      }
+    }
+    const rawFingerprint = typeof body.lastConfirmedFingerprint === 'string' ? body.lastConfirmedFingerprint.trim().toLowerCase() : '';
+    const lastConfirmedFingerprint = /^[0-9a-f]{64}$/.test(rawFingerprint) ? rawFingerprint : null;
+    const allowedRangeKeys = ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG', 'fiberG', 'sodiumMg'];
+    const rawRanges = body.dietBaseline?.ranges && typeof body.dietBaseline.ranges === 'object' && !Array.isArray(body.dietBaseline.ranges)
+      ? allowedRangeKeys.reduce((acc, key) => {
+          const entry = body.dietBaseline.ranges[key];
+          if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return acc;
+          const range = {};
+          if (entry.min !== undefined && entry.min !== null && entry.min !== '' && Number.isFinite(Number(entry.min)) && Number(entry.min) >= 0) {
+            range.min = Math.round(Number(entry.min));
+          }
+          if (entry.max !== undefined && entry.max !== null && entry.max !== '' && Number.isFinite(Number(entry.max)) && Number(entry.max) >= 0) {
+            range.max = Math.round(Number(entry.max));
+          }
+          if (Object.keys(range).length > 0 && (range.min === undefined || range.max === undefined || range.min <= range.max)) {
+            acc[key] = range;
+          }
+          return acc;
+        }, {})
+      : {};
+    const rawBaseline = body.dietBaseline && typeof body.dietBaseline === 'object' && !Array.isArray(body.dietBaseline)
+      ? {
+          conditionLabel: typeof body.dietBaseline.conditionLabel === 'string' ? body.dietBaseline.conditionLabel.slice(0, 160) : '',
+          hospitalDietCode: typeof body.dietBaseline.hospitalDietCode === 'string' ? body.dietBaseline.hospitalDietCode.slice(0, 20) : null,
+          dynamicNutrients: Array.isArray(body.dietBaseline.dynamicNutrients) ? body.dietBaseline.dynamicNutrients.filter(item => typeof item === 'string').slice(0, 10) : [],
+          fixedNutrients: Array.isArray(body.dietBaseline.fixedNutrients) ? body.dietBaseline.fixedNutrients.filter(item => typeof item === 'string').slice(0, 10) : [],
+          ...(Object.keys(rawRanges).length > 0 ? { ranges: rawRanges } : {}),
+        }
+      : null;
+    const analysis = await labNutritionAnalyzer.analyze({ results, profile, lastConfirmedFingerprint, dietBaseline: rawBaseline });
+    return res.json({ analysis });
   }));
 
   router.post('/', requireHealthRecordConsent, asyncRoute(async (req, res) => {

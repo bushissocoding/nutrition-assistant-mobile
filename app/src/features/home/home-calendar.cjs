@@ -37,7 +37,7 @@ function formatDateLabel(value) {
 
 function monthLabel(key) {
   const [year, month] = key.split('-').map(Number);
-  return new Intl.DateTimeFormat('vi-VN', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(year, month - 1, 1)));
+  return `Tháng ${month} ${year}`;
 }
 
 function getAccountMonthOptions(createdAt, today = new Date()) {

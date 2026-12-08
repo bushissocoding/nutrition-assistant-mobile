@@ -284,6 +284,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   const [scanSheetVisible, setScanSheetVisible] = useState(false);
   const [openedDirectlyToLabel, setOpenedDirectlyToLabel] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [mutationLoading, setMutationLoading] = useState(false);
   const [mutationError, setMutationError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -731,7 +732,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         setSuccessMessage('Đã lưu món. Tiếp tục định lượng món còn lại.');
       } else {
         if (dateDraft !== selectedDate) setSelectedDate(dateDraft);
-        setSuccessMessage(editingId ? 'Đã cập nhật nhật ký.' : 'Đã lưu nhật ký.');
+        setSuccessMessage(editingId ? 'Đã cập nhật nhật ký.' : '');
         resetForm();
       }
       setReloadCount(value => value + 1);
@@ -743,24 +744,27 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   }
 
   function deleteEntry(entry) {
-    Alert.alert('Xóa bản ghi?', `Xóa món ${entry.foodName} khỏi nhật ký?`, [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Xóa', style: 'destructive', onPress: async () => {
-        setMutationLoading(true);
-        setMutationError('');
-        setSuccessMessage('');
-        try {
-          await api.deleteMyMealEntry(entry.id);
-          onDiaryMutation?.();
-          setSuccessMessage('Đã xóa bản ghi.');
-          setReloadCount(value => value + 1);
-        } catch (error) {
-          setMutationError(error?.message || 'Chưa xóa được bản ghi trên máy chủ. Hãy thử lại.');
-        } finally {
-          setMutationLoading(false);
-        }
-      } },
-    ]);
+    setDeleteTarget(entry);
+  }
+
+  async function confirmDeleteEntry() {
+    if (!deleteTarget || mutationLoading) return;
+    const entry = deleteTarget;
+    setMutationLoading(true);
+    setMutationError('');
+    setSuccessMessage('');
+    try {
+      await api.deleteMyMealEntry(entry.id);
+      setDeleteTarget(null);
+      onDiaryMutation?.();
+      setSuccessMessage('Đã xóa bản ghi.');
+      setReloadCount(value => value + 1);
+    } catch (error) {
+      setDeleteTarget(null);
+      setMutationError(error?.message || 'Chưa xóa được bản ghi trên máy chủ. Hãy thử lại.');
+    } finally {
+      setMutationLoading(false);
+    }
   }
 
   function openDatePicker() {
@@ -862,17 +866,15 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     };
     const sourceAmount = selectedFood?.basis?.unit === 'g' && Number.isFinite(selectedFood.basis.amount) ? selectedFood.basis.amount : 100;
     const nutrientCards = NUTRIENTS.filter(nutrient => ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG'].includes(nutrient.key));
-    return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    const showStickySelectionFooter = addStep === 'search' && selectedFoods.length > 0;
+    return <View style={styles.screen}>
+      <ScrollView style={styles.screen} contentContainerStyle={[styles.content, showStickySelectionFooter && styles.contentWithStickyFooter]} keyboardShouldPersistTaps="handled">
       <ScreenHeader
         title={addStep === 'portion' ? 'Chi tiết món ăn' : addStep === 'labelReview' ? 'Xem lại nhãn dinh dưỡng' : 'Ghi nhận bữa ăn'}
         onBack={back}
         backAccessibilityLabel={addStep === 'portion' ? 'Quay lại kết quả tìm kiếm' : addStep === 'labelReview' && !editingId && !openedDirectlyToLabel ? 'Quay lại bước thêm món' : 'Quay lại nhật ký'}
         style={styles.pageHeader}
       />
-      <View style={styles.mealContext}>
-        <View style={styles.contextIcon}><AppIcon name="utensils-crossed" size={18} /></View>
-        <View style={styles.contextCopy}><Text style={styles.contextTitle}>Bữa {formatMealType(mealType)} <Text style={styles.contextTime}>• {time}</Text></Text><Text style={styles.contextDate}>{selectedDate} · {timeZone}</Text></View>
-      </View>
 
       {addStep === 'search' && <>
         <View style={styles.searchRow}>
@@ -886,29 +888,10 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         {query.trim() === '' && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickTermRow}>
           {QUICK_SEARCH_TERMS.map(term => <TouchableOpacity key={term} accessibilityRole="button" accessibilityLabel={`Tìm nhanh ${term}`} onPress={() => searchFoods(term)} style={styles.quickTermChip}><Text style={styles.quickTermText}>{term}</Text></TouchableOpacity>)}
         </ScrollView>}
-        <View style={styles.labelScanCard}>
-          <View style={styles.scanCardHeader}>
-            <View style={styles.scanCardIcon}><AppIcon name="scan-line" size={19} color={colors.primary} /></View>
-            <View style={styles.foodResultCopy}><Text style={styles.foodName}>Quét nhãn dinh dưỡng</Text><Text style={styles.small}>Nhận diện trên thiết bị. Bạn sẽ xem lại trước khi lưu.</Text></View>
-          </View>
-          <View style={styles.scanActions}>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Chụp nhãn dinh dưỡng" style={[styles.scanPrimaryButton, labelBusy && styles.buttonDisabled]} disabled={labelBusy} onPress={() => chooseNutritionLabel(true)}>
-              {labelBusy ? <ActivityIndicator color="white" /> : <><AppIcon name="camera" size={16} color="white" /><Text style={styles.scanPrimaryText}>Chụp nhãn</Text></>}
-            </TouchableOpacity>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Chọn ảnh nhãn dinh dưỡng" style={styles.scanSecondaryButton} disabled={labelBusy} onPress={() => chooseNutritionLabel(false)}><AppIcon name="image" size={17} color={colors.primary} /><Text style={styles.scanSecondaryText}>Chọn ảnh</Text></TouchableOpacity>
-          </View>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Nhập nhãn bằng tay" style={styles.manualLabelButton} onPress={enterManualNutritionLabel}><Text style={styles.link}>Nhập thông tin trên nhãn bằng tay</Text></TouchableOpacity>
-          {!!labelError && addStep === 'search' && <Text accessibilityRole="alert" style={styles.error}>{labelError}</Text>}
-        </View>
+        {!!labelError && addStep === 'search' && <Text accessibilityRole="alert" style={styles.error}>{labelError}</Text>}
         {searchLoading && <ActivityIndicator accessibilityLabel="Đang tìm thực phẩm" color={colors.primary} style={styles.spinner} />}
         {!!searchError && <View><Text accessibilityRole="alert" style={styles.error}>{searchError}</Text><TouchableOpacity onPress={searchFoods} style={styles.retryInline}><Text style={styles.link}>Thử tìm lại</Text></TouchableOpacity></View>}
         {!searchLoading && !searchError && foods.length === 0 && query.trim() !== '' && <Text style={styles.small}>Không tìm thấy thực phẩm phù hợp.</Text>}
-        {catalogInfo && <View style={styles.catalogNotice}>
-          <Text style={styles.catalogNoticeTitle}>Danh mục {catalogInfo.version} · {catalogInfo.status}</Text>
-          <Text style={styles.catalogNoticeText}>{catalogInfo.notice}</Text>
-          {catalogInfo.status === 'prototype' && <Text style={styles.catalogNoticeText}>Danh mục mẫu, chưa được chuyên gia rà soát. Không phải bảng dữ liệu chính thức của Viện Dinh dưỡng.</Text>}
-          {(catalogInfo.limitations || []).map((limitation, index) => <Text key={`${index}-${limitation}`} style={styles.catalogLimitation}>• {limitation}</Text>)}
-        </View>}
         {filteredFoods.map(food => {
           const selected = selectedFoods.some(item => item.id === food.id);
           const defaultGrams = food.basis?.unit === 'g' && Number.isFinite(food.basis.amount) ? food.basis.amount : 100;
@@ -917,25 +900,11 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
             setMutationError('');
           }}>
             <View style={styles.foodThumb}><FoodThumbnail food={food} size={48} /></View>
-            <View style={styles.foodResultCopy}><Text style={styles.foodName}>{food.name}</Text>{Number.isFinite(food.nutrition?.values?.energyKcal?.value) && <Text style={styles.small}>{food.nutrition.values.energyKcal.value} kcal · {food.basis?.amount || 100} {food.basis?.unit || 'g'}</Text>}<Text style={styles.sourceText}>{sourceLine(food)}</Text></View>
+            <View style={styles.foodResultCopy}><Text style={styles.foodName}>{food.name}</Text>{Number.isFinite(food.nutrition?.values?.energyKcal?.value) && <Text style={styles.small}>{food.nutrition.values.energyKcal.value} kcal · {food.basis?.amount || 100} {food.basis?.unit || 'g'}</Text>}</View>
             <View style={[styles.selectMark, selected && styles.selectMarkActive]}><AppIcon name={selected ? 'check' : 'plus'} size={16} color={selected ? 'white' : colors.primary} /></View>
           </TouchableOpacity>;
         })}
         {!searchLoading && foods.length > 0 && !filteredFoods.length && <Text style={styles.small}>Không có kết quả trong nhóm món này.</Text>}
-        {!!selectedFoods.length && <View style={styles.selectionFooter}>
-          <View style={styles.selectedCount}><Text style={styles.selectedCountTitle}>Đã chọn: {selectedFoods.length} món</Text><Text style={styles.selectedCountSub} numberOfLines={1}>{selectedFoods.map(food => food.name).join(', ')}</Text></View>
-          <TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={() => {
-            const firstFood = selectedFoods[0];
-            setSelectedFood(firstFood);
-            setGrams(String(firstFood.grams || (firstFood.basis?.unit === 'g' ? firstFood.basis.amount : 100)));
-            setFoodPriceVnd('');
-            setPriceSuggested(false);
-            setPriceLookupState('idle');
-            priceManuallyEdited.current = false;
-            setPortionIndex(0);
-            setAddStep('portion');
-          }} accessibilityLabel={`Xem khẩu phần (${selectedFoods.length})`}><View style={styles.primaryButtonContent}><Text style={styles.primaryButtonText}>Xem khẩu phần ({selectedFoods.length})</Text><AppIcon name="arrow-right" size={16} color="white" /></View></TouchableOpacity>
-        </View>}
       </>}
 
       {addStep === 'labelReview' && labelDraft && <NutritionLabelReview
@@ -971,11 +940,11 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       {addStep === 'portion' && selectedFood && <>
         <View style={styles.selectedFoodCard}>
           <View style={styles.foodThumbLarge}><FoodThumbnail food={selectedFood} size={66} /></View>
-          <View style={styles.selectedFoodCopy}><View style={styles.tagRow}><Text style={styles.sourceTag}>{selectedFood.source?.label || 'Nguồn chưa ghi'}</Text><Text style={styles.sourceTagMuted}>Dữ liệu nguồn</Text></View><Text style={styles.selectedFoodTitle}>{selectedFood.name}</Text><Text style={styles.sourceText}>{sourceLine(selectedFood)}</Text></View>
+          <View style={styles.selectedFoodCopy}><Text style={styles.selectedFoodTitle}>{selectedFood.name}</Text></View>
         </View>
         {portionIndex > 0 && <Text style={styles.progressCopy}>Món {portionIndex + 1} · các món trước đã được lưu thành công.</Text>}
         <View style={styles.portionCard}>
-          <View style={styles.sectionRow}><View style={styles.portionHeading}><AppIcon name="scale" size={17} color={colors.text} /><Text style={styles.heading}>Định lượng khẩu phần</Text></View><View style={styles.unitBadge}><Text style={styles.unitBadgeText}>Gram (g)</Text><AppIcon name="chevron-down" size={12} color={colors.primaryDark} /></View></View>
+          <View style={styles.sectionRow}><View style={styles.portionHeading}><AppIcon name="scale" size={17} color={colors.text} /><Text style={styles.heading}>Định lượng khẩu phần</Text></View><View style={styles.unitBadge}><Text style={styles.unitBadgeText}>Gram (g)</Text></View></View>
           <View style={styles.portionControl}>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Giảm khẩu phần" style={styles.portionAdjust} onPress={() => adjustPortion(Number(grams) - 10)}><AppIcon name="minus" size={18} /></TouchableOpacity>
             <TextInput accessibilityLabel="Khối lượng" value={grams} onChangeText={setGrams} keyboardType="decimal-pad" maxLength={7} style={styles.portionInput} placeholder="Khối lượng (g)" />
@@ -989,14 +958,6 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
           <Text style={styles.small}>Giá trị dưới đây lấy từ bản ghi nguồn, không phải tổng đã tính cho khẩu phần.</Text>
           <View style={styles.sourceNutrientGrid}>{nutrientCards.map(nutrient => <View key={nutrient.key} style={styles.sourceNutrientItem}><Text style={styles.sourceNutrientLabel}>{nutrient.label}</Text><Text style={styles.sourceNutrientValue}>{selectedFood.nutrition?.values?.[nutrient.key]?.value ?? '—'} <Text style={styles.sourceNutrientUnit}>{nutrient.unit}</Text></Text></View>)}</View>
         </View>
-        {(selectedFood.priceReference || selectedFood.recipeDraft) && <View style={styles.sourceNutrientsCard}>
-          <Text style={styles.heading}>Thông tin tham khảo từ kho dữ liệu</Text>
-          {!!formatPriceReference(selectedFood.priceReference) && <Text style={styles.small}>Giá tham khảo: {formatPriceReference(selectedFood.priceReference)} · không dùng để tính ngân sách.</Text>}
-          {selectedFood.recipeDraft && <>
-            <Text style={styles.small}>Công thức nháp: {selectedFood.recipeDraft.dishType || 'Món ăn'}{selectedFood.recipeDraft.cookingTimeMinutes ? ` · ${selectedFood.recipeDraft.cookingTimeMinutes} phút` : ''} (bản nháp minh họa, không dùng để tính dưỡng chất).</Text>
-            {!!selectedFood.recipeDraft.cookingMethod && <Text style={styles.small}>{selectedFood.recipeDraft.cookingMethod}</Text>}
-          </>}
-        </View>}
         <Text style={styles.formSectionTitle}>Phân bổ bữa ăn</Text>
         <View style={styles.mealRow}>{MEAL_TYPES.map(meal => <TouchableOpacity key={meal.value} accessibilityRole="button" accessibilityState={{ selected: mealType === meal.value }} onPress={() => setMealType(meal.value)} style={[styles.chip, mealType === meal.value && styles.chipActive]}><Text style={[styles.chipText, mealType === meal.value && styles.chipTextActive]}>{meal.label}</Text></TouchableOpacity>)}</View>
         <Text style={styles.formSectionTitle}>Chi tiêu cho món ăn</Text>
@@ -1007,13 +968,28 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         <View style={styles.formMetaRow}><View style={styles.formMetaField}><Text style={styles.formLabel}>Ngày dùng</Text><TextInput accessibilityLabel="Ngày dùng" value={dateDraft} onChangeText={setDateDraft} style={styles.input} placeholder="YYYY-MM-DD" /></View><View style={styles.formMetaField}><Text style={styles.formLabel}>Giờ dùng</Text><TextInput accessibilityLabel="Giờ dùng" value={time} onChangeText={setTime} style={styles.input} placeholder="HH:MM" /></View></View>
         <TextInput accessibilityLabel="Ghi chú" value={notes} onChangeText={setNotes} placeholder="Ghi chú (tùy chọn)" maxLength={500} style={styles.input} />
         <Text style={styles.disclaimer}>Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={editingId ? 'Lưu thay đổi' : mutationError ? 'Thử lưu lại' : 'Lưu bữa ăn'} style={[styles.confirmButton, mutationLoading && styles.buttonDisabled]} onPress={saveEntry} disabled={mutationLoading}><View style={styles.confirmButtonContent}>{!editingId && !mutationError && <AppIcon name="circle-plus" size={18} color="white" />}<Text style={styles.confirmButtonText}>{mutationLoading ? 'Đang lưu…' : editingId ? 'Lưu thay đổi' : mutationError ? 'Thử lưu lại' : 'Xác nhận thêm vào bữa'}</Text></View></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={editingId ? 'Lưu thay đổi' : mutationError ? 'Thử lưu lại' : 'Lưu bữa ăn'} style={[styles.confirmButton, mutationLoading && styles.buttonDisabled]} onPress={saveEntry} disabled={mutationLoading}><View style={styles.confirmButtonContent}><Text style={styles.confirmButtonText}>{mutationLoading ? 'Đang lưu…' : editingId ? 'Lưu thay đổi' : mutationError ? 'Thử lưu lại' : 'Xác nhận thêm vào bữa'}</Text></View></TouchableOpacity>
         {editingId && <TouchableOpacity style={styles.cancelButton} onPress={resetForm}><Text style={styles.link}>Hủy sửa</Text></TouchableOpacity>}
       </>}
       {!!mutationError && addStep !== 'labelReview' && <Text accessibilityRole="alert" style={styles.error}>{mutationError}</Text>}
       {!!successMessage && <Text accessibilityLiveRegion="polite" style={styles.success}>{successMessage}</Text>}
+      </ScrollView>
+      {showStickySelectionFooter && <View testID="diary-sticky-selection-footer" style={styles.stickySelectionFooter}>
+        <View style={styles.selectedCount}><Text style={styles.selectedCountTitle}>Đã chọn: {selectedFoods.length} món</Text></View>
+        <TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={() => {
+          const firstFood = selectedFoods[0];
+          setSelectedFood(firstFood);
+          setGrams(String(firstFood.grams || (firstFood.basis?.unit === 'g' ? firstFood.basis.amount : 100)));
+          setFoodPriceVnd('');
+          setPriceSuggested(false);
+          setPriceLookupState('idle');
+          priceManuallyEdited.current = false;
+          setPortionIndex(0);
+          setAddStep('portion');
+        }} accessibilityLabel={`Xem khẩu phần (${selectedFoods.length})`}><View style={styles.primaryButtonContent}><Text style={styles.primaryButtonText}>Xem khẩu phần ({selectedFoods.length})</Text><AppIcon name="arrow-right" size={16} color="white" /></View></TouchableOpacity>
+      </View>}
       {renderScanSheet()}
-    </ScrollView>;
+    </View>;
   }
 
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -1073,9 +1049,15 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
 
     <View style={styles.timelineHeading}>
       <Text style={styles.heading}>Lịch trình bữa ăn</Text>
-      {canAddEntry && entries.length > 0 && <TouchableOpacity accessibilityRole="button" accessibilityLabel="Thêm món ăn" style={styles.addEntryButton} onPress={openAddFood}><Text style={styles.addEntryText}>＋ Thêm món</Text></TouchableOpacity>}
     </View>
     <Text style={styles.small}>Các món đã ghi ({entries.length})</Text>
+    {!listLoading && !listError && canAddEntry && <View style={styles.overviewActionRow}>
+      <TouchableOpacity accessibilityRole="button" style={[styles.primaryButton, styles.overviewActionPrimary]} onPress={openAddFood}><Text style={styles.primaryButtonText}>Thêm món ăn</Text></TouchableOpacity>
+      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quét nhãn dinh dưỡng" style={[styles.overviewScanButton, labelBusy && styles.buttonDisabled]} onPress={openScanSheetFromOverview} disabled={labelBusy}>
+        <AppIcon name="scan-line" size={17} color={colors.primary} />
+        <Text style={styles.overviewScanButtonText}>Quét nhãn</Text>
+      </TouchableOpacity>
+    </View>}
     {listLoading && <View accessibilityRole="progressbar" style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.small}>Đang tải nhật ký…</Text></View>}
     {!!listError && <View style={styles.errorCard}><Text accessibilityRole="alert" style={styles.error}>{listError}</Text><TouchableOpacity style={styles.retryButton} onPress={() => setReloadCount(value => value + 1)}><Text style={styles.buttonText}>Thử tải lại</Text></TouchableOpacity></View>}
     {!listLoading && !listError && mealGroups.map(({ meal, items }) => {
@@ -1084,27 +1066,16 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         <View style={styles.timelineCardHeader}><View style={styles.timelineIcon}><AppIcon name={meal.value === 'BREAKFAST' ? 'sunrise' : meal.value === 'LUNCH' ? 'sun' : meal.value === 'DINNER' ? 'moon' : 'sparkles'} size={16} /></View><View style={styles.timelineMealCopy}><Text style={styles.timelineMealName}>Bữa {meal.label}</Text><Text style={styles.timelineTime}>{items[0] ? formatEntryTime(items[0]) : ''}</Text></View><View style={styles.timelineEnergy}><Text style={styles.timelineCalories}>{displayValue(calories)} kcal</Text><Text style={styles.small}>Tổng: {items.length} món</Text></View></View>
         {items.map(entry => <View key={entry.id} style={styles.timelineEntry}>
           <View style={styles.entryCopy}><Text style={styles.entryFoodName}>{entry.foodName}</Text><Text style={styles.entryMeta}>{entry.portion.amount} {entry.portion.unit || 'g'} · {displayValue(entry.nutrients.energyKcal)} kcal</Text>{entry.source?.id === 'user-entered-label' && <Text style={styles.entryMacros}>Nhãn do người dùng nhập · chưa xác minh</Text>}<Text style={styles.entryMacros}>Đạm {displayValue(entry.nutrients.proteinG)} g · Carb {displayValue(entry.nutrients.carbohydrateG)} g · Béo {displayValue(entry.nutrients.fatG)} g</Text>{Number.isSafeInteger(entry.foodPriceVnd) && <Text style={styles.entryMacros}>{formatMoney(entry.foodPriceVnd)}{entry.mealSource === 'eat_out' ? ' · Ăn ngoài' : entry.mealSource === 'home_cooked' ? ' · Tự nấu' : ''}</Text>}{!!entry.notes && <Text style={styles.entryMacros}>{entry.notes}</Text>}</View>
-          <View style={styles.entryActions}><TouchableOpacity accessibilityRole="button" style={styles.textButton} onPress={() => startEditing(entry)} disabled={mutationLoading}><Text style={styles.link}>Sửa</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" style={styles.textButton} onPress={() => deleteEntry(entry)} disabled={mutationLoading}><Text style={styles.deleteText}>Xóa</Text></TouchableOpacity></View>
+          <View style={styles.entryActions}>
+            <TouchableOpacity accessibilityRole="button" style={styles.editActionPill} onPress={() => startEditing(entry)} disabled={mutationLoading}><Text style={styles.editActionText}>Sửa</Text></TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" style={styles.deleteActionPill} onPress={() => deleteEntry(entry)} disabled={mutationLoading}><Text style={styles.deleteActionText}>Xóa</Text></TouchableOpacity>
+          </View>
         </View>)}
       </View>;
     })}
-    {!listLoading && !listError && entries.length > 0 && canAddEntry && <View style={styles.overviewActionRow}>
-      <TouchableOpacity accessibilityRole="button" style={[styles.primaryButton, styles.overviewActionPrimary]} onPress={openAddFood}><Text style={styles.primaryButtonText}>Thêm món ăn</Text></TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quét nhãn dinh dưỡng" style={[styles.overviewScanButton, labelBusy && styles.buttonDisabled]} onPress={openScanSheetFromOverview} disabled={labelBusy}>
-        <AppIcon name="scan-line" size={17} color={colors.primary} />
-        <Text style={styles.overviewScanButtonText}>Quét nhãn</Text>
-      </TouchableOpacity>
-    </View>}
     {!listLoading && !listError && entries.length === 0 && <View style={styles.emptyDiary}>
       <Text style={styles.emptyDiaryTitle}>Chưa có món nào trong ngày này.</Text>
       <Text style={styles.small}>Tìm một thực phẩm có nguồn hoặc quét nhãn dinh dưỡng trên bao bì để ghi nhận.</Text>
-      {canAddEntry && <View style={styles.emptyActionRow}>
-        <TouchableOpacity accessibilityRole="button" style={[styles.primaryButton, styles.overviewActionPrimary]} onPress={openAddFood}><Text style={styles.primaryButtonText}>Thêm món ăn</Text></TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Quét nhãn dinh dưỡng" style={[styles.overviewScanButton, labelBusy && styles.buttonDisabled]} onPress={openScanSheetFromOverview} disabled={labelBusy}>
-          <AppIcon name="scan-line" size={17} color={colors.primary} />
-          <Text style={styles.overviewScanButtonText}>Quét nhãn</Text>
-        </TouchableOpacity>
-      </View>}
     </View>}
     {!!successMessage && <Text accessibilityLiveRegion="polite" style={styles.success}>{successMessage}</Text>}
     {!!mutationError && <Text accessibilityRole="alert" style={styles.error}>{mutationError}</Text>}
@@ -1134,6 +1105,45 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
         </ModalTransitionView>
       </View>
     </Modal>
+    <Modal visible={Boolean(deleteTarget)} transparent animationType="fade" onRequestClose={() => !mutationLoading && setDeleteTarget(null)}>
+      <View style={styles.deleteModalBackdrop}>
+        <ModalTransitionView visible={Boolean(deleteTarget)} variant="dialog" style={styles.deleteModalCard}>
+          <View style={styles.deleteModalIconWrap}>
+            <AppIcon name="trash-2" size={24} color={colors.danger} />
+          </View>
+          <Text accessibilityRole="header" style={styles.deleteModalTitle}>Xóa món khỏi nhật ký?</Text>
+          {deleteTarget && (
+            <View style={styles.deleteModalFoodBox}>
+              <Text style={styles.deleteModalFoodName} numberOfLines={2}>{deleteTarget.foodName}</Text>
+              <Text style={styles.deleteModalFoodMeta}>
+                {deleteTarget.portion?.amount} {deleteTarget.portion?.unit || 'g'} · {displayValue(deleteTarget.nutrients?.energyKcal)} kcal
+              </Text>
+            </View>
+          )}
+          <Text style={styles.deleteModalCopy}>Món ăn này sẽ được gỡ khỏi lịch trình và tổng dinh dưỡng trong ngày.</Text>
+          <View style={styles.deleteModalActions}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Hủy xóa món"
+              disabled={mutationLoading}
+              style={styles.deleteCancelButton}
+              onPress={() => setDeleteTarget(null)}
+            >
+              <Text style={styles.deleteCancelText}>Hủy</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Xác nhận xóa món"
+              disabled={mutationLoading}
+              style={[styles.deleteConfirmButton, mutationLoading && styles.buttonDisabled]}
+              onPress={confirmDeleteEntry}
+            >
+              {mutationLoading ? <ActivityIndicator color="white" size="small" /> : <Text style={styles.deleteConfirmText}>Xóa món</Text>}
+            </TouchableOpacity>
+          </View>
+        </ModalTransitionView>
+      </View>
+    </Modal>
     {renderScanSheet()}
   </ScrollView>;
 }
@@ -1141,6 +1151,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 134 },
+  contentWithStickyFooter: { paddingBottom: 190 },
   pageHeader: { marginBottom: 4 },
   disclaimer: { backgroundColor: 'transparent', color: colors.muted, paddingVertical: 7, fontSize: 11, lineHeight: 16, marginTop: 8 },
   catalogNotice: { backgroundColor: '#FFF7E6', padding: 11, borderRadius: radius.sm, marginTop: 10 },
@@ -1209,7 +1220,24 @@ const styles = StyleSheet.create({
   entryFoodName: { color: colors.text, fontSize: 12, fontWeight: '700' },
   entryMeta: { color: colors.primary, fontSize: 11, marginTop: 3 },
   entryMacros: { color: colors.muted, fontSize: 10, lineHeight: 14, marginTop: 3 },
-  entryActions: { alignItems: 'center' },
+  entryActions: { alignItems: 'flex-end', gap: 6 },
+  editActionPill: { minWidth: 50, minHeight: 30, borderRadius: 9, backgroundColor: '#EEF3FF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+  editActionText: { color: colors.primary, fontWeight: '800', fontSize: 12 },
+  deleteActionPill: { minWidth: 50, minHeight: 30, borderRadius: 9, backgroundColor: '#FFF0F0', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+  deleteActionText: { color: colors.danger, fontWeight: '800', fontSize: 12 },
+  deleteModalBackdrop: { flex: 1, backgroundColor: 'rgba(13, 32, 64, 0.45)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 22 },
+  deleteModalCard: { width: '100%', maxWidth: 360, backgroundColor: colors.surface, borderRadius: 22, padding: 20, alignItems: 'center', shadowColor: '#0F1E3C', shadowOpacity: 0.16, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
+  deleteModalIconWrap: { width: 52, height: 52, borderRadius: 26, backgroundColor: '#FEE2E2', alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  deleteModalTitle: { color: colors.text, fontSize: 17, fontWeight: '800', textAlign: 'center' },
+  deleteModalFoodBox: { alignSelf: 'stretch', backgroundColor: '#F7F9FD', borderRadius: 14, borderWidth: 1, borderColor: '#E5EDF8', paddingVertical: 10, paddingHorizontal: 12, marginTop: 12, alignItems: 'center' },
+  deleteModalFoodName: { color: colors.text, fontSize: 14, fontWeight: '800', textAlign: 'center' },
+  deleteModalFoodMeta: { color: colors.primary, fontSize: 12, fontWeight: '700', marginTop: 3 },
+  deleteModalCopy: { color: colors.muted, fontSize: 12, lineHeight: 18, textAlign: 'center', marginTop: 10 },
+  deleteModalActions: { flexDirection: 'row', gap: 10, marginTop: 18, alignSelf: 'stretch' },
+  deleteCancelButton: { flex: 1, minHeight: 46, borderRadius: radius.pill, backgroundColor: '#EEF3FA', alignItems: 'center', justifyContent: 'center' },
+  deleteCancelText: { color: colors.text, fontSize: 14, fontWeight: '800' },
+  deleteConfirmButton: { flex: 1, minHeight: 46, borderRadius: radius.pill, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center' },
+  deleteConfirmText: { color: 'white', fontSize: 14, fontWeight: '800' },
   textButton: { minWidth: 42, minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   link: { color: colors.primary, fontWeight: '800', fontSize: 12 },
   deleteText: { color: colors.danger, fontWeight: '700', fontSize: 11 },
@@ -1273,6 +1301,19 @@ const styles = StyleSheet.create({
   selectMarkActive: { backgroundColor: colors.primary },
   selectCheckActive: { color: 'white', fontSize: 17, fontWeight: '800' },
   selectionFooter: { marginTop: 12, padding: 11, backgroundColor: colors.surface, borderRadius: 16, borderWidth: 1, borderColor: '#E7EDF6' },
+  stickySelectionFooter: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 14,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E9F5',
+    shadowColor: '#153463',
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: -2 },
+    elevation: 6,
+  },
   selectedCount: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, alignItems: 'center' },
   selectedCountTitle: { color: colors.text, fontSize: 12, fontWeight: '800' },
   selectedCountSub: { flex: 1, color: colors.muted, fontSize: 10, textAlign: 'right' },

@@ -12,7 +12,7 @@ export const AGE_ITEM_HEIGHT = 76;
 const VISIBLE_ITEMS = 5;
 const WHEEL_HEIGHT = AGE_ITEM_HEIGHT * VISIBLE_ITEMS;
 const VERTICAL_PADDING = AGE_ITEM_HEIGHT * 2;
-const HIGHLIGHT_HEIGHT = 108;
+const HIGHLIGHT_HEIGHT = 82;
 
 export function ageIndexFromValue(value, min = AGE_MIN, max = AGE_MAX, fallback = AGE_DEFAULT) {
   const text = String(value ?? '').trim();
@@ -41,7 +41,7 @@ const AgeWheelItem = memo(function AgeWheelItem({ age, index, scrollY, reducedMo
 
   const scale = scrollY.interpolate({
     inputRange,
-    outputRange: [0.36, 0.56, 1, 0.56, 0.36],
+    outputRange: [0.42, 0.58, 1, 0.58, 0.42],
     extrapolate: 'clamp',
   });
 
@@ -49,7 +49,7 @@ const AgeWheelItem = memo(function AgeWheelItem({ age, index, scrollY, reducedMo
     ? 0
     : scrollY.interpolate({
       inputRange,
-      outputRange: [10, -8, 0, 8, -10],
+      outputRange: [0, -4, 0, 4, 0],
       extrapolate: 'clamp',
     });
 
@@ -326,8 +326,8 @@ const styles = StyleSheet.create({
   },
   ageNumberMuted: {
     color: '#5F6F8D',
-    fontSize: 68,
-    lineHeight: AGE_ITEM_HEIGHT,
+    fontSize: 54,
+    lineHeight: 62,
     fontWeight: '900',
     textAlign: 'center',
     includeFontPadding: false,
@@ -335,8 +335,8 @@ const styles = StyleSheet.create({
   ageNumberActive: {
     position: 'absolute',
     color: 'white',
-    fontSize: 68,
-    lineHeight: AGE_ITEM_HEIGHT,
+    fontSize: 54,
+    lineHeight: 62,
     fontWeight: '900',
     textAlign: 'center',
     includeFontPadding: false,

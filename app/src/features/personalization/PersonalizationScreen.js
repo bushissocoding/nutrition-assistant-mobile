@@ -83,6 +83,8 @@ function estimateDailyBudgetVnd(monthlyBudgetVnd) {
 export default function PersonalizationScreen({
   onBack,
   onOpenMedicalRecord,
+  profile = null,
+  onSaveProfile,
   healthRecordConsent = false,
   onEnableHealthRecordStorage,
   initialScreen = 'preferences',
@@ -92,6 +94,8 @@ export default function PersonalizationScreen({
       <LabScanFlow
         onBack={onBack}
         onOpenMedicalRecord={onOpenMedicalRecord}
+        profile={profile}
+        onSaveProfile={onSaveProfile}
         healthRecordConsent={healthRecordConsent}
         onEnableHealthRecordStorage={onEnableHealthRecordStorage}
       />

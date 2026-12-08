@@ -10,6 +10,7 @@ jest.mock('../../services/api', () => ({
     getMyPersonalization: jest.fn(),
     saveMyPersonalization: jest.fn(),
     extractMyHealthRecordImage: jest.fn(),
+    analyzeMyHealthRecordNutrition: jest.fn(),
     saveMyHealthRecord: jest.fn(),
     uploadMyHealthRecordSource: jest.fn(),
   },
@@ -206,11 +207,13 @@ test('allows discarding unsaved changes from the leave confirmation modal', asyn
   expect(onBack).toHaveBeenCalledTimes(1);
 });
 
-function ScanConsentWrapper({ onBack = jest.fn() }) {
+function ScanConsentWrapper({ onBack = jest.fn(), profile = null, onSaveProfile = jest.fn() }) {
   const [enabled, setEnabled] = useState(false);
   return (
     <PersonalizationScreen
       initialScreen="scan"
+      profile={profile}
+      onSaveProfile={onSaveProfile}
       onBack={onBack}
       healthRecordConsent={enabled}
       onEnableHealthRecordStorage={async () => setEnabled(true)}
@@ -219,7 +222,7 @@ function ScanConsentWrapper({ onBack = jest.fn() }) {
   );
 }
 
-test('opens blood test scan flow directly when initialScreen is scan and supports server OCR fallback', async () => {
+test('opens blood test scan flow with simplified UI, bottom agree-all control, and saves without auto AI analysis', async () => {
   const unavailableError = new Error('Bản cài đặt chưa bật OCR ngoại tuyến.');
   unavailableError.code = 'OCR_UNAVAILABLE';
   recognizeLabImage.mockRejectedValueOnce(unavailableError);
@@ -228,7 +231,7 @@ test('opens blood test scan flow directly when initialScreen is scan and support
     suggestedDate: '2023-10-20',
     candidates: [
       { id: 'ocr-1', name: 'WBC', value: '6.8', unit: 'K/µL', referenceRange: '4.0–10.0', confirmed: false },
-      { id: 'ocr-2', name: 'Glucose', value: '95', unit: 'mg/dL', referenceRange: '70–110', confirmed: false },
+      { id: 'ocr-2', name: 'Glucose', value: '145', unit: 'mg/dL', referenceRange: '70–110', confirmed: false },
     ],
   });
 
@@ -241,11 +244,26 @@ test('opens blood test scan flow directly when initialScreen is scan and support
   expect(api.extractMyHealthRecordImage).toHaveBeenCalledWith(expect.any(Blob), 'image/jpeg');
   expect(api.saveMyHealthRecord).not.toHaveBeenCalled();
 
-  fireEvent.press(screen.getByText('Đã đối chiếu tất cả dòng với ảnh gốc'));
+  // Verify removed sections and labels
+  expect(screen.queryByText('Rà soát nội dung trước khi lưu')).toBeNull();
+  expect(screen.queryByText('Tách tự động từ văn bản phiếu xét nghiệm')).toBeNull();
+  expect(screen.queryByText('Thêm nhanh chỉ số xét nghiệm máu thường gặp')).toBeNull();
+  expect(screen.queryByText(/Giá trị đã nhận diện/)).toBeNull();
+  expect(screen.getByText('Ngày xét nghiệm (YYYY-MM-DD)')).toBeTruthy();
+  expect(screen.getByText('Đã đồng ý 0/2')).toBeTruthy();
+
+  // Agree all via bottom button and save
+  fireEvent.press(screen.getByTestId('agree-all-scanned-results-button'));
+  expect(screen.getByText('Đã đồng ý 2/2')).toBeTruthy();
   fireEvent.press(screen.getByText('Xác nhận và lưu hồ sơ'));
   await waitFor(() => expect(api.uploadMyHealthRecordSource).toHaveBeenCalledWith('record-1', expect.any(Blob), 'image/jpeg'));
   expect(api.saveMyHealthRecord).toHaveBeenCalledWith(expect.objectContaining({
     title: 'PHIẾU KẾT QUẢ XÉT NGHIỆM MÁU',
     sourceDate: '2023-10-20',
   }), null, expect.any(String));
+
+  // No redundant saved notice and no automatic AI analysis after scan save
+  expect(screen.queryByText('Hồ sơ xét nghiệm máu gần nhất đã được lưu')).toBeNull();
+  expect(api.analyzeMyHealthRecordNutrition).not.toHaveBeenCalled();
+  expect(screen.getByText('Mở hồ sơ đã lưu')).toBeTruthy();
 });
