@@ -6,6 +6,11 @@ import MotionPressable from '../../shared/components/MotionPressable';
 import ScreenHeader from '../../shared/components/ScreenHeader';
 import * as Notifications from '../../services/notifications';
 import { api } from '../../services/api';
+import {
+  loadMealReminderState,
+  markAllMealRemindersRead,
+  markMealReminderRead,
+} from '../../services/meal-reminder-storage';
 import { colors, radius, spacing } from '../../theme/tokens';
 
 const KIND_PRESENTATION = {
@@ -33,7 +38,7 @@ function formatNotificationTimestamp(createdAt) {
   return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-export default function NotificationsScreen({ accountId, onNavigate, onBack }) {
+export default function NotificationsScreen({ accountId, onNavigate, onBack, mealReminderVersion = 0 }) {
   const [items, setItems] = useState([]);
   const [period, setPeriod] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -51,12 +56,18 @@ export default function NotificationsScreen({ accountId, onNavigate, onBack }) {
     if (append) setLoadingMore(true); else setLoading(true);
     setError('');
     try {
-      const result = await api.getMyNotifications({ limit: 50, offset, unread: false });
+      const [result, mealState] = await Promise.all([
+        api.getMyNotifications({ limit: 50, offset, unread: false }),
+        append ? Promise.resolve(null) : loadMealReminderState(accountId).catch(() => ({ items: [] })),
+      ]);
       const nextItems = Array.isArray(result?.items) ? result.items : [];
       if (version !== requestVersion.current) return;
-      const allItems = append ? [...itemsRef.current, ...nextItems] : nextItems;
-      itemsRef.current = allItems;
-      setItems(allItems);
+      const localItems = Array.isArray(mealState?.items) ? mealState.items : [];
+      const merged = append
+        ? [...itemsRef.current, ...nextItems]
+        : [...localItems, ...nextItems].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      itemsRef.current = merged;
+      setItems(merged);
       setHasMore(result?.pagination?.hasMore === true);
     } catch (cause) {
       if (version === requestVersion.current) setError(cause?.message || 'Không tải được thông báo của tài khoản.');
@@ -74,6 +85,10 @@ export default function NotificationsScreen({ accountId, onNavigate, onBack }) {
   }, [accountId, load]);
 
   useEffect(() => {
+    if (mealReminderVersion > 0) load();
+  }, [mealReminderVersion, load]);
+
+  useEffect(() => {
     const subscription = Notifications.addNotificationReceivedListener(() => load());
     return () => subscription?.remove?.();
   }, [load]);
@@ -83,22 +98,33 @@ export default function NotificationsScreen({ accountId, onNavigate, onBack }) {
     return filtered.map(item => ({ ...item, formattedDate: formatNotificationTimestamp(item.createdAt) }));
   }, [items, period]);
 
-  async function openItem(item) {
-    if (item.readAt) { onNavigate?.(KIND_PRESENTATION[item.kind]?.route || 'home'); return; }
+  async function openItem(item, explicitRoute) {
+    const targetRoute = explicitRoute || item.actionRoute || KIND_PRESENTATION[item.kind]?.route || 'home';
+    if (item.readAt) { onNavigate?.(targetRoute); return; }
     setActionId(item.id); setError('');
     try {
-      await api.markMyNotificationRead(item.id);
+      if (item.source === 'local-meal-reminder') {
+        await markMealReminderRead(accountId, item.id);
+      } else {
+        await api.markMyNotificationRead(item.id);
+      }
       setItems(current => current.map(entry => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
     } catch (cause) { setError(cause?.message || 'Không thể đồng bộ trạng thái đã đọc.'); }
     finally { setActionId(null); }
-    onNavigate?.(KIND_PRESENTATION[item.kind]?.route || 'home');
+    onNavigate?.(targetRoute);
   }
 
   async function markAllRead() {
-    if (!items.some(item => !item.readAt)) return;
+    const unreadItems = items.filter(item => !item.readAt);
+    if (!unreadItems.length) return;
     setActionId('all'); setError('');
     try {
-      await api.markAllMyNotificationsRead();
+      const hasLocalUnread = unreadItems.some(item => item.source === 'local-meal-reminder');
+      const hasRemoteUnread = unreadItems.some(item => item.source !== 'local-meal-reminder');
+      await Promise.all([
+        hasLocalUnread ? markAllMealRemindersRead(accountId) : Promise.resolve(),
+        hasRemoteUnread ? api.markAllMyNotificationsRead() : Promise.resolve(),
+      ]);
       const readAt = new Date().toISOString();
       setItems(current => current.map(item => item.readAt ? item : { ...item, readAt }));
     } catch (cause) { setError(cause?.message || 'Không thể đồng bộ trạng thái đã đọc.'); }
@@ -148,27 +174,41 @@ export default function NotificationsScreen({ accountId, onNavigate, onBack }) {
     </View>
     {loading && <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.body}>Đang tải thông báo…</Text></View>}
     {!!error && <View style={styles.error}><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text><TouchableOpacity accessibilityRole="button" style={styles.retryButton} onPress={() => load()}><Text style={styles.retryText}>Thử tải lại</Text></TouchableOpacity></View>}
-    {!loading && visibleItems.map(item => <TouchableOpacity
+    {!loading && visibleItems.map(item => <View
       key={item.id}
-      accessibilityRole="button"
-      accessibilityLabel={`${item.title}. ${item.readAt ? 'Đã đọc' : 'Chưa đọc'}`}
-      accessibilityState={{ disabled: actionId === item.id }}
       style={[styles.card, !item.readAt && styles.cardUnread]}
-      disabled={actionId === item.id}
-      onPress={() => openItem(item)}
     >
-      <View style={[styles.icon, !item.readAt && styles.iconUnread]}>
-        <AppIcon name={KIND_PRESENTATION[item.kind]?.icon || 'bell'} size={21} color={!item.readAt ? colors.primaryDark : colors.muted} />
-      </View>
-      <View style={styles.copy}>
-        <View style={styles.cardTitleRow}>
-          <Text numberOfLines={1} style={styles.cardTitle}>{item.title}</Text>
-          <AppIcon name="chevron-right" size={18} color={colors.muted} />
+      <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={`${item.title}. ${item.readAt ? 'Đã đọc' : 'Chưa đọc'}`}
+        accessibilityState={{ disabled: actionId === item.id }}
+        style={styles.cardMain}
+        disabled={actionId === item.id}
+        onPress={() => openItem(item)}
+      >
+        <View style={[styles.icon, !item.readAt && styles.iconUnread]}>
+          <AppIcon name={KIND_PRESENTATION[item.kind]?.icon || 'bell'} size={21} color={!item.readAt ? colors.primaryDark : colors.muted} />
         </View>
-        <Text numberOfLines={2} style={styles.body}>{item.body}</Text>
-        {!!item.formattedDate && <Text style={styles.date}>{item.formattedDate}</Text>}
-      </View>
-    </TouchableOpacity>)}
+        <View style={styles.copy}>
+          <View style={styles.cardTitleRow}>
+            <Text numberOfLines={1} style={styles.cardTitle}>{item.title}</Text>
+            <AppIcon name="chevron-right" size={18} color={colors.muted} />
+          </View>
+          <Text numberOfLines={2} style={styles.body}>{item.body}</Text>
+          {!!item.formattedDate && <Text style={styles.date}>{item.formattedDate}</Text>}
+        </View>
+      </TouchableOpacity>
+      {item.actionRoute === 'planner' && <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel={item.actionLabel || 'Xem thực đơn'}
+        disabled={actionId === item.id}
+        style={styles.cardActionButton}
+        onPress={() => openItem(item, 'planner')}
+      >
+        <AppIcon name="utensils" size={15} color={colors.surface} />
+        <Text style={styles.cardActionText}>{item.actionLabel || 'Xem thực đơn'}</Text>
+      </TouchableOpacity>}
+    </View>)}
     {!loading && !visibleItems.length && <View style={styles.empty}><AppIcon name="bell-off" size={28} color={colors.success} /><Text style={styles.emptyTitle}>{period === 'unread' ? 'Không còn thông báo chưa đọc' : 'Chưa có thông báo'}</Text><Text style={styles.body}>Các cập nhật từ tài khoản và trợ lý dinh dưỡng sẽ xuất hiện tại đây.</Text></View>}
     {!loading && hasMore && <TouchableOpacity accessibilityRole="button" disabled={loadingMore} style={styles.loadMore} onPress={() => load({ append: true })}><Text style={styles.retryText}>{loadingMore ? 'Đang tải…' : 'Tải thông báo cũ hơn'}</Text></TouchableOpacity>}
   </ScrollView>;
@@ -204,9 +244,6 @@ const styles = StyleSheet.create({
   tabTextActive: { color: colors.surface },
   card: {
     minHeight: 96,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
     paddingHorizontal: 14,
     paddingVertical: 14,
     borderRadius: radius.md,
@@ -219,6 +256,27 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 2 },
     elevation: 2,
+  },
+  cardMain: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  cardActionButton: {
+    marginTop: 12,
+    minHeight: 40,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+  },
+  cardActionText: {
+    color: colors.surface,
+    fontSize: 13,
+    fontWeight: '800',
   },
   cardUnread: { backgroundColor: colors.surfaceMuted, borderColor: colors.selectionBorder },
   icon: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#F2F4F7', alignItems: 'center', justifyContent: 'center' },
