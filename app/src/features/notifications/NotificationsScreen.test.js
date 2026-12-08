@@ -13,8 +13,8 @@ jest.mock('../../services/api', () => ({ api: {
 } }));
 
 const items = [
-  { id: 'notice-1', kind: 'legacy-one', title: 'Nội dung riêng tư 1', body: 'Chi tiết riêng tư 1', readAt: null, createdAt: new Date().toISOString() },
-  { id: 'notice-2', kind: 'legacy-two', title: 'Nội dung riêng tư 2', body: 'Chi tiết riêng tư 2', readAt: '2026-11-23T01:00:00Z', createdAt: '2026-11-23T01:00:00Z' },
+  { id: 'notice-1', kind: 'assistant', title: 'Trợ lý ảo ViCi có cập nhật', body: 'Mở ứng dụng để xem thông tin mới nhất.', readAt: null, createdAt: new Date().toISOString() },
+  { id: 'notice-2', kind: 'nutrition', title: 'Cập nhật dinh dưỡng', body: 'Mở ứng dụng để xem thông tin mới nhất.', readAt: '2026-11-23T01:00:00Z', createdAt: '2026-11-23T01:00:00Z' },
 ];
 
 beforeEach(() => {
@@ -24,19 +24,17 @@ beforeEach(() => {
   api.markAllMyNotificationsRead.mockResolvedValue({ updated: true });
 });
 
-test('shows generic notice content, filters unread state, marks one read, then returns Home', async () => {
+test('loads persisted account notifications, filters unread state, marks one read, then navigates', async () => {
   const onNavigate = jest.fn();
   const screen = render(<NotificationsScreen accountId="account-1" onNavigate={onNavigate} />);
-  expect(await screen.findAllByText('Cập nhật mới')).toHaveLength(2);
-  expect(screen.queryByText('Nội dung riêng tư 1')).toBeNull();
-  expect(screen.queryByText('Chi tiết riêng tư 1')).toBeNull();
+  expect(await screen.findByText('Trợ lý ảo ViCi có cập nhật')).toBeTruthy();
   expect(api.getMyNotifications).toHaveBeenCalledWith({ limit: 50, offset: 0, unread: false });
   fireEvent.press(screen.getByRole('checkbox', { name: 'Chỉ xem tin mới' }));
-  expect(screen.getByText('Cập nhật mới')).toBeTruthy();
-  expect(screen.getAllByText('Cập nhật mới')).toHaveLength(1);
-  fireEvent.press(screen.getByRole('button', { name: /Cập nhật mới/ }));
+  expect(screen.getByText('Trợ lý ảo ViCi có cập nhật')).toBeTruthy();
+  expect(screen.queryByText('Cập nhật dinh dưỡng')).toBeNull();
+  fireEvent.press(screen.getByRole('button', { name: /Trợ lý ảo ViCi có cập nhật/ }));
   await waitFor(() => expect(api.markMyNotificationRead).toHaveBeenCalledWith('notice-1'));
-  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('home'));
+  await waitFor(() => expect(onNavigate).toHaveBeenCalledWith('chat'));
   expect(screen.getByText('Không còn thông báo chưa đọc')).toBeTruthy();
   expect(Notifications.addNotificationReceivedListener).toHaveBeenCalledTimes(1);
 });
@@ -53,7 +51,7 @@ test('uses the reference inbox labels and provides a return action', async () =>
 
 test('marks every notice read through the account API', async () => {
   const screen = render(<NotificationsScreen accountId="account-1" />);
-  expect(await screen.findAllByText('Cập nhật mới')).toHaveLength(2);
+  expect(await screen.findByText('Trợ lý ảo ViCi có cập nhật')).toBeTruthy();
   fireEvent.press(screen.getByRole('checkbox', { name: 'Chỉ xem tin mới' }));
   fireEvent.press(screen.getByText('Đánh dấu đã đọc'));
   await waitFor(() => expect(api.markAllMyNotificationsRead).toHaveBeenCalledTimes(1));

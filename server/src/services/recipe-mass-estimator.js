@@ -15,9 +15,11 @@ function waterTargetForRecipe(recipe) {
   const dryNoodleDish = /\b(?:xao|tron|kho|chien|ran|nuong|rang|cham|dam|cuon|nam bo|cha|dau mam tom)\b/.test(name);
   const ingredients = Array.isArray(recipe?.ingredients) ? recipe.ingredients : [];
   if (dryNoodleDish) return null;
-  if (/\blau\b/.test(name)) return { amountMl: 500, reason: 'one-serving-hotpot-broth-estimate' };
+  if (/\blau\b/.test(name) && !/(?:^|\s)lấu(?:\s|$)/iu.test(sourceName)) {
+    return { amountMl: 500, reason: 'one-serving-hotpot-broth-estimate' };
+  }
   if (/^canh\b/.test(name)) return { amountMl: 300, reason: 'one-serving-vietnamese-soup-estimate' };
-  if (/\bchao\b/.test(name)) {
+  if (/\bchao\b/.test(name) && !/(?:^|\s)chảo(?:\s|$)/iu.test(sourceName)) {
     const alreadyPreparedPorridge = ingredients.some(ingredient => /\bchao\b/.test(normalize(ingredient?.name)));
     return alreadyPreparedPorridge ? null : { amountMl: 350, reason: 'one-serving-porridge-liquid-estimate' };
   }
@@ -35,7 +37,8 @@ function isWaterOrBroth(name) {
 
 function isDryRice(name) {
   const normalized = normalize(name);
-  return /\bgao\b/.test(normalized) && !/\bcom\b/.test(normalized);
+  return /\bgao\b/.test(normalized)
+    && !/\b(?:com|bot|thinh|banh|bong|ruou|miso|giay|bun|pho|mien|hu tieu)\b/.test(normalized);
 }
 
 function liquidDensityEstimate(name) {

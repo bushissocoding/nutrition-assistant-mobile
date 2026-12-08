@@ -20,6 +20,8 @@ test('shows the designed shortcuts and routes them to their matching features', 
   const onNavigate = jest.fn();
   const screen = render(<HomeScreen onNavigate={onNavigate} />);
 
+  expect(screen.queryByRole('button', { name: 'Đặt khám' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Lịch hẹn' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Hồ sơ y tế' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Thực đơn' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Kho dữ liệu' })).toBeTruthy();
@@ -27,10 +29,11 @@ test('shows the designed shortcuts and routes them to their matching features', 
   expect(screen.getByRole('button', { name: 'Đi chợ' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Cá nhân hóa' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Hướng dẫn' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Bác sĩ' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Báo cáo' })).toBeNull();
   expect(StyleSheet.flatten(screen.getByLabelText('Tìm món ăn và ghi nhật ký').props.style).flex).toBe(1);
   expect(screen.getByRole('button', { name: 'Mở báo cáo tổng quát' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: /Đặt khám|Lịch hẹn/ })).toBeNull();
+  expect(screen.getByTestId('shortcut-icon-medical-record')).toBeTruthy();
   expect(screen.getByTestId('home-dashboard-icon')).toBeTruthy();
 
   fireEvent.press(screen.getByRole('button', { name: 'Kho dữ liệu' }));

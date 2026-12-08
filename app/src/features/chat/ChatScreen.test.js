@@ -67,7 +67,7 @@ test('retries an assistant request with the same idempotency identifier and does
   expect(api.sendMyAssistantTurn.mock.calls[1][0].clientMessageId).toBe(firstId);
 });
 
-test('uses the caller-provided back target when a conversation was opened from the inbox', async () => {
+test('uses the caller-provided back target when returning from ViCi assistant chat', async () => {
   const onBack = jest.fn();
   const onNavigate = jest.fn();
   const screen = render(<ChatScreen account={{ id: 'patient-1' }} onBack={onBack} onNavigate={onNavigate} />);

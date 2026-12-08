@@ -4,7 +4,7 @@ Last reviewed: 2026-11-24
 
 ## Release status
 
-The repository contains authenticated client/server workflows for identity, consent/profile, nutrition, diary/grocery, care/payment, chat, records, notifications and personalization. This is implementation evidence, not evidence of a deployed production service. Use synthetic data only until all external gates in [`SPEC-release-operations-v1.md`](../spec/SPEC-release-operations-v1.md) are closed and qualified reviewers approve the relevant use.
+The repository contains authenticated client/server workflows for identity, consent/profile, nutrition, diary/grocery, assistant chat, records, notifications and personalization. This is implementation evidence, not evidence of a deployed production service. Use synthetic data only until all external gates in [`SPEC-release-operations-v1.md`](../spec/SPEC-release-operations-v1.md) are closed and qualified reviewers approve the relevant use.
 
 ## Dependency review
 
@@ -15,11 +15,11 @@ Before changing dependencies, run `npm audit --json`, inspect installed paths, c
 ## Data and trust boundaries
 
 - Supabase Auth verifies identity when configured. The app stores its Auth SDK session in SecureStore. Private APIs use a request-scoped client and explicit owner/role filters; SQL migrations add RLS and narrow privileged RPCs. A dedicated CI job applies local migrations, runs pgTAP, and drives an authenticated two-account API journey through the Expo shared API client. This branch has no hosted result yet; static tests alone do not prove behavior against a running Postgres/Supabase project.
-- Account APIs cover profile/consent, meal plans, diary/report, pantry/shopping, care/payment, chats, health records, notifications and personalization. The old caller-selected `X-Demo-Namespace` routes exist only for synthetic local compatibility and are disabled by default and in production.
-- Account export is versioned and includes registered user-owned records. Account deletion runs registered cleanup steps and removes private health-record objects before deleting the Auth identity. This is not a tested legal retention/deletion guarantee; external replicas, provider records and backups need separately approved policies.
+- Account APIs cover profile/consent, meal plans, diary/report, pantry/shopping, assistant chat, health records, notifications and personalization. The old caller-selected `X-Demo-Namespace` routes exist only for synthetic local compatibility and are disabled by default and in production.
+- Account export is versioned and includes registered user-owned records. Account deletion runs registered cleanup steps and removes private health-record objects before deleting the Auth identity. This is not a tested legal retention/deletion guarantee; external replicas and backups need separately approved policies.
 - Health-record images stay on device during OCR candidate review. Upload is explicit and consent-gated; OCR candidates are not confirmed results until the person saves them. The app does not interpret lab values or diagnose.
-- OpenAI assistant history is account-owned, uses `store: false`, and sends only the user message after explicit consent; appointment messaging is participant-only. Push payloads are generic and contain no message or health detail. A push ticket is not proof that a device displayed a notification.
-- PayOS webhooks, not client redirects, confirm payment. The app does not collect card credentials. The current food catalog is empty because redistribution rights for the preferred National Institute of Nutrition tables are unconfirmed; lookup and plan generation remain unavailable. Historical saved records retain their source metadata. The planner is not a clinical recommendation engine.
+- Assistant history is account-owned, uses stateless provider calls (`store: false` for OpenAI), and sends only the user message after explicit consent. Push payloads are generic and contain no message or health detail. A push ticket is not proof that a device displayed a notification.
+- The current food catalog is empty because redistribution rights for the preferred National Institute of Nutrition tables are unconfirmed; lookup and plan generation remain unavailable. Historical saved records retain their source metadata. The planner is not a clinical recommendation engine.
 - API and worker logs must not contain request bodies, headers, auth tokens, profile fields, diary/record contents, email or account identifiers. Request telemetry uses generated correlation IDs and route templates only.
 
 ## Configuration and service lifecycle
@@ -48,13 +48,11 @@ The operator must attach evidence and an owner/date for each item before product
 |---|---|
 | Supabase deployment | Project/environment split, applied migrations, two-account RLS tests, private Storage policy tests, secret review |
 | Backup and recovery | Retention configuration, encrypted backup evidence and a successful restore drill |
-| Payments | PayOS merchant onboarding, webhook/callback configuration, sandbox payment and reconciliation/refund procedure |
 | Identity delivery | Verified SMTP/SMS sender, recovery-delivery and account-lockout checks |
-| AI and push | OpenAI account/policy approval and consent review; EAS/APNs/FCM configuration, opt-in and physical-device delivery check |
+| AI and push | AI provider account/policy approval and consent review; EAS/APNs/FCM configuration, opt-in and physical-device delivery check |
 | Food data | Written redistribution permission for the Institute tables; record-level source/version metadata; qualified review of nutrition content and hard-limit behavior |
-| Care operations | Real provider roster, credential verification process, provider staffing and escalation coverage |
 | Native app | Android and iOS install/device checks, permission-denied paths, camera/image picker/OCR and notification checks |
 | Governance and support | Qualified privacy/legal, security and clinical/nutrition reviews; support contact, retention policy and incident owner |
 | Hosting and observability | TLS/domain, secret store, process supervision, log retention, symptom alerts, runbooks and on-call owner |
 
-No credentials, vendor accounts, verified provider roster, data rights, reviewer sign-off or deployment operators were supplied by this repository. Do not infer that these gates are satisfied from adapter code or synthetic tests.
+No credentials, vendor accounts, data rights, reviewer sign-off or deployment operators were supplied by this repository. Do not infer that these gates are satisfied from adapter code or synthetic tests.

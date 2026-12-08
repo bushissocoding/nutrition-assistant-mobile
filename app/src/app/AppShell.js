@@ -20,7 +20,6 @@ import WelcomeScreen from '../features/onboarding/WelcomeScreen';
 import LaunchScreen from '../features/onboarding/LaunchScreen';
 import AuthScreen from '../features/onboarding/AuthScreen';
 import ChatScreen from '../features/chat/ChatScreen';
-import ChatInboxScreen from '../features/chat/ChatInboxScreen';
 import NotificationsScreen from '../features/notifications/NotificationsScreen';
 import SettingsScreen from '../features/settings/SettingsScreen';
 import MedicalRecordScreen from '../features/medical-record/MedicalRecordScreen';
@@ -39,7 +38,7 @@ const BOTTOM_TAB_KEYS = new Set(bottomTabs.map(tab => tab.key));
 
 export function getTopPaddingSurface(screen) {
   return screen === 'settings-help'
-    || screen === routes.assistantChat
+    || screen === routes.chat
     || (typeof screen === 'string' && screen.startsWith('auth-'))
     ? colors.primary
     : colors.surface;
@@ -109,7 +108,7 @@ function AppShellContent() {
   const [settingsPageReturn, setSettingsPageReturn] = useState('profile');
   const [personalizationReturn, setPersonalizationReturn] = useState('profile');
   const [personalizationInitialScreen, setPersonalizationInitialScreen] = useState('preferences');
-  const [chatReturnScreen, setChatReturnScreen] = useState(routes.chat);
+  const [chatReturnScreen, setChatReturnScreen] = useState('home');
   const pendingNotificationOpen = useRef(false);
   const smsRecoveryInProgress = useRef(false);
   const authEpoch = useRef(0);
@@ -447,6 +446,7 @@ function AppShellContent() {
       setPersonalizationInitialScreen('preferences');
     }
     if (target === 'profile-setup') setProfileSetupReturn(screen);
+    if (target === routes.chat && screen !== routes.chat) setChatReturnScreen(screen);
     if (target === 'grocery') {
       setGroceryReturn(screen);
       setGroceryPlanId(null);
@@ -466,11 +466,6 @@ function AppShellContent() {
     setScreen(target);
   }
 
-  function openAssistantConversation() {
-    setChatReturnScreen(routes.chat);
-    setScreen(routes.assistantChat);
-  }
-
   let content;
   if (screen === 'home') content = <HomeScreen onNavigate={navigate} diary={diary} diaryTotals={diaryTotals} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} profile={profile} account={account} />;
   else if (screen === routes.database) content = <DatabaseBrowserScreen onBack={() => setScreen('home', 'back')} onOpenDiary={() => navigate('diary')} />;
@@ -479,8 +474,7 @@ function AppShellContent() {
   else if (screen === 'diary') content = <DiaryScreen onTodayDataLoaded={updateTodayDiary} onDiaryMutation={() => setDiaryHydrationVersion(value => value + 1)} onBack={() => setScreen(diaryReturn, 'back')} />;
   else if (screen === 'dashboard') content = <DashboardScreen profile={profile} accountCreatedAt={account?.createdAt} diary={diary} diaryTotals={diaryTotals} diaryHasEntries={diaryHasEntries} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} />;
   else if (screen === 'profile') content = <ProfileScreen profile={profile} account={account} onSaveProfile={persistProfile} onNavigate={navigate} onExitDemo={handleLogout} />;
-  else if (screen === routes.chat) content = <ChatInboxScreen onOpenAssistant={openAssistantConversation} />;
-  else if (screen === routes.assistantChat) content = <ChatScreen onBack={() => setScreen(chatReturnScreen, 'back')} />;
+  else if (screen === routes.chat) content = <ChatScreen account={account} onBack={() => setScreen(chatReturnScreen, 'back')} />;
   else if (screen === 'notifications') content = <NotificationsScreen accountId={account?.id} onNavigate={navigate} onBack={() => setScreen('home', 'back')} />;
   else if (screen.startsWith('settings')) content = <SettingsScreen screen={screen} account={account} phone={account?.phone} consentRecord={consentRecord} busy={authBusy} elderlyMode={elderlyMode} elderlyModeBusy={elderlyModeBusy} elderlyModeError={elderlyModeError} elderlyModeLoading={elderlyModeLoading} onToggleElderlyMode={setElderlyMode} onNavigate={navigate} onBack={() => setScreen(screen === 'settings' ? settingsReturn : settingsPageReturn, 'back')} onReviewConsent={() => reviewConsent('settings-privacy')} onWithdrawConsent={withdrawConsentAndDelete} onForgotPassword={() => { setAuthReturn('settings-password'); setScreen('auth-forgot', 'forward'); }} onUpdatePassword={handleAccountPasswordUpdate} onRequestPhoneLink={handlePhoneLink} onVerifyPhoneLink={handlePhoneVerify} onExportAccount={handleAccountExport} onDeleteAccount={handleAccountDelete} />;
   else if (screen === 'medical-record') content = <MedicalRecordScreen profile={profile} account={account} onSaveProfile={persistProfile} onBack={() => setScreen(medicalRecordReturn, 'back')} onNavigate={navigate} onScanBloodTest={() => { setPersonalizationReturn('medical-record'); setPersonalizationInitialScreen('scan'); setScreen('personalization', 'forward'); }} />;
@@ -490,7 +484,7 @@ function AppShellContent() {
   const topPaddingSurface = getTopPaddingSurface(screen);
   return <SafeAreaView testID="app-safe-area" style={[styles.safe, { backgroundColor: topPaddingSurface }]}><StatusBar barStyle={topPaddingSurface === colors.primary ? 'light-content' : 'dark-content'} /><View testID="app-page-content" style={[styles.pageContent, { backgroundColor: topPaddingSurface }]}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}>{content}</ScreenTransitionView></View>
     {!!storageError && <Text style={styles.storageError}>{storageError}</Text>}
-    {bottomTabs.some(tab => tab.key === screen) && <View accessibilityRole="tablist" style={styles.nav}>{bottomTabs.map(tab => {
+    {bottomTabs.some(tab => tab.key === screen) && screen !== routes.chat && <View accessibilityRole="tablist" style={styles.nav}>{bottomTabs.map(tab => {
       const selected = screen === tab.key;
       return <MotionPressable
         key={tab.key}

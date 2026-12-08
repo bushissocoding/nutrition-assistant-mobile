@@ -10,14 +10,10 @@ class NotificationRepositoryError extends Error {
 }
 
 const DEFAULT_PREFERENCES = Object.freeze({
-  inAppAppointments: true,
-  inAppPayments: true,
-  inAppMessages: true,
+  inAppNotifications: true,
   pushEnabled: false,
-  pushAppointments: true,
-  pushPayments: true,
-  pushMessages: true,
 });
+const VISIBLE_NOTIFICATION_KINDS = Object.freeze(['system', 'nutrition', 'assistant']);
 
 function throwIfError(error) {
   if (!error) return;
@@ -27,32 +23,22 @@ function throwIfError(error) {
 function createNotificationRepository() {
   async function getPreferences({ db, userId }) {
     const { data, error } = await db.from('notification_preferences')
-      .select('in_app_appointments,in_app_payments,in_app_messages,push_enabled,push_appointments,push_payments,push_messages,updated_at')
+      .select('in_app_notifications,push_enabled,updated_at')
       .eq('user_id', userId).maybeSingle();
     throwIfError(error);
     if (!data) return { ...DEFAULT_PREFERENCES, updatedAt: null };
     return {
-      inAppAppointments: data.in_app_appointments,
-      inAppPayments: data.in_app_payments,
-      inAppMessages: data.in_app_messages,
+      inAppNotifications: data.in_app_notifications,
       pushEnabled: data.push_enabled,
-      pushAppointments: data.push_appointments,
-      pushPayments: data.push_payments,
-      pushMessages: data.push_messages,
       updatedAt: data.updated_at,
     };
   }
 
   async function list({ db, userId, limit, offset, unreadOnly }) {
     const preferences = await getPreferences({ db, userId });
-    const visibleKinds = [
-      preferences.inAppAppointments && 'appointment',
-      preferences.inAppPayments && 'payment',
-      preferences.inAppMessages && 'message',
-    ].filter(Boolean);
-    if (!visibleKinds.length) return { items: [], total: 0, limit, offset };
+    if (!preferences.inAppNotifications) return { items: [], total: 0, limit, offset };
     let query = db.from('notifications').select('id,kind,reference_id,title,body,read_at,created_at', { count: 'exact' })
-      .eq('user_id', userId).in('kind', visibleKinds)
+      .eq('user_id', userId).in('kind', [...VISIBLE_NOTIFICATION_KINDS])
       .order('created_at', { ascending: false }).order('id', { ascending: false });
     if (unreadOnly) query = query.is('read_at', null);
     query = query.range(offset, offset + limit - 1);

@@ -12,6 +12,7 @@ const {
 } = require('./nutrition-basis');
 const { validateNutritionEvidenceDataset } = require('./nutrition-evidence');
 const { estimateRecipeMass, liquidDensityEstimate } = require('./recipe-mass-estimator');
+const { generateRecipeCookingDraft } = require('./recipe-cooking-generator');
 const { classifyRecipeRoles } = require('../../../shared/domain/meal-roles.cjs');
 
 const DEFAULT_DATA_DIRECTORY = path.resolve(__dirname, '../../..', 'database/data');
@@ -24,8 +25,8 @@ const CORE_NUTRIENTS = Object.freeze({
   energyKcal: { sourceKeys: ['nang-luong', 'energy'], unit: 'kcal', max: 1000 },
   proteinG: { sourceKeys: ['chat-dam', 'protein'], unit: 'g', max: 100 },
   fatG: { sourceKeys: ['chat-beo', 'lipid', 'fat'], unit: 'g', max: 100 },
-  carbohydrateG: { sourceKeys: ['chat-bot-duong', 'carbohydrate', 'glucid'], unit: 'g', max: 100 },
-  fiberG: { sourceKeys: ['xo', 'fiber'], unit: 'g', max: 100 },
+  carbohydrateG: { sourceKeys: ['chat-bot-duong', 'carbohydrate', 'glucid', 'carbglucid'], unit: 'g', max: 100 },
+  fiberG: { sourceKeys: ['xo', 'chat-xo', 'fiber'], unit: 'g', max: 100 },
   sodiumMg: { sourceKeys: ['natri', 'sodium'], unit: 'mg', max: 100000 },
 });
 const CORE_NUTRIENT_KEYS = Object.freeze(Object.keys(CORE_NUTRIENTS));
@@ -112,7 +113,8 @@ function getPrototypeBudgetPrice(record) {
     || !Number.isSafeInteger(range.lowVnd) || !Number.isSafeInteger(range.highVnd)
     || range.lowVnd < 0 || range.highVnd < range.lowVnd
     || record.packageAmount !== 100 || !['g', 'ml'].includes(record.packageBaseUnit)) return null;
-  return Math.round((range.lowVnd + range.highVnd) / 2);
+  const midpoint = (range.lowVnd + range.highVnd) / 2;
+  return Math.round(midpoint / 500) * 500;
 }
 
 function mapSnapshotNutrition(components, sourceReference) {
@@ -130,7 +132,14 @@ function mapSnapshotNutrition(components, sourceReference) {
     const component = matches[0];
     const raw = component.amount;
     const unit = component.unit_name === 'Kcal' ? 'kcal' : component.unit_name;
-    const factors = { g: { g: 1, mg: 1000 }, mg: { mg: 1, g: 0.001 }, kcal: { kcal: 1 } };
+    const factors = {
+      g: { g: 1, mg: 1000 },
+      mg: { mg: 1, g: 0.001 },
+      '\u03bcg': { g: 1e-6, mg: 0.001 },
+      '\u00b5g': { g: 1e-6, mg: 0.001 },
+      ug: { g: 1e-6, mg: 0.001 },
+      kcal: { kcal: 1 },
+    };
     const factor = factors[unit]?.[spec.unit];
     if (raw === null || raw === undefined || raw === '') {
       values[nutrientKey] = { value: null, unit: spec.unit, status: 'missing', reason: 'Source component is blank or null.' };
@@ -443,6 +452,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       estimatedNutritionBases: recipes.filter(recipe => isEstimatedBasis(recipe.massAccounting?.basis)).length,
       sourceImageTranscribedPilotRecipes: recipes.filter(recipe => recipe.ingredientReviewStatus === 'source-image-transcribed-demo-estimate').length,
       sourceImageOcrCandidateRecipes: recipes.filter(recipe => recipe.ingredientReviewStatus === 'source-image-ocr-demo-estimate').length,
+      sourceDocumentTranscribedRecipes: recipes.filter(recipe => recipe.ingredientReviewStatus === 'source-document-transcribed-demo-estimate').length,
       generatedRecipeMassEstimates: recipes.filter(recipe => recipe.ingredientReviewStatus === 'generated-demo-estimate').length,
       recipes: recipes.length,
       prices: prices.length,
@@ -532,6 +542,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       qualityWarnings: mapped.warnings,
       recipeDraft: recipeRecord ? {
         id: recipeRecord.id,
+        displayName: recipeRecord.displayName || null,
         dishType: recipeRecord.dishType || null,
         servingSize: recipeRecord.servingSize || null,
         cookingTimeMinutes: recipeRecord.cookingTimeMinutes ?? null,
@@ -540,6 +551,9 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
         cookedYieldGrams: massAccounting.cookedYieldGrams,
         massAccounting: recipeRecord.massAccounting || null,
         ingredientReviewStatus: recipeRecord.ingredientReviewStatus || null,
+        ingredientSource: recipeRecord.ingredientSource || null,
+        plannerEligibility: recipeRecord.plannerEligibility || 'eligible',
+        plannerExclusion: recipeRecord.plannerExclusion || null,
         portionMassStatus: massAccounting.status,
         cookingMethod: recipeRecord.cookingMethod || '',
         nutritionUsage: recipeRecord.nutritionUsage || '',
@@ -616,11 +630,18 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
 
   const snapshotPlannerFoods = completeRecordIds.map(recordId => {
     const detail = nutritionBySourceRecordId.get(recordId);
+    if (detail.recipeDraft?.plannerEligibility === 'excluded') return null;
     const values = detail.nutrition.values;
     const per100g = plannerProjection(values, detail.nutrition.basis);
     if (!per100g) return null;
     const cookingMinutes = detail.recipeDraft?.cookingTimeMinutes;
-    const recipeRoles = classifyRecipeRoles(detail.recipeDraft || { name: detail.name });
+    // Exclude generated cooking/noodle hydration liquid rows; recipe names and
+    // cleaned ingredient lists are both sanitized against unresolved OCR noise.
+    const roleIngredients = (detail.recipeDraft?.ingredients || []).filter(item => ![
+      'estimated-cooking-water', 'estimated-noodle-hydration',
+    ].includes(item?.role));
+    const plannerName = detail.recipeDraft?.displayName || detail.name;
+    const recipeRoles = classifyRecipeRoles({ name: plannerName, ingredients: roleIngredients });
     const ingredientAliases = (detail.recipeDraft?.ingredients || []).map(item => item?.name).filter(name => typeof name === 'string' && name.trim());
     const demoAllergenRecord = allergenEvidenceByRecordId.get(recordId);
     const allergenEvidence = demoAllergenRecord ? {
@@ -660,14 +681,14 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
           sourceId: 'project-price-estimates',
           sourceRecordId: price.id,
           edition: priceSource.snapshot,
-          method: 'Midpoint of the registered category price range per 100 g; excludes undated WinMart observations.',
+          method: 'Arithmetic mean of the category range, rounded to the nearest 500 VND per 100 g; excludes undated WinMart observations.',
         },
       }
       : null;
     return {
       id: detail.id,
       version: `${recordId}-${detail.source.edition}`,
-      name: detail.name,
+      name: plannerName,
       aliases: [
         'món Việt',
         ...ingredientAliases,
@@ -789,13 +810,19 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
           },
         };
       });
-      return { ...portion, recipeIngredients };
+      return {
+        ...portion,
+        recipeIngredients,
+        recipeIngredientReviewStatus: recipe?.ingredientReviewStatus || 'unverified',
+        recipeIngredientSource: recipe?.ingredientSource || null,
+      };
     });
     const selectedFoods = portions.map(portion => {
       const recordId = String(portion.foodId || '').startsWith('vietnam-nin:')
         ? String(portion.foodId).slice('vietnam-nin:'.length)
         : '';
-      return recordId ? nutritionBySourceRecordId.get(recordId) : null;
+      const food = recordId ? nutritionBySourceRecordId.get(recordId) : null;
+      return food ? { food, portion } : null;
     }).filter(Boolean);
     let low = 0;
     let midpoint = 0;
@@ -823,18 +850,45 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       unit: 'VND',
       budgetEligible: true,
       estimateType: 'category-range-midpoint',
-      note: 'Ước tính prototype từ midpoint từng khoảng giá theo nhóm; không phải báo giá cửa hàng.',
+      note: 'Giá tham khảo prototype lấy trung bình hai đầu khoảng giá theo nhóm, làm tròn đến 500 VND/100 g rồi dùng để tính; không phải báo giá cửa hàng.',
     } : null;
-    const cookingMinutes = selectedFoods.map(food => food.recipeDraft?.cookingTimeMinutes).filter(Number.isFinite);
-    const instructions = selectedFoods.map(food => {
+    const cookingMinutes = selectedFoods.map(({ food, portion }) => {
+      if (portion.portionMode === 'fixed') return null;
+      const ingredients = food.recipeDraft?.ingredients || [];
+      if (!ingredients.length) return null;
+      return generateRecipeCookingDraft({ name: food.recipeDraft?.displayName || food.name, ingredients }).cookingTimeMinutes;
+    }).filter(Number.isFinite);
+    const cookingInstructionsVerified = selectedFoods.length > 0
+      && selectedFoods.every(({ food }) => food.recipeDraft?.cookingMethodReviewed === true);
+    const allServingsPrepared = selectedFoods.length > 0
+      && selectedFoods.every(({ portion }) => portion.portionMode === 'fixed');
+    const instructions = selectedFoods.map(({ food, portion }) => {
+      if (portion.portionMode === 'fixed') return null;
+      const ingredients = food.recipeDraft?.ingredients || [];
+      if (!ingredients.length) return null;
+      const displayName = food.recipeDraft?.displayName || food.name;
+      const generated = generateRecipeCookingDraft({ name: displayName, ingredients });
+      if (!cookingInstructionsVerified) return `Gợi ý tham khảo: ${displayName}: ${generated.cookingMethod}`;
       const method = food.recipeDraft?.cookingMethod;
       return typeof method === 'string' && method.trim() ? `${food.name}: ${method.trim()}` : null;
     }).filter(Boolean);
+    const cookingInstructionBasis = cookingInstructionsVerified ? 'source-reviewed'
+      : allServingsPrepared ? 'prepared-serving'
+        : 'generated-reference';
     return {
       ...meal,
       portions: enrichedPortions,
       instructions,
-      preparationTimeMinutes: cookingMinutes.length ? Math.max(...cookingMinutes) : 15,
+      cookingInstructionsVerified,
+      cookingInstructionBasis,
+      preparationTimeMinutes: allServingsPrepared ? null : cookingMinutes.length ? Math.max(...cookingMinutes) : null,
+      ...(!cookingInstructionsVerified && !allServingsPrepared ? {
+        preparationTimeEstimate: {
+          status: 'estimated',
+          confidence: 'low',
+          note: 'Thời gian chỉ là ước tính minh họa theo kiểu nấu và số nguyên liệu.',
+        },
+      } : {}),
       ...(referencePriceSummary ? { referencePriceSummary } : {}),
     };
   }

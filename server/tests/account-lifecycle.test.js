@@ -2,12 +2,11 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createAccountDeletionService, exportAccount } = require('../src/services/account-lifecycle');
 
-function accountDatabase({ profile = null, consents = [], assistantConsents = [], assistantTurns = [], appointmentMessages = [], notificationPreferences = null, nutritionPreferences = null, notifications = [], healthRecords = [], healthRecordResults = [], plans = [], mealEntries = [], shoppingLists = [], shoppingItems = [], pantryItems = [], appointments = [], payments = [], providerProfile = null, providerCredentials = null, providerAvailability = [], pageRequests = [] } = {}) {
+function accountDatabase({ profile = null, consents = [], assistantConsents = [], assistantTurns = [], notificationPreferences = null, nutritionPreferences = null, notifications = [], healthRecords = [], healthRecordResults = [], plans = [], mealEntries = [], shoppingLists = [], shoppingItems = [], pantryItems = [], pageRequests = [] } = {}) {
   const rows = {
     consent_records: consents,
     assistant_ai_consents: assistantConsents,
     assistant_turns: assistantTurns,
-    appointment_messages: appointmentMessages,
     notifications,
     health_records: healthRecords,
     health_record_results: healthRecordResults,
@@ -16,9 +15,6 @@ function accountDatabase({ profile = null, consents = [], assistantConsents = []
     shopping_lists: shoppingLists,
     shopping_list_items: shoppingItems,
     pantry_items: pantryItems,
-    appointments,
-    appointment_payments: payments,
-    provider_availability: providerAvailability,
   };
   function arrayQuery(table) {
     const query = {
@@ -41,24 +37,21 @@ function accountDatabase({ profile = null, consents = [], assistantConsents = []
       if (table === 'profiles') return { select: () => singleQuery(profile) };
       if (table === 'notification_preferences') return { select: () => singleQuery(notificationPreferences) };
       if (table === 'nutrition_preferences') return { select: () => singleQuery(nutritionPreferences) };
-      if (table === 'care_providers') return { select: () => singleQuery(providerProfile) };
-      if (table === 'care_provider_credentials') return { select: () => singleQuery(providerCredentials) };
       if (Object.hasOwn(rows, table)) return { select: () => arrayQuery(table) };
       throw new Error('Unexpected test table.');
     },
   };
 }
 
-test('account export contains only authenticated identity and owned profile, nutrition, grocery, care and notification data', async () => {
+test('account export contains only authenticated identity and owned profile, nutrition, grocery, assistant and notification data', async () => {
   const data = await exportAccount({
     db: accountDatabase({
       consents: [{ version: 'v1', choices: { profile_processing: true }, accepted_at: '2026-01-01T00:00:00.000Z' }],
       assistantConsents: [{ version: 'ai-assistant-processing-v1', choice: 'accepted', recorded_at: '2026-01-02T00:00:00.000Z' }],
       assistantTurns: [{ id: 'turn-1', request_key: 'request-1', user_message: 'How?', assistant_message: 'Open diary.', status: 'completed', created_at: '2026-01-03T00:00:00.000Z', updated_at: '2026-01-03T00:00:00.000Z' }],
-      appointmentMessages: [{ id: 'message-1', appointment_id: 'appointment-1', sender_user_id: 'synthetic-user', client_message_id: 'message-key-1', body: 'Please confirm.', created_at: '2026-01-04T00:00:00.000Z' }],
-      notificationPreferences: { in_app_appointments: true, in_app_payments: false, in_app_messages: true, push_enabled: false, push_appointments: true, push_payments: true, push_messages: false, updated_at: '2026-01-04T00:00:00.000Z' },
+      notificationPreferences: { in_app_notifications: true, push_enabled: false, updated_at: '2026-01-04T00:00:00.000Z' },
       nutritionPreferences: { dietary_variety: 'varied', food_preferences: ['Vietnamese', 'easy_cook'], allergy_reminder: true, track_confirmed_targets: false, monthly_budget_vnd: 5200000, updated_at: '2026-01-04T00:00:00.000Z' },
-      notifications: [{ id: 'notice-1', kind: 'appointment', reference_id: 'appointment-1', title: 'Lịch hẹn có cập nhật', body: 'Mở ứng dụng để xem thông tin mới nhất.', read_at: null, created_at: '2026-01-04T00:00:00.000Z' }],
+      notifications: [{ id: 'notice-1', kind: 'assistant', reference_id: 'thread-1', title: 'Trợ lý ảo ViCi có cập nhật', body: 'Mở ứng dụng để xem thông tin mới nhất.', read_at: null, created_at: '2026-01-04T00:00:00.000Z' }],
       healthRecords: [{ id: 'record-1', title: 'Panel', source_date: '2026-01-03', note: '', file_mime_type: 'image/jpeg', file_size: '2400', created_at: '2026-01-04T00:00:00.000Z', updated_at: '2026-01-04T00:00:00.000Z' }],
       healthRecordResults: [{ id: 'result-1', record_id: 'record-1', name: 'Glucose', value: '5.4', unit: 'mmol/L', reference_range: '3.9–5.5', created_at: '2026-01-04T00:00:00.000Z' }],
       plans: [{ id: 'plan-1', plan: { status: 'feasible' }, profile_updated_at: null, catalog_version: 'synthetic-test-v1', created_at: '2026-01-02T00:00:00.000Z', user_id: 'not-exported' }],
@@ -66,36 +59,34 @@ test('account export contains only authenticated identity and owned profile, nut
       shoppingLists: [{ id: 'list-1', source_plan_id: 'plan-1', request_key: 'grocery-intent-1', is_current: true, created_at: '2026-01-04T00:00:00.000Z', updated_at: '2026-01-04T00:00:00.000Z', user_id: 'not-exported' }],
       shoppingItems: [{ id: 'item-1', list_id: 'list-1', food_id: 'synthetic-test-source:12345', name: 'Beans', amount: '150', unit: 'g', purchased: false, source: { id: 'synthetic-test-source' }, catalog_version: 'synthetic-test-v1', created_at: '2026-01-04T00:00:00.000Z', updated_at: '2026-01-04T00:00:00.000Z' }],
       pantryItems: [{ id: 'pantry-1', food_id: 'synthetic-test-source:12345', name: 'Beans', amount: '200', unit: 'g', source: { id: 'synthetic-test-source' }, catalog_version: 'synthetic-test-v1', created_at: '2026-01-05T00:00:00.000Z', updated_at: '2026-01-05T00:00:00.000Z', user_id: 'not-exported' }],
-      appointments: [{ id: 'appointment-1', provider_id: 'provider-1', slot_id: 'slot-1', provider_name: 'Dr An', provider_specialty: 'Dinh dưỡng', starts_at: '2026-01-06T09:00:00.000Z', ends_at: '2026-01-06T09:30:00.000Z', fee_vnd: 200000, currency: 'VND', status: 'awaiting_payment', patient_name: 'Bình', patient_phone: '+84901234567', symptom_note: 'Mệt', provider_sharing_version: 'provider-booking-sharing-v1', provider_sharing_accepted_at: '2026-01-05T00:00:00.000Z', hold_expires_at: '2026-01-05T00:20:00.000Z', created_at: '2026-01-05T00:00:00.000Z', updated_at: '2026-01-05T00:00:00.000Z' }],
-      payments: [{ id: 'payment-1', appointment_id: 'appointment-1', order_code: '1800000001', amount_vnd: '200000', currency: 'VND', status: 'paid', payment_link_id: 'synthetic-link', provider_reference: 'synthetic-ref', provider_transaction_at: '2026-01-05 00:01:00', link_created_at: '2026-01-05T00:00:00.000Z', paid_at: '2026-01-05T00:01:00.000Z', created_at: '2026-01-05T00:00:00.000Z', updated_at: '2026-01-05T00:01:00.000Z' }],
     }),
     user: { id: 'synthetic-user', email: 'person@example.test' },
   });
-  assert.equal(data.exportVersion, 6);
+  assert.equal(data.exportVersion, 7);
   assert.deepEqual(data.identity, { id: 'synthetic-user', email: 'person@example.test' });
   assert.equal(data.profile, null);
   assert.deepEqual(data.consentRecords, [{ version: 'v1', choices: { profile_processing: true }, acceptedAt: '2026-01-01T00:00:00.000Z' }]);
   assert.deepEqual(data.assistantAiConsentRecords, [{ version: 'ai-assistant-processing-v1', accepted: true, recordedAt: '2026-01-02T00:00:00.000Z' }]);
   assert.deepEqual(data.assistantTurns, [{ id: 'turn-1', clientMessageId: 'request-1', userMessage: 'How?', assistantMessage: 'Open diary.', status: 'completed', createdAt: '2026-01-03T00:00:00.000Z', updatedAt: '2026-01-03T00:00:00.000Z' }]);
-  assert.deepEqual(data.appointmentMessages, [{ id: 'message-1', appointmentId: 'appointment-1', senderUserId: 'synthetic-user', clientMessageId: 'message-key-1', body: 'Please confirm.', createdAt: '2026-01-04T00:00:00.000Z' }]);
-  assert.deepEqual(data.notificationPreferences, { inAppAppointments: true, inAppPayments: false, inAppMessages: true, pushEnabled: false, pushAppointments: true, pushPayments: true, pushMessages: false, updatedAt: '2026-01-04T00:00:00.000Z' });
+  assert.deepEqual(data.notificationPreferences, { inAppNotifications: true, pushEnabled: false, updatedAt: '2026-01-04T00:00:00.000Z' });
   assert.deepEqual(data.nutritionPreferences, { dietaryVariety: 'varied', foodPreferences: ['Vietnamese', 'easy_cook'], allergyReminder: true, trackConfirmedTargets: false, monthlyBudgetVnd: 5200000, includeSnack: false, updatedAt: '2026-01-04T00:00:00.000Z' });
-  assert.deepEqual(data.notifications, [{ id: 'notice-1', kind: 'appointment', referenceId: 'appointment-1', title: 'Lịch hẹn có cập nhật', body: 'Mở ứng dụng để xem thông tin mới nhất.', readAt: null, createdAt: '2026-01-04T00:00:00.000Z' }]);
+  assert.deepEqual(data.notifications, [{ id: 'notice-1', kind: 'assistant', referenceId: 'thread-1', title: 'Trợ lý ảo ViCi có cập nhật', body: 'Mở ứng dụng để xem thông tin mới nhất.', readAt: null, createdAt: '2026-01-04T00:00:00.000Z' }]);
   assert.deepEqual(data.healthRecords, [{ id: 'record-1', title: 'Panel', sourceDate: '2026-01-03', note: '', source: { mimeType: 'image/jpeg', size: 2400 }, results: [{ id: 'result-1', name: 'Glucose', value: '5.4', unit: 'mmol/L', referenceRange: '3.9–5.5', createdAt: '2026-01-04T00:00:00.000Z' }], createdAt: '2026-01-04T00:00:00.000Z', updatedAt: '2026-01-04T00:00:00.000Z' }]);
   assert.deepEqual(data.mealPlans, [{ id: 'plan-1', plan: { status: 'feasible' }, profileUpdatedAt: null, catalogVersion: 'synthetic-test-v1', createdAt: '2026-01-02T00:00:00.000Z' }]);
   assert.deepEqual(data.mealEntries, [{ id: 'entry-1', foodId: 'synthetic-test-source:12345', foodName: 'Beans', portion: { amount: 150, unit: 'g' }, mealType: 'LUNCH', foodPriceVnd: 22000, mealSource: 'eat_out', consumedAt: '2026-01-03T00:00:00.000Z', timeZone: 'Asia/Saigon', notes: null, nutrients: { energyKcal: 100 }, source: { id: 'synthetic-test-source', recordId: '12345' }, foodSnapshot: { id: 'synthetic-test-source:12345' }, catalogVersion: 'synthetic-test-v1', createdAt: '2026-01-03T00:00:00.000Z', updatedAt: '2026-01-03T00:00:00.000Z' }]);
   assert.deepEqual(data.shoppingLists, [{ id: 'list-1', sourcePlanId: 'plan-1', requestKey: 'grocery-intent-1', isCurrent: true, createdAt: '2026-01-04T00:00:00.000Z', updatedAt: '2026-01-04T00:00:00.000Z', items: [{ id: 'item-1', foodId: 'synthetic-test-source:12345', name: 'Beans', amount: 150, unit: 'g', purchased: false, source: { id: 'synthetic-test-source' }, catalogVersion: 'synthetic-test-v1', createdAt: '2026-01-04T00:00:00.000Z', updatedAt: '2026-01-04T00:00:00.000Z' }] }]);
   assert.deepEqual(data.pantryItems, [{ id: 'pantry-1', foodId: 'synthetic-test-source:12345', name: 'Beans', amount: 200, unit: 'g', source: { id: 'synthetic-test-source' }, catalogVersion: 'synthetic-test-v1', createdAt: '2026-01-05T00:00:00.000Z', updatedAt: '2026-01-05T00:00:00.000Z' }]);
-  assert.deepEqual(data.appointments, [{ id: 'appointment-1', providerId: 'provider-1', slotId: 'slot-1', provider: { name: 'Dr An', specialty: 'Dinh dưỡng' }, startsAt: '2026-01-06T09:00:00.000Z', endsAt: '2026-01-06T09:30:00.000Z', amount: { value: 200000, currency: 'VND' }, status: 'awaiting_payment', patient: { name: 'Bình', phone: '+84901234567', preliminarySymptoms: 'Mệt' }, providerSharing: { version: 'provider-booking-sharing-v1', acceptedAt: '2026-01-05T00:00:00.000Z' }, holdExpiresAt: '2026-01-05T00:20:00.000Z', cancellation: null, createdAt: '2026-01-05T00:00:00.000Z', updatedAt: '2026-01-05T00:00:00.000Z' }]);
-  assert.deepEqual(data.appointmentPayments, [{ id: 'payment-1', appointmentId: 'appointment-1', orderCode: 1800000001, amount: { value: 200000, currency: 'VND' }, status: 'paid', paymentLinkId: 'synthetic-link', providerReference: 'synthetic-ref', providerTransactionAt: '2026-01-05 00:01:00', linkCreatedAt: '2026-01-05T00:00:00.000Z', paidAt: '2026-01-05T00:01:00.000Z', createdAt: '2026-01-05T00:00:00.000Z', updatedAt: '2026-01-05T00:01:00.000Z' }]);
-  assert.equal(data.providerApplication, null);
+  assert.equal('appointmentMessages' in data, false);
+  assert.equal('appointments' in data, false);
+  assert.equal('appointmentPayments' in data, false);
+  assert.equal('providerApplication' in data, false);
   assert.equal(JSON.stringify(data).includes('password'), false);
 });
 
 test('account export pages large collections and nested shopping items past the API row limit', async () => {
   const notifications = Array.from({ length: 1001 }, (_, index) => ({
     id: `notice-${index}`,
-    kind: 'appointment',
+    kind: 'system',
     reference_id: null,
     title: `Notice ${index}`,
     body: 'Synthetic notice.',

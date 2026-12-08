@@ -12,7 +12,6 @@ const { createMealPlanRouter } = require('./meal-plans');
 const { createAccountMealEntryRouter } = require('./account-meal-entries');
 const { createNutritionReportRouter } = require('./nutrition-report');
 const { createAccountGroceryRouter } = require('./account-grocery');
-const { createCareBookingRouter, createPayosWebhookRouter } = require('./care-bookings');
 const { createChatRouter } = require('./chat');
 const { createHealthRecordRouter } = require('./health-records');
 const { createNotificationRouter } = require('./notifications');
@@ -21,7 +20,7 @@ const { createDatabaseBrowserRouter, createDatabaseBrowserUnavailableRouter } = 
 const { PENDING_DATASET_MESSAGE } = require('../services/food-source');
 const { unavailable } = require('../services/sourced-meal-plans');
 
-function createApiRouter({ foods, mealTemplates, catalog }, demoContext, { authMiddleware, deleteAccount, foodSource, databaseBrowser, careBookingRepository, paymentRepository, payosGateway, payosConfig, requireCurrentConsent, chatRepository, assistantProvider, healthRecordRepository, labOcrService, labNutritionAnalyzer, notificationRepository, personalizationRepository, labelOcr, labelVlm } = {}) {
+function createApiRouter({ foods, mealTemplates, catalog }, demoContext, { authMiddleware, deleteAccount, foodSource, databaseBrowser, requireCurrentConsent, chatRepository, assistantProvider, healthRecordRepository, labOcrService, labNutritionAnalyzer, notificationRepository, personalizationRepository, labelOcr, labelVlm } = {}) {
   const hasStoreMethods = ['readCollection', 'updateCollection', 'writeCollection']
     .every(method => typeof demoContext?.store?.[method] === 'function');
   if (!hasStoreMethods || typeof demoContext.requireScope !== 'function') {
@@ -46,13 +45,11 @@ function createApiRouter({ foods, mealTemplates, catalog }, demoContext, { authM
     router.use('/me/meal-entries', authMiddleware, createAccountMealEntryRouter({ foodSource, labelOcr, labelVlm }));
     router.use('/me/nutrition-report', authMiddleware, createNutritionReportRouter());
     router.use('/me/grocery', authMiddleware, createAccountGroceryRouter({ foodSource, databaseBrowser }));
-    router.use('/me/care', authMiddleware, createCareBookingRouter({ repository: careBookingRepository, paymentRepository, payosGateway, requireCurrentConsent }));
     router.use('/me/chat', authMiddleware, createChatRouter({ repository: chatRepository, assistantProvider, requireCurrentConsent }));
     router.use('/me/health-records', authMiddleware, createHealthRecordRouter({ repository: healthRecordRepository, labOcrService, labNutritionAnalyzer }));
     router.use('/me/notifications', authMiddleware, createNotificationRouter({ repository: notificationRepository }));
     router.use('/me/personalization', authMiddleware, createPersonalizationRouter({ repository: personalizationRepository }));
   }
-  router.use('/webhooks/payos', createPayosWebhookRouter({ paymentRepository, checksumKey: payosConfig?.checksumKey }));
   router.use(createSourcedFoodRouter({ foodSource }));
   router.get('/foods', (req, res) => {
     const query = String(req.query.q || '').trim().toLocaleLowerCase('vi');

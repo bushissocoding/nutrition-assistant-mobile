@@ -8,7 +8,7 @@ import SettingsScreen from './SettingsScreen';
 jest.mock('../../services/api', () => ({ api: { getMyNotificationPreferences: jest.fn(), saveMyNotificationPreferences: jest.fn() } }));
 jest.mock('../../services/push-notifications', () => ({ registerPushDevice: jest.fn() }));
 
-const notificationPreferences = { inAppAppointments: true, inAppPayments: true, inAppMessages: true, pushEnabled: false, pushAppointments: true, pushPayments: true, pushMessages: true };
+const notificationPreferences = { inAppNotifications: true, pushEnabled: false };
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -16,12 +16,14 @@ beforeEach(() => {
   api.saveMyNotificationPreferences.mockImplementation(async value => ({ preferences: { ...value, updatedAt: '2026-11-24T00:00:00Z' } }));
 });
 
-test('notification settings only expose the general device push option', async () => {
+test('notification preferences load from the account and save changes to the API', async () => {
   const screen = render(<SettingsScreen screen="settings-notifications" account={{ id: 'account-1' }} />);
-  const push = await screen.findByRole('switch', { name: 'Gửi tới thiết bị này' });
-  await waitFor(() => expect(push.props.accessibilityState.disabled).toBe(false));
-  expect(screen.queryByText(/bác sĩ|đặt khám|lịch hẹn|thanh toán/i)).toBeNull();
-  expect(screen.queryByRole('switch', { name: 'Lịch hẹn' })).toBeNull();
+  const inAppToggle = await screen.findByRole('switch', { name: 'Thông báo trong ứng dụng' });
+  await waitFor(() => expect(inAppToggle.props.accessibilityState.disabled).toBe(false));
+  expect(inAppToggle.props.accessibilityState.checked).toBe(true);
+  fireEvent.press(inAppToggle);
+  await waitFor(() => expect(api.saveMyNotificationPreferences).toHaveBeenCalledWith({ ...notificationPreferences, inAppNotifications: false }));
+  expect(screen.getByRole('switch', { name: 'Thông báo trong ứng dụng' }).props.accessibilityState.checked).toBe(false);
 });
 
 test('enables push only after OS device registration succeeds and records the account choice', async () => {
@@ -156,8 +158,8 @@ test('shows help center tabs and FAQ categories without a search field', () => {
   expect(screen.getByRole('tab', { name: 'Hỏi đáp' }).props.accessibilityState.selected).toBe(true);
   expect(screen.getByRole('button', { name: 'Phổ biến' })).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Dịch vụ' }));
-  expect(screen.getByText('Tôi có thể đổi món khác nếu không thích hoặc không mua được nguyên liệu không?')).toBeTruthy();
-  expect(screen.queryByText(/đặt lịch|bác sĩ|lịch hẹn/i)).toBeNull();
+  expect(screen.getByText('Tôi có thể chụp ảnh kết quả xét nghiệm không?')).toBeTruthy();
+  expect(screen.queryByText('Tôi có thể đặt lịch với nhà cung cấp không?')).toBeNull();
   expect(screen.queryByText('Ứng dụng có tư vấn y tế không?')).toBeNull();
 });
 

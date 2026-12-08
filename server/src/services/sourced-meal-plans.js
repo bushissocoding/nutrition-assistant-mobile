@@ -1,6 +1,7 @@
 const { PENDING_DATASET_MESSAGE, parseFoodId } = require('./food-source');
 const { generatePlanWithRetainedMeals, validateMealPlanRequest } = require('./meal-planner');
 const { MEAL_PLANNER_ALGORITHM_VERSION } = require('../../../shared/domain/meal-planner-version.cjs');
+const { classifyRecipeRoles } = require('../../../shared/domain/meal-roles.cjs');
 const {
   isEstimatedBasis,
   normalizeNutrientsToPer100g,
@@ -83,7 +84,7 @@ function toPlannerFood(foodRecord, sourcedFood) {
     id: sourcedFood.id,
     version: `${sourceRecordId}-${source.edition}`,
     name: sourcedFood.name,
-    aliases: [],
+    aliases: Array.isArray(foodRecord?.aliases) ? foodRecord.aliases : [],
     category: foodRecord.category,
     allergens: Array.isArray(sourcedFood.allergens) ? sourcedFood.allergens : [],
     mayContainAllergens: Array.isArray(sourcedFood.mayContainAllergens) ? sourcedFood.mayContainAllergens : [],
@@ -98,6 +99,7 @@ function toPlannerFood(foodRecord, sourcedFood) {
       note: 'Nguồn thực phẩm chưa cung cấp đánh giá dị ứng hoặc nhiễm chéo.',
     },
     tags: foodRecord.tags || [],
+    mealRoles: foodRecord.mealRoles || classifyRecipeRoles({ ...sourcedFood.recipeDraft, name: sourcedFood.name }),
     preparation: foodRecord.preparation,
     serving: { amount: 100, unit: 'g', household: '', conversions: [] },
     nutrition: { basis: { ...basis, ediblePortion: sourceBasis.ediblePortion === true }, values },
@@ -158,12 +160,10 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
       dietaryVariety: input.dietaryVariety,
       includeSnack: input.includeSnack,
       budgetVnd: input.budgetVnd,
-      recentMealSignatures: uniqueRecentFoodSignatures([
-        ...(Array.isArray(input.recentMealSignatures) ? input.recentMealSignatures : []),
-        ...(Array.isArray(input.excludedMealSignatures) ? input.excludedMealSignatures : []),
-      ]),
+      recentMealSignatures: uniqueRecentFoodSignatures(Array.isArray(input.recentMealSignatures) ? input.recentMealSignatures : []),
       recentDaySignatures: input.recentDaySignatures,
       fixedMeals: input.fixedMeals,
+      excludedMealSignatures: uniqueRecentFoodSignatures(Array.isArray(input.excludedMealSignatures) ? input.excludedMealSignatures : []),
       specialDiets: input.specialDiets,
       avoidedIngredients: input.avoidedIngredients,
       allergies,
@@ -174,10 +174,13 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
     throw error;
   }
 
+  const mealEnergyDistribution = snapshotPlanner?.foods?.some(food => isEstimatedBasis(food.nutrition?.basis)) === true;
+
   if (snapshotPlanner) {
     const availableIds = new Set(snapshotPlanner.foods.map(food => food.id));
     request.recentMealSignatures = request.recentMealSignatures.filter(signature => signature.foodIds.every(id => availableIds.has(id)));
     request.recentDaySignatures = request.recentDaySignatures.filter(day => day.meals.every(signature => signature.foodIds.every(id => availableIds.has(id))));
+    request.excludedMealSignatures = request.excludedMealSignatures.filter(signature => signature.foodIds.every(id => availableIds.has(id)));
     const requestedFixedMeals = request.fixedMeals;
     const retainedMealsAvailable = requestedFixedMeals.every(meal => meal.portions.every(portion => availableIds.has(portion.foodId)));
     if (!retainedMealsAvailable) request.fixedMeals = [];
@@ -185,7 +188,7 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
       foods: snapshotPlanner.foods,
       catalog: snapshotPlanner.catalog,
       request,
-    });
+    }, { mealEnergyDistribution });
     if (!retainedMealsAvailable && requestedFixedMeals.length && result.status === 'feasible') result.metadata.replacementMode = 'full-day-fallback';
     if (result.status === 'feasible' && typeof snapshotPlanner.enrichMeal === 'function') {
       result.plan = result.plan.map(meal => snapshotPlanner.enrichMeal(meal));
@@ -263,6 +266,7 @@ async function createSourcedMealPlan({ foods, mealTemplates, catalog, profile, f
   const availableIds = new Set(sourcedFoods.map(food => food.id));
   request.recentMealSignatures = request.recentMealSignatures.filter(signature => signature.foodIds.every(id => availableIds.has(id)));
   request.recentDaySignatures = request.recentDaySignatures.filter(day => day.meals.every(signature => signature.foodIds.every(id => availableIds.has(id))));
+  request.excludedMealSignatures = request.excludedMealSignatures.filter(signature => signature.foodIds.every(id => availableIds.has(id)));
   const requestedFixedMeals = request.fixedMeals;
   const retainedMealsAvailable = requestedFixedMeals.every(meal => meal.portions.every(portion => availableIds.has(portion.foodId)));
   if (!retainedMealsAvailable) request.fixedMeals = [];
