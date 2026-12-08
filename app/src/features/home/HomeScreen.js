@@ -35,7 +35,7 @@ function displayInitials(value) {
   return parts.slice(0, 2).map(part => Array.from(part)[0]?.toLocaleUpperCase('vi')).join('') || 'TA';
 }
 
-export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, diaryError = '', diaryLoading = false, onRetryDiary, plan, profile, account, today: todayOverride }) {
+export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, diaryError = '', diaryLoading = false, onRetryDiary, plan, profile, account, today: todayOverride, mealReminders }) {
   const today = useMemo(() => todayOverride ? new Date(todayOverride) : new Date(), [todayOverride]);
   const todayKey = formatLocalDateKey(today);
   const timeZone = useMemo(() => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC', []);
@@ -92,18 +92,19 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
   }, [selectedDate, showingToday, timeZone, retryVersion]);
 
   const events = useMemo(() => {
+    const unloggedTime = type => mealReminders?.meals?.[type]?.time || mealTimes[type];
     const slots = ['BREAKFAST', 'LUNCH', 'DINNER'];
     const mealEvents = slots.flatMap(type => {
       const entries = meals.filter(item => item.mealType === type);
-      return entries.length ? entries.map(entry => ({ type, entry, time: mealTimes[type] })) : [{ type, entry: null, time: mealTimes[type] }];
+      return entries.length ? entries.map(entry => ({ type, entry, time: mealTimes[type] })) : [{ type, entry: null, time: unloggedTime(type) }];
     });
     const snackEntries = meals.filter(item => item.mealType === 'SNACK');
     const snackEvents = snackEntries.length
       ? snackEntries.map(entry => ({ type: 'SNACK', entry, time: mealTimes.SNACK }))
-      : [{ type: 'SNACK', entry: null, time: mealTimes.SNACK }];
+      : [{ type: 'SNACK', entry: null, time: unloggedTime('SNACK') }];
     const order = { BREAKFAST: 0, LUNCH: 1, SNACK: 2, DINNER: 3 };
     return [...mealEvents, ...snackEvents].sort((left, right) => order[left.type] - order[right.type]);
-  }, [meals]);
+  }, [meals, mealReminders]);
 
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
     <View style={styles.header}>

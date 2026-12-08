@@ -255,3 +255,28 @@ test('passes the selected calendar date when opening diary from a timeline slot,
   fireEvent.press(screen.getByText('Bữa sáng'));
   expect(onNavigate).toHaveBeenLastCalledWith('diary', { date: target.date });
 });
+
+test('displays configured meal reminder times for unlogged meals on Home', () => {
+  const screen = render(<HomeScreen
+    onNavigate={jest.fn()}
+    today={calendarToday}
+    diary={[
+      { id: 'meal-1', mealType: 'LUNCH', foodName: 'Cơm tấm', nutrients: { energyKcal: 450 } },
+    ]}
+    mealReminders={{
+      enabled: true,
+      meals: {
+        BREAKFAST: { enabled: true, time: '07:15' },
+        LUNCH: { enabled: true, time: '12:45' },
+        SNACK: { enabled: true, time: '16:10' },
+        DINNER: { enabled: true, time: '19:20' },
+      },
+    }}
+  />);
+
+  expect(screen.getByText('07:15')).toBeTruthy();
+  expect(screen.getByText('16:10')).toBeTruthy();
+  expect(screen.getByText('19:20')).toBeTruthy();
+  // Logged meal keeps its slot time
+  expect(screen.getByText('12:00')).toBeTruthy();
+});
