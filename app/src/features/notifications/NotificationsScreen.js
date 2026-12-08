@@ -171,7 +171,6 @@ export default function NotificationsScreen({ accountId, onNavigate, onBack }) {
     </TouchableOpacity>)}
     {!loading && !visibleItems.length && <View style={styles.empty}><AppIcon name="bell-off" size={28} color={colors.success} /><Text style={styles.emptyTitle}>{period === 'unread' ? 'Không còn thông báo chưa đọc' : 'Chưa có thông báo'}</Text><Text style={styles.body}>Các cập nhật từ tài khoản và trợ lý dinh dưỡng sẽ xuất hiện tại đây.</Text></View>}
     {!loading && hasMore && <TouchableOpacity accessibilityRole="button" disabled={loadingMore} style={styles.loadMore} onPress={() => load({ append: true })}><Text style={styles.retryText}>{loadingMore ? 'Đang tải…' : 'Tải thông báo cũ hơn'}</Text></TouchableOpacity>}
-    <Text style={styles.note}>Thông báo đẩy, nếu được bật, chỉ hiển thị nội dung chung. Hãy mở ứng dụng để xem chi tiết sau khi đăng nhập.</Text>
   </ScrollView>;
 }
 
@@ -232,7 +231,6 @@ const styles = StyleSheet.create({
   empty: { minHeight: 190, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
   loading: { minHeight: 170, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
   emptyTitle: { color: colors.text, fontSize: 16, fontWeight: '800', marginTop: 8, textAlign: 'center' },
-  note: { color: colors.muted, backgroundColor: '#FFF7E6', padding: 12, borderRadius: radius.sm, fontSize: 13, lineHeight: 18, marginTop: 12 },
   error: { marginTop: 12, padding: 12, borderRadius: 10, backgroundColor: '#FFF0F0' },
   errorText: { color: colors.danger, fontSize: 13, lineHeight: 19 },
   retryButton: { minHeight: 44, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 5 },

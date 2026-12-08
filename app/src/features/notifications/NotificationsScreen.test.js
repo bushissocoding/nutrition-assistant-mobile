@@ -48,6 +48,7 @@ test('renders centered header, Tất cả / Chưa đọc tabs, and optional back
   expect(screen.getByRole('tab', { name: 'Tất cả' }).props.accessibilityState.selected).toBe(true);
   expect(screen.getByRole('tab', { name: 'Chưa đọc' }).props.accessibilityState.selected).toBe(false);
   expect(screen.getByRole('button', { name: 'Đọc tất cả' })).toBeTruthy();
+  expect(screen.queryByText(/Thông báo đẩy, nếu/)).toBeNull();
   fireEvent.press(screen.getByRole('button', { name: 'Quay lại' }));
   expect(onBack).toHaveBeenCalledTimes(1);
 });
