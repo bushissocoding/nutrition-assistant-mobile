@@ -352,3 +352,34 @@ test('passes selected date to Diary and resets to today when opened without a da
   await press(screen, 'Open diary today');
   expect(screen.getByText('Diary date: today')).toBeTruthy();
 });
+
+test('shows an in-app meal reminder banner on time with a bottom button to open planner', async () => {
+  const now = new Date();
+  const pad = value => String(value).padStart(2, '0');
+  const currentTime = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const SecureStore = require('expo-secure-store');
+  SecureStore.getItemAsync.mockImplementation(async key => {
+    if (String(key).includes('meal-reminder-settings')) {
+      return JSON.stringify({
+        enabled: true,
+        meals: {
+          BREAKFAST: { enabled: true, time: currentTime },
+          LUNCH: { enabled: false, time: '12:00' },
+          SNACK: { enabled: false, time: '15:30' },
+          DINNER: { enabled: false, time: '18:30' },
+        },
+      });
+    }
+    return null;
+  });
+
+  const screen = render(<AppShell />);
+  expect(await screen.findByTestId('meal-reminder-banner')).toBeTruthy();
+  expect(screen.getByText('Đến giờ Bữa sáng')).toBeTruthy();
+
+  await act(async () => {
+    fireEvent.press(screen.getByRole('button', { name: 'Xem thực đơn' }));
+  });
+  expect(screen.queryByTestId('meal-reminder-banner')).toBeNull();
+  expect(screen.getByText('Meal plan screen mock')).toBeTruthy();
+});

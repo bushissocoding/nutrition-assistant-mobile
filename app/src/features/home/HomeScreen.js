@@ -113,15 +113,8 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
         <Text style={styles.name}>{displayName}</Text>
       </View>
       <View style={styles.headerActions}>
-        <MotionPressable accessibilityRole="button" accessibilityLabel="Thông báo" haptic="selection" pressScale={0.93} style={styles.headerAction} onPress={() => onNavigate('notifications')}><AppIcon name="bell" size={19} color={colors.text} /></MotionPressable>
         <MotionPressable accessibilityRole="button" accessibilityLabel="Cài đặt" haptic="selection" pressScale={0.93} style={styles.headerAction} onPress={() => onNavigate('settings')}><AppIcon name="settings" size={19} color={colors.text} /></MotionPressable>
       </View>
-    </View>
-
-    <View style={styles.quickRow}>
-      <MotionPressable accessibilityRole="button" accessibilityLabel="Tìm món ăn và ghi nhật ký" haptic="selection" pressScale={motionOffsets.pressScaleCard} style={styles.searchAction} onPress={() => onNavigate('diary')}>
-        <View style={styles.searchGlass}><AppIcon name="search" size={17} color={colors.primaryDark} /></View><Text style={styles.searchPlaceholder}>Tìm kiếm</Text><AppIcon name="search" size={17} color={colors.muted} style={styles.searchIcon} />
-      </MotionPressable>
     </View>
 
     <View testID="shortcut-section" style={styles.shortcutSection}>
@@ -233,11 +226,6 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: 1 },
   headerActions: { flexDirection: 'row', gap: 7 },
   headerAction: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E8F0FF' },
-  quickRow: { minHeight: 62, flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 20, paddingBottom: 7 },
-  searchAction: { flex: 1, minWidth: 0, minHeight: 48, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, borderRadius: 24, backgroundColor: '#E8F0FF' },
-  searchGlass: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', backgroundColor: 'white', borderRadius: 16, overflow: 'hidden' },
-  searchPlaceholder: { flex: 1, color: '#71809D', fontSize: 14, marginLeft: 7 },
-  searchIcon: { marginHorizontal: 2 },
   shortcutSection: { backgroundColor: '#EEF4FF', paddingHorizontal: 10, paddingVertical: 12, gap: 12 },
   primaryShortcutGrid: { flexDirection: 'row', gap: 8 },
   primaryShortcut: { flex: 1, minWidth: 0, minHeight: 96, alignItems: 'center', justifyContent: 'flex-start', paddingHorizontal: 4, paddingVertical: 4 },

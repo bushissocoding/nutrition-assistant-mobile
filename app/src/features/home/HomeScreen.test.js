@@ -32,7 +32,9 @@ test('groups six illustrated shortcuts by priority and routes them to matching f
   expect(screen.getByRole('button', { name: 'Hướng dẫn' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Bác sĩ' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Báo cáo' })).toBeNull();
-  expect(StyleSheet.flatten(screen.getByLabelText('Tìm món ăn và ghi nhật ký').props.style).flex).toBe(1);
+  expect(screen.queryByRole('button', { name: 'Thông báo' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Cài đặt' })).toBeTruthy();
+  expect(screen.queryByLabelText('Tìm món ăn và ghi nhật ký')).toBeNull();
   expect(screen.getByRole('button', { name: 'Mở báo cáo tổng quát' })).toBeTruthy();
   expect(within(screen.getByTestId('primary-shortcuts')).getAllByRole('button').map(button => button.props.accessibilityLabel)).toEqual(['Thực đơn', 'Nhật ký', 'Đi chợ']);
   expect(within(screen.getByTestId('secondary-shortcuts')).getAllByRole('button').map(button => button.props.accessibilityLabel)).toEqual(['Hồ sơ y tế', 'Kho dữ liệu', 'Trợ lý AI', 'Hướng dẫn']);
