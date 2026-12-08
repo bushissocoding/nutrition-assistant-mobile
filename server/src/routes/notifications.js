@@ -6,7 +6,7 @@ const { NotificationRepositoryError, createNotificationRepository } = require('.
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const TOKEN = /^(Expo|Exponent)PushToken\[[A-Za-z0-9+/_=-]{1,480}\]$/;
-const PREFERENCE_KEYS = ['inAppAppointments', 'inAppPayments', 'inAppMessages', 'pushEnabled', 'pushAppointments', 'pushPayments', 'pushMessages'];
+const PREFERENCE_KEYS = ['inAppNotifications', 'pushEnabled'];
 
 function safeRoute(handler) {
   return (req, res) => Promise.resolve(handler(req, res)).catch(error => {
@@ -35,7 +35,7 @@ function normalizePreferences(body) {
     || Object.keys(body).length !== PREFERENCE_KEYS.length
     || Object.keys(body).some(key => !PREFERENCE_KEYS.includes(key))
     || PREFERENCE_KEYS.some(key => typeof body[key] !== 'boolean')) {
-    throw new NotificationRepositoryError('Tùy chọn thông báo phải gồm đúng bảy lựa chọn dạng bật/tắt.', 400, 'INVALID_NOTIFICATION_PREFERENCES');
+    throw new NotificationRepositoryError('Tùy chọn thông báo phải gồm đúng hai lựa chọn dạng bật/tắt.', 400, 'INVALID_NOTIFICATION_PREFERENCES');
   }
   return Object.fromEntries(PREFERENCE_KEYS.map(key => [key, body[key]]));
 }

@@ -72,10 +72,6 @@ jest.mock('../features/chat/ChatScreen', () => {
   const RN = require('react-native');
   return function MockChatScreen({ onBack }) { return <><RN.Text>Conversation: Trợ lý ảo ViCi</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Conversation back</RN.Text></RN.Pressable></>; };
 });
-jest.mock('../features/chat/ChatInboxScreen', () => {
-  const RN = require('react-native');
-  return function MockChatInbox({ onOpenAssistant }) { return <><RN.Text>Chat inbox mock</RN.Text><RN.Pressable onPress={onOpenAssistant}><RN.Text>Open ViCi chat</RN.Text></RN.Pressable></>; };
-});
 jest.mock('../features/notifications/NotificationsScreen', () => ({ __esModule: true, default: () => null }));
 jest.mock('../features/settings/SettingsScreen', () => {
   const RN = require('react-native');
@@ -95,7 +91,7 @@ test('top padding uses the surface color of the active screen', () => {
   expect(getTopPaddingSurface('home')).toBe(colors.surface);
   expect(getTopPaddingSurface('diary')).toBe(colors.surface);
   expect(getTopPaddingSurface('settings-help')).toBe(colors.primary);
-  expect(getTopPaddingSurface('assistant-chat')).toBe(colors.primary);
+  expect(getTopPaddingSurface('chat')).toBe(colors.primary);
   expect(getTopPaddingSurface('auth-login')).toBe(colors.primary);
 });
 
@@ -199,19 +195,17 @@ test('the last bottom tab opens the weekly report dashboard', async () => {
   expect(screen.getAllByRole('tab')[3].props.accessibilityState.selected).toBe(true);
 });
 
-test('chat tab opens the inbox and hides the main tabs inside an assistant conversation', async () => {
+test('chat tab opens Trợ lý ảo ViCi directly, hides the floating tabs, and returns to the opening screen', async () => {
   const screen = render(<AppShell />);
   await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
   await act(async () => { fireEvent.press(screen.getByLabelText('Trò chuyện')); });
-  expect(screen.getByText('Chat inbox mock')).toBeTruthy();
-  expect(screen.getAllByRole('tab')).toHaveLength(4);
 
-  await press(screen, 'Open ViCi chat');
   expect(screen.getByText('Conversation: Trợ lý ảo ViCi')).toBeTruthy();
+  expect(StyleSheet.flatten(screen.getByTestId('app-safe-area').props.style).backgroundColor).toBe(colors.primary);
   expect(screen.queryAllByRole('tab')).toHaveLength(0);
 
   await press(screen, 'Conversation back');
-  expect(screen.getByText('Chat inbox mock')).toBeTruthy();
+  expect(screen.getByText('Account Home')).toBeTruthy();
   expect(screen.getAllByRole('tab')).toHaveLength(4);
 });
 

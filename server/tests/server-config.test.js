@@ -19,7 +19,6 @@ test('server config keeps local defaults and disables demo persistence', () => {
     environment: 'development',
     corsOrigins: ['*'],
     supabase: null,
-    payos: null,
     assistant: null,
     expoPush: null,
   });
@@ -34,7 +33,6 @@ test('server config accepts an explicit port, CORS value, and demo setting', () 
     environment: 'development',
     corsOrigins: ['http://localhost'],
     supabase: null,
-    payos: null,
     assistant: null,
     expoPush: null,
   });
@@ -53,7 +51,6 @@ test('production requires current Supabase credentials and an explicit HTTPS ori
       publishableKey: 'sb_publishable_test_key',
       secretKey: 'sb_secret_test_key',
     },
-    payos: null,
     assistant: null,
     expoPush: null,
   });
@@ -124,25 +121,6 @@ test('server config rejects unknown demo flag values', () => {
         && (!value.trim() || !error.message.includes(value)),
     );
   }
-});
-
-test('PayOS config stays optional until all server credentials and HTTPS callback URLs are provided', () => {
-  assert.deepEqual(readServerConfig({}).payos, null);
-  const env = {
-    PAYOS_CLIENT_ID: 'client-test', PAYOS_API_KEY: 'api-test', PAYOS_CHECKSUM_KEY: 'checksum-test',
-    PAYOS_RETURN_URL: 'https://app.example.test/payment-return', PAYOS_CANCEL_URL: 'https://app.example.test/payment-cancel',
-    PAYOS_WEBHOOK_URL: 'https://api.example.test/api/v1/webhooks/payos',
-  };
-  assert.deepEqual(readServerConfig(env).payos, {
-    clientId: 'client-test', apiKey: 'api-test', checksumKey: 'checksum-test',
-    returnUrl: 'https://app.example.test/payment-return', cancelUrl: 'https://app.example.test/payment-cancel',
-    webhookUrl: 'https://api.example.test/api/v1/webhooks/payos',
-  });
-  for (const invalid of [
-    { ...env, PAYOS_CHECKSUM_KEY: undefined },
-    { ...env, PAYOS_RETURN_URL: 'http://app.example.test/payment-return' },
-    { ...env, PAYOS_WEBHOOK_URL: 'https://user:pass@api.example.test/webhook' },
-  ]) assert.throws(() => readServerConfig(invalid), error => error.code === 'INVALID_SERVER_CONFIG');
 });
 
 test('AI assistant config is optional and supports bounded Gemini or OpenAI credentials', () => {

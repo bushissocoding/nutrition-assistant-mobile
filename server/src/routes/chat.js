@@ -40,19 +40,9 @@ function normalizeAssistantTurn(body) {
   return { clientMessageId: body.clientMessageId.toLowerCase(), message: body.message.trim() };
 }
 
-function normalizeAppointmentMessage(body) {
-  parseBody(body, ['clientMessageId', 'body'], 'Tin nhắn lịch hẹn');
-  if (typeof body.clientMessageId !== 'string' || !UUID.test(body.clientMessageId)
-    || typeof body.body !== 'string' || !body.body.trim() || body.body.trim().length > MAX_MESSAGE_LENGTH) {
-    throw new ChatRepositoryError('Tin nhắn phải dài 1–2000 ký tự và có mã yêu cầu hợp lệ.', 400, 'INVALID_CHAT_REQUEST');
-  }
-  return { clientMessageId: body.clientMessageId.toLowerCase(), body: body.body.trim() };
-}
-
 function createChatRouter({ repository = createChatRepository(), assistantProvider, requireCurrentConsent = createCurrentConsentMiddleware() } = {}) {
   const router = express.Router();
   const assistantRateLimit = createUserRateLimitMiddleware({ limit: 12 });
-  const appointmentRateLimit = createUserRateLimitMiddleware({ limit: 30 });
   router.use(requireCurrentConsent);
 
   router.get('/assistant', asyncRoute(async (req, res) => {
@@ -92,24 +82,6 @@ function createChatRouter({ repository = createChatRepository(), assistantProvid
     }
   }));
 
-  router.get('/appointments/:appointmentId/messages', asyncRoute(async (req, res) => {
-    if (!UUID.test(req.params.appointmentId)) return res.status(404).json({ error: 'Không tìm thấy hội thoại.', code: 'CHAT_NOT_FOUND' });
-    const result = await repository.getAppointmentMessages({
-      db: req.userDatabase, userId: req.auth.user.id, appointmentId: req.params.appointmentId.toLowerCase(),
-    });
-    if (!result) return res.status(404).json({ error: 'Không tìm thấy hội thoại.', code: 'CHAT_NOT_FOUND' });
-    return res.json(result);
-  }));
-
-  router.post('/appointments/:appointmentId/messages', appointmentRateLimit, asyncRoute(async (req, res) => {
-    if (!UUID.test(req.params.appointmentId)) return res.status(404).json({ error: 'Không tìm thấy hội thoại.', code: 'CHAT_NOT_FOUND' });
-    const input = normalizeAppointmentMessage(req.body);
-    const result = await repository.sendAppointmentMessage({
-      db: req.userDatabase, userId: req.auth.user.id, appointmentId: req.params.appointmentId.toLowerCase(), ...input,
-    });
-    return res.status(result.replayed ? 200 : 201).json(result);
-  }));
-
   return router;
 }
 
@@ -119,7 +91,6 @@ module.exports = {
   UUID,
   asyncRoute,
   createChatRouter,
-  normalizeAppointmentMessage,
   normalizeAssistantConsent,
   normalizeAssistantTurn,
 };

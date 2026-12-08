@@ -7,7 +7,6 @@ export const routes = Object.freeze({
   dashboard: 'dashboard',
   profile: 'profile',
   chat: 'chat',
-  assistantChat: 'assistant-chat',
   notifications: 'notifications',
   settings: 'settings',
   medicalRecord: 'medical-record',

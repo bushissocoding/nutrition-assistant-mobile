@@ -346,7 +346,7 @@ test('account pantry and shopping-list methods use authenticated /me routes with
   ]);
 });
 
-test('chat methods use authenticated account-scoped routes and send opaque client message identifiers', async () => {
+test('assistant chat methods use authenticated account-scoped routes and send opaque client message identifiers', async () => {
   const calls = [];
   const client = createClient(async (url, options) => { calls.push({ url, options }); return createResponse(200, '{}'); }, { getAccessToken: async () => 'synthetic-access-token' });
   const api = createApiMethods(client);
@@ -401,7 +401,7 @@ test('notification methods use authenticated owner routes and server-backed pref
     baseUrl: 'https://api.example.test', getAccessToken: async () => 'private-token',
     fetchImpl: async (url, options) => { calls.push({ url, options }); return createResponse(200, '{}'); },
   }));
-  const preferences = { inAppAppointments: true, inAppPayments: false, inAppMessages: true, pushEnabled: true, pushAppointments: false, pushPayments: true, pushMessages: true };
+  const preferences = { inAppNotifications: true, pushEnabled: true };
   const device = { expoPushToken: 'ExponentPushToken[device-token]', platform: 'ios' };
   await api.getMyNotifications({ limit: 10, offset: 20, unread: true });
   await api.markMyNotificationRead('notice-1');

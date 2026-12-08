@@ -13,8 +13,6 @@ const { createPrivilegedSupabaseClient } = require('./src/services/supabase/priv
 const { createAccountDeletionService } = require('./src/services/account-lifecycle');
 const { createPendingInstituteFoodSource } = require('./src/services/food-source');
 const { loadDatabaseBrowser } = require('./src/services/database-browser');
-const { createPayosGateway } = require('./src/services/payos-gateway');
-const { createPaymentRepository } = require('./src/repositories/payment-repository');
 const { createChatRepository } = require('./src/repositories/chat-repository');
 const { createAssistantProvider } = require('./src/services/assistant-provider');
 const { createLabImageOcrService } = require('./src/services/lab-image-ocr');
@@ -56,7 +54,6 @@ const demoContext = createDemoContext({
 const authMiddleware = createSupabaseAuthMiddleware({ settings: config.supabase });
 const foodSource = databaseBrowser?.createNutritionFoodSource() || createPendingInstituteFoodSource();
 let deleteAccount;
-let paymentRepository;
 let chatRepository;
 let healthRecordRepository;
 let notificationRepository;
@@ -68,13 +65,11 @@ if (config.supabase) {
     onError: () => console.error(JSON.stringify({ event: 'health_record_source_cleanup_failed' })),
   }).start();
   deleteAccount = createAccountDeletionService({ adminClient: privilegedClient });
-  paymentRepository = createPaymentRepository({ privilegedClient });
   chatRepository = createChatRepository();
   healthRecordRepository = createHealthRecordRepository({ storageClient: privilegedClient });
   notificationRepository = createNotificationRepository();
   personalizationRepository = createPersonalizationRepository();
 }
-const payosGateway = createPayosGateway({ config: config.payos });
 const assistantProvider = createAssistantProvider({
   config: config.assistant,
   databaseBrowser,
@@ -85,16 +80,15 @@ const labOcrService = createLabImageOcrService({ config: config.assistant });
 const labelOcr = createLocalVisionLabelOcr({ environment: config.environment });
 const labelVlm = createLabelVlmExtractor({ config: config.assistant, environment: config.environment });
 labelOcr.warmup();
-app.use('/api/v1', createApiRouter(catalog, demoContext, { authMiddleware, deleteAccount, foodSource, databaseBrowser, paymentRepository, payosGateway, payosConfig: config.payos, chatRepository, assistantProvider, healthRecordRepository, labOcrService, notificationRepository, personalizationRepository, labelOcr, labelVlm }));
+app.use('/api/v1', createApiRouter(catalog, demoContext, { authMiddleware, deleteAccount, foodSource, databaseBrowser, chatRepository, assistantProvider, healthRecordRepository, labOcrService, notificationRepository, personalizationRepository, labelOcr, labelVlm }));
 app.use((err, req, res, _next) => {
   const isMealEntryRequest = req.path.startsWith('/api/v1/meal-entries');
   const isShoppingListRequest = req.path.startsWith('/api/v1/shopping-lists');
-  const isPayosWebhookRequest = req.path === '/api/v1/webhooks/payos';
   logApiFailure(req, 'api_request_failed', err?.type || 'UNHANDLED_ERROR');
   if (['entity.parse.failed', 'entity.too.large'].includes(err?.type)) {
     const status = err.type === 'entity.too.large' ? 413 : 400;
     const error = status === 413 ? 'Nội dung yêu cầu vượt quá giới hạn.' : 'Nội dung JSON không hợp lệ.';
-    if (isMealEntryRequest || isShoppingListRequest || req.path.startsWith('/api/v1/me/') || isPayosWebhookRequest) {
+    if (isMealEntryRequest || isShoppingListRequest || req.path.startsWith('/api/v1/me/')) {
       return res.status(status).json({ error, code: status === 413 ? 'PAYLOAD_TOO_LARGE' : 'VALIDATION_ERROR' });
     }
   }
