@@ -58,12 +58,6 @@ function startApi(port, settings) {
     SUPABASE_URL: settings.url,
     SUPABASE_PUBLISHABLE_KEY: settings.publishableKey,
     SUPABASE_SECRET_KEY: settings.secretKey,
-    PAYOS_CLIENT_ID: '',
-    PAYOS_API_KEY: '',
-    PAYOS_CHECKSUM_KEY: '',
-    PAYOS_RETURN_URL: '',
-    PAYOS_CANCEL_URL: '',
-    PAYOS_WEBHOOK_URL: '',
     ASSISTANT_PROVIDER: '',
     GEMINI_API_KEY: '',
     GEMINI_MODEL: '',
@@ -211,16 +205,11 @@ async function runJourney() {
     ensure((await api.saveMyPersonalization(budgetPersonalization)).preferences?.monthlyBudgetVnd === 3_200_000, 'monthly budget personalization save');
     ensure((await api.getMyPersonalization()).preferences?.monthlyBudgetVnd === 3_200_000, 'monthly budget personalization read');
     const notificationPreferences = {
-      inAppAppointments: true,
-      inAppPayments: true,
-      inAppMessages: false,
+      inAppNotifications: false,
       pushEnabled: false,
-      pushAppointments: true,
-      pushPayments: false,
-      pushMessages: true,
     };
     stage = 'save first account notification preferences';
-    ensure((await api.saveMyNotificationPreferences(notificationPreferences)).preferences?.inAppMessages === false, 'notification preference save');
+    ensure((await api.saveMyNotificationPreferences(notificationPreferences)).preferences?.inAppNotifications === false, 'notification preference save');
     stage = 'read first account notification preferences';
     ensure((await api.getMyNotificationPreferences()).preferences?.pushEnabled === false, 'notification preference read');
 
@@ -337,7 +326,7 @@ async function runJourney() {
     ensure(firstExport.pantryItems?.some(item => item.id === pantryId), 'first account export pantry');
     ensure(firstExport.pantryItems?.some(item => item.id === pantryId && item.source?.id === 'vietnam-nin'), 'first account export pantry provenance');
     ensure(firstExport.healthRecords?.some(record => record.id === healthRecordId), 'first account export health record');
-    ensure(firstExport.notificationPreferences?.inAppMessages === false, 'first account export notification preferences');
+    ensure(firstExport.notificationPreferences?.inAppNotifications === false, 'first account export notification preferences');
 
     stage = 'restart API and verify persisted account data';
     await stopApi(child);

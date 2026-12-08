@@ -14,7 +14,7 @@ async function withServer(t, repository) {
   return `http://127.0.0.1:${server.address().port}/notifications`;
 }
 
-const defaultPreferences = { inAppAppointments: true, inAppPayments: true, inAppMessages: true, pushEnabled: false, pushAppointments: true, pushPayments: true, pushMessages: true };
+const defaultPreferences = { inAppNotifications: true, pushEnabled: false };
 
 test('validates strict pagination, preferences and Expo token shapes', () => {
   assert.deepEqual(parsePage({ limit: '10', offset: '20', unread: 'true' }), { limit: 10, offset: 20, unreadOnly: true });
@@ -30,7 +30,7 @@ test('lists only persisted account notifications and marks one or all read', asy
   const calls = [];
   const notificationId = '01380e6e-b95f-4bd5-8f38-a1391ae3bda1';
   const repository = {
-    async list(input) { calls.push(['list', input]); return { items: [{ id: notificationId, kind: 'appointment', title: 'Lịch hẹn có cập nhật', body: 'Mở ứng dụng để xem thông tin mới nhất.', readAt: null, createdAt: '2026-11-24T00:00:00Z' }], total: 25, limit: input.limit, offset: input.offset }; },
+    async list(input) { calls.push(['list', input]); return { items: [{ id: notificationId, kind: 'assistant', title: 'Trợ lý ảo ViCi có cập nhật', body: 'Mở ứng dụng để xem thông tin mới nhất.', readAt: null, createdAt: '2026-11-24T00:00:00Z' }], total: 25, limit: input.limit, offset: input.offset }; },
     async markRead(input) { calls.push(['markRead', input]); return { found: input.notificationId !== '00000000-0000-4000-8000-000000000000', updated: input.notificationId ? 1 : 3 }; },
   };
   const baseUrl = await withServer(t, repository);

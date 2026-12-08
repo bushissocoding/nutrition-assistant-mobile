@@ -3,16 +3,15 @@ begin;
 select plan(54);
 
 select ok((
-  select count(*) = 25 and bool_and(relation.relrowsecurity)
+  select count(*) = 18 and bool_and(relation.relrowsecurity)
   from pg_class relation
   join pg_namespace namespace on namespace.oid = relation.relnamespace
   where namespace.nspname = 'public'
     and relation.relkind = 'r'
     and relation.relname::text = any(array[
       'profiles', 'consent_records', 'meal_plans', 'meal_entries', 'shopping_lists', 'shopping_list_items',
-      'pantry_items', 'care_providers', 'care_provider_credentials', 'provider_availability', 'appointments',
-      'appointment_payments', 'payment_webhook_events', 'assistant_ai_consents', 'assistant_threads',
-      'assistant_turns', 'appointment_messages', 'health_records', 'health_record_results',
+      'pantry_items', 'assistant_ai_consents', 'assistant_threads',
+      'assistant_turns', 'health_records', 'health_record_results',
       'notification_preferences', 'notification_devices', 'notifications', 'push_outbox', 'nutrition_preferences',
       'health_record_source_uploads'
     ])
@@ -22,9 +21,8 @@ select ok(not exists (
   select 1
   from unnest(array[
     'profiles', 'consent_records', 'meal_plans', 'meal_entries', 'shopping_lists', 'shopping_list_items',
-    'pantry_items', 'care_providers', 'care_provider_credentials', 'provider_availability', 'appointments',
-    'appointment_payments', 'payment_webhook_events', 'assistant_ai_consents', 'assistant_threads',
-    'assistant_turns', 'appointment_messages', 'health_records', 'health_record_results',
+    'pantry_items', 'assistant_ai_consents', 'assistant_threads',
+    'assistant_turns', 'health_records', 'health_record_results',
     'notification_preferences', 'notification_devices', 'notifications', 'push_outbox', 'nutrition_preferences',
     'health_record_source_uploads'
   ]) as private_table(name)
@@ -197,7 +195,7 @@ select is(
 );
 select is((select count(*)::integer from public.nutrition_preferences), 1, 'account one reads only its own preferences');
 select is(
-  (public.save_notification_preferences('{"inAppAppointments":true,"inAppPayments":true,"inAppMessages":false,"pushEnabled":false,"pushAppointments":true,"pushPayments":false,"pushMessages":true}'::jsonb)->>'inAppMessages'),
+  (public.save_notification_preferences('{"inAppNotifications":false,"pushEnabled":false}'::jsonb)->>'inAppNotifications'),
   'false',
   'account one can save notification preferences through the authenticated RPC'
 );
@@ -256,7 +254,7 @@ select is(
 );
 select is((select count(*)::integer from public.nutrition_preferences), 1, 'account two cannot read account one preferences');
 select is(
-  (public.save_notification_preferences('{"inAppAppointments":false,"inAppPayments":true,"inAppMessages":true,"pushEnabled":true,"pushAppointments":false,"pushPayments":true,"pushMessages":true}'::jsonb)->>'pushEnabled'),
+  (public.save_notification_preferences('{"inAppNotifications":true,"pushEnabled":true}'::jsonb)->>'pushEnabled'),
   'true',
   'account two can save its own notification preferences'
 );

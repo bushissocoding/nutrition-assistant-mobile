@@ -18,6 +18,7 @@ test('shows the username as the signed-in account and keeps health profile detai
   expect(screen.queryByText('Chiều cao')).toBeNull();
   expect(screen.queryByText('Dị ứng / cần tránh')).toBeNull();
   expect(screen.queryByRole('button', { name: /Chỉnh sửa hồ sơ/ })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Phương thức thanh toán' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Thông báo' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Thoát về màn chào mừng' })).toBeNull();
 });
@@ -34,15 +35,6 @@ test('opens the personal details page from its menu row', () => {
   expect(screen.getByText('khang@example.test')).toBeTruthy();
   expect(screen.getByText('Chưa cung cấp')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Cập nhật' })).toBeTruthy();
-});
-
-test('opens the profile payment methods screen from its menu row', () => {
-  const onNavigate = jest.fn();
-  const screen = render(<ProfileScreen profile={{ username: 'Khang' }} onNavigate={onNavigate} />);
-
-  fireEvent.press(screen.getByRole('button', { name: 'Phương thức thanh toán' }));
-
-  expect(onNavigate).toHaveBeenCalledWith('profile-payment-methods');
 });
 
 test('labels the profile settings action as Cài đặt', () => {

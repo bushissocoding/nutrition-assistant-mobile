@@ -9,9 +9,9 @@ import { colors, radius } from '../../theme/tokens';
 
 const GROUPS = [['today', 'Hôm nay'], ['yesterday', 'Hôm qua'], ['week', 'Tuần trước'], ['older', 'Trước đó']];
 const KIND_PRESENTATION = {
-  appointment: { icon: 'calendar-days', route: 'appointments-list' },
-  payment: { icon: 'credit-card', route: 'appointments-list' },
-  message: { icon: 'message-circle', route: 'appointments-list' },
+  assistant: { icon: 'message-circle', route: 'chat' },
+  nutrition: { icon: 'soup', route: 'home' },
+  system: { icon: 'bell', route: 'home' },
 };
 
 function dayStart(date) { return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime(); }
@@ -90,14 +90,14 @@ export default function NotificationsScreen({ accountId, onNavigate, onBack }) {
   const firstVisibleGroup = GROUPS.find(([key]) => visibleItems.some(item => item.group === key))?.[0];
 
   async function openItem(item) {
-    if (item.readAt) { onNavigate?.(KIND_PRESENTATION[item.kind]?.route || 'appointments-list'); return; }
+    if (item.readAt) { onNavigate?.(KIND_PRESENTATION[item.kind]?.route || 'home'); return; }
     setActionId(item.id); setError('');
     try {
       await api.markMyNotificationRead(item.id);
       setItems(current => current.map(entry => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
     } catch (cause) { setError(cause?.message || 'Không thể đồng bộ trạng thái đã đọc.'); }
     finally { setActionId(null); }
-    onNavigate?.(KIND_PRESENTATION[item.kind]?.route || 'appointments-list');
+    onNavigate?.(KIND_PRESENTATION[item.kind]?.route || 'home');
   }
 
   async function markAllRead() {
@@ -133,7 +133,7 @@ export default function NotificationsScreen({ accountId, onNavigate, onBack }) {
         </TouchableOpacity>)}
       </View>;
     })}
-    {!loading && !visibleItems.length && <View style={styles.empty}><AppIcon name="bell-off" size={28} color={colors.success} /><Text style={styles.emptyTitle}>{period === 'unread' ? 'Không còn thông báo chưa đọc' : 'Chưa có thông báo'}</Text><Text style={styles.body}>Các cập nhật từ lịch hẹn, thanh toán và tin nhắn sẽ xuất hiện tại đây.</Text></View>}
+    {!loading && !visibleItems.length && <View style={styles.empty}><AppIcon name="bell-off" size={28} color={colors.success} /><Text style={styles.emptyTitle}>{period === 'unread' ? 'Không còn thông báo chưa đọc' : 'Chưa có thông báo'}</Text><Text style={styles.body}>Các cập nhật từ tài khoản và trợ lý dinh dưỡng sẽ xuất hiện tại đây.</Text></View>}
     {!loading && hasMore && <TouchableOpacity accessibilityRole="button" disabled={loadingMore} style={styles.loadMore} onPress={() => load({ append: true })}><Text style={styles.retryText}>{loadingMore ? 'Đang tải…' : 'Tải thông báo cũ hơn'}</Text></TouchableOpacity>}
     <Text style={styles.note}>Thông báo đẩy, nếu được bật, chỉ hiển thị nội dung chung. Hãy mở ứng dụng để xem chi tiết sau khi đăng nhập.</Text>
   </ScrollView>;

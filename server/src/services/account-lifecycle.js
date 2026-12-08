@@ -147,12 +147,8 @@ async function exportAccount({ db, user }) {
     .eq('user_id', user.id)
     .order('created_at', { ascending: true })
     .order('id', { ascending: true }));
-  const appointmentMessages = await fetchAllPages(db.from('appointment_messages')
-    .select('id,appointment_id,sender_user_id,client_message_id,body,created_at')
-    .order('created_at', { ascending: true })
-    .order('id', { ascending: true }));
   const { data: notificationPreferences, error: notificationPreferenceError } = await db.from('notification_preferences')
-    .select('in_app_appointments,in_app_payments,in_app_messages,push_enabled,push_appointments,push_payments,push_messages,updated_at')
+    .select('in_app_notifications,push_enabled,updated_at')
     .eq('user_id', user.id).maybeSingle();
   if (notificationPreferenceError) throw notificationPreferenceError;
   const { data: nutritionPreferences, error: nutritionPreferenceError } = await db.from('nutrition_preferences')
@@ -190,52 +186,17 @@ async function exportAccount({ db, user }) {
     .eq('user_id', user.id)
     .order('created_at', { ascending: true })
     .order('id', { ascending: true }));
-  const appointments = await fetchAllPages(db.from('appointments')
-    .select('id,provider_id,slot_id,provider_name,provider_specialty,starts_at,ends_at,fee_vnd,currency,status,patient_name,patient_phone,symptom_note,provider_sharing_version,provider_sharing_accepted_at,hold_expires_at,cancellation_reason,cancellation_note,created_at,updated_at')
-    .eq('patient_user_id', user.id)
-    .order('starts_at', { ascending: true })
-    .order('id', { ascending: true }));
-  const payments = await fetchAllPages(db.from('appointment_payments')
-    .select('id,appointment_id,order_code,amount_vnd,currency,status,payment_link_id,provider_reference,provider_transaction_at,link_created_at,paid_at,created_at,updated_at')
-    .eq('patient_user_id', user.id)
-    .order('created_at', { ascending: true })
-    .order('id', { ascending: true }));
-  const { data: providerProfile, error: providerError } = await db.from('care_providers')
-    .select('id,display_name,specialty,bio,experience_years,fee_vnd,verification_status,verified_at,created_at,updated_at')
-    .eq('user_id', user.id).maybeSingle();
-  if (providerError) throw providerError;
-  let providerCredentials = null;
-  let providerAvailability = [];
-  if (providerProfile) {
-    const { data: credentials, error: credentialError } = await db.from('care_provider_credentials')
-      .select('license_number,region,review_status,reviewed_at,created_at,updated_at')
-      .eq('user_id', user.id).maybeSingle();
-    if (credentialError) throw credentialError;
-    providerCredentials = credentials || null;
-    const slots = await fetchAllPages(db.from('provider_availability')
-      .select('id,starts_at,ends_at,status,created_at,updated_at')
-      .eq('provider_id', providerProfile.id)
-      .order('starts_at', { ascending: true })
-      .order('id', { ascending: true }));
-    providerAvailability = slots;
-  }
   return {
-    exportVersion: 6,
+    exportVersion: 7,
     exportedAt: new Date().toISOString(),
     identity: { id: user.id, email: user.email },
     profile: toProfileDto(profile),
     consentRecords: (consents || []).map(record => ({ version: record.version, choices: record.choices, acceptedAt: record.accepted_at })),
     assistantAiConsentRecords: (assistantConsents || []).map(record => ({ version: record.version, accepted: record.choice === 'accepted', recordedAt: record.recorded_at })),
     assistantTurns: (assistantTurns || []).map(turn => ({ id: turn.id, clientMessageId: turn.request_key, userMessage: turn.user_message, assistantMessage: turn.assistant_message, status: turn.status, createdAt: turn.created_at, updatedAt: turn.updated_at })),
-    appointmentMessages: (appointmentMessages || []).map(message => ({ id: message.id, appointmentId: message.appointment_id, senderUserId: message.sender_user_id, clientMessageId: message.client_message_id, body: message.body, createdAt: message.created_at })),
     notificationPreferences: notificationPreferences ? {
-      inAppAppointments: notificationPreferences.in_app_appointments,
-      inAppPayments: notificationPreferences.in_app_payments,
-      inAppMessages: notificationPreferences.in_app_messages,
+      inAppNotifications: notificationPreferences.in_app_notifications,
       pushEnabled: notificationPreferences.push_enabled,
-      pushAppointments: notificationPreferences.push_appointments,
-      pushPayments: notificationPreferences.push_payments,
-      pushMessages: notificationPreferences.push_messages,
       updatedAt: notificationPreferences.updated_at,
     } : null,
     nutritionPreferences: nutritionPreferences ? {
@@ -298,55 +259,6 @@ async function exportAccount({ db, user }) {
       createdAt: item.created_at,
       updatedAt: item.updated_at,
     })),
-    appointments: (appointments || []).map(item => ({
-      id: item.id,
-      providerId: item.provider_id,
-      slotId: item.slot_id,
-      provider: { name: item.provider_name, specialty: item.provider_specialty },
-      startsAt: item.starts_at,
-      endsAt: item.ends_at,
-      amount: { value: Number(item.fee_vnd), currency: item.currency },
-      status: item.status,
-      patient: { name: item.patient_name, phone: item.patient_phone, preliminarySymptoms: item.symptom_note },
-      providerSharing: { version: item.provider_sharing_version, acceptedAt: item.provider_sharing_accepted_at },
-      holdExpiresAt: item.hold_expires_at,
-      cancellation: item.cancellation_reason ? { reason: item.cancellation_reason, note: item.cancellation_note } : null,
-      createdAt: item.created_at,
-      updatedAt: item.updated_at,
-    })),
-    appointmentPayments: (payments || []).map(item => ({
-      id: item.id,
-      appointmentId: item.appointment_id,
-      orderCode: Number(item.order_code),
-      amount: { value: Number(item.amount_vnd), currency: item.currency },
-      status: item.status,
-      paymentLinkId: item.payment_link_id,
-      providerReference: item.provider_reference,
-      providerTransactionAt: item.provider_transaction_at,
-      linkCreatedAt: item.link_created_at,
-      paidAt: item.paid_at,
-      createdAt: item.created_at,
-      updatedAt: item.updated_at,
-    })),
-    providerApplication: providerProfile ? {
-      id: providerProfile.id,
-      displayName: providerProfile.display_name,
-      specialty: providerProfile.specialty,
-      bio: providerProfile.bio,
-      experienceYears: Number(providerProfile.experience_years),
-      feeVnd: Number(providerProfile.fee_vnd),
-      verificationStatus: providerProfile.verification_status,
-      verifiedAt: providerProfile.verified_at,
-      credentials: providerCredentials ? {
-        licenseNumber: providerCredentials.license_number,
-        region: providerCredentials.region,
-        reviewStatus: providerCredentials.review_status,
-        reviewedAt: providerCredentials.reviewed_at,
-      } : null,
-      availability: providerAvailability.map(slot => ({ id: slot.id, startsAt: slot.starts_at, endsAt: slot.ends_at, status: slot.status, createdAt: slot.created_at, updatedAt: slot.updated_at })),
-      createdAt: providerProfile.created_at,
-      updatedAt: providerProfile.updated_at,
-    } : null,
   };
 }
 

@@ -11,15 +11,14 @@ Before using this runbook in a live environment, record the release owner, datab
 3. Provision environment-specific secrets in the host's secret store. Never copy `.env` files into an image or mobile bundle. Review that `EXPO_PUBLIC_*` contains no secret and that production configuration uses HTTPS, exact CORS origin, Supabase current key formats and `DEMO_DATA_ENABLED=false`.
 4. In staging, apply reviewed database migrations before deploying code: inspect `supabase migration list --linked`, then `supabase db push --linked` using the operator's linked staging project. The repository's `supabase/config.toml` is for local CLI settings and contains no remote project reference. Capture command output/version as change evidence. CI and local verification run `supabase start`, `supabase db reset`, then `supabase test db` against a synthetic local stack. Confirm the hosted job passed and run staging-specific role, Storage, and concurrency checks before release. Do not treat static contract tests as a substitute.
 5. Deploy the API and push worker as separately supervised services using the same compatible release. Verify they start, emit JSON logs, and show no startup/config errors. API `/health` confirms liveness only; verify authenticated read/write paths in staging as well.
-6. Run staging smoke checks with synthetic accounts: sign-up/email verification/recovery, consent and assessment, meal plan/diary/report, pantry/list, booking/cancellation, PayOS sandbox webhook, assistant consent/retry, appointment chat, record upload/OCR review/delete/export, notification read/preferences/token lifecycle, and account export/deletion.
-7. Release the mobile build after API compatibility is confirmed. Stage store rollout and push enablement; watch the chosen monitoring system for request failures/latency, payment reconciliation backlog, push queue age/worker liveness and provider outages. Record the rollout window and rollback decision owner.
+6. Run staging smoke checks with synthetic accounts: sign-up/email verification/recovery, consent and assessment, meal plan/diary/report, pantry/list, assistant consent/retry, record upload/OCR review/delete/export, notification read/preferences/token lifecycle, and account export/deletion.
+7. Release the mobile build after API compatibility is confirmed. Stage store rollout and push enablement; watch the chosen monitoring system for request failures/latency, push queue age/worker liveness and provider outages. Record the rollout window and rollback decision owner.
 
 ## Migration and rollback
 
 - Apply schema before application code. Prefer additive columns/tables/functions and preserve existing `/api/v1` behavior.
 - Stop rollout if migration, RLS, storage, API or synthetic-account smoke checks fail. Do not run an unreviewed destructive/down migration.
 - Roll back the application only when the previous release is compatible with the already-applied schema and any writes made by the new release. Otherwise keep traffic constrained and ship a corrective forward migration/application release.
-- If a payment can be externally settled while local state is uncertain, stop replays/new checkout for the affected intent and reconcile against PayOS events before telling the user it is paid or issuing a refund.
 - Record the exact code/schema version and observed symptom; retain only privacy-safe logs and request IDs.
 
 ## First checks for operational alerts
@@ -29,7 +28,6 @@ Alert thresholds and destinations must come from the hosting/monitoring owner an
 | User-visible symptom | First check | Action |
 |---|---|---|
 | API errors or latency rise | Filter JSON `http_request_completed` by route/method/status and request ID; correlate matching `api_request_failed` event | Check deployment/config and database/provider health. If new release aligns with symptom and schema is compatible, roll back code; otherwise constrain traffic and forward-fix. Escalate to API/database owner. |
-| Payment status is pending or reconciliation-required | Compare local payment intent/order code and signed PayOS webhook outcome in the private operator console; never rely on client redirect | Prevent duplicate checkout, reconcile provider state, then use the documented support/refund process. Escalate to payments owner. |
 | Push notifications are delayed | Check push-worker process, `push_worker_batch_failed` events, queued/leased backlog age and Expo receipt outcomes | Restore worker/provider config; queued events retry. Do not describe an Expo ticket as user delivery. Escalate to notification operator. |
 | Supabase or Storage access fails | Check deployment secret reference, project status, migration version and sanitized API error event | Keep private-record access constrained; do not bypass RLS with an app-side privileged key. Escalate to database/security owner. |
 

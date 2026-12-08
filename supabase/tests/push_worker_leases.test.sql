@@ -24,9 +24,9 @@ insert into public.notification_devices (id, user_id, expo_push_token, platform)
   ('88880000-0000-4000-8000-000000000003', '99990000-0000-4000-8000-000000000001', 'ExponentPushToken[push_lease_test_3]', 'ios');
 
 insert into public.notifications (id, user_id, event_key, kind, title, body) values
-  ('77770000-0000-4000-8000-000000000001', '99990000-0000-4000-8000-000000000001', 'push-lease-event-1', 'appointment', 'Notice', 'Synthetic notice.'),
-  ('77770000-0000-4000-8000-000000000002', '99990000-0000-4000-8000-000000000001', 'push-lease-event-2', 'appointment', 'Notice', 'Synthetic notice.'),
-  ('77770000-0000-4000-8000-000000000003', '99990000-0000-4000-8000-000000000001', 'push-lease-event-3', 'appointment', 'Notice', 'Synthetic notice.');
+  ('77770000-0000-4000-8000-000000000001', '99990000-0000-4000-8000-000000000001', 'push-lease-event-1', 'system', 'Notice', 'Synthetic notice.'),
+  ('77770000-0000-4000-8000-000000000002', '99990000-0000-4000-8000-000000000001', 'push-lease-event-2', 'system', 'Notice', 'Synthetic notice.'),
+  ('77770000-0000-4000-8000-000000000003', '99990000-0000-4000-8000-000000000001', 'push-lease-event-3', 'system', 'Notice', 'Synthetic notice.');
 
 insert into public.push_outbox (id, notification_id, device_id) values
   ('66660000-0000-4000-8000-000000000001', '77770000-0000-4000-8000-000000000001', '88880000-0000-4000-8000-000000000001'),
@@ -102,7 +102,7 @@ select is((select status from public.push_outbox where id = '66660000-0000-4000-
 insert into public.notification_devices (id, user_id, expo_push_token, platform)
 values ('88880000-0000-4000-8000-000000000004', '99990000-0000-4000-8000-000000000001', 'ExponentPushToken[push_lease_test_4]', 'ios');
 insert into public.notifications (id, user_id, event_key, kind, title, body)
-values ('77770000-0000-4000-8000-000000000004', '99990000-0000-4000-8000-000000000001', 'push-lease-event-4', 'appointment', 'Notice', 'Synthetic notice.');
+values ('77770000-0000-4000-8000-000000000004', '99990000-0000-4000-8000-000000000001', 'push-lease-event-4', 'system', 'Notice', 'Synthetic notice.');
 insert into public.push_outbox (id, notification_id, device_id)
 values ('66660000-0000-4000-8000-000000000004', '77770000-0000-4000-8000-000000000004', '88880000-0000-4000-8000-000000000004');
 create temp table retry_claim as select * from public.claim_push_outbox(10, 120);
@@ -116,8 +116,8 @@ select ok((select delivery_started_at is null and lease_token is not null from p
 insert into public.notification_devices (id, user_id, expo_push_token, platform)
 values ('88880000-0000-4000-8000-000000000005', '99990000-0000-4000-8000-000000000001', 'ExponentPushToken[push_lease_test_5]', 'ios');
 insert into public.notifications (id, user_id, event_key, kind, title, body) values
-  ('77770000-0000-4000-8000-000000000005', '99990000-0000-4000-8000-000000000001', 'push-lease-event-5', 'appointment', 'Notice', 'Synthetic notice.'),
-  ('77770000-0000-4000-8000-000000000006', '99990000-0000-4000-8000-000000000001', 'push-lease-event-6', 'appointment', 'Notice', 'Synthetic notice.');
+  ('77770000-0000-4000-8000-000000000005', '99990000-0000-4000-8000-000000000001', 'push-lease-event-5', 'system', 'Notice', 'Synthetic notice.'),
+  ('77770000-0000-4000-8000-000000000006', '99990000-0000-4000-8000-000000000001', 'push-lease-event-6', 'system', 'Notice', 'Synthetic notice.');
 insert into public.push_outbox (id, notification_id, device_id, attempts) values
   ('66660000-0000-4000-8000-000000000005', '77770000-0000-4000-8000-000000000005', '88880000-0000-4000-8000-000000000005', 10);
 insert into public.push_outbox (id, notification_id, device_id)
