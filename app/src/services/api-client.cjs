@@ -329,6 +329,7 @@ function createApiMethods(apiClient) {
     getMyAssistantThread: () => request('/api/v1/me/chat/assistant', { authenticated: true }),
     saveMyAssistantConsent: ({ version, accepted }) => request('/api/v1/me/chat/assistant/consent', { method: 'POST', authenticated: true, body: JSON.stringify({ version, accepted }) }),
     sendMyAssistantTurn: ({ clientMessageId, message }) => request('/api/v1/me/chat/assistant/turns', { method: 'POST', authenticated: true, body: JSON.stringify({ clientMessageId, message }) }),
+    clearMyAssistantHistory: () => request('/api/v1/me/chat/assistant/turns', { method: 'DELETE', authenticated: true }),
   };
 }
 

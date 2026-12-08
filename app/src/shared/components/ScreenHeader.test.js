@@ -46,4 +46,17 @@ describe('BackButton and ScreenHeader', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Quay lại trang chủ' }));
     expect(onBack).toHaveBeenCalledTimes(1);
   });
+
+  test('ScreenHeader balances left and right slot widths so title stays centered on screen', () => {
+    const screen = render(
+      <ScreenHeader
+        title="Thông báo"
+        right={<Text>Đọc tất cả</Text>}
+        sideWidth={112}
+      />,
+    );
+
+    expect(StyleSheet.flatten(screen.getByTestId('screen-header-left-spacer').props.style).width).toBe(112);
+    expect(screen.getByRole('header', { name: 'Thông báo' })).toBeTruthy();
+  });
 });

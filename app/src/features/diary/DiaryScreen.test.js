@@ -371,9 +371,9 @@ test('opens a calendar and disables future dates', async () => {
   const tomorrowLabel = `Chọn ${new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(tomorrow)}, ${pad(tomorrow.getDate())}/${pad(tomorrow.getMonth() + 1)}/${tomorrow.getFullYear()}`;
   const screen = renderDiary();
 
-  expect(screen.getByText(todayLabel)).toBeTruthy();
+  expect(screen.queryByText(todayLabel)).toBeNull();
   expect(screen.queryByText(`${today} · ${testTimeZone}`)).toBeNull();
-  await press(screen, todayLabel);
+  await pressLabel(screen, 'Chọn ngày trên lịch');
   expect(screen.getByText('Chọn ngày')).toBeTruthy();
   expect(screen.getByLabelText('Tháng sau').props.accessibilityState.disabled).toBe(true);
   const futureDay = screen.getByLabelText(tomorrowLabel);
@@ -634,4 +634,47 @@ test('allows adding another meal when entries already exist and shows linked rec
   } finally {
     delete api.browseSourcedFoods;
   }
+});
+
+test('opens directly on initialDate when provided, swaps fiber into macro grid, and shows budget in summary footer', async () => {
+  const targetDate = '2026-11-18';
+  const pricedEntry = {
+    ...savedEntry,
+    consumedAt: '2026-11-18T12:15:00.000Z',
+    foodPriceVnd: 45000,
+  };
+  api.getMyMealEntries.mockResolvedValue({ items: [pricedEntry], hasEntries: true, totals: pricedEntry.nutrients });
+  api.getMyPersonalization = jest.fn().mockResolvedValue({ preferences: { monthlyBudgetVnd: 3000000 } });
+  try {
+    const screen = render(<DiaryScreen initialDate={targetDate} />);
+    await waitFor(() => expect(api.getMyMealEntries).toHaveBeenCalledWith({ date: targetDate, timeZone: testTimeZone }));
+    await screen.findByText('Cơm trắng');
+
+    expect(screen.getByText('Chỉ số dinh dưỡng & ngân sách')).toBeTruthy();
+    expect(screen.queryByText('Chỉ số dinh dưỡng hôm nay')).toBeNull();
+    expect(screen.queryByText(/18\/11\/2026/)).toBeNull();
+    const visibleWeek = within(screen.getByTestId('diary-week-page-current'));
+    expect(visibleWeek.getByLabelText(/Chọn .*18 tháng 11/).props.accessibilityState.selected).toBe(true);
+    const fiberTile = screen.getByTestId('diary-fiber-tile');
+    expect(within(fiberTile).getByText('Chất xơ')).toBeTruthy();
+    expect(within(fiberTile).getByText(/0\.5/)).toBeTruthy();
+    const budgetTile = screen.getByTestId('diary-budget-tile');
+    expect(within(budgetTile).getByText('Ngân sách')).toBeTruthy();
+    expect(within(budgetTile).getByText(/45\.000 \/ 100\.000 ₫/)).toBeTruthy();
+  } finally {
+    delete api.getMyPersonalization;
+  }
+});
+
+test('snaps the horizontal week pager to the current week once content size settles on Android', async () => {
+  const screen = renderDiary();
+  const pager = screen.getByTestId('diary-week-strip');
+  const scrollTo = jest.fn();
+  pager.instance = { ...(pager.instance || {}), scrollTo };
+  await act(async () => {
+    fireEvent(pager, 'layout', { nativeEvent: { layout: { width: 328, height: 72 } } });
+    fireEvent(pager, 'contentSizeChange', 656, 72);
+    await Promise.resolve();
+  });
+  expect(pager.props.contentOffset).toEqual({ x: 328, y: 0 });
 });

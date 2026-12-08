@@ -38,7 +38,6 @@ const BOTTOM_TAB_KEYS = new Set(bottomTabs.map(tab => tab.key));
 
 export function getTopPaddingSurface(screen) {
   return screen === 'settings-help'
-    || screen === routes.chat
     || (typeof screen === 'string' && screen.startsWith('auth-'))
     ? colors.primary
     : colors.surface;
@@ -94,6 +93,7 @@ function AppShellContent() {
   const [groceryPlanContext, setGroceryPlanContext] = useState(null);
   const [groceryReturn, setGroceryReturn] = useState('home');
   const [diaryReturn, setDiaryReturn] = useState('home');
+  const [diaryInitialDate, setDiaryInitialDate] = useState(null);
   const [plan, setPlan] = useState(null);
   const [weeklyMenus, setWeeklyMenus] = useState({});
   const [diary, setDiary] = useState([]);
@@ -120,7 +120,7 @@ function AppShellContent() {
     authAccountId.current = null;
     setAccount(null); setConsentRecord(null); setConsented(false); setProfile(null); setPlan(null); setWeeklyMenus({});
     setDiary([]); setDiaryTotals(emptyTotals); setDiaryHasEntries(false); setDiaryHydrationError(''); setDiaryLoading(false);
-    setGroceryPlanId(null); setGroceryPlanContext(null); setChatReturnScreen('home'); pendingNotificationOpen.current = false;
+    setGroceryPlanId(null); setGroceryPlanContext(null); setDiaryInitialDate(null); setChatReturnScreen('home'); pendingNotificationOpen.current = false;
     setScreen('welcome');
   }, []);
 
@@ -432,7 +432,7 @@ function AppShellContent() {
     setDiaryHydrationError('');
     setDiaryLoading(false);
   }
-  function navigate(target) {
+  function navigate(target, options = {}) {
     if (target === 'medical-record') setMedicalRecordReturn(screen);
     if (target === 'settings') {
       setSettingsReturn(screen);
@@ -452,7 +452,10 @@ function AppShellContent() {
       setGroceryPlanId(null);
       setGroceryPlanContext(null);
     }
-    if (target === 'diary') setDiaryReturn(screen);
+    if (target === 'diary') {
+      setDiaryReturn(screen);
+      setDiaryInitialDate(typeof options?.date === 'string' ? options.date : null);
+    }
     if (target === 'planner' && hasUrgentRedFlags(profile)) {
       setScreen('profile');
       Alert.alert('Cần được nhân viên y tế đánh giá', 'Bạn đã đánh dấu một dấu hiệu cảnh báo. Ứng dụng không tạo thực đơn trong trường hợp này. Hãy liên hệ dịch vụ y tế khẩn cấp tại địa phương nếu triệu chứng nghiêm trọng.');
@@ -471,11 +474,11 @@ function AppShellContent() {
   else if (screen === routes.database) content = <DatabaseBrowserScreen onBack={() => setScreen('home', 'back')} onOpenDiary={() => navigate('diary')} />;
   else if (screen === 'planner') content = <MealPlanScreen profile={profile} initialPlan={plan} weeklyMenus={weeklyMenus} onWeeklyMenusChange={setWeeklyMenus} onBack={() => setScreen('home', 'back')} onOpenProfile={() => openProfileSetup('planner')} onOpenGrocery={openGrocery} onPlanGenerated={setPlan} />;
   else if (screen === 'grocery') content = <GroceryScreen savedPlanId={groceryPlanId} openedFromPlanner={Boolean(groceryPlanContext?.openedFromPlanner)} isSamplePlanContext={Boolean(groceryPlanContext?.isSamplePlan)} onBack={() => setScreen(groceryReturn, 'back')} />;
-  else if (screen === 'diary') content = <DiaryScreen onTodayDataLoaded={updateTodayDiary} onDiaryMutation={() => setDiaryHydrationVersion(value => value + 1)} onBack={() => setScreen(diaryReturn, 'back')} />;
+  else if (screen === 'diary') content = <DiaryScreen initialDate={diaryInitialDate} onTodayDataLoaded={updateTodayDiary} onDiaryMutation={() => setDiaryHydrationVersion(value => value + 1)} onBack={() => setScreen(diaryReturn, 'back')} />;
   else if (screen === 'dashboard') content = <DashboardScreen profile={profile} accountCreatedAt={account?.createdAt} diary={diary} diaryTotals={diaryTotals} diaryHasEntries={diaryHasEntries} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} />;
   else if (screen === 'profile') content = <ProfileScreen profile={profile} account={account} onSaveProfile={persistProfile} onNavigate={navigate} onExitDemo={handleLogout} />;
   else if (screen === routes.chat) content = <ChatScreen account={account} onBack={() => setScreen(chatReturnScreen, 'back')} />;
-  else if (screen === 'notifications') content = <NotificationsScreen accountId={account?.id} onNavigate={navigate} onBack={() => setScreen('home', 'back')} />;
+  else if (screen === 'notifications') content = <NotificationsScreen accountId={account?.id} onNavigate={navigate} />;
   else if (screen.startsWith('settings')) content = <SettingsScreen screen={screen} account={account} phone={account?.phone} consentRecord={consentRecord} busy={authBusy} elderlyMode={elderlyMode} elderlyModeBusy={elderlyModeBusy} elderlyModeError={elderlyModeError} elderlyModeLoading={elderlyModeLoading} onToggleElderlyMode={setElderlyMode} onNavigate={navigate} onBack={() => setScreen(screen === 'settings' ? settingsReturn : settingsPageReturn, 'back')} onReviewConsent={() => reviewConsent('settings-privacy')} onWithdrawConsent={withdrawConsentAndDelete} onForgotPassword={() => { setAuthReturn('settings-password'); setScreen('auth-forgot', 'forward'); }} onUpdatePassword={handleAccountPasswordUpdate} onRequestPhoneLink={handlePhoneLink} onVerifyPhoneLink={handlePhoneVerify} onExportAccount={handleAccountExport} onDeleteAccount={handleAccountDelete} />;
   else if (screen === 'medical-record') content = <MedicalRecordScreen profile={profile} account={account} onSaveProfile={persistProfile} onBack={() => setScreen(medicalRecordReturn, 'back')} onNavigate={navigate} onScanBloodTest={() => { setPersonalizationReturn('medical-record'); setPersonalizationInitialScreen('scan'); setScreen('personalization', 'forward'); }} />;
   else if (screen === 'personalization') content = <PersonalizationScreen key={`personalization-${personalizationInitialScreen}`} initialScreen={personalizationInitialScreen} profile={profile} onSaveProfile={persistProfile} healthRecordConsent={consentRecord?.choices?.health_record_storage === true} onEnableHealthRecordStorage={enableHealthRecordStorage} onBack={() => setScreen(personalizationReturn, 'back')} onEditProfile={() => openProfileSetup('personalization')} onOpenMedicalRecord={() => { if (personalizationReturn !== 'medical-record') setMedicalRecordReturn('personalization'); setScreen('medical-record', 'forward'); }} />;
@@ -484,7 +487,7 @@ function AppShellContent() {
   const topPaddingSurface = getTopPaddingSurface(screen);
   return <SafeAreaView testID="app-safe-area" style={[styles.safe, { backgroundColor: topPaddingSurface }]}><StatusBar barStyle={topPaddingSurface === colors.primary ? 'light-content' : 'dark-content'} /><View testID="app-page-content" style={[styles.pageContent, { backgroundColor: topPaddingSurface }]}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}>{content}</ScreenTransitionView></View>
     {!!storageError && <Text style={styles.storageError}>{storageError}</Text>}
-    {bottomTabs.some(tab => tab.key === screen) && screen !== routes.chat && <View accessibilityRole="tablist" style={styles.nav}>{bottomTabs.map(tab => {
+    {bottomTabs.some(tab => tab.key === screen) && <View accessibilityRole="tablist" style={styles.nav}>{bottomTabs.map(tab => {
       const selected = screen === tab.key;
       return <MotionPressable
         key={tab.key}

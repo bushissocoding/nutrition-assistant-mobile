@@ -17,6 +17,7 @@ const shortcuts = [
   ['book-open', 'Nhật ký', 'diary'],
   ['shopping-cart', 'Đi chợ', 'grocery'],
   ['sliders-horizontal', 'Cá nhân hóa', 'personalization'],
+  ['message-circle', 'Trợ lý AI', 'chat'],
   ['circle-help', 'Hướng dẫn', 'settings-help'],
 ];
 
@@ -171,7 +172,7 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
           <View style={styles.timelineDot} />
           {index < events.length - 1 && <View style={styles.timelineLine} />}
         </View>
-        <MotionPressable accessibilityRole="button" haptic="selection" pressScale={motionOffsets.pressScaleCard} style={[styles.mealCard, entry && styles.mealCardLogged]} onPress={() => onNavigate('diary')}>
+        <MotionPressable accessibilityRole="button" haptic="selection" pressScale={motionOffsets.pressScaleCard} style={[styles.mealCard, entry && styles.mealCardLogged]} onPress={() => onNavigate('diary', { date: selectedDate })}>
           <View testID={`home-meal-icon-${type.toLowerCase()}-${mealIcons[type]}`} style={[styles.mealIcon, type === 'BREAKFAST' ? styles.breakfastIcon : type === 'LUNCH' ? styles.lunchIcon : styles.otherMealIcon]}><AppIcon name={mealIcons[type]} size={18} color="#27B9C6" /></View>
           <View style={styles.mealCopy}>
             <Text style={styles.mealName}>{entry?.foodName || mealLabels[type]}</Text>

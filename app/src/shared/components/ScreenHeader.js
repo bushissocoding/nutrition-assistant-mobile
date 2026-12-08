@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import BackButton, { BACK_BUTTON_SIZE } from './BackButton';
 import Text from './ScalableText';
@@ -9,6 +10,8 @@ export default function ScreenHeader({
   backAccessibilityLabel = 'Quay lại',
   backTestID,
   right = null,
+  sideWidth,
+  centerAbsolute = false,
   tone = 'default',
   style,
   titleStyle,
@@ -17,15 +20,55 @@ export default function ScreenHeader({
   const inverse = tone === 'inverse';
   const showLeft = Boolean(onBack);
   const showRight = Boolean(right);
+  const [measuredRightWidth, setMeasuredRightWidth] = useState(0);
+
+  const symmetricSideWidth = (showLeft || showRight)
+    ? Math.max(
+        BACK_BUTTON_SIZE,
+        Number.isFinite(sideWidth) ? sideWidth : 0,
+        showRight ? measuredRightWidth : 0,
+      )
+    : 0;
 
   const resolvedTitleStyle = inverse || titleStyle
     ? StyleSheet.flatten([styles.title, inverse && styles.titleInverse, titleStyle])
     : styles.title;
 
+  if (centerAbsolute) {
+    return (
+      <View style={[styles.header, style]}>
+        <View style={styles.leftSlot}>
+          {showLeft ? (
+            <BackButton
+              onPress={onBack}
+              tone={tone}
+              accessibilityLabel={backAccessibilityLabel}
+              testID={backTestID}
+            />
+          ) : null}
+        </View>
+
+        <View testID="screen-header-absolute-center" pointerEvents="none" style={styles.absoluteCenterLayer}>
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            style={StyleSheet.flatten([styles.absoluteTitle, inverse && styles.titleInverse, titleStyle])}
+          >
+            {title}
+          </Text>
+        </View>
+
+        <View style={styles.rightSlot}>
+          {showRight ? right : null}
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={[styles.header, style]}>
       {showLeft ? (
-        <View style={styles.leftSlot}>
+        <View style={[styles.leftSlot, { minWidth: symmetricSideWidth }]}>
           <BackButton
             onPress={onBack}
             tone={tone}
@@ -34,7 +77,7 @@ export default function ScreenHeader({
           />
         </View>
       ) : showRight ? (
-        <View style={styles.sideSpacer} />
+        <View testID="screen-header-left-spacer" style={[styles.sideSpacer, { width: symmetricSideWidth }]} />
       ) : null}
 
       <Text
@@ -47,9 +90,20 @@ export default function ScreenHeader({
       </Text>
 
       {showRight ? (
-        <View style={styles.rightSlot}>{right}</View>
+        <View style={[styles.rightSlot, { minWidth: symmetricSideWidth }]}>
+          <View
+            onLayout={event => {
+              const nextWidth = Math.ceil(event.nativeEvent.layout.width);
+              if (nextWidth > 0 && nextWidth !== measuredRightWidth) {
+                setMeasuredRightWidth(nextWidth);
+              }
+            }}
+          >
+            {right}
+          </View>
+        </View>
       ) : showLeft ? (
-        <View style={styles.sideSpacer} />
+        <View testID="screen-header-right-spacer" style={[styles.sideSpacer, { width: symmetricSideWidth }]} />
       ) : null}
     </View>
   );
@@ -87,5 +141,16 @@ const styles = StyleSheet.create({
   },
   titleInverse: {
     color: '#FFFFFF',
+  },
+  absoluteCenterLayer: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  absoluteTitle: {
+    color: colors.primary,
+    fontSize: 20,
+    fontWeight: '800',
+    textAlign: 'center',
   },
 });

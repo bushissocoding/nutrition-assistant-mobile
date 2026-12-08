@@ -77,6 +77,12 @@ function createChatRepository() {
       const { error } = await db.rpc('fail_assistant_turn', { p_turn_id: turnId });
       if (error) throw mapChatError(error);
     },
+
+    async clearAssistantHistory({ db }) {
+      const { data, error } = await db.rpc('clear_assistant_history');
+      if (error) throw mapChatError(error);
+      return { deletedCount: Number.isSafeInteger(data?.deletedCount) ? data.deletedCount : 0 };
+    },
   };
 }
 

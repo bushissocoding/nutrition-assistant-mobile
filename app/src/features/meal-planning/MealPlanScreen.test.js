@@ -216,7 +216,7 @@ test('shows every meal in a vertical list with Vietnamese labels and short kitch
   expect(formatIngredientAmount(13.152, 'g')).toBe('13 g');
   expect(formatIngredientAmount(0.175, 'g')).toBe('dưới 1 g');
   expect(formatIngredientAmount(1.4, 'g')).toBe('1 g');
-  expect(screen.getByText('Dưới khoảng tham khảo 1500–2000 kcal.')).toBeTruthy();
+  expect(screen.queryByText(/Các mốc so sánh|Mã tham khảo hồ sơ|Giá ước tính dùng|Trong khoảng tham khảo|Dưới khoảng tham khảo/)).toBeNull();
 });
 
 test('labels a mixed meal without implying the total mass is the original serving', () => {
@@ -334,10 +334,34 @@ test('does not call a food without recipe ingredients a draft recipe', () => {
   expect(screen.queryByText(/Nguyên liệu là bản nháp/)).toBeNull();
 });
 
-test('shows the saved hospital diet code as a read-only profile reference', async () => {
-  const screen = render(<MealPlanScreen profile={{ ...profile, hospitalDietCode: 'DD01-X' }} />);
+test('hides the hospital diet code notice and scales progress bars to 90% at the diet maximum', async () => {
+  const todayKey = toDateKey(new Date());
+  const maxPlan = {
+    ...savedPlanForDate(todayKey),
+    dailyTotals: { energyKcal: 2000, proteinG: 100, carbohydrateG: 150, fatG: 80, fiberG: 35 },
+  };
+  const screen = render(<MealPlanScreen profile={{ ...profile, hospitalDietCode: 'DD01-X' }} weeklyMenus={savedWeekMenus('current', { [todayKey]: maxPlan })} />);
   await act(async () => { await Promise.resolve(); await Promise.resolve(); });
-  expect(screen.getByText(/Mã tham khảo hồ sơ: DD01-X/)).toBeTruthy();
+
+  expect(screen.queryByText(/Mã tham khảo hồ sơ/)).toBeNull();
+  expect(screen.getByTestId('metric-fill-energyKcal').props.style).toEqual(expect.arrayContaining([
+    expect.objectContaining({ width: '90%' }),
+  ]));
+  expect(screen.getByTestId('metric-fill-proteinG').props.style).toEqual(expect.arrayContaining([
+    expect.objectContaining({ width: '90%' }),
+  ]));
+  expect(screen.getByTestId('metric-fill-carbohydrateG').props.style).toEqual(expect.arrayContaining([
+    expect.objectContaining({ width: '45%' }),
+  ]));
+});
+
+test('renders the meal list above the daily nutrition tracker and centers the header title', () => {
+  const todayKey = toDateKey(new Date());
+  const screen = render(<MealPlanScreen profile={profile} weeklyMenus={savedWeekMenus('current', { [todayKey]: savedPlanForDate(todayKey) })} />);
+  const tree = JSON.stringify(screen.toJSON());
+
+  expect(tree.indexOf('"testID":"meal-list"')).toBeLessThan(tree.indexOf('"testID":"nutrition-tracker"'));
+  expect(screen.getByTestId('screen-header-left-spacer').props.style || screen.getByRole('header', { name: 'Thực Đơn' })).toBeTruthy();
 });
 
 test('switches between generated weeks while preserving the weekday', async () => {
@@ -818,7 +842,7 @@ test('shows sourced reference prices on generated meals and their recipe details
   />);
   await waitFor(() => expect(screen.getAllByText('Giá tham khảo ~21.000 ₫').length).toBeGreaterThan(0));
   expect(screen.getByText('Chi phí trong ngày (tham khảo): ~83.000 ₫')).toBeTruthy();
-  expect(screen.getByText(/Giá ước tính dùng trung bình hai đầu khoảng, làm tròn đến 500 đồng\/100 g; không phải báo giá cửa hàng/)).toBeTruthy();
+  expect(screen.queryByText(/Giá ước tính dùng trung bình hai đầu khoảng/)).toBeNull();
 
   const mealName = planWithReferencePrice.plan[0].name;
   fireEvent.press(screen.getByRole('button', { name: `Xem công thức ${mealName}` }));

@@ -15,6 +15,7 @@ import CroppedReferenceImage from '../../shared/components/CroppedReferenceImage
 import { suggestMealType } from './diary-meal-type.cjs';
 import { MAX_FOOD_PRICE_VND, suggestObservedPriceVnd } from './diary-cost.cjs';
 import { formatLocalDateKey, getMondayWeek, isFutureLocalDate } from './diary-history.cjs';
+import { getDailyMealBudgetVnd } from '../meal-planning/meal-plan-budget.cjs';
 import { NUTRIENTS } from '../profile/profile-model.cjs';
 import { colors, radius } from '../../theme/tokens';
 
@@ -234,12 +235,13 @@ function MacroSummary({ totals }) {
     { key: 'proteinG', label: 'Protein', color: '#2E69F8' },
     { key: 'fatG', label: 'Lipid', color: '#F5A000' },
     { key: 'carbohydrateG', label: 'Glucid', color: '#11B8D7' },
+    { key: 'fiberG', label: 'Chất xơ', color: '#13734D' },
   ];
   const largest = Math.max(0, ...macros.map(item => totals?.[item.key]).filter(Number.isFinite));
   return <View style={styles.macroGrid}>{macros.map(item => {
     const value = totals?.[item.key];
     const width = Number.isFinite(value) && largest > 0 ? `${Math.max(4, Math.round(value / largest * 100))}%` : '0%';
-    return <View key={item.key} style={styles.macroItem}>
+    return <View key={item.key} testID={item.key === 'fiberG' ? 'diary-fiber-tile' : undefined} style={styles.macroItem}>
       <Text style={styles.macroName}>{item.label}</Text>
       <Text style={styles.macroValue}>{displayValue(value)}<Text style={styles.macroUnit}> g</Text></Text>
       <View accessibilityRole="progressbar" accessibilityLabel={`${item.label}, tỷ lệ tương đối`} style={styles.macroTrack}><View style={[styles.macroFill, { width, backgroundColor: item.color }]} /></View>
@@ -247,12 +249,20 @@ function MacroSummary({ totals }) {
   })}</View>;
 }
 
-export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack }) {
+function resolveInitialDiaryDate(initialDate, fallbackToday) {
+  return typeof initialDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) && !isFutureLocalDate(initialDate)
+    ? initialDate
+    : fallbackToday;
+}
+
+export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onDiaryMutation, onBack }) {
   const [initialDateTime] = useState(getDeviceDateTime);
-  const [selectedDate, setSelectedDate] = useState(initialDateTime.date);
-  const [dateDraft, setDateDraft] = useState(initialDateTime.date);
+  const resolvedInitialDate = resolveInitialDiaryDate(initialDate, initialDateTime.date);
+  const [selectedDate, setSelectedDate] = useState(resolvedInitialDate);
+  const [dateDraft, setDateDraft] = useState(resolvedInitialDate);
   const [time, setTime] = useState(initialDateTime.time);
   const [timeZone] = useState(getDeviceTimeZone);
+  const [monthlyBudgetVnd, setMonthlyBudgetVnd] = useState(null);
   const [entries, setEntries] = useState([]);
   const [totals, setTotals] = useState(EMPTY_TOTALS);
   const [hasEntries, setHasEntries] = useState(false);
@@ -289,8 +299,9 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   const [mutationError, setMutationError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [datePickerVisible, setDatePickerVisible] = useState(false);
-  const [pickerMonth, setPickerMonth] = useState(() => `${initialDateTime.date.slice(0, 7)}-01`);
+  const [pickerMonth, setPickerMonth] = useState(() => `${resolvedInitialDate.slice(0, 7)}-01`);
   const [weekPagerWidth, setWeekPagerWidth] = useState(0);
+  const prevInitialDateRef = useRef(initialDate);
   const loadSequence = useRef(0);
   const priceLookupSequence = useRef(0);
   const priceManuallyEdited = useRef(false);
@@ -298,6 +309,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   const labelImageMetaRef = useRef(null);
   const weekPagerRef = useRef(null);
   const weekPagerResettingRef = useRef(false);
+  const pendingWeekSnapRef = useRef(true);
   const weekDates = getMondayWeek(dateFromKey(selectedDate));
   const todayKey = formatLocalDateKey(new Date());
   const nextWeekDate = shiftDate(weekDates[0].date, 7);
@@ -313,8 +325,30 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   const canAdvancePickerMonth = pickerMonth.slice(0, 7) < todayKey.slice(0, 7);
 
   useLayoutEffect(() => {
-    if (weekPagerWidth > 0) weekPagerRef.current?.scrollTo({ x: weekPagerWidth, y: 0, animated: false });
+    pendingWeekSnapRef.current = true;
+    if (weekPagerWidth > 0) {
+      weekPagerRef.current?.scrollTo({ x: weekPagerWidth, y: 0, animated: false });
+    }
   }, [weekPagerWidth, weekDates[0].date]);
+
+  useEffect(() => {
+    if (weekPagerWidth <= 0 || typeof requestAnimationFrame !== 'function') return undefined;
+    const frameId = requestAnimationFrame(() => {
+      if (pendingWeekSnapRef.current && weekPagerWidth > 0) {
+        weekPagerRef.current?.scrollTo({ x: weekPagerWidth, y: 0, animated: false });
+      }
+    });
+    return () => {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frameId);
+    };
+  }, [weekPagerWidth, weekDates[0].date]);
+
+  function handleWeekPagerContentSizeChange(contentWidth) {
+    if (weekPagerWidth > 0 && pendingWeekSnapRef.current && contentWidth >= weekPagerWidth * 2 - 1) {
+      pendingWeekSnapRef.current = false;
+      weekPagerRef.current?.scrollTo({ x: weekPagerWidth, y: 0, animated: false });
+    }
+  }
 
   function handleWeekPagerMomentumEnd(event) {
     if (!weekPagerWidth || weekPagerResettingRef.current) return;
@@ -334,6 +368,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   }
 
   function handleWeekPagerDragStart() {
+    pendingWeekSnapRef.current = false;
     weekPagerResettingRef.current = false;
   }
 
@@ -341,6 +376,29 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     const width = event.nativeEvent.layout.width;
     if (width > 0) setWeekPagerWidth(current => (current === width ? current : width));
   }
+
+  useEffect(() => {
+    if (prevInitialDateRef.current === initialDate) return;
+    prevInitialDateRef.current = initialDate;
+    const nextDate = resolveInitialDiaryDate(initialDate, getDeviceDateTime().date);
+    setSelectedDate(nextDate);
+    setDateDraft(nextDate);
+    setPickerMonth(`${nextDate.slice(0, 7)}-01`);
+  }, [initialDate]);
+
+  useEffect(() => {
+    if (typeof api?.getMyPersonalization !== 'function') return undefined;
+    let active = true;
+    Promise.resolve()
+      .then(() => api.getMyPersonalization())
+      .then(result => {
+        if (!active) return;
+        const budget = result?.preferences?.monthlyBudgetVnd;
+        setMonthlyBudgetVnd(Number.isSafeInteger(budget) ? budget : null);
+      })
+      .catch(() => { /* Budget display remains optional when personalization is unavailable. */ });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const sequence = ++loadSequence.current;
@@ -992,13 +1050,29 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     </View>;
   }
 
+  const spentVnd = entries.reduce(
+    (sum, entry) => sum + (Number.isSafeInteger(entry?.foodPriceVnd) && entry.foodPriceVnd > 0 ? entry.foodPriceVnd : 0),
+    0,
+  );
+  const dailyBudgetVnd = getDailyMealBudgetVnd(monthlyBudgetVnd, dateFromKey(selectedDate));
+  const hasBudget = Number.isFinite(dailyBudgetVnd) && dailyBudgetVnd > 0;
+  const budgetOver = hasBudget && spentVnd > dailyBudgetVnd;
+
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-    <ScreenHeader title="Nhật ký bữa ăn" onBack={onBack} style={styles.pageHeader} />
-    <View style={styles.dayRow}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Chọn ngày ${formatDiaryDate(selectedDate)}`} accessibilityHint="Mở lịch để chọn ngày bất kỳ" style={styles.dayPickerButton} onPress={openDatePicker}>
-        <Text style={styles.dayHeading}>{formatDiaryDate(selectedDate)}</Text>
-      </TouchableOpacity>
-    </View>
+    <ScreenHeader
+      title="Nhật ký bữa ăn"
+      onBack={onBack}
+      style={styles.pageHeader}
+      right={<TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Chọn ngày trên lịch"
+        accessibilityHint="Mở lịch để chọn ngày bất kỳ"
+        style={styles.calendarIconButton}
+        onPress={openDatePicker}
+      >
+        <AppIcon name="calendar" size={20} color={colors.primaryDark} />
+      </TouchableOpacity>}
+    />
     <ScrollView
       ref={weekPagerRef}
       testID="diary-week-strip"
@@ -1009,7 +1083,9 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
       directionalLockEnabled
       decelerationRate="fast"
       showsHorizontalScrollIndicator={false}
+      contentOffset={{ x: weekPagerWidth, y: 0 }}
       onLayout={handleWeekPagerLayout}
+      onContentSizeChange={handleWeekPagerContentSizeChange}
       onScrollBeginDrag={handleWeekPagerDragStart}
       accessibilityRole="tablist"
       accessibilityLabel="Các ngày trong tuần"
@@ -1041,9 +1117,22 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     </ScrollView>
 
     <View style={styles.summaryCard}>
-      <View style={styles.summaryHeader}><View style={styles.summaryAccent} /><Text style={styles.summaryTitle}>Chỉ số dinh dưỡng hôm nay</Text></View>
+      <View style={styles.summaryHeader}><View style={styles.summaryAccent} /><Text style={styles.summaryTitle}>Chỉ số dinh dưỡng & ngân sách</Text></View>
       <MacroSummary totals={totals} />
-      <View style={styles.summaryFooter}><View><Text style={styles.summaryCaption}>Đã nạp năng lượng</Text><Text style={styles.summaryValue}>{displayValue(totals.energyKcal)} kcal</Text></View><View style={styles.summarySeparator} /><View><Text style={styles.summaryCaption}>Chất xơ</Text><Text style={styles.summarySubValue}>{displayValue(totals.fiberG)} g</Text></View></View>
+      <View style={styles.summaryFooter}>
+        <View style={styles.summaryFooterItem}>
+          <Text style={styles.summaryCaption}>Đã nạp năng lượng</Text>
+          <Text style={styles.summaryValue}>{displayValue(totals.energyKcal)} kcal</Text>
+        </View>
+        <View style={styles.summarySeparator} />
+        <View testID="diary-budget-tile" style={styles.summaryFooterItem}>
+          <Text style={styles.summaryCaption}>Ngân sách</Text>
+          <Text style={[styles.summarySubValue, budgetOver && styles.summaryOverBudget]} numberOfLines={1} adjustsFontSizeToFit>
+            {Math.round(spentVnd).toLocaleString('vi-VN')}
+            {hasBudget ? ` / ${Math.round(dailyBudgetVnd).toLocaleString('vi-VN')}` : ''} ₫
+          </Text>
+        </View>
+      </View>
       <Text style={styles.disclaimer}>Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.</Text>
     </View>
 
@@ -1152,7 +1241,8 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
   content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 134 },
   contentWithStickyFooter: { paddingBottom: 190 },
-  pageHeader: { marginBottom: 4 },
+  pageHeader: { marginBottom: 8 },
+  calendarIconButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
   disclaimer: { backgroundColor: 'transparent', color: colors.muted, paddingVertical: 7, fontSize: 11, lineHeight: 16, marginTop: 8 },
   catalogNotice: { backgroundColor: '#FFF7E6', padding: 11, borderRadius: radius.sm, marginTop: 10 },
   catalogNoticeTitle: { color: colors.warning, fontSize: 13, lineHeight: 18, fontWeight: '800' },
@@ -1162,19 +1252,21 @@ const styles = StyleSheet.create({
   summaryHeader: { flexDirection: 'row', alignItems: 'center', minHeight: 32 },
   summaryAccent: { width: 5, height: 18, borderRadius: 4, backgroundColor: colors.primary, marginRight: 8 },
   summaryTitle: { flex: 1, color: colors.text, fontWeight: '800', fontSize: 14 },
-  macroGrid: { flexDirection: 'row', gap: 6, marginTop: 13 },
-  macroItem: { flex: 1, minWidth: 0, padding: 8, borderRadius: 12, backgroundColor: '#F7F9FD' },
+  macroGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 13 },
+  macroItem: { flexBasis: '48%', flexGrow: 1, minWidth: 0, padding: 8, borderRadius: 12, backgroundColor: '#F7F9FD' },
   macroName: { color: colors.muted, fontSize: 10 },
   macroValue: { color: colors.text, fontWeight: '800', fontSize: 13, marginTop: 4 },
   macroUnit: { color: colors.muted, fontWeight: '500', fontSize: 9 },
   macroTrack: { height: 4, backgroundColor: '#E1E8F4', borderRadius: 4, marginTop: 6, overflow: 'hidden' },
   macroFill: { height: 4, borderRadius: 4 },
   summaryFooter: { flexDirection: 'row', alignItems: 'center', marginTop: 13, padding: 10, backgroundColor: '#F7F9FD', borderRadius: 12 },
+  summaryFooterItem: { flex: 1, minWidth: 0 },
   summaryCaption: { color: colors.muted, fontSize: 10 },
   summaryValue: { color: colors.primaryDark, fontWeight: '800', fontSize: 17, marginTop: 3 },
   summaryUnit: { color: colors.muted, fontSize: 10, fontWeight: '500' },
   summarySeparator: { width: 1, height: 30, backgroundColor: '#DDE4EF', marginHorizontal: 12 },
   summarySubValue: { color: colors.text, fontSize: 12, fontWeight: '700', marginTop: 5 },
+  summaryOverBudget: { color: colors.danger },
   heading: { color: colors.text, fontSize: 16, fontWeight: '800' },
   small: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 4 },
   dayRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, marginBottom: 5 },

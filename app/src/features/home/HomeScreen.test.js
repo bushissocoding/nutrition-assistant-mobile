@@ -28,12 +28,14 @@ test('shows the designed shortcuts and routes them to their matching features', 
   expect(screen.getByRole('button', { name: 'Nhật ký' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Đi chợ' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Cá nhân hóa' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Trợ lý AI' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Hướng dẫn' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Bác sĩ' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Báo cáo' })).toBeNull();
   expect(StyleSheet.flatten(screen.getByLabelText('Tìm món ăn và ghi nhật ký').props.style).flex).toBe(1);
   expect(screen.getByRole('button', { name: 'Mở báo cáo tổng quát' })).toBeTruthy();
   expect(screen.getByTestId('shortcut-icon-medical-record')).toBeTruthy();
+  expect(screen.getByTestId('shortcut-icon-chat')).toBeTruthy();
   expect(screen.getByTestId('home-dashboard-icon')).toBeTruthy();
 
   fireEvent.press(screen.getByRole('button', { name: 'Kho dữ liệu' }));
@@ -41,6 +43,9 @@ test('shows the designed shortcuts and routes them to their matching features', 
 
   fireEvent.press(screen.getByRole('button', { name: 'Đi chợ' }));
   expect(onNavigate).toHaveBeenCalledWith('grocery');
+
+  fireEvent.press(screen.getByRole('button', { name: 'Trợ lý AI' }));
+  expect(onNavigate).toHaveBeenCalledWith('chat');
 });
 
 test('opens the help center from the Home guide shortcut', () => {
@@ -222,4 +227,21 @@ test('ignores a late response after the user selects a different calendar day', 
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('passes the selected calendar date when opening diary from a timeline slot, and opens today from the shortcut', async () => {
+  const onNavigate = jest.fn();
+  const target = getLocalWeek(calendarToday).find(day => day.date < formatLocalDateKey(calendarToday));
+  const screen = render(<HomeScreen onNavigate={onNavigate} today={calendarToday} />);
+
+  fireEvent.press(screen.getByRole('button', { name: 'Nhật ký' }));
+  expect(onNavigate).toHaveBeenLastCalledWith('diary');
+
+  fireEvent.press(screen.getByRole('tab', { name: `${formatWeekdayLabel(target.dateObject)} ${target.dateObject.getDate()}` }));
+  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({
+    date: target.date,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+  }));
+  fireEvent.press(screen.getByText('Bữa sáng'));
+  expect(onNavigate).toHaveBeenLastCalledWith('diary', { date: target.date });
 });
