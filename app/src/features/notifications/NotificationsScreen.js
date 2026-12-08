@@ -56,13 +56,15 @@ export default function NotificationsScreen({ accountId, onNavigate, onBack, mea
     if (append) setLoadingMore(true); else setLoading(true);
     setError('');
     try {
-      const [result, mealState] = await Promise.all([
-        api.getMyNotifications({ limit: 50, offset, unread: false }),
-        append ? Promise.resolve(null) : loadMealReminderState(accountId).catch(() => ({ items: [] })),
-      ]);
+      const mealState = append ? null : await loadMealReminderState(accountId).catch(() => ({ items: [] }));
+      const localItems = Array.isArray(mealState?.items) ? mealState.items : [];
+      if (!append && version === requestVersion.current && localItems.length > 0) {
+        itemsRef.current = localItems;
+        setItems(localItems);
+      }
+      const result = await api.getMyNotifications({ limit: 50, offset, unread: false });
       const nextItems = Array.isArray(result?.items) ? result.items : [];
       if (version !== requestVersion.current) return;
-      const localItems = Array.isArray(mealState?.items) ? mealState.items : [];
       const merged = append
         ? [...itemsRef.current, ...nextItems]
         : [...localItems, ...nextItems].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
