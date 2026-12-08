@@ -11,6 +11,7 @@ export default function ScreenHeader({
   backTestID,
   right = null,
   sideWidth,
+  centerAbsolute = false,
   tone = 'default',
   style,
   titleStyle,
@@ -32,6 +33,37 @@ export default function ScreenHeader({
   const resolvedTitleStyle = inverse || titleStyle
     ? StyleSheet.flatten([styles.title, inverse && styles.titleInverse, titleStyle])
     : styles.title;
+
+  if (centerAbsolute) {
+    return (
+      <View style={[styles.header, style]}>
+        <View style={styles.leftSlot}>
+          {showLeft ? (
+            <BackButton
+              onPress={onBack}
+              tone={tone}
+              accessibilityLabel={backAccessibilityLabel}
+              testID={backTestID}
+            />
+          ) : null}
+        </View>
+
+        <View testID="screen-header-absolute-center" pointerEvents="none" style={styles.absoluteCenterLayer}>
+          <Text
+            accessibilityRole="header"
+            numberOfLines={1}
+            style={StyleSheet.flatten([styles.absoluteTitle, inverse && styles.titleInverse, titleStyle])}
+          >
+            {title}
+          </Text>
+        </View>
+
+        <View style={styles.rightSlot}>
+          {showRight ? right : null}
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.header, style]}>
@@ -109,5 +141,16 @@ const styles = StyleSheet.create({
   },
   titleInverse: {
     color: '#FFFFFF',
+  },
+  absoluteCenterLayer: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  absoluteTitle: {
+    color: colors.primary,
+    fontSize: 20,
+    fontWeight: '800',
+    textAlign: 'center',
   },
 });

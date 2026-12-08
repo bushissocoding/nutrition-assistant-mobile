@@ -29,7 +29,7 @@ test('loads persisted account notifications, filters unread state, marks one rea
   const screen = render(<NotificationsScreen accountId="account-1" onNavigate={onNavigate} />);
   expect(await screen.findByText('Trợ lý ảo ViCi có cập nhật')).toBeTruthy();
   expect(api.getMyNotifications).toHaveBeenCalledWith({ limit: 50, offset: 0, unread: false });
-  fireEvent.press(screen.getByRole('checkbox', { name: 'Chỉ xem tin mới' }));
+  fireEvent.press(screen.getByRole('tab', { name: 'Chưa đọc' }));
   expect(screen.getByText('Trợ lý ảo ViCi có cập nhật')).toBeTruthy();
   expect(screen.queryByText('Cập nhật dinh dưỡng')).toBeNull();
   fireEvent.press(screen.getByRole('button', { name: /Trợ lý ảo ViCi có cập nhật/ }));
@@ -39,12 +39,15 @@ test('loads persisted account notifications, filters unread state, marks one rea
   expect(Notifications.addNotificationReceivedListener).toHaveBeenCalledTimes(1);
 });
 
-test('uses the reference inbox labels and provides a return action', async () => {
+test('renders centered header, Tất cả / Chưa đọc tabs, and optional back action', async () => {
   const onBack = jest.fn();
   const screen = render(<NotificationsScreen accountId="account-1" onBack={onBack} />);
 
-  expect(await screen.findByText('Tin Mới')).toBeTruthy();
-  expect(screen.getByRole('header', { name: 'Hôm nay' })).toBeTruthy();
+  expect(await screen.findByRole('header', { name: 'Thông báo' })).toBeTruthy();
+  expect(screen.getByTestId('screen-header-absolute-center')).toBeTruthy();
+  expect(screen.getByRole('tab', { name: 'Tất cả' }).props.accessibilityState.selected).toBe(true);
+  expect(screen.getByRole('tab', { name: 'Chưa đọc' }).props.accessibilityState.selected).toBe(false);
+  expect(screen.getByRole('button', { name: 'Đọc tất cả' })).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Quay lại' }));
   expect(onBack).toHaveBeenCalledTimes(1);
 });
@@ -52,8 +55,8 @@ test('uses the reference inbox labels and provides a return action', async () =>
 test('marks every notice read through the account API', async () => {
   const screen = render(<NotificationsScreen accountId="account-1" />);
   expect(await screen.findByText('Trợ lý ảo ViCi có cập nhật')).toBeTruthy();
-  fireEvent.press(screen.getByRole('checkbox', { name: 'Chỉ xem tin mới' }));
-  fireEvent.press(screen.getByText('Đánh dấu đã đọc'));
+  fireEvent.press(screen.getByRole('tab', { name: 'Chưa đọc' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Đọc tất cả' }));
   await waitFor(() => expect(api.markAllMyNotificationsRead).toHaveBeenCalledTimes(1));
   expect(screen.getByText('Không còn thông báo chưa đọc')).toBeTruthy();
 });
