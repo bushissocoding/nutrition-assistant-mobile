@@ -113,7 +113,6 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
         <Text style={styles.name}>{displayName}</Text>
       </View>
       <View style={styles.headerActions}>
-        <MotionPressable accessibilityRole="button" accessibilityLabel="Thông báo" haptic="selection" pressScale={0.93} style={styles.headerAction} onPress={() => onNavigate('notifications')}><AppIcon name="bell" size={19} color={colors.text} /></MotionPressable>
         <MotionPressable accessibilityRole="button" accessibilityLabel="Cài đặt" haptic="selection" pressScale={0.93} style={styles.headerAction} onPress={() => onNavigate('settings')}><AppIcon name="settings" size={19} color={colors.text} /></MotionPressable>
       </View>
     </View>
