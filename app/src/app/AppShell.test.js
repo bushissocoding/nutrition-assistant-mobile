@@ -41,7 +41,7 @@ jest.mock('../features/dashboard/DashboardScreen', () => {
 });
 jest.mock('../features/diary/DiaryScreen', () => {
   const RN = require('react-native');
-  return function MockDiary({ onBack }) { return <><RN.Text>Diary screen mock</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Diary back</RN.Text></RN.Pressable></>; };
+  return function MockDiary({ initialDate, onBack }) { return <><RN.Text>Diary screen mock</RN.Text><RN.Text>{`Diary date: ${initialDate || 'today'}`}</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Diary back</RN.Text></RN.Pressable></>; };
 });
 jest.mock('../features/grocery/GroceryScreen', () => {
   const RN = require('react-native');
@@ -62,7 +62,7 @@ jest.mock('../features/meal-planning/MealPlanScreen', () => {
 });
 jest.mock('../features/home/HomeScreen', () => {
   const RN = require('react-native');
-  return function MockHome({ onNavigate }) { return <><RN.Text>Account Home</RN.Text><RN.Pressable onPress={() => onNavigate('planner')}><RN.Text>Open meal plan</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('grocery')}><RN.Text>Open grocery from home</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('profile')}><RN.Text>Open profile</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings-help')}><RN.Text>Open help center</RN.Text></RN.Pressable></>; };
+  return function MockHome({ onNavigate }) { return <><RN.Text>Account Home</RN.Text><RN.Pressable onPress={() => onNavigate('planner')}><RN.Text>Open meal plan</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('grocery')}><RN.Text>Open grocery from home</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('diary', { date: '2026-11-20' })}><RN.Text>Open diary for date</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('diary')}><RN.Text>Open diary today</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('profile')}><RN.Text>Open profile</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings-help')}><RN.Text>Open help center</RN.Text></RN.Pressable></>; };
 });
 jest.mock('../features/profile/ProfileScreen', () => {
   const RN = require('react-native');
@@ -312,4 +312,16 @@ test('navigating to grocery from Home clears stale savedPlanId from an earlier M
   await press(screen, 'Open grocery from home');
   expect(screen.getByText('Grocery plan: none')).toBeTruthy();
   expect(screen.getByText('Grocery planner: no')).toBeTruthy();
+});
+
+test('passes selected date to Diary and resets to today when opened without a date', async () => {
+  const screen = render(<AppShell />);
+  await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
+
+  await press(screen, 'Open diary for date');
+  expect(screen.getByText('Diary date: 2026-11-20')).toBeTruthy();
+
+  await press(screen, 'Diary back');
+  await press(screen, 'Open diary today');
+  expect(screen.getByText('Diary date: today')).toBeTruthy();
 });

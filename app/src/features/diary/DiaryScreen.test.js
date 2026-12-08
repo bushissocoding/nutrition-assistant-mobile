@@ -638,3 +638,30 @@ test('allows adding another meal when entries already exist and shows linked rec
     delete api.browseSourcedFoods;
   }
 });
+
+test('opens directly on initialDate when provided, and shows the budget cell inside daily nutrition summary', async () => {
+  const targetDate = '2026-11-18';
+  const pricedEntry = {
+    ...savedEntry,
+    consumedAt: '2026-11-18T12:15:00.000Z',
+    foodPriceVnd: 45000,
+  };
+  api.getMyMealEntries.mockResolvedValue({ items: [pricedEntry], hasEntries: true, totals: pricedEntry.nutrients });
+  api.getMyPersonalization = jest.fn().mockResolvedValue({ preferences: { monthlyBudgetVnd: 3000000 } });
+  try {
+    const screen = render(<DiaryScreen initialDate={targetDate} />);
+    await waitFor(() => expect(api.getMyMealEntries).toHaveBeenCalledWith({ date: targetDate, timeZone: testTimeZone }));
+    await screen.findByText('Cơm trắng');
+
+    expect(screen.getByLabelText(/Chọn ngày .*18\/11\/2026/)).toBeTruthy();
+    const budgetTile = screen.getByTestId('diary-budget-tile');
+    expect(within(budgetTile).getByText('Ngân sách')).toBeTruthy();
+    expect(within(budgetTile).getByText(/45\.000/)).toBeTruthy();
+    expect(within(budgetTile).getByText(/100\.000 ₫/)).toBeTruthy();
+    expect(screen.getByTestId('diary-budget-fill').props.style).toEqual(expect.arrayContaining([
+      expect.objectContaining({ width: '45%' }),
+    ]));
+  } finally {
+    delete api.getMyPersonalization;
+  }
+});

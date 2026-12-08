@@ -15,6 +15,7 @@ import CroppedReferenceImage from '../../shared/components/CroppedReferenceImage
 import { suggestMealType } from './diary-meal-type.cjs';
 import { MAX_FOOD_PRICE_VND, suggestObservedPriceVnd } from './diary-cost.cjs';
 import { formatLocalDateKey, getMondayWeek, isFutureLocalDate } from './diary-history.cjs';
+import { getDailyMealBudgetVnd } from '../meal-planning/meal-plan-budget.cjs';
 import { NUTRIENTS } from '../profile/profile-model.cjs';
 import { colors, radius } from '../../theme/tokens';
 
@@ -229,13 +230,17 @@ function FoodThumbnail({ food, size }) {
     : <AppIcon name={foodIllustration(food)} size={size * 0.56} color={colors.primary} />;
 }
 
-function MacroSummary({ totals }) {
+function MacroSummary({ totals, spentVnd = 0, dailyBudgetVnd = null }) {
   const macros = [
     { key: 'proteinG', label: 'Protein', color: '#2E69F8' },
     { key: 'fatG', label: 'Lipid', color: '#F5A000' },
     { key: 'carbohydrateG', label: 'Glucid', color: '#11B8D7' },
   ];
   const largest = Math.max(0, ...macros.map(item => totals?.[item.key]).filter(Number.isFinite));
+  const hasBudget = Number.isFinite(dailyBudgetVnd) && dailyBudgetVnd > 0;
+  const budgetRatio = hasBudget ? spentVnd / dailyBudgetVnd : 0;
+  const budgetWidth = hasBudget && spentVnd > 0 ? `${Math.min(100, Math.max(4, Math.round(budgetRatio * 100)))}%` : '0%';
+  const budgetColor = hasBudget && spentVnd > dailyBudgetVnd ? colors.danger : hasBudget && budgetRatio >= 0.8 ? '#F5A000' : colors.success;
   return <View style={styles.macroGrid}>{macros.map(item => {
     const value = totals?.[item.key];
     const width = Number.isFinite(value) && largest > 0 ? `${Math.max(4, Math.round(value / largest * 100))}%` : '0%';
@@ -244,15 +249,39 @@ function MacroSummary({ totals }) {
       <Text style={styles.macroValue}>{displayValue(value)}<Text style={styles.macroUnit}> g</Text></Text>
       <View accessibilityRole="progressbar" accessibilityLabel={`${item.label}, tỷ lệ tương đối`} style={styles.macroTrack}><View style={[styles.macroFill, { width, backgroundColor: item.color }]} /></View>
     </View>;
-  })}</View>;
+  })}
+    <View testID="diary-budget-tile" style={styles.macroItem}>
+      <Text style={styles.macroName}>Ngân sách</Text>
+      <Text style={styles.macroValue} numberOfLines={1} adjustsFontSizeToFit>
+        {Math.round(spentVnd).toLocaleString('vi-VN')}
+        <Text style={styles.macroUnit}>{hasBudget ? ` / ${Math.round(dailyBudgetVnd).toLocaleString('vi-VN')} ₫` : ' ₫'}</Text>
+      </Text>
+      <View
+        accessibilityRole="progressbar"
+        accessibilityLabel="Ngân sách trong ngày"
+        accessibilityValue={hasBudget ? { min: 0, max: dailyBudgetVnd, now: spentVnd } : undefined}
+        style={styles.macroTrack}
+      >
+        <View testID="diary-budget-fill" style={[styles.macroFill, { width: budgetWidth, backgroundColor: budgetColor }]} />
+      </View>
+    </View>
+  </View>;
 }
 
-export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack }) {
+function resolveInitialDiaryDate(initialDate, fallbackToday) {
+  return typeof initialDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) && !isFutureLocalDate(initialDate)
+    ? initialDate
+    : fallbackToday;
+}
+
+export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onDiaryMutation, onBack }) {
   const [initialDateTime] = useState(getDeviceDateTime);
-  const [selectedDate, setSelectedDate] = useState(initialDateTime.date);
-  const [dateDraft, setDateDraft] = useState(initialDateTime.date);
+  const resolvedInitialDate = resolveInitialDiaryDate(initialDate, initialDateTime.date);
+  const [selectedDate, setSelectedDate] = useState(resolvedInitialDate);
+  const [dateDraft, setDateDraft] = useState(resolvedInitialDate);
   const [time, setTime] = useState(initialDateTime.time);
   const [timeZone] = useState(getDeviceTimeZone);
+  const [monthlyBudgetVnd, setMonthlyBudgetVnd] = useState(null);
   const [entries, setEntries] = useState([]);
   const [totals, setTotals] = useState(EMPTY_TOTALS);
   const [hasEntries, setHasEntries] = useState(false);
@@ -288,8 +317,9 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
   const [mutationError, setMutationError] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [datePickerVisible, setDatePickerVisible] = useState(false);
-  const [pickerMonth, setPickerMonth] = useState(() => `${initialDateTime.date.slice(0, 7)}-01`);
+  const [pickerMonth, setPickerMonth] = useState(() => `${resolvedInitialDate.slice(0, 7)}-01`);
   const [weekPagerWidth, setWeekPagerWidth] = useState(0);
+  const prevInitialDateRef = useRef(initialDate);
   const loadSequence = useRef(0);
   const priceLookupSequence = useRef(0);
   const priceManuallyEdited = useRef(false);
@@ -340,6 +370,29 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     const width = event.nativeEvent.layout.width;
     if (width > 0) setWeekPagerWidth(current => (current === width ? current : width));
   }
+
+  useEffect(() => {
+    if (prevInitialDateRef.current === initialDate) return;
+    prevInitialDateRef.current = initialDate;
+    const nextDate = resolveInitialDiaryDate(initialDate, getDeviceDateTime().date);
+    setSelectedDate(nextDate);
+    setDateDraft(nextDate);
+    setPickerMonth(`${nextDate.slice(0, 7)}-01`);
+  }, [initialDate]);
+
+  useEffect(() => {
+    if (typeof api?.getMyPersonalization !== 'function') return undefined;
+    let active = true;
+    Promise.resolve()
+      .then(() => api.getMyPersonalization())
+      .then(result => {
+        if (!active) return;
+        const budget = result?.preferences?.monthlyBudgetVnd;
+        setMonthlyBudgetVnd(Number.isSafeInteger(budget) ? budget : null);
+      })
+      .catch(() => { /* Budget display remains optional when personalization is unavailable. */ });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     const sequence = ++loadSequence.current;
@@ -1016,6 +1069,12 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
     </ScrollView>;
   }
 
+  const spentVnd = entries.reduce(
+    (sum, entry) => sum + (Number.isSafeInteger(entry?.foodPriceVnd) && entry.foodPriceVnd > 0 ? entry.foodPriceVnd : 0),
+    0,
+  );
+  const dailyBudgetVnd = getDailyMealBudgetVnd(monthlyBudgetVnd, dateFromKey(selectedDate));
+
   return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
     <ScreenHeader title="Nhật ký bữa ăn" onBack={onBack} style={styles.pageHeader} />
     <View style={styles.dayRow}>
@@ -1066,7 +1125,7 @@ export default function DiaryScreen({ onTodayDataLoaded, onDiaryMutation, onBack
 
     <View style={styles.summaryCard}>
       <View style={styles.summaryHeader}><View style={styles.summaryAccent} /><Text style={styles.summaryTitle}>Chỉ số dinh dưỡng hôm nay</Text></View>
-      <MacroSummary totals={totals} />
+      <MacroSummary totals={totals} spentVnd={spentVnd} dailyBudgetVnd={dailyBudgetVnd} />
       <View style={styles.summaryFooter}><View><Text style={styles.summaryCaption}>Đã nạp năng lượng</Text><Text style={styles.summaryValue}>{displayValue(totals.energyKcal)} kcal</Text></View><View style={styles.summarySeparator} /><View><Text style={styles.summaryCaption}>Chất xơ</Text><Text style={styles.summarySubValue}>{displayValue(totals.fiberG)} g</Text></View></View>
       <Text style={styles.disclaimer}>Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.</Text>
     </View>
@@ -1151,8 +1210,8 @@ const styles = StyleSheet.create({
   summaryHeader: { flexDirection: 'row', alignItems: 'center', minHeight: 32 },
   summaryAccent: { width: 5, height: 18, borderRadius: 4, backgroundColor: colors.primary, marginRight: 8 },
   summaryTitle: { flex: 1, color: colors.text, fontWeight: '800', fontSize: 14 },
-  macroGrid: { flexDirection: 'row', gap: 6, marginTop: 13 },
-  macroItem: { flex: 1, minWidth: 0, padding: 8, borderRadius: 12, backgroundColor: '#F7F9FD' },
+  macroGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 13 },
+  macroItem: { flexBasis: '48%', flexGrow: 1, minWidth: 0, padding: 8, borderRadius: 12, backgroundColor: '#F7F9FD' },
   macroName: { color: colors.muted, fontSize: 10 },
   macroValue: { color: colors.text, fontWeight: '800', fontSize: 13, marginTop: 4 },
   macroUnit: { color: colors.muted, fontWeight: '500', fontSize: 9 },
