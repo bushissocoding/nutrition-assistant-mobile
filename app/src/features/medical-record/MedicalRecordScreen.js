@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
+import AccordionSection from '../../shared/components/AccordionSection';
 import AppIcon from '../../shared/components/AppIcon';
 import ScreenHeader from '../../shared/components/ScreenHeader';
 import TextInput from '../../shared/components/ScalableTextInput';
@@ -1006,30 +1007,6 @@ function Section({ title, children }) {
     <View style={styles.section}>
       <Text accessibilityRole="header" style={styles.sectionTitle}>{title}</Text>
       {children}
-    </View>
-  );
-}
-
-function AccordionSection({ sectionKey, title, expanded, onToggle, children }) {
-  return (
-    <View style={styles.section}>
-      <TouchableOpacity
-        testID={`accordion-toggle-${sectionKey}`}
-        accessibilityRole="button"
-        accessibilityLabel={title}
-        accessibilityState={{ expanded }}
-        style={styles.accordionHeader}
-        onPress={onToggle}
-      >
-        <Text style={styles.accordionTitle}>{title}</Text>
-        <AppIcon
-          testID={`accordion-icon-${sectionKey}`}
-          name={expanded ? 'chevron-up' : 'chevron-down'}
-          size={20}
-          color={colors.primaryDark}
-        />
-      </TouchableOpacity>
-      {expanded && <View style={styles.accordionBody}>{children}</View>}
     </View>
   );
 }

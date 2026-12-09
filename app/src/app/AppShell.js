@@ -108,6 +108,8 @@ function AppShellContent() {
   const [diaryInitialDate, setDiaryInitialDate] = useState(null);
   const [plan, setPlan] = useState(null);
   const [weeklyMenus, setWeeklyMenus] = useState({});
+  const [homeCookedMeals, setHomeCookedMeals] = useState({});
+  const [syncedGrocerySignature, setSyncedGrocerySignature] = useState('');
   const [diary, setDiary] = useState([]);
   const [diaryTotals, setDiaryTotals] = useState(emptyTotals);
   const [diaryHasEntries, setDiaryHasEntries] = useState(false);
@@ -134,7 +136,7 @@ function AppShellContent() {
   const clearAccountState = useCallback(() => {
     authEpoch.current += 1;
     authAccountId.current = null;
-    setAccount(null); setConsentRecord(null); setConsented(false); setProfile(null); setPlan(null); setWeeklyMenus({});
+    setAccount(null); setConsentRecord(null); setConsented(false); setProfile(null); setPlan(null); setWeeklyMenus({}); setHomeCookedMeals({}); setSyncedGrocerySignature('');
     setDiary([]); setDiaryTotals(emptyTotals); setDiaryHasEntries(false); setDiaryHydrationError(''); setDiaryLoading(false);
     setGroceryPlanId(null); setGroceryPlanContext(null); setDiaryInitialDate(null); setChatReturnScreen('home'); pendingNotificationOpen.current = false;
     setMealReminders(DEFAULT_MEAL_REMINDER_SETTINGS); setInAppNotificationsEnabled(true); setActiveMealBanner(null);
@@ -147,7 +149,7 @@ function AppShellContent() {
     authAccountId.current = user.id;
     setAccount(user);
     setStorageError('');
-    setProfile(null); setPlan(null); setWeeklyMenus({}); setDiary([]); setDiaryTotals(emptyTotals); setDiaryHasEntries(false); setGroceryPlanId(null); setGroceryPlanContext(null);
+    setProfile(null); setPlan(null); setWeeklyMenus({}); setHomeCookedMeals({}); setSyncedGrocerySignature(''); setDiary([]); setDiaryTotals(emptyTotals); setDiaryHasEntries(false); setGroceryPlanId(null); setGroceryPlanContext(null);
     try {
       const currentUser = await api.getCurrentUser();
       if (currentUser?.user?.id !== user.id || epoch !== authEpoch.current) return;
@@ -552,8 +554,8 @@ function AppShellContent() {
   let content;
   if (screen === 'home') content = <HomeScreen onNavigate={navigate} diary={diary} diaryTotals={diaryTotals} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} profile={profile} account={account} mealReminders={mealReminders} />;
   else if (screen === routes.database) content = <DatabaseBrowserScreen onBack={() => setScreen('home', 'back')} onOpenDiary={() => navigate('diary')} />;
-  else if (screen === 'planner') content = <MealPlanScreen profile={profile} initialPlan={plan} weeklyMenus={weeklyMenus} onWeeklyMenusChange={setWeeklyMenus} onBack={() => setScreen('home', 'back')} onOpenProfile={() => openProfileSetup('planner')} onOpenGrocery={openGrocery} onPlanGenerated={setPlan} />;
-  else if (screen === 'grocery') content = <GroceryScreen savedPlanId={groceryPlanId} openedFromPlanner={Boolean(groceryPlanContext?.openedFromPlanner)} isSamplePlanContext={Boolean(groceryPlanContext?.isSamplePlan)} onBack={() => setScreen(groceryReturn, 'back')} />;
+  else if (screen === 'planner') content = <MealPlanScreen profile={profile} initialPlan={plan} weeklyMenus={weeklyMenus} onWeeklyMenusChange={setWeeklyMenus} homeCookedMeals={homeCookedMeals} onHomeCookedMealsChange={setHomeCookedMeals} onBack={() => setScreen('home', 'back')} onOpenProfile={() => openProfileSetup('planner')} onOpenGrocery={openGrocery} onPlanGenerated={setPlan} />;
+  else if (screen === 'grocery') content = <GroceryScreen savedPlanId={groceryPlanId} openedFromPlanner={Boolean(groceryPlanContext?.openedFromPlanner)} isSamplePlanContext={Boolean(groceryPlanContext?.isSamplePlan)} weeklyMenus={weeklyMenus} homeCookedMeals={homeCookedMeals} syncedGrocerySignature={syncedGrocerySignature} onSyncedGrocerySignatureChange={setSyncedGrocerySignature} onBack={() => setScreen(groceryReturn, 'back')} />;
   else if (screen === 'diary') content = <DiaryScreen initialDate={diaryInitialDate} onTodayDataLoaded={updateTodayDiary} onDiaryMutation={() => setDiaryHydrationVersion(value => value + 1)} onBack={() => setScreen(diaryReturn, 'back')} />;
   else if (screen === 'dashboard') content = <DashboardScreen profile={profile} accountCreatedAt={account?.createdAt} diary={diary} diaryTotals={diaryTotals} diaryHasEntries={diaryHasEntries} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} />;
   else if (screen === 'profile') content = <ProfileScreen profile={profile} account={account} onSaveProfile={persistProfile} onNavigate={navigate} onExitDemo={handleLogout} />;

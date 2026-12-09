@@ -16,14 +16,13 @@ const {
   classifyFoodMeasurement,
   convertMetricAmount,
   mergeQuantities,
-  subtractQuantities,
 } = require('../../../../shared/domain/food-measurement.cjs');
 
 const UNIT_BY_KEY = Object.fromEntries(GROCERY_UNITS.map(unit => [unit.key, unit]));
 export const SUPPORTED_UNITS = new Set(GROCERY_UNITS.map(unit => unit.key));
 const GROUP_ORDER_INDEX = Object.fromEntries(MEASUREMENT_GROUP_ORDER.map((group, index) => [group, index]));
 
-export { mergeQuantities, subtractQuantities };
+export { mergeQuantities };
 
 export function formatGroceryUnit(unit) {
   return UNIT_LABELS[unit] || UNIT_BY_KEY[unit]?.label || unit;
@@ -31,8 +30,23 @@ export function formatGroceryUnit(unit) {
 
 export function formatGroceryAmount(amount) {
   const value = Number(amount);
-  if (!Number.isFinite(value)) return '0';
-  return String(Number(value.toFixed(3)));
+  if (!Number.isFinite(value) || value < 0) return '0';
+  const rounded = Math.round(value);
+  if (value > 0 && rounded === 0) return 'dưới 1';
+  return String(rounded);
+}
+
+export function roundGroceryAmount(amount) {
+  const value = Number(String(amount ?? '').replace(',', '.'));
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return Math.max(1, Math.round(value));
+}
+
+export function getMaxMenuDateKey(weeklyMenus = {}) {
+  const keys = Object.keys(weeklyMenus || {})
+    .filter(key => /^\d{4}-\d{2}-\d{2}$/.test(key) && weeklyMenus[key])
+    .sort();
+  return keys.length ? keys[keys.length - 1] : null;
 }
 
 export function getFoodMeasurement(item) {
@@ -41,12 +55,15 @@ export function getFoodMeasurement(item) {
     const allowedUnits = apiMeasurement.allowedUnits.filter(unit => SUPPORTED_UNITS.has(unit));
     if (allowedUnits.length > 0) {
       const defaultUnit = allowedUnits.includes(apiMeasurement.defaultUnit) ? apiMeasurement.defaultUnit : allowedUnits[0];
+      const rawHint = typeof apiMeasurement.unitHint === 'string' && !apiMeasurement.unitHint.startsWith('Đơn vị được ghi nhận')
+        ? apiMeasurement.unitHint
+        : '';
       return {
         group: apiMeasurement.group || 'general',
         categoryLabel: apiMeasurement.categoryLabel || item?.category || 'Thực phẩm',
         defaultUnit,
         allowedUnits,
-        unitHint: apiMeasurement.unitHint || `Đong theo: ${allowedUnits.map(formatGroceryUnit).join(', ')}`,
+        unitHint: rawHint || `Đong theo: ${allowedUnits.map(formatGroceryUnit).join(', ')}`,
       };
     }
   }
@@ -86,16 +103,6 @@ export function filterShoppingItems(items, filter) {
   return list;
 }
 
-export function isLowStockPantryItem(item) {
-  return Boolean(item) && Number.isFinite(item.amount) && item.amount <= getStepDeltaForUnit(item.unit);
-}
-
-export function getLowStockPantryItems(pantryItems) {
-  return (Array.isArray(pantryItems) ? pantryItems : []).filter(
-    item => isLowStockPantryItem(item) && typeof item.foodId === 'string' && !isCustomGroceryFood(item),
-  );
-}
-
 export function groupShoppingItemsByCategory(items) {
   const buckets = new Map();
   for (const item of Array.isArray(items) ? items : []) {
@@ -112,21 +119,115 @@ export function groupShoppingItemsByCategory(items) {
   });
 }
 
-export function getPantryCoverageForItem(shoppingItem, pantryItems) {
-  if (!shoppingItem?.foodId || !Array.isArray(pantryItems)) return null;
-  const pantryItem = pantryItems.find(row => row.foodId === shoppingItem.foodId);
-  if (!pantryItem) return null;
-  const diff = subtractQuantities(shoppingItem.amount, shoppingItem.unit, pantryItem.amount, pantryItem.unit);
-  return {
-    pantryItem,
-    compatible: diff.compatible,
-    remainingNeededAmount: diff.compatible ? diff.remainingAmount : null,
-    remainingNeededUnit: diff.compatible ? diff.unit : null,
-    hasEnoughInPantry: diff.compatible ? diff.covered : false,
-  };
+function parseDateKey(dateKey) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateKey || ''));
+  if (!match) return null;
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
 }
 
-export function buildCreateItemPayload(item) {
-  if (!item?.foodId || isCustomGroceryFood(item)) return null;
-  return { foodId: item.foodId, amount: item.amount, unit: item.unit };
+export function formatLocalDateKey(date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function shiftDateKey(dateKey, deltaDays) {
+  const date = parseDateKey(dateKey) || new Date();
+  const next = new Date(date.getFullYear(), date.getMonth(), date.getDate() + deltaDays);
+  return formatLocalDateKey(next);
+}
+
+export function formatDisplayDate(dateKey) {
+  const date = parseDateKey(dateKey);
+  if (!date) return String(dateKey || '');
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+  return `${day}/${month}/${year}`;
+}
+
+export function listDateKeysInRange(startDateKey, endDateKey) {
+  const start = parseDateKey(startDateKey);
+  const end = parseDateKey(endDateKey);
+  if (!start || !end || start > end) return [];
+  const keys = [];
+  const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  let guard = 0;
+  while (cursor <= end && guard < 62) {
+    keys.push(formatLocalDateKey(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+    guard += 1;
+  }
+  return keys;
+}
+
+function normalizeMealSlotKey(slot) {
+  if (slot === 'Bữa phụ sáng' || slot === 'Bữa phụ chiều') return 'Bữa phụ';
+  return slot;
+}
+
+export function extractSelfCookedIngredients({ weeklyMenus = {}, homeCookedMeals = {}, startDate, endDate }) {
+  const dateKeys = listDateKeysInRange(startDate, endDate);
+  const byFoodId = new Map();
+  const mealEntries = [];
+
+  for (const dateKey of dateKeys) {
+    const menu = weeklyMenus?.[dateKey];
+    const cookedSlots = homeCookedMeals?.[dateKey];
+    if (!menu || !Array.isArray(menu.plan) || !cookedSlots) continue;
+
+    for (const meal of menu.plan) {
+      const slotKey = normalizeMealSlotKey(meal?.slot);
+      const isCooked = Boolean(cookedSlots[meal?.slot] || (slotKey && cookedSlots[slotKey]));
+      if (!isCooked) continue;
+
+      const portions = Array.isArray(meal.portions) ? meal.portions : [];
+      const portionIds = [];
+      for (const portion of portions) {
+        if (Array.isArray(portion?.recipeIngredients) && portion.recipeIngredients.length > 0) {
+          for (const ingredient of portion.recipeIngredients) {
+            if (ingredient?.groceryEligible === false || ingredient?.stockPolicy === 'assumed-household-staple') continue;
+            const foodId = ingredient?.foodId;
+            const amount = Number(ingredient?.shoppingAmount ?? ingredient?.amount ?? ingredient?.grams);
+            const unit = ingredient?.shoppingUnit || ingredient?.unit || 'g';
+            if (typeof foodId !== 'string' || !foodId.trim() || !Number.isFinite(amount) || amount <= 0) continue;
+            portionIds.push(`${foodId}:${amount}:${unit}`);
+            const existing = byFoodId.get(foodId);
+            if (!existing) {
+              byFoodId.set(foodId, { foodId, amount: Number(amount.toFixed(3)), unit });
+            } else {
+              const merged = mergeQuantities(existing.amount, existing.unit, amount, unit);
+              if (merged?.compatible) {
+                byFoodId.set(foodId, { foodId, amount: merged.amount, unit: merged.unit });
+              }
+            }
+          }
+        } else if (typeof portion?.foodId === 'string' && portion.foodId.trim()) {
+          const amount = Number(portion?.grams ?? portion?.amount ?? 100);
+          const unit = portion?.unit || 'g';
+          if (!Number.isFinite(amount) || amount <= 0) continue;
+          portionIds.push(`${portion.foodId}:${amount}:${unit}`);
+          const existing = byFoodId.get(portion.foodId);
+          if (!existing) {
+            byFoodId.set(portion.foodId, { foodId: portion.foodId, amount: Number(amount.toFixed(3)), unit });
+          } else {
+            const merged = mergeQuantities(existing.amount, existing.unit, amount, unit);
+            if (merged?.compatible) {
+              byFoodId.set(portion.foodId, { foodId: portion.foodId, amount: merged.amount, unit: merged.unit });
+            }
+          }
+        }
+      }
+
+      mealEntries.push(`${dateKey}:${slotKey}:${meal.id || meal.name}:${portionIds.join(',')}`);
+    }
+  }
+
+  const items = [...byFoodId.values()].sort((a, b) => a.foodId.localeCompare(b.foodId));
+  return {
+    items,
+    cookedMealCount: mealEntries.length,
+    signature: mealEntries.length ? JSON.stringify({ startDate, endDate, mealEntries }) : '',
+  };
 }
