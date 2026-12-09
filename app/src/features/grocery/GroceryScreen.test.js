@@ -457,3 +457,68 @@ test('resets unsaved draft edits on close and applies immediate strikethrough on
   });
   expect(screen.queryByText('Đã cập nhật trạng thái mua.')).toBeNull();
 });
+
+test('shows date range selectors and manual Cập nhật button for self-cooked meals without auto-updating', async () => {
+  const pad = value => String(value).padStart(2, '0');
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const tomorrowKey = `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`;
+
+  const weeklyMenus = {
+    [todayKey]: {
+      plan: [
+        {
+          id: 'm-today',
+          slot: 'Bữa sáng',
+          name: 'Rau luộc',
+          portions: [{ foodId: catalogSpinach.id, food: catalogSpinach.name, grams: 200 }],
+        },
+        {
+          id: 'm-eatout',
+          slot: 'Bữa trưa',
+          name: 'Nước cam',
+          portions: [{ foodId: catalogJuice.id, food: catalogJuice.name, grams: 250 }],
+        },
+      ],
+    },
+    [tomorrowKey]: {
+      plan: [
+        {
+          id: 'm-tomorrow',
+          slot: 'Bữa tối',
+          name: 'Rau xào',
+          portions: [{ foodId: catalogSpinach.id, food: catalogSpinach.name, grams: 100 }],
+        },
+      ],
+    },
+  };
+  const homeCookedMeals = {
+    [todayKey]: { 'Bữa sáng': true, 'Bữa trưa': false },
+    [tomorrowKey]: { 'Bữa tối': true },
+  };
+
+  api.getMyShoppingList.mockResolvedValue({ list: savedList });
+  const screen = render(
+    <GroceryScreen
+      weeklyMenus={weeklyMenus}
+      homeCookedMeals={homeCookedMeals}
+    />,
+  );
+
+  await waitFor(() => expect(screen.getByText('Cập nhật')).toBeTruthy());
+  expect(screen.getByText('Có 1 bữa tự nấu trong khoảng ngày đã chọn.')).toBeTruthy();
+  expect(api.batchAddMyShoppingListItems).not.toHaveBeenCalled();
+
+  await pressNode(screen.getByLabelText('Tăng ngày kết thúc'));
+  expect(screen.getByText('Có 2 bữa tự nấu trong khoảng ngày đã chọn.')).toBeTruthy();
+
+  await press(screen, 'Cập nhật');
+  await waitFor(() => expect(api.batchAddMyShoppingListItems).toHaveBeenCalledWith({
+    items: [{ foodId: catalogSpinach.id, amount: 300, unit: 'g' }],
+    mergeExisting: true,
+    replaceIncompatible: false,
+  }));
+  expect(screen.getByText('Đã cập nhật nguyên liệu từ các bữa tự nấu trong thực đơn.')).toBeTruthy();
+  expect(screen.queryByText('Cập nhật')).toBeNull();
+});

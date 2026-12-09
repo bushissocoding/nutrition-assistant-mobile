@@ -19,14 +19,18 @@ import { motionOffsets } from '../../theme/motion';
 import CatalogPickerSheet, { UnitChips } from './CatalogPickerSheet';
 import {
   convertAmountBetweenUnits,
+  extractSelfCookedIngredients,
   filterShoppingItems,
+  formatDisplayDate,
   formatGroceryAmount,
   formatGroceryUnit,
+  formatLocalDateKey,
   getAllowedUnitOptions,
   getDefaultAmountForUnit,
   getFoodMeasurement,
   getStepDeltaForUnit,
   groupShoppingItemsByCategory,
+  shiftDateKey,
 } from './grocery-model';
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -243,8 +247,18 @@ export default function GroceryScreen({
   savedPlanId = null,
   openedFromPlanner = false,
   isSamplePlanContext = false,
+  weeklyMenus = null,
+  homeCookedMeals = null,
+  syncedGrocerySignature = '',
+  onSyncedGrocerySignatureChange,
   onBack,
 }) {
+  const todayKey = useMemo(() => formatLocalDateKey(new Date()), []);
+  const [startDate, setStartDate] = useState(todayKey);
+  const [endDate, setEndDate] = useState(todayKey);
+  const [localSyncedSignature, setLocalSyncedSignature] = useState(syncedGrocerySignature);
+  const [updatingFromMenu, setUpdatingFromMenu] = useState(false);
+  const [loadedWeeklyMenus, setLoadedWeeklyMenus] = useState({});
   const [shopFilter, setShopFilter] = useState('all');
   const [groupByCategory, setGroupByCategory] = useState(true);
 
@@ -310,6 +324,22 @@ export default function GroceryScreen({
     return groupShoppingItemsByCategory(visibleShoppingItems);
   }, [groupByCategory, visibleShoppingItems]);
 
+  const activeSyncedSignature = syncedGrocerySignature || localSyncedSignature;
+  const resolvedWeeklyMenus = useMemo(() => (
+    weeklyMenus && Object.keys(weeklyMenus).length > 0 ? weeklyMenus : loadedWeeklyMenus
+  ), [loadedWeeklyMenus, weeklyMenus]);
+  const selfCookedPlan = useMemo(() => extractSelfCookedIngredients({
+    weeklyMenus: resolvedWeeklyMenus,
+    homeCookedMeals: homeCookedMeals || {},
+    startDate,
+    endDate,
+  }), [endDate, homeCookedMeals, resolvedWeeklyMenus, startDate]);
+  const hasPendingMenuUpdates = Boolean(
+    selfCookedPlan.items.length > 0
+    && selfCookedPlan.signature
+    && selfCookedPlan.signature !== activeSyncedSignature,
+  );
+
   const clearMutationFeedback = useCallback(() => {
     setMutationError('');
     setSuccessMessage('');
@@ -346,6 +376,24 @@ export default function GroceryScreen({
       });
     return () => { active = false; };
   }, [loadVersion]);
+
+  useEffect(() => {
+    if ((weeklyMenus && Object.keys(weeklyMenus).length > 0) || typeof api.getMyMealPlans !== 'function') return undefined;
+    let active = true;
+    Promise.resolve()
+      .then(() => api.getMyMealPlans({ limit: 50, offset: 0 }))
+      .then(data => {
+        if (!active) return;
+        const byDate = {};
+        for (const entry of Array.isArray(data?.items) ? data.items : []) {
+          const scheduledDate = entry?.plan?.metadata?.scheduledDate;
+          if (scheduledDate && !byDate[scheduledDate]) byDate[scheduledDate] = entry.plan;
+        }
+        if (Object.keys(byDate).length > 0) setLoadedWeeklyMenus(byDate);
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [weeklyMenus]);
 
   const loadCatalog = useCallback(async ({ query = '', category = '', page = 1, append = false } = {}) => {
     const requestSeq = ++catalogRequestId.current;
@@ -521,6 +569,49 @@ export default function GroceryScreen({
       setSubmittingTarget('');
     }
   }, [clearMutationFeedback, upsertShoppingBatch, validateSheetSelection]);
+
+  const handleShiftStartDate = useCallback(deltaDays => {
+    setStartDate(current => {
+      const next = shiftDateKey(current, deltaDays);
+      setEndDate(currentEnd => (next > currentEnd ? next : currentEnd));
+      return next;
+    });
+  }, []);
+
+  const handleShiftEndDate = useCallback(deltaDays => {
+    setEndDate(current => {
+      const next = shiftDateKey(current, deltaDays);
+      return next < startDate ? startDate : next;
+    });
+  }, [startDate]);
+
+  const syncSelfCookedMealsToList = useCallback(async () => {
+    if (!selfCookedPlan.items.length || updatingFromMenu || creating) return;
+    setUpdatingFromMenu(true);
+    clearMutationFeedback();
+    try {
+      for (let index = 0; index < selfCookedPlan.items.length; index += 50) {
+        const chunk = selfCookedPlan.items.slice(index, index + 50);
+        await upsertShoppingBatch(chunk);
+      }
+      setLocalSyncedSignature(selfCookedPlan.signature);
+      onSyncedGrocerySignatureChange?.(selfCookedPlan.signature);
+      setSuccessMessage('Đã cập nhật nguyên liệu từ các bữa tự nấu trong thực đơn.');
+    } catch (error) {
+      setMutationError(error?.message || 'Không cập nhật được nguyên liệu từ thực đơn.');
+      setRetryAction(() => () => syncSelfCookedMealsToList());
+    } finally {
+      setUpdatingFromMenu(false);
+    }
+  }, [
+    clearMutationFeedback,
+    creating,
+    onSyncedGrocerySignatureChange,
+    selfCookedPlan.items,
+    selfCookedPlan.signature,
+    updatingFromMenu,
+    upsertShoppingBatch,
+  ]);
 
   const resolveAddConflictReplace = useCallback(async () => {
     if (!addConflict?.items?.length || creating) return;
@@ -801,6 +892,66 @@ export default function GroceryScreen({
         </MotionPressable>
       ) : null}
 
+      <View style={styles.dateRangeCard}>
+        <Text style={styles.dateRangeTitle}>Khoảng ngày đi chợ</Text>
+        <View style={styles.dateRangeRow}>
+          <View style={styles.datePickerCol}>
+            <Text style={styles.datePickerLabel}>Ngày bắt đầu</Text>
+            <View style={styles.dateStepper}>
+              <MotionPressable
+                accessibilityRole="button"
+                accessibilityLabel="Lùi ngày bắt đầu"
+                haptic="selection"
+                style={styles.dateStepButton}
+                onPress={() => handleShiftStartDate(-1)}
+              >
+                <AppIcon name="chevron-left" size={16} color={colors.primaryDark} />
+              </MotionPressable>
+              <Text testID="grocery-start-date" style={styles.dateValue}>{formatDisplayDate(startDate)}</Text>
+              <MotionPressable
+                accessibilityRole="button"
+                accessibilityLabel="Tăng ngày bắt đầu"
+                haptic="selection"
+                style={styles.dateStepButton}
+                onPress={() => handleShiftStartDate(1)}
+              >
+                <AppIcon name="chevron-right" size={16} color={colors.primaryDark} />
+              </MotionPressable>
+            </View>
+          </View>
+          <View style={styles.datePickerCol}>
+            <Text style={styles.datePickerLabel}>Ngày kết thúc</Text>
+            <View style={styles.dateStepper}>
+              <MotionPressable
+                accessibilityRole="button"
+                accessibilityLabel="Lùi ngày kết thúc"
+                haptic="selection"
+                disabled={endDate <= startDate}
+                style={[styles.dateStepButton, endDate <= startDate && styles.disabledControl]}
+                onPress={() => handleShiftEndDate(-1)}
+              >
+                <AppIcon name="chevron-left" size={16} color={colors.primaryDark} />
+              </MotionPressable>
+              <Text testID="grocery-end-date" style={styles.dateValue}>{formatDisplayDate(endDate)}</Text>
+              <MotionPressable
+                accessibilityRole="button"
+                accessibilityLabel="Tăng ngày kết thúc"
+                haptic="selection"
+                style={styles.dateStepButton}
+                onPress={() => handleShiftEndDate(1)}
+              >
+                <AppIcon name="chevron-right" size={16} color={colors.primaryDark} />
+              </MotionPressable>
+            </View>
+          </View>
+        </View>
+        <Text style={styles.dateRangeHint}>
+          {selfCookedPlan.cookedMealCount > 0
+            ? `Có ${selfCookedPlan.cookedMealCount} bữa tự nấu trong khoảng ngày đã chọn.`
+            : 'Chưa có bữa tự nấu nào trong khoảng ngày đã chọn.'}
+        </Text>
+      </View>
+
       {loading ? (
         <View style={styles.stateBox}>
           <ActivityIndicator color={colors.primary} />
@@ -921,7 +1072,22 @@ export default function GroceryScreen({
         title="Đi Chợ"
         onBack={onBack}
         style={styles.header}
-        right={null}
+        right={
+          hasPendingMenuUpdates ? (
+            <MotionPressable
+              accessibilityRole="button"
+              accessibilityLabel="Cập nhật nguyên liệu từ thực đơn"
+              haptic="light"
+              style={styles.headerUpdatePill}
+              disabled={updatingFromMenu || creating}
+              onPress={syncSelfCookedMealsToList}
+            >
+              {updatingFromMenu
+                ? <ActivityIndicator color={colors.surface} size="small" />
+                : <Text style={styles.headerUpdateText}>Cập nhật</Text>}
+            </MotionPressable>
+          ) : null
+        }
       />
 
       {(mutationError || successMessage || addConflict) ? (
@@ -1498,4 +1664,47 @@ const styles = StyleSheet.create({
   },
   bottomPrimaryText: { color: colors.surface, fontSize: 13, fontWeight: '800', textAlign: 'center' },
   error: { color: colors.danger, fontSize: 13, lineHeight: 18 },
+  headerUpdatePill: {
+    minHeight: 36,
+    minWidth: 84,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.pill,
+    backgroundColor: colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerUpdateText: { color: colors.surface, fontSize: 12, fontWeight: '800' },
+  dateRangeCard: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    gap: spacing.xs,
+  },
+  dateRangeTitle: { color: colors.ink, fontSize: 14, fontWeight: '800' },
+  dateRangeRow: { flexDirection: 'row', gap: spacing.sm },
+  datePickerCol: { flex: 1, gap: 4 },
+  datePickerLabel: { color: colors.muted, fontSize: 12, fontWeight: '700' },
+  dateStepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.md,
+    paddingHorizontal: 4,
+    minHeight: 38,
+  },
+  dateStepButton: {
+    width: 28,
+    height: 28,
+    borderRadius: radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dateValue: { color: colors.ink, fontSize: 12, fontWeight: '800' },
+  dateRangeHint: { color: colors.muted, fontSize: 12, lineHeight: 17 },
 });
