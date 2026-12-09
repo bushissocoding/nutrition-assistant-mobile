@@ -60,7 +60,7 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
   useEffect(() => {
     const shouldAnimate = hasScrolledDateStrip.current && !reducedMotion;
     hasScrolledDateStrip.current = true;
-    dateStripRef.current?.scrollTo({ x: Math.max(0, selectedDateIndex * 48 - 120), animated: shouldAnimate });
+    dateStripRef.current?.scrollTo({ x: Math.max(0, selectedDateIndex * 54 - 120), animated: shouldAnimate });
   }, [reducedMotion, selectedDate, selectedDateIndex]);
 
   function selectMonth(value) {
@@ -181,7 +181,13 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
         <Text style={styles.timeLabel}>{time}</Text>
           <View testID={`home-timeline-rail-${type}-${entry?.id || 'empty'}`} style={styles.timelineRail}>
           <View style={styles.timelineDot} />
-          {index < events.length - 1 && <View style={styles.timelineLine} />}
+          {events.length > 1 && <View
+            testID={`home-timeline-line-${type}-${entry?.id || 'empty'}`}
+            style={[
+              styles.timelineLine,
+              index === 0 ? styles.timelineLineStart : index === events.length - 1 ? styles.timelineLineEnd : styles.timelineLineMiddle,
+            ]}
+          />}
         </View>
         <MotionPressable accessibilityRole="button" haptic="selection" pressScale={motionOffsets.pressScaleCard} style={[styles.mealCard, entry && styles.mealCardLogged]} onPress={() => onNavigate('diary', { date: selectedDate })}>
           <View testID={`home-meal-icon-${type.toLowerCase()}-${mealIcons[type]}`} style={[styles.mealIcon, type === 'BREAKFAST' ? styles.breakfastIcon : type === 'LUNCH' ? styles.lunchIcon : type === 'SNACK' ? styles.snackIcon : styles.dinnerIcon]}><HomeMealIcon mealType={type} size={26} /></View>
@@ -243,7 +249,7 @@ const styles = StyleSheet.create({
   monthChevron: { marginTop: 1 },
   calendarButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
   dateScroller: { width: '100%', height: 72, flexGrow: 0, flexShrink: 0 },
-  dateStrip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 11, paddingVertical: 9 },
+  dateStrip: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 11, paddingVertical: 9 },
   dayCard: { width: 42, minHeight: 54, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: '#E3E6EA', backgroundColor: 'white' },
   dayCardSelected: { backgroundColor: '#D3F3FF', borderColor: '#4BBEFF' },
   dayName: { color: '#616875', fontSize: 12 },
@@ -254,7 +260,10 @@ const styles = StyleSheet.create({
   timeLabel: { width: 62, color: '#323844', fontSize: 12, fontWeight: '500' },
   timelineRail: { width: 18, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
   timelineDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: '#CACFD6', zIndex: 1 },
-  timelineLine: { position: 'absolute', width: 1, height: '100%', backgroundColor: '#E1E4E9' },
+  timelineLine: { position: 'absolute', width: 1, backgroundColor: '#E1E4E9' },
+  timelineLineStart: { top: '50%', bottom: 0 },
+  timelineLineMiddle: { top: 0, bottom: 0 },
+  timelineLineEnd: { top: 0, height: '50%' },
   mealCard: { minHeight: 68, flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 17, borderWidth: 1, borderColor: '#E4E7EB', backgroundColor: 'white', marginLeft: 5, marginBottom: 4 },
   mealCardLogged: { backgroundColor: '#D7F4FF', borderColor: '#4BBEFF' },
   mealIcon: { width: 42, height: 42, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },

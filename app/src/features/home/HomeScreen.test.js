@@ -180,13 +180,18 @@ test('uses distinct icons for lunch, snack, and dinner', () => {
 test('keeps timeline rails within their meal rows instead of expanding to full height', () => {
   const screen = render(<HomeScreen onNavigate={jest.fn()} today={calendarToday} />);
   const rails = screen.getAllByTestId(/^home-timeline-rail-/);
+  const lines = screen.getAllByTestId(/^home-timeline-line-/);
 
   expect(rails).toHaveLength(4);
+  expect(lines).toHaveLength(4);
   for (const rail of rails) {
     const style = StyleSheet.flatten(rail.props.style);
     expect(style.height).toBeUndefined();
     expect(style.alignSelf).toBe('stretch');
   }
+  expect(StyleSheet.flatten(lines[0].props.style)).toMatchObject({ top: '50%', bottom: 0 });
+  expect(StyleSheet.flatten(lines[1].props.style)).toMatchObject({ top: 0, bottom: 0 });
+  expect(StyleSheet.flatten(lines[3].props.style)).toMatchObject({ top: 0, height: '50%' });
 });
 
 test('shows a recorded snack in its slot without an extra empty snack row', () => {
