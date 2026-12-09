@@ -1386,7 +1386,7 @@ const styles = StyleSheet.create({
   planWarning: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, marginBottom: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.sm, backgroundColor: colors.warningSoft },
   planWarningText: { flex: 1, color: colors.warning, fontSize: 12, lineHeight: 17 },
   mealList: { gap: spacing.xs, paddingTop: spacing.xs, paddingBottom: spacing.sm },
-  mealSectionMeta: { gap: spacing.xs, marginTop: spacing.xs },
+  mealSectionMeta: { gap: spacing.xs, marginTop: spacing.xs, marginBottom: spacing.md },
   mealSectionFacts: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' },
   cookingModeRow: { flexDirection: 'row', gap: spacing.xs, marginTop: 2 },
   cookingModePill: {
