@@ -232,7 +232,7 @@ function calculateHospitalDietReference(dietRecord, profile = {}) {
 
   const dynamicNutrients = [
     buildNutrientEntry('energyKcal', 'Năng lượng', 'kcal', guidelines.energyKcal, factor, 10, canScale),
-    buildNutrientEntry('protein', 'Đạm (Protein)', 'g/ngày', macros.protein, factor, 1, canScale),
+    buildNutrientEntry('protein', 'Chất đạm (Protein)', 'g/ngày', macros.protein, factor, 1, canScale),
     buildNutrientEntry('carbohydrate', 'Tinh bột (Glucid)', 'g/ngày', macros.carbohydrate, factor, 1, canScale),
     buildNutrientEntry('fat', 'Chất béo (Lipid)', 'g/ngày', macros.fat, factor, 1, canScale),
   ].filter(Boolean);

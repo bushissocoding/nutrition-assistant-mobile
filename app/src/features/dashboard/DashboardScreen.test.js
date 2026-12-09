@@ -59,7 +59,7 @@ test('shows monthly budget and spending comparison, and limits month choices to 
   expect(StyleSheet.flatten(chartHeading.props.style).fontWeight).toBe('600');
   expect(StyleSheet.flatten(chartHeading.props.style).fontSize).toBe(StyleSheet.flatten(budgetHeading.props.style).fontSize);
   const monthPickerStyle = StyleSheet.flatten(screen.getByRole('button', { name: `Tháng ${now.getMonth() + 1}/${now.getFullYear()}` }).props.style);
-  const metricPickerStyle = StyleSheet.flatten(screen.getByRole('button', { name: 'Chỉ số đang xem: Protein' }).props.style);
+  const metricPickerStyle = StyleSheet.flatten(screen.getByRole('button', { name: 'Chỉ số đang xem: Chất đạm (Protein)' }).props.style);
   expect(metricPickerStyle.minHeight).toBe(monthPickerStyle.minHeight);
   expect(metricPickerStyle.paddingHorizontal).toBe(monthPickerStyle.paddingHorizontal);
   const budgetSummary = within(screen.getByTestId('budget-summary'));
@@ -169,7 +169,7 @@ test('uses a bounded adaptive scale, two-line dates, and selects a chart column 
   const profile = { mode: 'patient', medicalLimitsConfirmed: true, hardLimits: { proteinG: { min: 20, max: 90 } } };
   const screen = render(<DashboardScreen profile={profile} diaryHasEntries diaryTotals={{ proteinG: 62 }} />);
 
-  const label = `Protein ${dateKey}: 62 g · Trong khoảng bạn xác nhận`;
+  const label = `Chất đạm (Protein) ${dateKey}: 62 g · Trong khoảng bạn xác nhận`;
   await waitFor(() => expect(screen.getByRole('button', { name: label })).toBeTruthy());
   expect(screen.getByText('80')).toBeTruthy();
   expect(screen.getByText('60')).toBeTruthy();
@@ -202,7 +202,7 @@ test('marks values outside the confirmed profile range and only exposes confirme
   const profile = { mode: 'patient', medicalLimitsConfirmed: true, hardLimits: { proteinG: { max: 50 } } };
   const screen = render(<DashboardScreen profile={profile} diaryHasEntries diaryTotals={{ proteinG: 62 }} />);
 
-  expect(await screen.findByRole('button', { name: new RegExp(`Protein ${today}: 62 g · Ngoài giới hạn đã xác nhận`) })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: new RegExp(`Chất đạm \\(Protein\\) ${today}: 62 g · Ngoài giới hạn đã xác nhận`) })).toBeTruthy();
   expect(screen.getByText(/Cột vàng: vượt giới hạn đã xác nhận trong hồ sơ/)).toBeTruthy();
   const legend = screen.getByTestId('chart-legend');
   expect(within(legend).getByText('Trong giới hạn xác nhận')).toBeTruthy();

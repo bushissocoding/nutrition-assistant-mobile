@@ -21,10 +21,10 @@ const MAX_CHART_HEIGHT = 340;
 const BUDGET_DONUT_SIZE = 160;
 const CHART_BLUE = '#56C1F5';
 const metrics = [
-  { key: 'proteinG', label: 'Protein', unit: 'g', icon: 'leaf' },
-  { key: 'fatG', label: 'Lipid', unit: 'g', icon: 'droplets' },
+  { key: 'proteinG', label: 'Chất đạm (Protein)', unit: 'g', icon: 'leaf' },
+  { key: 'fatG', label: 'Chất béo (Lipid)', unit: 'g', icon: 'droplets' },
   { key: 'fiberG', label: 'Chất xơ', unit: 'g', icon: 'wheat' },
-  { key: 'carbohydrateG', label: 'Glucid', unit: 'g', icon: 'chart-no-axes-column' },
+  { key: 'carbohydrateG', label: 'Tinh bột (Glucid)', unit: 'g', icon: 'chart-no-axes-column' },
   { key: 'energyKcal', label: 'Năng lượng', unit: 'kcal', icon: 'zap' },
 ];
 const DIET_REFERENCE_KEY_MAP = {

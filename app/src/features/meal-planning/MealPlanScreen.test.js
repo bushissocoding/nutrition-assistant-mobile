@@ -191,13 +191,13 @@ test('matches the meal reference and opens the food detail layout', async () => 
   expect(screen.getByText('Tô salad')).toBeTruthy();
   expect(screen.getByText('Tổng trong ngày (ước tính)')).toBeTruthy();
   expect(screen.getByText('Dưỡng chất chính')).toBeTruthy();
-  expect(screen.getByText('Chất đạm')).toBeTruthy();
+  expect(screen.getByText('Chất đạm (Protein)')).toBeTruthy();
   expect(screen.getByText('43 g')).toBeTruthy();
-  expect(screen.getByText('Chất béo')).toBeTruthy();
+  expect(screen.getByText('Chất béo (Lipid)')).toBeTruthy();
   expect(screen.getByText('41 g')).toBeTruthy();
   expect(screen.getByText('Chất xơ')).toBeTruthy();
   expect(screen.getByText('5 g')).toBeTruthy();
-  expect(screen.getByText('Tinh bột')).toBeTruthy();
+  expect(screen.getByText('Tinh bột (Glucid)')).toBeTruthy();
   expect(screen.getByText('115 g')).toBeTruthy();
   expect(screen.queryByText('Thực đơn mẫu minh họa')).toBeNull();
   expect(screen.queryByText(/Các thanh chỉ dùng mốc/)).toBeNull();
@@ -807,7 +807,7 @@ test('uses API-provided nutrient goals for generated plan progress bars', async 
   expect(screen.getByRole('button', { name: 'Xem công thức Cơm trứng và bắp cải' })).toBeTruthy();
 
   expect(screen.getByLabelText('Tổng năng lượng, mốc chung, không phải mục tiêu cá nhân').props.accessibilityValue.max).toBe(2100);
-  expect(screen.getByLabelText('Chất đạm, mốc chung, không phải mục tiêu cá nhân').props.accessibilityValue.max).toBe(85);
+  expect(screen.getByLabelText('Chất đạm (Protein), mốc chung, không phải mục tiêu cá nhân').props.accessibilityValue.max).toBe(85);
   expect(screen.queryByLabelText(/mốc minh họa/)).toBeNull();
 });
 

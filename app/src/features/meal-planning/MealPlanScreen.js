@@ -68,10 +68,10 @@ const SAMPLE_PLAN = {
 
 const EMPTY_WEEKLY_MENUS = Object.freeze({});
 const MACRONUTRIENTS = [
-  { key: 'proteinG', label: 'Chất đạm', unit: 'g', sampleMaximum: 60 },
-  { key: 'fatG', label: 'Chất béo', unit: 'g', sampleMaximum: 60 },
+  { key: 'proteinG', label: 'Chất đạm (Protein)', unit: 'g', sampleMaximum: 60 },
+  { key: 'fatG', label: 'Chất béo (Lipid)', unit: 'g', sampleMaximum: 60 },
   { key: 'fiberG', label: 'Chất xơ', unit: 'g', sampleMaximum: 35 },
-  { key: 'carbohydrateG', label: 'Tinh bột', unit: 'g', sampleMaximum: 220 },
+  { key: 'carbohydrateG', label: 'Tinh bột (Glucid)', unit: 'g', sampleMaximum: 220 },
 ];
 const DIET_REFERENCE_KEY_MAP = {
   energyKcal: { group: 'dynamicNutrients', key: 'energyKcal' },

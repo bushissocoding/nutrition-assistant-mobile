@@ -277,9 +277,9 @@ function computeBarProgress(value, min, max, fallbackLargest = 0) {
 
 function MacroSummary({ totals, dietReference, profile }) {
   const macros = [
-    { key: 'proteinG', label: 'Protein' },
-    { key: 'fatG', label: 'Lipid' },
-    { key: 'carbohydrateG', label: 'Glucid' },
+    { key: 'proteinG', label: 'Chất đạm (Protein)' },
+    { key: 'fatG', label: 'Chất béo (Lipid)' },
+    { key: 'carbohydrateG', label: 'Tinh bột (Glucid)' },
     { key: 'fiberG', label: 'Chất xơ' },
   ];
   const largest = Math.max(0, ...macros.map(item => totals?.[item.key]).filter(Number.isFinite));
@@ -1222,7 +1222,7 @@ export default function DiaryScreen({ initialDate = null, profile = null, onToda
           </View>
           <View style={styles.timelineMealCopy}><Text style={styles.timelineMealName}>Bữa {meal.label}</Text><Text style={styles.timelineTime}>{items[0] ? formatEntryTime(items[0]) : ''}</Text></View><View style={styles.timelineEnergy}><Text style={styles.timelineCalories}>{displayValue(calories)} kcal</Text><Text style={styles.small}>Tổng: {items.length} món</Text></View></View>
         {items.map(entry => <View key={entry.id} style={styles.timelineEntry}>
-          <View style={styles.entryCopy}><Text style={styles.entryFoodName}>{entry.foodName}</Text><Text style={styles.entryMeta}>{entry.portion.amount} {entry.portion.unit || 'g'} · {displayValue(entry.nutrients.energyKcal)} kcal</Text>{entry.source?.id === 'user-entered-label' && <Text style={styles.entryMacros}>Nhãn do người dùng nhập · chưa xác minh</Text>}<Text style={styles.entryMacros}>Đạm {displayValue(entry.nutrients.proteinG)} g · Carb {displayValue(entry.nutrients.carbohydrateG)} g · Béo {displayValue(entry.nutrients.fatG)} g</Text>{Number.isSafeInteger(entry.foodPriceVnd) && <Text style={styles.entryMacros}>{formatMoney(entry.foodPriceVnd)}{entry.mealSource === 'eat_out' ? ' · Ăn ngoài' : entry.mealSource === 'home_cooked' ? ' · Tự nấu' : ''}</Text>}{!!entry.notes && <Text style={styles.entryMacros}>{entry.notes}</Text>}</View>
+          <View style={styles.entryCopy}><Text style={styles.entryFoodName}>{entry.foodName}</Text><Text style={styles.entryMeta}>{entry.portion.amount} {entry.portion.unit || 'g'} · {displayValue(entry.nutrients.energyKcal)} kcal</Text>{entry.source?.id === 'user-entered-label' && <Text style={styles.entryMacros}>Nhãn do người dùng nhập · chưa xác minh</Text>}<Text style={styles.entryMacros}>Chất đạm (Protein) {displayValue(entry.nutrients.proteinG)} g · Tinh bột (Glucid) {displayValue(entry.nutrients.carbohydrateG)} g · Chất béo (Lipid) {displayValue(entry.nutrients.fatG)} g</Text>{Number.isSafeInteger(entry.foodPriceVnd) && <Text style={styles.entryMacros}>{formatMoney(entry.foodPriceVnd)}{entry.mealSource === 'eat_out' ? ' · Ăn ngoài' : entry.mealSource === 'home_cooked' ? ' · Tự nấu' : ''}</Text>}{!!entry.notes && <Text style={styles.entryMacros}>{entry.notes}</Text>}</View>
           <View style={styles.entryActions}>
             <TouchableOpacity accessibilityRole="button" style={styles.editActionPill} onPress={() => startEditing(entry)} disabled={mutationLoading}><Text style={styles.editActionText}>Sửa</Text></TouchableOpacity>
             <TouchableOpacity accessibilityRole="button" style={styles.deleteActionPill} onPress={() => deleteEntry(entry)} disabled={mutationLoading}><Text style={styles.deleteActionText}>Xóa</Text></TouchableOpacity>
