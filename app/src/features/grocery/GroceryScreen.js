@@ -28,7 +28,9 @@ import {
   getAllowedUnitOptions,
   getDefaultAmountForUnit,
   getFoodMeasurement,
+  getMaxMenuDateKey,
   groupShoppingItemsByCategory,
+  roundGroceryAmount,
   shiftDateKey,
 } from './grocery-model';
 
@@ -184,6 +186,12 @@ const ShoppingRow = memo(function ShoppingRow({
               placeholderTextColor={colors.muted}
               value={draft.amount}
               onChangeText={value => onUpdateDraft(item, 'amount', value)}
+              onEndEditing={() => {
+                const rounded = roundGroceryAmount(draft.amount);
+                if (rounded !== null && String(rounded) !== String(draft.amount)) {
+                  onUpdateDraft(item, 'amount', String(rounded));
+                }
+              }}
               keyboardType="decimal-pad"
               style={styles.inputAmount}
               editable={!locked}
@@ -303,6 +311,12 @@ export default function GroceryScreen({
   const resolvedWeeklyMenus = useMemo(() => (
     weeklyMenus && Object.keys(weeklyMenus).length > 0 ? weeklyMenus : loadedWeeklyMenus
   ), [loadedWeeklyMenus, weeklyMenus]);
+  const maxMenuDate = useMemo(() => getMaxMenuDateKey(resolvedWeeklyMenus), [resolvedWeeklyMenus]);
+  useEffect(() => {
+    if (!maxMenuDate) return;
+    setEndDate(current => (current > maxMenuDate ? maxMenuDate : current));
+    setStartDate(current => (current > maxMenuDate ? maxMenuDate : current));
+  }, [maxMenuDate]);
   const selfCookedPlan = useMemo(() => extractSelfCookedIngredients({
     weeklyMenus: resolvedWeeklyMenus,
     homeCookedMeals: homeCookedMeals || {},
@@ -547,18 +561,23 @@ export default function GroceryScreen({
 
   const handleShiftStartDate = useCallback(deltaDays => {
     setStartDate(current => {
-      const next = shiftDateKey(current, deltaDays);
-      setEndDate(currentEnd => (next > currentEnd ? next : currentEnd));
+      const shifted = shiftDateKey(current, deltaDays);
+      const next = maxMenuDate && shifted > maxMenuDate ? maxMenuDate : shifted;
+      setEndDate(currentEnd => {
+        const synced = next > currentEnd ? next : currentEnd;
+        return maxMenuDate && synced > maxMenuDate ? maxMenuDate : synced;
+      });
       return next;
     });
-  }, []);
+  }, [maxMenuDate]);
 
   const handleShiftEndDate = useCallback(deltaDays => {
     setEndDate(current => {
       const next = shiftDateKey(current, deltaDays);
-      return next < startDate ? startDate : next;
+      const clampedLow = next < startDate ? startDate : next;
+      return maxMenuDate && clampedLow > maxMenuDate ? maxMenuDate : clampedLow;
     });
-  }, [startDate]);
+  }, [maxMenuDate, startDate]);
 
   const syncSelfCookedMealsToList = useCallback(async () => {
     if (!selfCookedPlan.items.length || updatingFromMenu || creating) return;
@@ -697,21 +716,24 @@ export default function GroceryScreen({
 
   const updateDraft = useCallback((targetItem, field, value) => {
     setDrafts(current => {
-      const draft = { amount: String(targetItem.amount), unit: targetItem.unit, ...current[targetItem.id] };
+      const initialAmount = roundGroceryAmount(targetItem.amount);
+      const draft = { amount: initialAmount !== null ? String(initialAmount) : '', unit: targetItem.unit, ...current[targetItem.id] };
       if (field === 'unit') {
-        const amount = convertAmountBetweenUnits(draft.amount, draft.unit, value);
-        return { ...current, [targetItem.id]: { amount: amount ?? '', unit: value } };
+        const converted = convertAmountBetweenUnits(draft.amount, draft.unit, value);
+        const roundedConverted = roundGroceryAmount(converted);
+        return { ...current, [targetItem.id]: { amount: roundedConverted !== null ? String(roundedConverted) : '', unit: value } };
       }
       return { ...current, [targetItem.id]: { ...draft, [field]: value } };
     });
   }, []);
 
   const saveDraft = useCallback(targetItem => {
-    const draft = drafts[targetItem.id] || { amount: String(targetItem.amount), unit: targetItem.unit };
-    const amount = Number(draft.amount);
+    const initialAmount = roundGroceryAmount(targetItem.amount);
+    const draft = drafts[targetItem.id] || { amount: initialAmount !== null ? String(initialAmount) : '', unit: targetItem.unit };
+    const rawAmount = Number(String(draft.amount ?? '').replace(',', '.'));
     const allowedUnits = getAllowedUnitOptions(targetItem).map(option => option.key);
     const unit = String(draft.unit || '').trim();
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 1_000_000) {
+    if (!Number.isFinite(rawAmount) || rawAmount <= 0 || rawAmount > 1_000_000) {
       setMutationError('Số lượng cần nằm trong khoảng từ 0,001 đến 1.000.000.');
       setRetryAction(null);
       return;
@@ -721,7 +743,8 @@ export default function GroceryScreen({
       setRetryAction(null);
       return;
     }
-    mutateShoppingItem(targetItem, { amount: Number(amount.toFixed(3)), unit });
+    const amount = roundGroceryAmount(rawAmount) ?? 1;
+    mutateShoppingItem(targetItem, { amount, unit });
   }, [drafts, mutateShoppingItem]);
 
   const deleteShoppingItem = useCallback(async (targetItem, isRetry = false) => {
@@ -807,21 +830,24 @@ export default function GroceryScreen({
     }
   }, [clearMutationFeedback, creating, list?.items]);
 
-  const renderShoppingItem = useCallback(({ item }) => (
-    <ShoppingRow
-      item={item}
-      draft={drafts[item.id] || { amount: String(item.amount), unit: item.unit }}
-      isExpanded={expandedItemId === item.id}
+  const renderShoppingItem = useCallback(({ item }) => {
+    const initialAmount = roundGroceryAmount(item.amount);
+    return (
+      <ShoppingRow
+        item={item}
+        draft={drafts[item.id] || { amount: initialAmount !== null ? String(initialAmount) : '', unit: item.unit }}
+        isExpanded={expandedItemId === item.id}
       isPending={Boolean(pendingIds[item.id])}
       creating={creating}
       showCategory={!groupByCategory}
       onTogglePurchased={togglePurchased}
       onToggleExpand={toggleExpandItem}
       onUpdateDraft={updateDraft}
-      onSaveDraft={saveDraft}
-      onConfirmDelete={confirmDeleteShoppingItem}
-    />
-  ), [
+        onSaveDraft={saveDraft}
+        onConfirmDelete={confirmDeleteShoppingItem}
+      />
+    );
+  }, [
     confirmDeleteShoppingItem,
     creating,
     drafts,
@@ -881,7 +907,8 @@ export default function GroceryScreen({
                 accessibilityRole="button"
                 accessibilityLabel="Tăng ngày bắt đầu"
                 haptic="selection"
-                style={styles.dateStepButton}
+                disabled={Boolean(maxMenuDate && startDate >= maxMenuDate)}
+                style={[styles.dateStepButton, maxMenuDate && startDate >= maxMenuDate && styles.disabledControl]}
                 onPress={() => handleShiftStartDate(1)}
               >
                 <AppIcon name="chevron-right" size={16} color={colors.primaryDark} />
@@ -906,7 +933,8 @@ export default function GroceryScreen({
                 accessibilityRole="button"
                 accessibilityLabel="Tăng ngày kết thúc"
                 haptic="selection"
-                style={styles.dateStepButton}
+                disabled={Boolean(maxMenuDate && endDate >= maxMenuDate)}
+                style={[styles.dateStepButton, maxMenuDate && endDate >= maxMenuDate && styles.disabledControl]}
                 onPress={() => handleShiftEndDate(1)}
               >
                 <AppIcon name="chevron-right" size={16} color={colors.primaryDark} />

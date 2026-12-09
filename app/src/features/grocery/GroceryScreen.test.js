@@ -271,15 +271,30 @@ test('saves allowed amount/unit chip edits and deletes an item only after API co
 test('converts grocery quantities when switching between grams and kilograms', async () => {
   const convertibleItem = { ...item, name: 'Rau muống', amount: 1500, measurement: catalogSpinach.measurement };
   api.getMyShoppingList.mockResolvedValue({ list: { ...savedList, items: [convertibleItem] } });
-  api.updateMyShoppingListItem.mockResolvedValue({ item: { ...convertibleItem, amount: 1.5, unit: 'kg' } });
+  api.updateMyShoppingListItem.mockResolvedValue({ item: { ...convertibleItem, amount: 2, unit: 'kg' } });
   const screen = render(<GroceryScreen />);
   await waitFor(() => expect(screen.getByText('Rau muống')).toBeTruthy());
   await pressNode(screen.getByLabelText('Chỉnh sửa Rau muống'));
   await changeText(screen, 'Số lượng Rau muống', '1500');
   await pressNode(screen.getByTestId('edit-unit-item-rice-kg'));
-  expect(screen.getByLabelText('Số lượng Rau muống').props.value).toBe('1.5');
+  expect(screen.getByLabelText('Số lượng Rau muống').props.value).toBe('2');
   await pressNode(screen.getByLabelText('Lưu thay đổi Rau muống'));
-  await waitFor(() => expect(api.updateMyShoppingListItem).toHaveBeenCalledWith('item-rice', { amount: 1.5, unit: 'kg' }));
+  await waitFor(() => expect(api.updateMyShoppingListItem).toHaveBeenCalledWith('item-rice', { amount: 2, unit: 'kg' }));
+});
+
+test('shows rounded initial edit amount and rounds decimal input on edit', async () => {
+  const unroundedItem = { ...item, name: 'Cà rốt', amount: 125.7 };
+  api.getMyShoppingList.mockResolvedValue({ list: { ...savedList, items: [unroundedItem] } });
+  api.updateMyShoppingListItem.mockResolvedValue({ item: { ...unroundedItem, amount: 200 } });
+  const screen = render(<GroceryScreen />);
+  await waitFor(() => expect(screen.getByText('Cà rốt')).toBeTruthy());
+
+  await pressNode(screen.getByLabelText('Chỉnh sửa Cà rốt'));
+  expect(screen.getByLabelText('Số lượng Cà rốt').props.value).toBe('126');
+
+  await changeText(screen, 'Số lượng Cà rốt', '200.4');
+  await pressNode(screen.getByLabelText('Lưu thay đổi Cà rốt'));
+  await waitFor(() => expect(api.updateMyShoppingListItem).toHaveBeenCalledWith('item-rice', { amount: 200, unit: 'g' }));
 });
 
 test('uses saved source measurement metadata to classify existing grocery items', async () => {
@@ -515,6 +530,11 @@ test('shows date range selectors and manual Cập nhật button for self-cooked 
 
   await pressNode(screen.getByLabelText('Tăng ngày kết thúc'));
   expect(screen.getByText('Có 2 bữa tự nấu trong khoảng ngày đã chọn.')).toBeTruthy();
+
+  // Attempting to advance endDate past the last date in weeklyMenus (tomorrowKey) is blocked.
+  const endDateAfterFirstIncrease = screen.getByTestId('grocery-end-date').props.children;
+  await pressNode(screen.getByLabelText('Tăng ngày kết thúc'));
+  expect(screen.getByTestId('grocery-end-date').props.children).toBe(endDateAfterFirstIncrease);
 
   await press(screen, 'Cập nhật');
   await waitFor(() => expect(api.batchAddMyShoppingListItems).toHaveBeenCalledWith({

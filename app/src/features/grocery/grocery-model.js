@@ -36,6 +36,19 @@ export function formatGroceryAmount(amount) {
   return String(rounded);
 }
 
+export function roundGroceryAmount(amount) {
+  const value = Number(String(amount ?? '').replace(',', '.'));
+  if (!Number.isFinite(value) || value <= 0) return null;
+  return Math.max(1, Math.round(value));
+}
+
+export function getMaxMenuDateKey(weeklyMenus = {}) {
+  const keys = Object.keys(weeklyMenus || {})
+    .filter(key => /^\d{4}-\d{2}-\d{2}$/.test(key) && weeklyMenus[key])
+    .sort();
+  return keys.length ? keys[keys.length - 1] : null;
+}
+
 export function getFoodMeasurement(item) {
   const apiMeasurement = item?.measurement || item?.source?.measurement;
   if (apiMeasurement && Array.isArray(apiMeasurement.allowedUnits) && apiMeasurement.allowedUnits.length > 0) {
