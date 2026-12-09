@@ -375,22 +375,19 @@ function WeekModeSelector({ weekOffset, maxWeekOffset, disabled, onChange }) {
   );
 }
 
+function stripEstimateText(text) {
+  return String(text || '').replace(/\s*\(?\s*ước tính\s*\)?/gi, '').trim();
+}
+
 function RecipeView({ meal, onBack, isSample }) {
   const portions = Array.isArray(meal.portions) ? meal.portions : [];
   const ingredients = portions.flatMap(portion => Array.isArray(portion.recipeIngredients)
     ? portion.recipeIngredients
     : [portion]);
-  const hasRecipeIngredients = portions.some(portion => Array.isArray(portion.recipeIngredients) && portion.recipeIngredients.length > 0);
   const instructions = Array.isArray(meal.instructions) ? meal.instructions : [];
-  const ingredientsReviewed = portions.every(portion => portion.recipeIngredientReviewStatus === 'verified');
   const instructionsAreReference = meal.cookingInstructionBasis === 'generated-reference';
   const preparedServing = meal.cookingInstructionBasis === 'prepared-serving'
     || (portions.length > 0 && portions.every(portion => portion.portionMode === 'fixed'));
-  const rawTime = Number.isFinite(meal.preparationTimeMinutes) ? meal.preparationTimeMinutes : meal.cookTimeMinutes;
-  const estimatedTime = meal.preparationTimeEstimate?.status === 'estimated' || instructionsAreReference;
-  const time = Number.isFinite(rawTime) && rawTime > 0 ? `${estimatedTime ? '~' : ''}${rawTime}` : null;
-  const energy = meal.nutrients?.energyKcal ?? '—';
-  const refPrice = referencePriceText(meal.referencePriceSummary);
   const instructionsVerified = isSample || meal.cookingInstructionsVerified === true;
   const canShowInstructions = instructions.length > 0 && (instructionsVerified || instructionsAreReference);
   const description = canShowInstructions
@@ -408,39 +405,28 @@ function RecipeView({ meal, onBack, isSample }) {
         onBack={onBack}
         backAccessibilityLabel="Quay lại lịch ăn"
       />
-      <View accessibilityLabel={'Hình minh họa ' + meal.name} style={styles.recipeHero}>
-        <AppIcon name={mealIllustration(meal)} size={78} color={colors.primary} />
-      </View>
-      <View style={styles.recipeFacts}>
-        {time && <View style={styles.recipeFact}><AppIcon name="clock" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Thời gian {time} phút</Text></View>}
-        <View style={styles.recipeFact}><AppIcon name="zap" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Năng lượng {Math.round(energy) || '—'} kcal</Text></View>
-        <View style={styles.recipeFact}><AppIcon name="user-round" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>1 phần</Text></View>
-      </View>
-      {!!refPrice && !isSample && <Text style={styles.recipeDisclaimer}>{refPrice}</Text>}
+      {!!meal.name && <Text style={styles.recipeDishName}>{meal.name}</Text>}
       <Text accessibilityRole="header" style={styles.recipeSectionTitle}>Nguyên liệu</Text>
-      {!isSample && hasRecipeIngredients && !ingredientsReviewed && (
-        <Text style={styles.recipeDisclaimer}>
-          Nguyên liệu chưa được xác minh và có thể thiếu gia vị hoặc thành phần theo quán. Hãy kiểm tra nhãn/cửa hàng nếu cần tránh một thành phần.
-        </Text>
-      )}
       {ingredients.length ? (
         <View style={styles.recipeIngredients}>
-          {ingredients.map((ingredient, index) => (
-            <View key={String(ingredient.foodId || ingredient.food || ingredient.name || index) + ':' + index} style={styles.recipeIngredient}>
-              <View style={styles.ingredientIcon}><AppIcon name={ingredientIllustration(ingredient)} size={28} color={colors.primary} /></View>
-              <View style={styles.recipeIngredientDetails}>
-                <Text style={styles.ingredientName}>{ingredient.food || ingredient.name || 'Thực phẩm'}</Text>
-                <Text style={styles.ingredientAmount}>
-                  {formatIngredientAmount(ingredient.amount ?? ingredient.grams, ingredient.unit || 'g')}
-                </Text>
+          {ingredients.map((ingredient, index) => {
+            const rawName = ingredient.food || ingredient.name || 'Thực phẩm';
+            const cleanName = stripEstimateText(rawName) || 'Thực phẩm';
+            return (
+              <View key={String(ingredient.foodId || rawName || index) + ':' + index} style={styles.recipeIngredient}>
+                <View style={styles.recipeIngredientDetails}>
+                  <Text style={styles.ingredientName}>{cleanName}</Text>
+                  <Text style={styles.ingredientAmount}>
+                    {formatIngredientAmount(ingredient.amount ?? ingredient.grams, ingredient.unit || 'g')}
+                  </Text>
+                </View>
               </View>
-            </View>
-          ))}
+            );
+          })}
         </View>
       ) : (
         <Text style={styles.recipeEmptyIngredients}>Chưa có dữ liệu nguyên liệu cho món này.</Text>
       )}
-      {instructionsAreReference && <Text style={styles.recipeDisclaimer}>Các bước dưới đây chỉ là gợi ý tham khảo từ nguyên liệu có trong dữ liệu; chưa được xác minh hoặc thử nghiệm.</Text>}
       <Text accessibilityRole="header" style={styles.recipeSectionTitle}>{preparedServing ? 'Cách dùng khẩu phần' : instructionsAreReference ? 'Cách làm tham khảo' : 'Hướng dẫn nấu'}</Text>
       <View style={styles.recipeDescription}>
         {description.map((line, index) => (
@@ -449,7 +435,6 @@ function RecipeView({ meal, onBack, isSample }) {
           </Text>
         ))}
       </View>
-      <Text style={styles.recipeDisclaimer}>Khối lượng nguyên liệu được làm tròn đến gam để dễ đong; dinh dưỡng vẫn tính theo số liệu catalog. Đây là thông tin ước tính, không thay thế tư vấn y tế.</Text>
     </ScrollView>
   );
 }
@@ -1455,10 +1440,19 @@ const styles = StyleSheet.create({
   recipeFacts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-start', gap: spacing.sm, marginTop: 52, marginBottom: spacing.lg },
   recipeFact: { minWidth: '45%', flexDirection: 'row', alignItems: 'center', gap: 5 },
   recipeFactText: { color: colors.text, fontSize: 10, fontWeight: '600', flexShrink: 1 },
-  recipeSectionTitle: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: spacing.md, marginBottom: spacing.md },
-  recipeIngredients: { gap: spacing.sm, paddingBottom: spacing.xs },
-  recipeIngredient: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.sm, borderRadius: radius.sm, backgroundColor: colors.canvas },
-  ingredientIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  recipeDishName: { color: colors.ink, fontSize: 17, fontWeight: '800', marginTop: spacing.md },
+  recipeSectionTitle: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: spacing.md, marginBottom: spacing.sm },
+  recipeIngredients: { gap: spacing.xs, paddingBottom: spacing.xs },
+  recipeIngredient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   recipeIngredientDetails: { flex: 1 },
   ingredientName: { color: colors.text, fontSize: 13, lineHeight: 18, fontWeight: '700' },
   ingredientAmount: { color: colors.muted, fontSize: 12, marginTop: spacing.xs },

@@ -201,7 +201,7 @@ test('matches the meal reference and opens the food detail layout', async () => 
   fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Trứng gà' }));
   expect(screen.getByRole('header', { name: 'Chi tiết món ăn' })).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Nguyên liệu' })).toBeTruthy();
-  expect(screen.getByText('Trứng gà')).toBeTruthy();
+  expect(screen.getAllByText('Trứng gà').length).toBeGreaterThan(0);
   expect(screen.getByRole('header', { name: 'Hướng dẫn nấu' })).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Quay lại lịch ăn' }));
   expect(screen.getByRole('header', { name: 'Thực Đơn' })).toBeTruthy();
@@ -285,7 +285,8 @@ test('hides unverified cooking text and internal record IDs from recipe details'
   expect(screen.getByRole('header', { name: 'Chi tiết món ăn' })).toBeTruthy();
   expect(screen.queryByText(/cho sầu riêng vào chảo/)).toBeNull();
   expect(screen.getByText(/Chưa có bước nấu đã được xác minh/)).toBeTruthy();
-  expect(screen.getByText(/Nguyên liệu chưa được xác minh và có thể thiếu/)).toBeTruthy();
+  expect(screen.queryByText(/Nguyên liệu chưa được xác minh/)).toBeNull();
+  expect(screen.queryByText(/Khối lượng nguyên liệu/)).toBeNull();
   expect(screen.queryByText(/recipe-demo-1/)).toBeNull();
   expect(screen.getByText('dưới 1 g')).toBeTruthy();
 });
@@ -312,7 +313,7 @@ test('labels generated cooking steps and time as estimates', () => {
   expect(screen.getByText('Thời gian ~20 phút')).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Rau cải chíp xào nấm' }));
   expect(screen.getByRole('header', { name: 'Cách làm tham khảo' })).toBeTruthy();
-  expect(screen.getByText(/chưa được xác minh hoặc thử nghiệm/)).toBeTruthy();
+  expect(screen.queryByText(/chưa được xác minh hoặc thử nghiệm/)).toBeNull();
   expect(screen.getByText(/Gợi ý tham khảo: Rau cải chíp xào nấm/)).toBeTruthy();
 });
 
@@ -523,7 +524,7 @@ test('normal menu actions enter an edit mode with meal checkboxes, counted delet
   expect(screen.getByRole('button', { name: 'Xem công thức Trứng' })).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Cơm trắng' }));
   expect(screen.getByRole('header', { name: 'Chi tiết món ăn' })).toBeTruthy();
-  expect(screen.getByText('Cơm trắng')).toBeTruthy();
+  expect(screen.getAllByText('Cơm trắng').length).toBeGreaterThan(0);
   fireEvent.press(screen.getByRole('button', { name: 'Quay lại lịch ăn' }));
   expect(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' })).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Đi chợ' }));
@@ -859,7 +860,8 @@ test('shows sourced reference prices on generated meals and their recipe details
 
   const mealName = planWithReferencePrice.plan[0].name;
   fireEvent.press(screen.getByRole('button', { name: `Xem công thức ${mealName}` }));
-  expect(screen.getByText('Giá tham khảo ~21.000 ₫')).toBeTruthy();
+  expect(screen.queryByText('Giá tham khảo ~21.000 ₫')).toBeNull();
+  expect(screen.queryByText(/Năng lượng/)).toBeNull();
   for (let index = 1; index <= 16; index += 1) {
     expect(screen.getByText(`Nguyên liệu ${index}`)).toBeTruthy();
   }
