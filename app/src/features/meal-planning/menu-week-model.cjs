@@ -75,7 +75,26 @@ function getMealDisplayItems(meals) {
         ? portion.foodId
         : String(portionIndex);
       const id = `${getMenuItemId(meal, parentIndex)}:${portionKey}`;
-      const { referencePriceSummary, ...mealDetails } = meal;
+      const { referencePriceSummary, preparationTimeMinutes, instructions: mealInstructions, ...mealDetails } = meal;
+      const dishName = portions.length > 1 ? (portion?.food || meal.name) : (meal.name || portion?.food);
+      let dishInstructions = Array.isArray(portion?.instructions) && portion.instructions.length
+        ? portion.instructions
+        : [];
+      if (!dishInstructions.length && Array.isArray(mealInstructions) && mealInstructions.length) {
+        if (portions.length === 1) {
+          dishInstructions = mealInstructions;
+        } else {
+          const targetName = String(portion?.food || '').trim().toLocaleLowerCase('vi-VN');
+          const matched = targetName
+            ? mealInstructions.filter(line => String(line || '').toLocaleLowerCase('vi-VN').includes(targetName))
+            : [];
+          dishInstructions = matched;
+        }
+      }
+      const dishPrepTime = Number.isFinite(portion?.preparationTimeMinutes)
+        ? portion.preparationTimeMinutes
+        : portions.length === 1 ? preparationTimeMinutes : null;
+      const dishRefPrice = portion?.referencePriceSummary || (portions.length === 1 ? referencePriceSummary : null);
       return {
         id,
         parentIndex,
@@ -83,10 +102,12 @@ function getMealDisplayItems(meals) {
         meal: {
           ...mealDetails,
           id,
-          name: portions.length > 1 ? (portion?.food || meal.name) : (meal.name || portion?.food),
+          name: dishName,
           portions: [portion],
+          ...(dishInstructions.length ? { instructions: dishInstructions } : { instructions: [] }),
+          ...(Number.isFinite(dishPrepTime) ? { preparationTimeMinutes: dishPrepTime } : {}),
           ...(portion?.nutrients ? { nutrients: portion.nutrients } : portions.length === 1 && meal.nutrients ? { nutrients: meal.nutrients } : {}),
-          ...(portions.length === 1 && referencePriceSummary ? { referencePriceSummary } : {}),
+          ...(dishRefPrice ? { referencePriceSummary: dishRefPrice } : {}),
         },
       };
     });

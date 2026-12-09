@@ -11,6 +11,30 @@ test('escapes profile text before building a standalone PDF document', () => {
   expect(html).not.toContain('<profile>');
 });
 
+test('renders a structured, HTML-escaped medical record PDF layout when given structured data', () => {
+  const html = buildRecordHtml({
+    personName: 'Nguyen <An>',
+    exportedAt: '07/12/2026',
+    metrics: { height: '170 cm', weight: '70 kg', age: '30 tuổi', bmi: '24.2 kg/m²' },
+    conditionLabel: 'Tiểu đường',
+    hospitalDietCode: 'DD01-X',
+    conditionEntries: [{ name: 'Tiểu đường type 2', status: 'Ổn định' }],
+    dynamicNutrients: ['Năng lượng: 1800–2000 kcal'],
+    fixedNutrients: ['Natri: ≤ 2000 mg'],
+    appliedHardLimits: ['Tinh bột (Glucid): 150–210 g'],
+    allergies: ['Tôm'],
+    labRecords: [{ title: 'Xét nghiệm máu', sourceDate: '2026-12-06', results: [{ name: '<Glucose>', value: '7.5', unit: 'mmol/L', referenceRange: '3.9–5.5' }] }],
+  });
+
+  expect(html).toContain('Nguyen &lt;An&gt;');
+  expect(html).toContain('&lt;Glucose&gt;');
+  expect(html).toContain('7.5 mmol/L');
+  expect(html).toContain('DD01-X');
+  expect(html).toContain('1. Chỉ số nhân trắc');
+  expect(html).toContain('lab-table');
+  expect(html).not.toContain('<Glucose>');
+});
+
 test('generates a local PDF and opens the share sheet with PDF metadata', async () => {
   const printToFileAsync = jest.fn().mockResolvedValue({ uri: 'file:///cache/record.pdf' });
   const isSharingAvailable = jest.fn().mockResolvedValue(true);

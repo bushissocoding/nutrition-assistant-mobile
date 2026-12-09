@@ -161,10 +161,9 @@ npm run crops:studio -- --port 4410 --no-open
 
 ### 4.2 Where to inspect updated avatars in Expo Go
 
-On your phone, open **Trang chủ → Thực đơn**:
-1. **Meal cards (`58 × 58`)** — circular avatar on the left of each *Bữa sáng / Bữa trưa / Bữa tối / Bữa phụ* card.
-2. **Recipe detail hero (`190 × 190`)** — tap any meal card to view the large circular hero image at the top.
-3. **Dish / ingredient list (`36 × 36`)** — scroll down in the recipe detail screen to inspect per-dish and ingredient avatars.
+On your phone, open **Trang chủ → Thực đơn**, then expand any meal accordion (*Bữa sáng / Bữa trưa / Bữa tối / Bữa phụ*):
+1. **Per-dish meal cards (`58 × 58`)** — circular avatar on the left of each dish inside the expanded meal section.
+2. **Recipe detail hero (`190 × 190`)** — tap any dish card to open **Chi tiết món ăn** and view the large circular hero image at the top.
 
 **Seeing your edits live:** After clicking **Save** in Food Crop Studio, navigate back to **Trang chủ** and tap **Thực đơn** again (or reload Expo Go). The Express API reloads `food_image_crops.json` automatically and refreshes saved meal plans with your new crop.
 

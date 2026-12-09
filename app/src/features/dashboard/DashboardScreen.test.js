@@ -204,15 +204,34 @@ test('marks values outside the confirmed profile range and only exposes confirme
 
   expect(await screen.findByRole('button', { name: new RegExp(`Protein ${today}: 62 g · Ngoài giới hạn đã xác nhận`) })).toBeTruthy();
   expect(screen.getByText(/Cột vàng: vượt giới hạn đã xác nhận trong hồ sơ/)).toBeTruthy();
+  const legend = screen.getByTestId('chart-legend');
+  expect(within(legend).getByText('Trong giới hạn xác nhận')).toBeTruthy();
+  expect(within(legend).getByText('Ngoài giới hạn đã xác nhận')).toBeTruthy();
   const rangeWarning = screen.getByTestId('chart-range-warning');
   expect(rangeWarning.props.accessibilityRole).toBe('alert');
-  expect(StyleSheet.flatten(rangeWarning.props.style)).toMatchObject({ backgroundColor: '#FFF3D9', borderLeftWidth: 4 });
+  expect(StyleSheet.flatten(rangeWarning.props.style)).toMatchObject({ backgroundColor: '#FFF3D9', borderLeftWidth: 5 });
   expect(StyleSheet.flatten(screen.getByText(/Cột vàng: vượt/).props.style)).toMatchObject({ fontSize: 13, fontWeight: '800' });
   const warningBar = await screen.findByTestId('chart-bar-warning');
   expect(StyleSheet.flatten(warningBar.props.style).backgroundColor).toBe(colors.warningChart);
 
   screen.rerender(<DashboardScreen profile={{ ...profile, medicalLimitsConfirmed: false }} diaryHasEntries diaryTotals={{ proteinG: 62 }} />);
   await waitFor(() => expect(screen.queryByTestId('chart-range-warning')).toBeNull());
+});
+
+test('shows the confirmed-range legend and readable notice without warnings', async () => {
+  const profile = { mode: 'patient', medicalLimitsConfirmed: true, hardLimits: { proteinG: { max: 80 } } };
+  const screen = render(<DashboardScreen profile={profile} diaryHasEntries diaryTotals={{ proteinG: 62 }} />);
+  const legend = await screen.findByTestId('chart-legend');
+  expect(within(legend).getByText('Trong giới hạn xác nhận')).toBeTruthy();
+  expect(within(legend).getByText('Ngoài giới hạn đã xác nhận')).toBeTruthy();
+  expect(screen.queryByTestId('chart-range-warning')).toBeNull();
+  const rangeNotice = screen.getByText(/Đang đối chiếu theo giới hạn.*Đây là đối chiếu nhật ký, không phải đánh giá y tế\./);
+  expect(StyleSheet.flatten(rangeNotice.props.style).fontSize).toBeGreaterThanOrEqual(13);
+
+  screen.rerender(<DashboardScreen profile={{ ...profile, medicalLimitsConfirmed: false }} diaryHasEntries diaryTotals={{ proteinG: 62 }} />);
+  const unconfirmedLegend = screen.getByTestId('chart-legend');
+  expect(within(unconfirmedLegend).getByText('Lượng dinh dưỡng đã ghi nhận')).toBeTruthy();
+  expect(within(unconfirmedLegend).queryByText('Ngoài giới hạn đã xác nhận')).toBeNull();
 });
 
 test('does not warn about an unrecorded day that has no nutrient value', async () => {

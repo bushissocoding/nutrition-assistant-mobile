@@ -300,17 +300,11 @@ function createApiMethods(apiClient) {
     createMyShoppingListItem: payload => request('/api/v1/me/grocery/shopping-list/items', { method: 'POST', authenticated: true, body: JSON.stringify(payload) }),
     batchAddMyShoppingListItems: payload => request('/api/v1/me/grocery/shopping-list/items/batch', { method: 'POST', authenticated: true, body: JSON.stringify(payload) }),
     markAllMyShoppingListItems: purchased => request('/api/v1/me/grocery/shopping-list/mark-all', { method: 'POST', authenticated: true, body: JSON.stringify({ purchased }) }),
-    syncPurchasedMyGroceryToPantry: (options = {}) => request('/api/v1/me/grocery/shopping-list/sync-purchased', { method: 'POST', authenticated: true, body: JSON.stringify(options) }),
     updateMyShoppingListItem: (id, payload) => request(`/api/v1/me/grocery/shopping-list/items/${encodeURIComponent(id)}`, { method: 'PATCH', authenticated: true, body: JSON.stringify(payload) }),
     deleteMyShoppingListItem: id => request(`/api/v1/me/grocery/shopping-list/items/${encodeURIComponent(id)}`, { method: 'DELETE', authenticated: true }),
-    getMyPantry: ({ limit = 100, offset = 0 } = {}) => request(`/api/v1/me/grocery/pantry?${new URLSearchParams({ limit: String(limit), offset: String(offset) })}`, { authenticated: true }),
-    getMyPantryItem: id => request(`/api/v1/me/grocery/pantry/${encodeURIComponent(id)}`, { authenticated: true }),
-    getMyPantryItemByFoodId: foodId => request(`/api/v1/me/grocery/pantry/food/${encodeURIComponent(foodId)}`, { authenticated: true }),
-    createMyPantryItem: payload => request('/api/v1/me/grocery/pantry', { method: 'POST', authenticated: true, body: JSON.stringify(payload) }),
-    updateMyPantryItem: (id, payload) => request(`/api/v1/me/grocery/pantry/${encodeURIComponent(id)}`, { method: 'PATCH', authenticated: true, body: JSON.stringify(payload) }),
-    deleteMyPantryItem: id => request(`/api/v1/me/grocery/pantry/${encodeURIComponent(id)}`, { method: 'DELETE', authenticated: true }),
     getMyHealthRecords: ({ limit = 50, offset = 0 } = {}) => request(`/api/v1/me/health-records?${new URLSearchParams({ limit: String(limit), offset: String(offset) })}`, { authenticated: true }),
-    extractMyHealthRecordImage: (bytes, mimeType, timeoutMs = 30000) => request('/api/v1/me/health-records/ocr', { method: 'POST', authenticated: true, timeoutMs, headers: { 'Content-Type': 'application/octet-stream', 'X-Record-Content-Type': mimeType }, body: bytes }),
+    extractMyHealthRecordImage: (bytes, mimeType, timeoutMs = 60000) => request('/api/v1/me/health-records/ocr', { method: 'POST', authenticated: true, timeoutMs, headers: { 'Content-Type': 'application/octet-stream', 'X-Record-Content-Type': mimeType }, body: bytes }),
+    analyzeMyHealthRecordNutrition: (payload, timeoutMs = 60000) => request('/api/v1/me/health-records/analyze-nutrition', { method: 'POST', authenticated: true, timeoutMs, body: JSON.stringify(payload) }),
     getMyHealthRecord: id => request(`/api/v1/me/health-records/${encodeURIComponent(id)}`, { authenticated: true }),
     saveMyHealthRecord: (payload, id, requestKey) => request(`/api/v1/me/health-records${id ? `/${encodeURIComponent(id)}` : ''}`, { method: id ? 'PUT' : 'POST', authenticated: true, ...(id ? {} : { headers: { 'Idempotency-Key': requestKey } }), body: JSON.stringify(payload) }),
     uploadMyHealthRecordSource: (id, bytes, mimeType, timeoutMs = 60000) => request(`/api/v1/me/health-records/${encodeURIComponent(id)}/source`, { method: 'PUT', authenticated: true, timeoutMs, headers: { 'Content-Type': 'application/octet-stream', 'X-Record-Content-Type': mimeType }, body: bytes }),
@@ -328,6 +322,7 @@ function createApiMethods(apiClient) {
     getMyAssistantThread: () => request('/api/v1/me/chat/assistant', { authenticated: true }),
     saveMyAssistantConsent: ({ version, accepted }) => request('/api/v1/me/chat/assistant/consent', { method: 'POST', authenticated: true, body: JSON.stringify({ version, accepted }) }),
     sendMyAssistantTurn: ({ clientMessageId, message }) => request('/api/v1/me/chat/assistant/turns', { method: 'POST', authenticated: true, body: JSON.stringify({ clientMessageId, message }) }),
+    clearMyAssistantHistory: () => request('/api/v1/me/chat/assistant/turns', { method: 'DELETE', authenticated: true }),
   };
 }
 

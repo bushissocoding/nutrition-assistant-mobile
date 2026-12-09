@@ -41,7 +41,7 @@ jest.mock('../features/dashboard/DashboardScreen', () => {
 });
 jest.mock('../features/diary/DiaryScreen', () => {
   const RN = require('react-native');
-  return function MockDiary({ onBack }) { return <><RN.Text>Diary screen mock</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Diary back</RN.Text></RN.Pressable></>; };
+  return function MockDiary({ initialDate, onBack }) { return <><RN.Text>Diary screen mock</RN.Text><RN.Text>{`Diary date: ${initialDate || 'today'}`}</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Diary back</RN.Text></RN.Pressable></>; };
 });
 jest.mock('../features/grocery/GroceryScreen', () => {
   const RN = require('react-native');
@@ -62,7 +62,7 @@ jest.mock('../features/meal-planning/MealPlanScreen', () => {
 });
 jest.mock('../features/home/HomeScreen', () => {
   const RN = require('react-native');
-  return function MockHome({ onNavigate }) { return <><RN.Text>Account Home</RN.Text><RN.Pressable onPress={() => onNavigate('planner')}><RN.Text>Open meal plan</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('grocery')}><RN.Text>Open grocery from home</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('profile')}><RN.Text>Open profile</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings-help')}><RN.Text>Open help center</RN.Text></RN.Pressable></>; };
+  return function MockHome({ onNavigate }) { return <><RN.Text>Account Home</RN.Text><RN.Pressable onPress={() => onNavigate('planner')}><RN.Text>Open meal plan</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('grocery')}><RN.Text>Open grocery from home</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('diary', { date: '2026-11-20' })}><RN.Text>Open diary for date</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('diary')}><RN.Text>Open diary today</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('chat')}><RN.Text>Open chat from home</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('profile')}><RN.Text>Open profile</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings-help')}><RN.Text>Open help center</RN.Text></RN.Pressable></>; };
 });
 jest.mock('../features/profile/ProfileScreen', () => {
   const RN = require('react-native');
@@ -72,17 +72,25 @@ jest.mock('../features/chat/ChatScreen', () => {
   const RN = require('react-native');
   return function MockChatScreen({ onBack }) { return <><RN.Text>Conversation: Trợ lý ảo ViCi</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Conversation back</RN.Text></RN.Pressable></>; };
 });
-jest.mock('../features/notifications/NotificationsScreen', () => ({ __esModule: true, default: () => null }));
+jest.mock('../features/notifications/NotificationsScreen', () => {
+  const RN = require('react-native');
+  return function MockNotifications({ onBack }) {
+    return <><RN.Text>Notifications tab screen</RN.Text>{onBack ? <RN.Text>Has back button</RN.Text> : null}</>;
+  };
+});
 jest.mock('../features/settings/SettingsScreen', () => {
   const RN = require('react-native');
   return function MockSettings({ screen, onBack, onNavigate }) {
     if (screen === 'settings-help') return <><RN.Text>Support center mock</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Close help center</RN.Text></RN.Pressable></>;
-    if (screen === 'settings') return <><RN.Text>Account settings mock</RN.Text><RN.Pressable onPress={() => onNavigate('settings-password')}><RN.Text>Open password settings</RN.Text></RN.Pressable><RN.Pressable onPress={onBack}><RN.Text>Settings root back</RN.Text></RN.Pressable></>;
+    if (screen === 'settings') return <><RN.Text>Account settings mock</RN.Text><RN.Pressable onPress={() => onNavigate('personalization')}><RN.Text>Open personalization</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings-password')}><RN.Text>Open password settings</RN.Text></RN.Pressable><RN.Pressable onPress={onBack}><RN.Text>Settings root back</RN.Text></RN.Pressable></>;
     return <><RN.Text>Password settings mock</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Settings subpage back</RN.Text></RN.Pressable></>;
   };
 });
 jest.mock('../features/medical-record/MedicalRecordScreen', () => () => null);
-jest.mock('../features/personalization/PersonalizationScreen', () => () => null);
+jest.mock('../features/personalization/PersonalizationScreen', () => {
+  const RN = require('react-native');
+  return function MockPersonalization({ onBack }) { return <><RN.Text>Personalization mock</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Personalization back</RN.Text></RN.Pressable></>; };
+});
 
 const user = { id: 'synthetic-user-a', email: 'user@example.test', username: 'patient_a', createdAt: '2025-04-12T08:00:00.000Z' };
 const choices = { profile_processing: true, nutrition_processing: true, data_lifecycle: true, ai_processing: false, health_record_storage: false };
@@ -91,7 +99,7 @@ test('top padding uses the surface color of the active screen', () => {
   expect(getTopPaddingSurface('home')).toBe(colors.surface);
   expect(getTopPaddingSurface('diary')).toBe(colors.surface);
   expect(getTopPaddingSurface('settings-help')).toBe(colors.primary);
-  expect(getTopPaddingSurface('chat')).toBe(colors.primary);
+  expect(getTopPaddingSurface('chat')).toBe(colors.surface);
   expect(getTopPaddingSurface('auth-login')).toBe(colors.primary);
 });
 
@@ -186,6 +194,17 @@ test('settings subpages return to Settings, then Settings returns to the opening
   expect(screen.getByText('user@example.test')).toBeTruthy();
 });
 
+test('Profile -> Settings -> Personalization -> Back returns to Settings', async () => {
+  const screen = render(<AppShell />);
+  await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
+  await press(screen, 'Open profile');
+  await press(screen, 'Open account settings');
+  await press(screen, 'Open personalization');
+  expect(screen.getByText('Personalization mock')).toBeTruthy();
+  await press(screen, 'Personalization back');
+  expect(screen.getByText('Account settings mock')).toBeTruthy();
+});
+
 test('the last bottom tab opens the weekly report dashboard', async () => {
   const screen = render(<AppShell />);
   await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
@@ -195,13 +214,21 @@ test('the last bottom tab opens the weekly report dashboard', async () => {
   expect(screen.getAllByRole('tab')[3].props.accessibilityState.selected).toBe(true);
 });
 
-test('chat tab opens Trợ lý ảo ViCi directly, hides the floating tabs, and returns to the opening screen', async () => {
+test('notifications tab is one of the 4 bottom modules while chat opens from Home without tabs', async () => {
   const screen = render(<AppShell />);
   await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
-  await act(async () => { fireEvent.press(screen.getByLabelText('Trò chuyện')); });
+  expect(screen.getAllByRole('tab')).toHaveLength(4);
+  expect(screen.queryByLabelText('Trò chuyện')).toBeNull();
 
+  await act(async () => { fireEvent.press(screen.getByLabelText('Thông báo')); });
+  expect(screen.getByText('Notifications tab screen')).toBeTruthy();
+  expect(screen.queryByText('Has back button')).toBeNull();
+  expect(screen.getAllByRole('tab')).toHaveLength(4);
+
+  await act(async () => { fireEvent.press(screen.getByLabelText('Trang chủ')); });
+  await press(screen, 'Open chat from home');
   expect(screen.getByText('Conversation: Trợ lý ảo ViCi')).toBeTruthy();
-  expect(StyleSheet.flatten(screen.getByTestId('app-safe-area').props.style).backgroundColor).toBe(colors.primary);
+  expect(StyleSheet.flatten(screen.getByTestId('app-safe-area').props.style).backgroundColor).toBe(colors.surface);
   expect(screen.queryAllByRole('tab')).toHaveLength(0);
 
   await press(screen, 'Conversation back');
@@ -312,4 +339,47 @@ test('navigating to grocery from Home clears stale savedPlanId from an earlier M
   await press(screen, 'Open grocery from home');
   expect(screen.getByText('Grocery plan: none')).toBeTruthy();
   expect(screen.getByText('Grocery planner: no')).toBeTruthy();
+});
+
+test('passes selected date to Diary and resets to today when opened without a date', async () => {
+  const screen = render(<AppShell />);
+  await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
+
+  await press(screen, 'Open diary for date');
+  expect(screen.getByText('Diary date: 2026-11-20')).toBeTruthy();
+
+  await press(screen, 'Diary back');
+  await press(screen, 'Open diary today');
+  expect(screen.getByText('Diary date: today')).toBeTruthy();
+});
+
+test('shows an in-app meal reminder banner on time with a bottom button to open planner', async () => {
+  const now = new Date();
+  const pad = value => String(value).padStart(2, '0');
+  const currentTime = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  const SecureStore = require('expo-secure-store');
+  SecureStore.getItemAsync.mockImplementation(async key => {
+    if (String(key).includes('meal-reminder-settings')) {
+      return JSON.stringify({
+        enabled: true,
+        meals: {
+          BREAKFAST: { enabled: true, time: currentTime },
+          LUNCH: { enabled: false, time: '12:00' },
+          SNACK: { enabled: false, time: '15:30' },
+          DINNER: { enabled: false, time: '18:30' },
+        },
+      });
+    }
+    return null;
+  });
+
+  const screen = render(<AppShell />);
+  expect(await screen.findByTestId('meal-reminder-banner')).toBeTruthy();
+  expect(screen.getByText('Đến giờ Bữa sáng')).toBeTruthy();
+
+  await act(async () => {
+    fireEvent.press(screen.getByRole('button', { name: 'Xem thực đơn' }));
+  });
+  expect(screen.queryByTestId('meal-reminder-banner')).toBeNull();
+  expect(screen.getByText('Meal plan screen mock')).toBeTruthy();
 });

@@ -3,10 +3,17 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { Alert, StyleSheet } from 'react-native';
 import { api } from '../../services/api';
 import { registerPushDevice } from '../../services/push-notifications';
+import { clearDeliveredMealKey, loadMealReminderSettings, saveMealReminderSettings } from '../../services/meal-reminder-storage';
+import { DEFAULT_MEAL_REMINDER_SETTINGS } from '../notifications/meal-reminder-model.cjs';
 import SettingsScreen from './SettingsScreen';
 
 jest.mock('../../services/api', () => ({ api: { getMyNotificationPreferences: jest.fn(), saveMyNotificationPreferences: jest.fn() } }));
 jest.mock('../../services/push-notifications', () => ({ registerPushDevice: jest.fn() }));
+jest.mock('../../services/meal-reminder-storage', () => ({
+  loadMealReminderSettings: jest.fn(),
+  saveMealReminderSettings: jest.fn(),
+  clearDeliveredMealKey: jest.fn(),
+}));
 
 const notificationPreferences = { inAppNotifications: true, pushEnabled: false };
 
@@ -14,6 +21,9 @@ beforeEach(() => {
   jest.clearAllMocks();
   api.getMyNotificationPreferences.mockResolvedValue({ preferences: { ...notificationPreferences, updatedAt: '2026-11-23T00:00:00Z' } });
   api.saveMyNotificationPreferences.mockImplementation(async value => ({ preferences: { ...value, updatedAt: '2026-11-24T00:00:00Z' } }));
+  loadMealReminderSettings.mockResolvedValue(JSON.parse(JSON.stringify(DEFAULT_MEAL_REMINDER_SETTINGS)));
+  saveMealReminderSettings.mockImplementation(async (_accountId, value) => value);
+  clearDeliveredMealKey.mockResolvedValue({ items: [], deliveredKeys: [] });
 });
 
 test('notification preferences load from the account and save changes to the API', async () => {
@@ -58,6 +68,15 @@ test('settings main screen groups account controls and opens notification settin
   expect(screen.queryByText('Chính sách và quyền riêng tư')).toBeNull();
   expect(screen.queryByText('TÀI KHOẢN ĐANG DÙNG')).toBeNull();
   expect(screen.queryByText(/Hồ sơ cá nhân được tải từ API/)).toBeNull();
+});
+
+test('account settings exposes Personalization and navigates to it', () => {
+  const onNavigate = jest.fn();
+  const screen = render(<SettingsScreen screen="settings" onNavigate={onNavigate} />);
+  const personalizationRow = screen.getByRole('button', { name: /Cá nhân hóa/ });
+  expect(screen.getByText('Tùy chỉnh khẩu vị, ngân sách và mục tiêu bữa ăn')).toBeTruthy();
+  fireEvent.press(personalizationRow);
+  expect(onNavigate).toHaveBeenCalledWith('personalization');
 });
 
 test('display settings expose an accessible elderly mode switch that updates app typography', () => {
@@ -190,4 +209,32 @@ test('keeps the consent receipt and its actions inside Privacy', () => {
   fireEvent.press(screen.getByRole('button', { name: 'Thu hồi quyền xử lý dữ liệu' }));
   expect(onReviewConsent).toHaveBeenCalledTimes(1);
   expect(onWithdrawConsent).toHaveBeenCalledTimes(1);
+});
+
+test('manages master meal reminder switch, 4 meal toggles, and custom time picker', async () => {
+  const onMealRemindersChange = jest.fn();
+  const screen = render(<SettingsScreen screen="settings-notifications" account={{ id: 'account-1' }} onMealRemindersChange={onMealRemindersChange} />);
+
+  const master = await screen.findByRole('switch', { name: 'Thông báo đến giờ ăn' });
+  await waitFor(() => expect(master.props.accessibilityState.disabled).toBe(false));
+  expect(master.props.accessibilityState.checked).toBe(true);
+
+  for (const label of ['Bữa sáng', 'Bữa trưa', 'Bữa phụ', 'Bữa tối']) {
+    expect(screen.getByRole('switch', { name: `Nhắc ${label}` }).props.accessibilityState.checked).toBe(true);
+  }
+
+  fireEvent.press(screen.getByRole('button', { name: 'Chọn giờ Bữa sáng' }));
+  fireEvent.changeText(screen.getByLabelText('Giờ'), '07');
+  fireEvent.changeText(screen.getByLabelText('Phút'), '45');
+  fireEvent.press(screen.getByRole('button', { name: 'Lưu giờ' }));
+
+  await waitFor(() => expect(saveMealReminderSettings).toHaveBeenCalledWith('account-1', expect.objectContaining({
+    enabled: true,
+    meals: expect.objectContaining({ BREAKFAST: { enabled: true, time: '07:45' } }),
+  })));
+  expect(clearDeliveredMealKey).toHaveBeenCalledTimes(1);
+  expect(onMealRemindersChange).toHaveBeenCalled();
+
+  fireEvent.press(screen.getByRole('switch', { name: 'Thông báo đến giờ ăn' }));
+  await waitFor(() => expect(saveMealReminderSettings).toHaveBeenLastCalledWith('account-1', expect.objectContaining({ enabled: false })));
 });

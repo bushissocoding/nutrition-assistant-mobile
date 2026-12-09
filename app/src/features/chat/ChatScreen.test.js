@@ -1,10 +1,11 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import ChatScreen from './ChatScreen';
 import { api } from '../../services/api';
 
 jest.mock('../../services/api', () => ({ api: {
-  getMyAssistantThread: jest.fn(), saveMyAssistantConsent: jest.fn(), sendMyAssistantTurn: jest.fn(),
+  getMyAssistantThread: jest.fn(), saveMyAssistantConsent: jest.fn(), sendMyAssistantTurn: jest.fn(), clearMyAssistantHistory: jest.fn(),
 } }));
 
 beforeEach(() => {
@@ -12,6 +13,7 @@ beforeEach(() => {
   api.getMyAssistantThread.mockResolvedValue({ threadId: 'thread-1', aiConsent: true, turns: [] });
   api.saveMyAssistantConsent.mockResolvedValue({ accepted: true });
   api.sendMyAssistantTurn.mockResolvedValue({ turn: { id: 'turn-1', userMessage: 'Cách dùng nhật ký?', assistantMessage: 'Mở mục Nhật ký.', status: 'completed' } });
+  api.clearMyAssistantHistory.mockResolvedValue({ deletedCount: 1 });
 });
 
 test('loads persisted assistant history and sends a consented turn to the account API', async () => {
@@ -42,15 +44,18 @@ test('shows the user message immediately while the assistant reply is pending', 
   expect(screen.getAllByText('Câu hỏi mới')).toHaveLength(1);
 });
 
-test('requires explicit AI processing consent and records consent before enabling send', async () => {
+test('automatically records required AI processing consent on first send without showing the consent toggle card', async () => {
   api.getMyAssistantThread.mockResolvedValue({ threadId: 'thread-1', aiConsent: false, turns: [] });
   const screen = render(<ChatScreen account={{ id: 'patient-1' }} />);
-  await waitFor(() => expect(screen.getByText('Đồng ý và bật trợ lý AI')).toBeTruthy());
-  expect(screen.getByLabelText('Tin nhắn').props.editable).toBe(false);
-  expect(api.sendMyAssistantTurn).not.toHaveBeenCalled();
-  fireEvent.press(screen.getByText('Đồng ý và bật trợ lý AI'));
+  await waitFor(() => expect(screen.getByText('Lịch sử hội thoại của bạn sẽ hiển thị tại đây.')).toBeTruthy());
+  expect(screen.queryByText('Chia sẻ tin nhắn với trợ lý AI')).toBeNull();
+  expect(screen.queryByText('Đồng ý và bật trợ lý AI')).toBeNull();
+  expect(screen.getByLabelText('Tin nhắn').props.editable).toBe(true);
+
+  fireEvent.changeText(screen.getByLabelText('Tin nhắn'), 'Cách dùng nhật ký?');
+  fireEvent.press(screen.getByLabelText('Gửi tin nhắn'));
   await waitFor(() => expect(api.saveMyAssistantConsent).toHaveBeenCalledWith({ version: 'ai-assistant-processing-v1', accepted: true }));
-  await waitFor(() => expect(screen.getByLabelText('Tin nhắn').props.editable).toBe(true));
+  await waitFor(() => expect(api.sendMyAssistantTurn).toHaveBeenCalledWith(expect.objectContaining({ message: 'Cách dùng nhật ký?' })));
 });
 
 test('retries an assistant request with the same idempotency identifier and does not invent a reply', async () => {
@@ -125,4 +130,26 @@ test('strips raw Markdown in assistant bubbles and removes abandoned optimistic 
   fireEvent.press(screen.getByLabelText('Gửi tin nhắn'));
   await waitFor(() => expect(screen.getByText('Lưu ý tham khảo.')).toBeTruthy());
   expect(screen.queryByText('Tin nhắn bị lỗi mạng')).toBeNull();
+});
+
+test('uses dashboard notice font size (13) and clears chat history from the top-right overflow menu', async () => {
+  api.getMyAssistantThread.mockResolvedValue({
+    threadId: 'thread-1',
+    aiConsent: true,
+    turns: [{ id: 'turn-1', userMessage: 'Hỏi mẫu', assistantMessage: 'Trả lời mẫu', status: 'completed' }],
+  });
+  const screen = render(<ChatScreen account={{ id: 'patient-1' }} />);
+  const reply = await screen.findByText('Trả lời mẫu');
+  const replyStyle = StyleSheet.flatten(reply.props.style);
+  expect(replyStyle.fontSize).toBe(13);
+  expect(replyStyle.lineHeight).toBe(19);
+  expect(screen.getByRole('header', { name: 'Trợ lý ảo ViCi' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Xóa lịch sử trò chuyện' })).toBeNull();
+
+  fireEvent.press(screen.getByRole('button', { name: 'Tùy chọn hội thoại' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Xóa lịch sử trò chuyện' }));
+
+  await waitFor(() => expect(api.clearMyAssistantHistory).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(screen.queryByText('Trả lời mẫu')).toBeNull());
+  expect(screen.getByText('Lịch sử hội thoại của bạn sẽ hiển thị tại đây.')).toBeTruthy();
 });

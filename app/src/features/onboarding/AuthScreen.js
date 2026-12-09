@@ -25,6 +25,7 @@ export default function AuthScreen({ mode = 'login', onBack, onModeChange, onSub
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const registering = mode === 'register';
   const resetting = mode === 'reset-password';
 
@@ -99,7 +100,7 @@ export default function AuthScreen({ mode = 'login', onBack, onModeChange, onSub
         {mode === 'sms-reset' && <>
           <Field label="Mã xác nhận SMS" value={code} onChangeText={setCode} placeholder="Mã 6–8 chữ số" keyboardType="number-pad" />
           <Field label="Mật khẩu mới" value={password} onChangeText={setPassword} secureTextEntry={!showPassword} onToggleSecure={() => setShowPassword(value => !value)} placeholder="Tối thiểu 8 ký tự" />
-          <Field label="Xác nhận mật khẩu mới" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry placeholder="Nhập lại mật khẩu" />
+          <Field label="Xác nhận mật khẩu mới" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry={!showConfirmPassword} onToggleSecure={() => setShowConfirmPassword(value => !value)} toggleAccessibilityLabel={showConfirmPassword ? 'Ẩn mật khẩu xác nhận' : 'Hiện mật khẩu xác nhận'} placeholder="Nhập lại mật khẩu" />
         </>}
         {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
         {!!message && <Text accessibilityLiveRegion="polite" style={styles.noticeText}>{message}</Text>}
@@ -118,7 +119,7 @@ export default function AuthScreen({ mode = 'login', onBack, onModeChange, onSub
     {!resetting && <Field label="Địa chỉ email" value={email} onChangeText={setEmail} placeholder="name@example.com" keyboardType="email-address" autoCapitalize="none" />}
     {registering && <Field label="Tên người dùng" value={username} onChangeText={setUsername} placeholder="3–30 chữ cái, số, . _ -" />}
     <Field label={resetting ? 'Mật khẩu mới' : 'Mật khẩu'} value={password} onChangeText={setPassword} placeholder="Tối thiểu 8 ký tự" secureTextEntry={!showPassword} onToggleSecure={() => setShowPassword(value => !value)} />
-    {(registering || resetting) && <Field label="Xác nhận mật khẩu" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Nhập lại mật khẩu" secureTextEntry />}
+    {(registering || resetting) && <Field label="Xác nhận mật khẩu" value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Nhập lại mật khẩu" secureTextEntry={!showConfirmPassword} onToggleSecure={() => setShowConfirmPassword(value => !value)} toggleAccessibilityLabel={showConfirmPassword ? 'Ẩn mật khẩu xác nhận' : 'Hiện mật khẩu xác nhận'} />}
     {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
     {!!message && <View accessibilityLiveRegion="polite" style={styles.notice}><Text style={styles.noticeText}>{message}</Text></View>}
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={registering ? 'Đăng ký' : resetting ? 'Lưu mật khẩu mới' : 'Đăng nhập'} accessibilityState={{ disabled: busy }} disabled={busy} style={styles.primary} onPress={submit}><Text style={styles.primaryText}>{busy ? 'Đang xử lý…' : registering ? 'Đăng ký' : resetting ? 'Lưu mật khẩu mới' : 'Đăng nhập'}</Text></TouchableOpacity>
@@ -127,10 +128,10 @@ export default function AuthScreen({ mode = 'login', onBack, onModeChange, onSub
   </ScrollView>;
 }
 
-function Field({ label, value, onChangeText, placeholder, keyboardType = 'default', secureTextEntry, onToggleSecure, autoCapitalize, editable = true }) {
+function Field({ label, value, onChangeText, placeholder, keyboardType = 'default', secureTextEntry, onToggleSecure, toggleAccessibilityLabel, autoCapitalize, editable = true }) {
   return <View style={styles.field}><Text style={styles.label}>{label}</Text><View style={styles.inputRow}>
     <TextInput accessibilityLabel={label} value={value} onChangeText={onChangeText} placeholder={placeholder} keyboardType={keyboardType} secureTextEntry={secureTextEntry} autoCapitalize={autoCapitalize} autoCorrect={false} editable={editable} style={styles.input} />
-    {!!onToggleSecure && <TouchableOpacity accessibilityRole="button" accessibilityLabel={secureTextEntry ? 'Hiện mật khẩu' : 'Ẩn mật khẩu'} onPress={onToggleSecure} style={styles.eye}><Text>{secureTextEntry ? 'Hiện' : 'Ẩn'}</Text></TouchableOpacity>}
+    {!!onToggleSecure && <TouchableOpacity accessibilityRole="button" accessibilityLabel={toggleAccessibilityLabel || (secureTextEntry ? 'Hiện mật khẩu' : 'Ẩn mật khẩu')} onPress={onToggleSecure} style={styles.eye}><Text>{secureTextEntry ? 'Hiện' : 'Ẩn'}</Text></TouchableOpacity>}
   </View></View>;
 }
 

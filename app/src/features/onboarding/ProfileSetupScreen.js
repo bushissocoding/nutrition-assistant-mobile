@@ -28,8 +28,29 @@ function normalizeSearchText(value) {
 }
 
 export default function ProfileSetupScreen({ onComplete, initialProfile, onBack, onWithdrawConsent, saving = false }) {
-  const [profile, setProfile] = useState(() => ({ ...createEmptyProfile(), ...(initialProfile || {}) }));
-  const [allergyText, setAllergyText] = useState((initialProfile?.allergies || []).join(', '));
+  const [profile, setProfile] = useState(() => {
+    const merged = { ...createEmptyProfile(), ...(initialProfile || {}) };
+    return {
+      ...merged,
+      weightKg: merged.weightKg === '' || merged.weightKg == null ? '60' : String(merged.weightKg),
+      heightCm: merged.heightCm === '' || merged.heightCm == null ? '160' : String(merged.heightCm),
+      age: merged.age === '' || merged.age == null ? '20' : String(merged.age),
+    };
+  });
+  const [selectedAllergies, setSelectedAllergies] = useState(() => {
+    const source = Array.isArray(initialProfile?.allergies) ? initialProfile.allergies : [];
+    const seen = new Set();
+    const unique = [];
+    for (const item of source) {
+      const value = String(item ?? '').trim();
+      if (!value) continue;
+      const key = value.toLocaleLowerCase('vi');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(value);
+    }
+    return unique.slice(0, 24);
+  });
   const [limitInputs] = useState(() => Object.fromEntries(NUTRIENTS.flatMap(({ key }) => [[`${key}Min`, initialProfile?.hardLimits?.[key]?.min == null ? '' : String(initialProfile.hardLimits[key].min)], [`${key}Max`, initialProfile?.hardLimits?.[key]?.max == null ? '' : String(initialProfile.hardLimits[key].max)]])));
   const [step, setStep] = useState(0);
   const [attempted, setAttempted] = useState(false);
@@ -40,12 +61,10 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
   const [diseaseQuery, setDiseaseQuery] = useState('');
 
   const errors = useMemo(() => {
-    const result = validateProfile(buildProfileDraft(profile, allergyText, limitInputs), limitInputs);
-    if (!isValidProfileName(profile.username)) result.username = 'Tên hiển thị gồm 3–30 chữ cái hoặc số; có thể dùng dấu cách, . _ -.';
+    const result = validateProfile(buildProfileDraft(profile, selectedAllergies, limitInputs), limitInputs);
+    if (profile.username && !isValidProfileName(profile.username)) result.username = 'Tên hiển thị gồm 3–30 chữ cái hoặc số; có thể dùng dấu cách, . _ -.';
     return result;
-  }, [profile, allergyText, limitInputs]);
-  const selectedAllergies = allergyText.split(',').map(value => value.trim()).filter(Boolean);
-  const bmi = calculateAdultBmi(profile);
+  }, [profile, selectedAllergies, limitInputs]);
 
   useEffect(() => {
     if (step !== 4 || hospitalDietsLoaded) return undefined;
@@ -127,18 +146,7 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
     return indexedHospitalDiets.filter(entry => entry.searchName.includes(normalizedDiseaseQuery) || entry.searchCode.includes(normalizedDiseaseQuery));
   }, [indexedHospitalDiets, normalizedDiseaseQuery]);
 
-  const showUnspecifiedOption = !normalizedDiseaseQuery || normalizeSearchText('Không khai báo bệnh lý').includes(normalizedDiseaseQuery);
-
-  const diseaseListData = useMemo(() => {
-    const rows = [];
-    if (showUnspecifiedOption) {
-      rows.push({ key: '__unspecified__', isUnspecified: true, label: 'Không khai báo bệnh lý' });
-    }
-    for (const entry of filteredHospitalDiets) {
-      rows.push(entry);
-    }
-    return rows;
-  }, [filteredHospitalDiets, showUnspecifiedOption]);
+  const diseaseListData = useMemo(() => [...filteredHospitalDiets], [filteredHospitalDiets]);
 
   function setField(key, value) {
     setProfile(current => ({ ...current, [key]: value }));
@@ -181,9 +189,13 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
   }
 
   function toggleAllergy(option) {
-    const current = allergyText.split(',').map(value => value.trim()).filter(Boolean);
-    const exists = current.some(value => value.toLocaleLowerCase() === option.toLocaleLowerCase());
-    setAllergyText((exists ? current.filter(value => value.toLocaleLowerCase() !== option.toLocaleLowerCase()) : [...current, option]).join(', '));
+    const targetKey = option.toLocaleLowerCase('vi');
+    setSelectedAllergies(current => {
+      const exists = current.some(value => value.toLocaleLowerCase('vi') === targetKey);
+      if (exists) return current.filter(value => value.toLocaleLowerCase('vi') !== targetKey);
+      if (current.length >= 24) return current;
+      return [...current, option];
+    });
   }
 
   function errorFor(key) {
@@ -195,7 +207,7 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
     const requiredKey = ({ 1: 'weightKg', 2: 'heightCm', 3: 'age' })[step];
     if (requiredKey && errors[requiredKey]) return;
     if (step < STEP_COUNT - 1) { setAttempted(false); setStep(value => value + 1); return; }
-    const next = buildProfileDraft(resolveFinalProfile(profile), allergyText, limitInputs);
+    const next = buildProfileDraft(resolveFinalProfile(profile), selectedAllergies, limitInputs);
     if (Object.keys(errors).length) return;
     onComplete(next);
   }
@@ -204,7 +216,7 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
     if (step === 0) setField('gender', 'unspecified');
     if (step === 4) clearDiseaseSelection();
     if (step === STEP_COUNT - 1) {
-      const next = buildProfileDraft(resolveFinalProfile(profile), allergyText, limitInputs);
+      const next = buildProfileDraft(resolveFinalProfile(profile), selectedAllergies, limitInputs);
       if (Object.keys(errors).length) { setAttempted(true); return; }
       onComplete(next);
       return;
@@ -214,20 +226,16 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
   }
 
   const stepTitles = ['Giới tính', 'Bạn nặng bao nhiêu?', 'Bạn cao bao nhiêu?', 'Bạn bao nhiêu tuổi?', 'Bạn đang bị bệnh gì?', 'Bạn có dị ứng gì không?'];
-  const stepSubtitles = ['Hãy chọn giới tính của bạn.', '', '', '', 'Tìm và chọn một mục hoặc bỏ qua nếu không muốn trả lời.', 'Chọn các mục phù hợp với hồ sơ demo; danh sách này không xác nhận dị ứng y tế hay nguy cơ nhiễm chéo.'];
-  const unspecifiedSelected = !profile.hospitalDietCode && profile.conditionType === 'unspecified';
+  const stepSubtitles = ['Hãy chọn giới tính của bạn.', '', '', '', 'Tìm và chọn một mục hoặc bỏ qua nếu không muốn trả lời.', ''];
 
   const renderDiseaseRow = useCallback(({ item }) => {
-    if (item.isUnspecified) {
-      return <DiseaseOptionRow label={item.label} selected={unspecifiedSelected} onPress={clearDiseaseSelection} />;
-    }
     if (item.isNormalAdultDiet) {
       const selected = isAdultNormalHospitalDietCode(profile.hospitalDietCode);
       return <DiseaseOptionRow label={item.label} selected={selected} onPress={selectNormalAdultDiet} />;
     }
     const selected = Boolean(item.record?.code) && profile.hospitalDietCode === item.record.code;
     return <DiseaseOptionRow label={item.label} selected={selected} onPress={() => selectHospitalDiet(item.record)} />;
-  }, [clearDiseaseSelection, profile.hospitalDietCode, selectHospitalDiet, selectNormalAdultDiet, unspecifiedSelected]);
+  }, [profile.hospitalDietCode, selectHospitalDiet, selectNormalAdultDiet]);
 
   const diseaseKeyExtractor = useCallback(item => item.key, []);
 
@@ -249,11 +257,11 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
         <View style={styles.diseaseStep}>
           <View style={styles.searchBarRow}>
             <TextInput
-              accessibilityLabel="Tìm kiếm bệnh hoặc mã bệnh"
+              accessibilityLabel="Tìm kiếm bệnh"
               value={diseaseQuery}
               onChangeText={setDiseaseQuery}
               style={styles.searchInput}
-              placeholder="Tìm theo tên bệnh hoặc mã bệnh..."
+              placeholder="Tìm theo tên bệnh..."
               placeholderTextColor="#8393AE"
               returnKeyType="search"
               autoCorrect={false}
@@ -278,7 +286,6 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
             ListEmptyComponent={!hospitalDietsLoading && !hospitalDietNotice && normalizedDiseaseQuery ? (
               <Text style={styles.emptySearchText}>Không tìm thấy bệnh phù hợp với từ khóa đã nhập.</Text>
             ) : null}
-            ListFooterComponent={<Text style={styles.conditionDisclaimer}>Lựa chọn này chỉ được lưu như thông tin bạn tự khai báo. Không suy ra chẩn đoán hay chỉ tiêu dinh dưỡng.</Text>}
           />
         </View>
       </View>
@@ -292,33 +299,25 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
           <GenderCard label="Nữ" icon="venus" value="female" selected={profile.gender === 'female'} onPress={() => setField('gender', 'female')} />
           <GenderCard label="Nam" icon="mars" value="male" selected={profile.gender === 'male'} onPress={() => setField('gender', 'male')} />
         </View>
-        <TouchableOpacity accessibilityRole="radio" accessibilityLabel="Không muốn trả lời" accessibilityState={{ selected: profile.gender === 'unspecified' }} style={[styles.noAnswer, profile.gender === 'unspecified' && styles.noAnswerSelected]} onPress={() => setField('gender', 'unspecified')}>
-          <Text style={[styles.noAnswerText, profile.gender === 'unspecified' && styles.noAnswerTextSelected]}>Không muốn trả lời</Text>
-        </TouchableOpacity>
       </View>}
 
       {step === 1 && <NumericStep key="weight" testID="weight-ruler" title="Bạn nặng bao nhiêu?" value={profile.weightKg} unit="kg" label="Cân nặng tính bằng kilogram" rulerLabel="Thước chọn cân nặng" defaultValue={60} min={2} max={500} step={0.1} majorEvery={10} mediumEvery={5} tickWidth={12} onChange={value => setField('weightKg', value)} onMinus={() => setField('weightKg', stepNumericValue(profile.weightKg, 60, -1, 2, 500, 1))} onPlus={() => setField('weightKg', stepNumericValue(profile.weightKg, 60, 1, 2, 500, 1))} error={errorFor('weightKg')} />}
       {step === 2 && <NumericStep key="height" testID="height-ruler" title="Bạn cao bao nhiêu?" value={profile.heightCm} unit="cm" label="Chiều cao tính bằng centimet" rulerLabel="Thước chọn chiều cao" defaultValue={160} min={50} max={260} step={0.5} majorEvery={10} mediumEvery={2} tickWidth={14} onChange={value => setField('heightCm', value)} onMinus={() => setField('heightCm', stepNumericValue(profile.heightCm, 160, -1, 50, 260, 1))} onPlus={() => setField('heightCm', stepNumericValue(profile.heightCm, 160, 1, 50, 260, 1))} error={errorFor('heightCm')} />}
 
       {step === 5 && <View style={styles.stepBody}>
-        <Field label="Tên hiển thị" value={profile.username || ''} onChangeText={value => setField('username', value)} placeholder="Ví dụ: Nguyễn Văn An" />{errorFor('username')}
-        <View style={styles.allergyIllustration}><AppIcon name="shield-alert" size={55} color="#37B6D6" style={styles.allergySymbol} /><View style={styles.bubbleOne} /><View style={styles.bubbleTwo} /><View style={styles.bubbleThree} /></View>
         <View style={styles.allergyInputBox}>
           <View style={styles.allergyChips}>{ALLERGY_OPTIONS.map(option => {
-            const selected = selectedAllergies.some(value => value.toLocaleLowerCase() === option.toLocaleLowerCase());
+            const selected = selectedAllergies.some(value => value.toLocaleLowerCase('vi') === option.toLocaleLowerCase('vi'));
             return <TouchableOpacity key={option} accessibilityRole="checkbox" accessibilityLabel={option} accessibilityState={{ checked: selected }} style={[styles.allergyChip, selected && styles.allergyChipSelected]} onPress={() => toggleAllergy(option)}><Text style={[styles.allergyChipText, selected && styles.allergyChipTextSelected]}>{option}</Text></TouchableOpacity>;
           })}</View>
-          <Text style={styles.allergyCount}>{Math.min(selectedAllergies.length, 20)}/20</Text>
+          <Text style={styles.allergyCount}>{selectedAllergies.length}/24</Text>
         </View>
-        <Text style={styles.helper}>Danh sách lựa chọn dùng chung với bộ lọc nguyên liệu của thực đơn demo. Nó không xác nhận mức an toàn hoặc nguy cơ nhiễm chéo; hãy kiểm tra thành phần thực tế.</Text>
-        <TextInput accessibilityLabel="Dị ứng hoặc thực phẩm cần tránh" value={allergyText} onChangeText={setAllergyText} style={styles.allergyInput} maxLength={1800} placeholder="Thêm mục khác, phân cách bằng dấu phẩy" />{errorFor('allergies')}
-        <TouchableOpacity accessibilityRole="button" style={styles.noAllergy} onPress={() => setAllergyText('')}><Text style={styles.noAllergyText}>Tôi không khai báo dị ứng</Text></TouchableOpacity>
-        {bmi != null && <Text style={styles.helper}>BMI tham khảo: {bmi}. Chỉ là phép tính từ số liệu đã nhập, không phải chẩn đoán.</Text>}
+        {errorFor('allergies')}
       </View>}
       {attempted && Object.keys(errors).length > 0 && step === STEP_COUNT - 1 && <Text accessibilityRole="alert" style={styles.errorSummary}>Cần kiểm tra các thông tin hồ sơ trước khi lưu.</Text>}
     </ScrollView>
     )}
-    <View style={styles.footer}><TouchableOpacity accessibilityRole="button" accessibilityLabel={step === STEP_COUNT - 1 ? 'Lưu hồ sơ' : 'Tiếp tục'} accessibilityState={{ busy: saving && step === STEP_COUNT - 1, disabled: saving && step === STEP_COUNT - 1 }} disabled={saving && step === STEP_COUNT - 1} style={[styles.continueButton, saving && step === STEP_COUNT - 1 && styles.continueButtonDisabled]} onPress={goForward}>{saving && step === STEP_COUNT - 1 ? <View style={styles.savingRow}><ActivityIndicator color="white" size="small" /><Text style={styles.continueText}>Đang lưu hồ sơ...</Text></View> : <View style={styles.continueContent}><Text style={styles.continueText}>{step === STEP_COUNT - 1 ? "Lưu hồ sơ" : "Tiếp tục"}</Text><AppIcon name="arrow-right" size={18} color="white" /></View>}</TouchableOpacity><Text style={styles.footerNote}>Thông tin tham khảo · không phải chẩn đoán hoặc tư vấn y tế</Text>{onWithdrawConsent && <TouchableOpacity accessibilityRole="button" style={styles.withdrawButton} onPress={onWithdrawConsent}><Text style={styles.withdrawText}>Thu hồi quyền xử lý dữ liệu</Text></TouchableOpacity>}</View>
+    <View style={styles.footer}><TouchableOpacity accessibilityRole="button" accessibilityLabel={step === STEP_COUNT - 1 ? 'Lưu hồ sơ' : 'Tiếp tục'} accessibilityState={{ busy: saving && step === STEP_COUNT - 1, disabled: saving && step === STEP_COUNT - 1 }} disabled={saving && step === STEP_COUNT - 1} style={[styles.continueButton, saving && step === STEP_COUNT - 1 && styles.continueButtonDisabled]} onPress={goForward}>{saving && step === STEP_COUNT - 1 ? <View style={styles.savingRow}><ActivityIndicator color="white" size="small" /><Text style={styles.continueText}>Đang lưu hồ sơ...</Text></View> : <View style={styles.continueContent}><Text style={styles.continueText}>{step === STEP_COUNT - 1 ? "Lưu hồ sơ" : "Tiếp tục"}</Text><AppIcon name="arrow-right" size={18} color="white" /></View>}</TouchableOpacity></View>
   </View>;
 }
 
@@ -367,7 +366,6 @@ function NumericStep({
       <View style={styles.valueRow}>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Giảm một đơn vị" style={styles.adjust} onPress={onMinus}><AppIcon name="minus" size={18} /></TouchableOpacity>
         <TextInput accessibilityLabel={label} value={String(value)} onChangeText={onChange} keyboardType={keyboardType} style={styles.bigInput} placeholder="—" selectTextOnFocus />
-        <Text style={styles.bigUnit}>{unit}</Text>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel="Tăng một đơn vị" style={styles.adjust} onPress={onPlus}><AppIcon name="plus" size={18} /></TouchableOpacity>
       </View>
       <RulerPicker
@@ -483,13 +481,13 @@ const styles = StyleSheet.create({
   bubbleOne: { position: 'absolute', top: 22, left: 36, width: 29, height: 29, borderRadius: 15, backgroundColor: '#C9E3F7' },
   bubbleTwo: { position: 'absolute', bottom: 20, right: 44, width: 42, height: 42, borderRadius: 21, backgroundColor: '#CFE0F7' },
   bubbleThree: { position: 'absolute', top: 18, right: 63, width: 14, height: 14, borderRadius: 7, backgroundColor: '#C9E3F7' },
-  allergyInputBox: { minHeight: 94, borderWidth: 2, borderColor: colors.primary, borderRadius: 16, backgroundColor: 'white', marginTop: 14, padding: 10, paddingBottom: 24 },
-  allergyChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  allergyChip: { minHeight: 36, borderRadius: 10, backgroundColor: '#EFF5FF', paddingHorizontal: 10, alignItems: 'center', justifyContent: 'center' },
-  allergyChipSelected: { backgroundColor: '#D8E9FF' },
-  allergyChipText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' },
-  allergyChipTextSelected: { color: colors.primary },
-  allergyCount: { position: 'absolute', right: 10, bottom: 7, color: colors.muted, fontSize: 10, fontWeight: '800' },
+  allergyInputBox: { minHeight: 94, borderWidth: 1.5, borderColor: '#C5D8FA', borderRadius: 16, backgroundColor: 'white', marginTop: 8, padding: 12, paddingBottom: 28 },
+  allergyChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  allergyChip: { minHeight: 38, borderRadius: 12, backgroundColor: '#F4F7FC', borderWidth: 1.5, borderColor: '#D6E2F5', paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  allergyChipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  allergyChipText: { color: '#364B6B', fontSize: 13, fontWeight: '700' },
+  allergyChipTextSelected: { color: 'white', fontWeight: '800' },
+  allergyCount: { position: 'absolute', right: 12, bottom: 8, color: colors.muted, fontSize: 11, fontWeight: '800' },
   allergyInput: { minHeight: 48, borderWidth: 1, borderColor: '#D6E0F3', borderRadius: 11, paddingHorizontal: 12, color: colors.text, backgroundColor: '#F6F8FD', marginTop: 10, fontSize: 13 },
   noAllergy: { minHeight: 48, alignItems: 'center', justifyContent: 'center', backgroundColor: '#D3E5FF', borderRadius: 10, marginTop: 11 },
   noAllergyText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },

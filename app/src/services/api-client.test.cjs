@@ -311,7 +311,7 @@ test('private requests fail before network access when no account token exists',
   assert.equal(fetchCalls, 0);
 });
 
-test('account pantry and shopping-list methods use authenticated /me routes without demo namespace state', async () => {
+test('account shopping-list methods use authenticated /me routes without demo namespace state', async () => {
   const calls = [];
   const client = createClient(async (url, options) => {
     calls.push({ url, options });
@@ -320,13 +320,9 @@ test('account pantry and shopping-list methods use authenticated /me routes with
   const api = createApiMethods(client);
   await api.getMyShoppingList();
   await api.createMyShoppingList('82b4fefe-81fd-44f1-8be0-905e33f10b16', 'grocery-intent-1');
-  await api.getMyPantry();
-  await api.createMyPantryItem({ foodId: 'synthetic-test-source:12345', amount: 100, unit: 'g' });
   assert.deepEqual(calls.map(call => new URL(call.url).pathname), [
     '/api/v1/me/grocery/shopping-list',
     '/api/v1/me/grocery/shopping-list',
-    '/api/v1/me/grocery/pantry',
-    '/api/v1/me/grocery/pantry',
   ]);
   for (const call of calls) {
     assert.equal(call.options.headers.Authorization, 'Bearer synthetic-access-token');
@@ -335,14 +331,12 @@ test('account pantry and shopping-list methods use authenticated /me routes with
   assert.equal(calls[1].options.headers['Idempotency-Key'], 'grocery-intent-1');
   assert.deepEqual(JSON.parse(calls[1].options.body), { savedPlanId: '82b4fefe-81fd-44f1-8be0-905e33f10b16' });
   await api.createMyShoppingList(null, 'grocery-manual-1');
-  assert.deepEqual(JSON.parse(calls[4].options.body), { mode: 'manual' });
+  assert.deepEqual(JSON.parse(calls[2].options.body), { mode: 'manual' });
   await api.batchAddMyShoppingListItems({ items: [{ foodId: 'synthetic-test-source:12345', amount: 200, unit: 'g' }], mergeExisting: true });
   await api.markAllMyShoppingListItems(true);
-  await api.syncPurchasedMyGroceryToPantry({ overwriteIncompatible: false });
-  assert.deepEqual(calls.slice(5).map(call => new URL(call.url).pathname), [
+  assert.deepEqual(calls.slice(3).map(call => new URL(call.url).pathname), [
     '/api/v1/me/grocery/shopping-list/items/batch',
     '/api/v1/me/grocery/shopping-list/mark-all',
-    '/api/v1/me/grocery/shopping-list/sync-purchased',
   ]);
 });
 
@@ -354,9 +348,11 @@ test('assistant chat methods use authenticated account-scoped routes and send op
   await api.getMyAssistantThread();
   await api.saveMyAssistantConsent({ version: 'ai-assistant-processing-v1', accepted: true });
   await api.sendMyAssistantTurn({ clientMessageId, message: 'Xin chào' });
+  await api.clearMyAssistantHistory();
   assert.deepEqual(calls.map(call => new URL(call.url).pathname), [
-    '/api/v1/me/chat/assistant', '/api/v1/me/chat/assistant/consent', '/api/v1/me/chat/assistant/turns',
+    '/api/v1/me/chat/assistant', '/api/v1/me/chat/assistant/consent', '/api/v1/me/chat/assistant/turns', '/api/v1/me/chat/assistant/turns',
   ]);
+  assert.equal(calls[3].options.method, 'DELETE');
   assert.deepEqual(JSON.parse(calls[1].options.body), { version: 'ai-assistant-processing-v1', accepted: true });
   assert.deepEqual(JSON.parse(calls[2].options.body), { clientMessageId, message: 'Xin chào' });
   for (const call of calls) {

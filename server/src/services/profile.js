@@ -58,7 +58,7 @@ function parseProfileInput(input) {
   if (!Number.isFinite(value.weightKg) || value.weightKg < 2 || value.weightKg > 500) throw invalidProfile();
   if (!['low', 'moderate', 'high'].includes(value.activityLevel)) throw invalidProfile();
   if (!CONDITION_TYPES.has(value.conditionType)) throw invalidProfile();
-  if (!Array.isArray(value.allergies) || value.allergies.length > 20 || value.allergies.some(item => typeof item !== 'string' || !item.trim() || item.trim().length > 80)) throw invalidProfile();
+  if (!Array.isArray(value.allergies) || value.allergies.length > 24 || value.allergies.some(item => typeof item !== 'string' || !item.trim() || item.trim().length > 80)) throw invalidProfile();
   if (new Set(value.allergies.map(item => item.trim().toLocaleLowerCase('vi'))).size !== value.allergies.length) throw invalidProfile();
   if (typeof value.symptomNotes !== 'string' || value.symptomNotes.length > 500) throw invalidProfile();
   if (typeof value.diagnosisNotes !== 'string' || value.diagnosisNotes.length > 500) throw invalidProfile();

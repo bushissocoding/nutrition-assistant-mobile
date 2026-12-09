@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Alert, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
 import ScreenHeader from '../../shared/components/ScreenHeader';
@@ -7,6 +7,20 @@ import TextInput from '../../shared/components/ScalableTextInput';
 import { colors, radius } from '../../theme/tokens';
 import { api } from '../../services/api';
 import { registerPushDevice } from '../../services/push-notifications';
+import {
+  DEFAULT_MEAL_REMINDER_SETTINGS,
+  MEAL_REMINDER_META,
+  MEAL_REMINDER_TYPES,
+  formatLocalDateKey,
+  formatTimeParts,
+  parseTimeParts,
+  reminderDeliveryKey,
+} from '../notifications/meal-reminder-model.cjs';
+import {
+  clearDeliveredMealKey,
+  loadMealReminderSettings,
+  saveMealReminderSettings,
+} from '../../services/meal-reminder-storage';
 
 const defaultNotificationPreferences = { inAppNotifications: true, pushEnabled: false };
 const notificationPreferenceKeys = Object.keys(defaultNotificationPreferences);
@@ -25,6 +39,7 @@ const helpQuestions = [
 ];
 
 const settingsRows = [
+  ['sliders-horizontal', 'Cá nhân hóa', 'personalization', 'Tùy chỉnh khẩu vị, ngân sách và mục tiêu bữa ăn'],
   ['bell', 'Cài đặt thông báo', 'settings-notifications', 'Tùy chỉnh cách nhận thông báo'],
   ['type', 'Điều chỉnh giao diện', 'settings-display', 'Chọn cỡ chữ dễ đọc hơn'],
   ['lock-keyhole', 'Quản lý mật khẩu', 'settings-password', 'Cập nhật mật khẩu tài khoản'],
@@ -32,8 +47,12 @@ const settingsRows = [
   ['trash-2', 'Xóa tài khoản', 'settings-delete', 'Xuất dữ liệu hoặc gửi yêu cầu xóa'],
 ];
 
-export default function SettingsScreen({ screen = 'settings', account, phone, consentRecord, busy = false, elderlyMode = false, elderlyModeBusy = false, elderlyModeLoading = false, elderlyModeError = '', onToggleElderlyMode, onNavigate, onBack, onReviewConsent, onWithdrawConsent, onForgotPassword, onUpdatePassword, onRequestPhoneLink, onVerifyPhoneLink, onDeleteAccount, onExportAccount }) {
+export default function SettingsScreen({ screen = 'settings', account, phone, consentRecord, busy = false, elderlyMode = false, elderlyModeBusy = false, elderlyModeLoading = false, elderlyModeError = '', onToggleElderlyMode, onNavigate, onBack, onReviewConsent, onWithdrawConsent, onForgotPassword, onUpdatePassword, onRequestPhoneLink, onVerifyPhoneLink, onDeleteAccount, onExportAccount, onMealRemindersChange, onNotificationPreferencesChange }) {
   const [notificationPreferences, setNotificationPreferences] = useState(defaultNotificationPreferences);
+  const [mealReminders, setMealReminders] = useState(DEFAULT_MEAL_REMINDER_SETTINGS);
+  const [editingMeal, setEditingMeal] = useState(null);
+  const [hourInput, setHourInput] = useState('08');
+  const [minuteInput, setMinuteInput] = useState('30');
   const [notificationLoading, setNotificationLoading] = useState(false);
   const [notificationBusy, setNotificationBusy] = useState('');
   const [notificationError, setNotificationError] = useState('');
@@ -58,8 +77,13 @@ export default function SettingsScreen({ screen = 'settings', account, phone, co
     if (screen !== 'settings-notifications' || !account?.id) return undefined;
     const requestId = ++notificationRequest.current;
     setNotificationLoading(true); setNotificationError('');
-    api.getMyNotificationPreferences().then(result => {
-      if (notificationRequest.current === requestId) setNotificationPreferences({ ...defaultNotificationPreferences, ...result?.preferences });
+    Promise.all([
+      api.getMyNotificationPreferences(),
+      loadMealReminderSettings(account.id),
+    ]).then(([result, savedMealReminders]) => {
+      if (notificationRequest.current !== requestId) return;
+      setNotificationPreferences({ ...defaultNotificationPreferences, ...result?.preferences });
+      setMealReminders(savedMealReminders);
     }).catch(error => {
       if (notificationRequest.current === requestId) setNotificationError(error?.message || 'Không tải được tùy chọn thông báo.');
     }).finally(() => { if (notificationRequest.current === requestId) setNotificationLoading(false); });
@@ -72,18 +96,81 @@ export default function SettingsScreen({ screen = 'settings', account, phone, co
     setNotificationBusy(key); setNotificationError('');
     try {
       const saved = await api.saveMyNotificationPreferences(next);
-      setNotificationPreferences({ ...defaultNotificationPreferences, ...saved?.preferences });
+      const nextPrefs = { ...defaultNotificationPreferences, ...saved?.preferences };
+      setNotificationPreferences(nextPrefs);
+      onNotificationPreferencesChange?.(nextPrefs);
       if (key === 'pushEnabled' && nextValue) {
         try { await registerPushDevice({ api, userId: account.id }); }
         catch (error) {
           const disabled = { ...next, pushEnabled: false };
           const rollback = await api.saveMyNotificationPreferences(disabled);
-          setNotificationPreferences({ ...defaultNotificationPreferences, ...rollback?.preferences });
+          const rolledBackPrefs = { ...defaultNotificationPreferences, ...rollback?.preferences };
+          setNotificationPreferences(rolledBackPrefs);
+          onNotificationPreferencesChange?.(rolledBackPrefs);
           throw error;
         }
       }
     } catch (error) { setNotificationError(error?.message || 'Không lưu được tùy chọn thông báo.'); }
     finally { setNotificationBusy(''); }
+  }
+
+  async function persistMealReminders(nextSettings, changedMealType = null) {
+    if (!account?.id || notificationLoading || notificationBusy) return;
+    setNotificationBusy('mealReminders'); setNotificationError('');
+    try {
+      const saved = await saveMealReminderSettings(account.id, nextSettings);
+      if (changedMealType) {
+        await clearDeliveredMealKey(account.id, reminderDeliveryKey(formatLocalDateKey(new Date()), changedMealType));
+      }
+      setMealReminders(saved);
+      onMealRemindersChange?.(saved);
+    } catch (error) {
+      setNotificationError(error?.message || 'Không lưu được lịch nhắc giờ ăn.');
+    } finally {
+      setNotificationBusy('');
+    }
+  }
+
+  function openMealTimePicker(mealType) {
+    if (!mealReminders.enabled || notificationLoading || notificationBusy) return;
+    const current = mealReminders.meals?.[mealType]?.time || MEAL_REMINDER_META[mealType].defaultTime;
+    const { hour, minute } = parseTimeParts(current);
+    setHourInput(String(hour).padStart(2, '0'));
+    setMinuteInput(String(minute).padStart(2, '0'));
+    setEditingMeal(mealType);
+  }
+
+  function stepHour(delta) {
+    const current = Number.parseInt(hourInput, 10);
+    const next = ((Number.isFinite(current) ? current : 0) + delta + 24) % 24;
+    setHourInput(String(next).padStart(2, '0'));
+  }
+
+  function stepMinute(delta) {
+    const current = Number.parseInt(minuteInput, 10);
+    const next = ((Number.isFinite(current) ? current : 0) + delta + 60) % 60;
+    setMinuteInput(String(next).padStart(2, '0'));
+  }
+
+  async function saveMealTimePicker() {
+    if (!editingMeal) return;
+    const parsedHour = Number.parseInt(hourInput, 10);
+    const parsedMinute = Number.parseInt(minuteInput, 10);
+    const safeHour = Number.isFinite(parsedHour) ? Math.min(23, Math.max(0, parsedHour)) : 0;
+    const safeMinute = Number.isFinite(parsedMinute) ? Math.min(59, Math.max(0, parsedMinute)) : 0;
+    const formatted = formatTimeParts(safeHour, safeMinute);
+    const mealType = editingMeal;
+    setEditingMeal(null);
+    await persistMealReminders({
+      ...mealReminders,
+      meals: {
+        ...mealReminders.meals,
+        [mealType]: {
+          ...mealReminders.meals[mealType],
+          time: formatted,
+        },
+      },
+    }, mealType);
   }
   async function validatePassword() {
     if (!currentPassword) { setFeedback('Vui lòng nhập mật khẩu hiện tại.'); return; }
@@ -138,6 +225,56 @@ export default function SettingsScreen({ screen = 'settings', account, phone, co
         {!!notificationError && <Text accessibilityRole="alert" style={styles.feedback}>{notificationError}</Text>}
         <Text style={styles.sectionHeading}>Thông báo trong ứng dụng</Text>
         <SettingToggle label="Thông báo trong ứng dụng" hint="Hiển thị các cập nhật từ tài khoản và trợ lý dinh dưỡng" value={notificationPreferences.inAppNotifications} disabled={notificationLoading || !!notificationBusy} onPress={() => updateNotificationPreference('inAppNotifications', !notificationPreferences.inAppNotifications)} />
+        <Text style={styles.sectionHeading}>Nhắc giờ ăn</Text>
+        <SettingToggle
+          label="Thông báo đến giờ ăn"
+          hint="Nhắc trong ứng dụng đúng giờ các bữa ăn bạn đã cài đặt."
+          value={mealReminders.enabled}
+          disabled={notificationLoading || !!notificationBusy}
+          onPress={() => persistMealReminders({ ...mealReminders, enabled: !mealReminders.enabled })}
+        />
+        <View style={styles.mealList}>
+          {MEAL_REMINDER_TYPES.map(mealType => {
+            const meta = MEAL_REMINDER_META[mealType];
+            const config = mealReminders.meals?.[mealType] || { enabled: true, time: meta.defaultTime };
+            const rowDisabled = !mealReminders.enabled || notificationLoading || !!notificationBusy;
+            return <View key={mealType} style={[styles.mealReminderRow, !mealReminders.enabled && styles.mealReminderRowDimmed]}>
+              <View style={styles.mealIconWrap}>
+                <AppIcon name={meta.icon} size={18} color={colors.primaryDark} />
+              </View>
+              <View style={styles.mealCopy}>
+                <Text style={styles.mealTitle}>{meta.label}</Text>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel={`Chọn giờ ${meta.label}`}
+                  accessibilityState={{ disabled: rowDisabled }}
+                  disabled={rowDisabled}
+                  style={styles.timePill}
+                  onPress={() => openMealTimePicker(mealType)}
+                >
+                  <AppIcon name="clock" size={14} color={colors.primaryDark} />
+                  <Text style={styles.timePillText}>{config.time}</Text>
+                </TouchableOpacity>
+              </View>
+              <TouchableOpacity
+                accessibilityRole="switch"
+                accessibilityLabel={`Nhắc ${meta.label}`}
+                accessibilityState={{ checked: config.enabled, disabled: rowDisabled }}
+                disabled={rowDisabled}
+                style={[styles.track, config.enabled && styles.trackOn]}
+                onPress={() => persistMealReminders({
+                  ...mealReminders,
+                  meals: {
+                    ...mealReminders.meals,
+                    [mealType]: { ...config, enabled: !config.enabled },
+                  },
+                }, mealType)}
+              >
+                <View style={[styles.thumb, config.enabled && styles.thumbOn]} />
+              </TouchableOpacity>
+            </View>;
+          })}
+        </View>
         <Text style={styles.sectionHeading}>Thông báo đẩy</Text>
         <SettingToggle label="Gửi tới thiết bị này" hint="Chỉ bật sau khi bạn đồng ý quyền thông báo của hệ điều hành. Nội dung đẩy luôn ở dạng chung." value={notificationPreferences.pushEnabled} disabled={notificationLoading || !!notificationBusy} onPress={() => updateNotificationPreference('pushEnabled', !notificationPreferences.pushEnabled)} />
         <Text style={styles.notice}>Thông báo đẩy cần ứng dụng iOS/Android đã cài, EAS Project ID, quyền hệ điều hành và dịch vụ push phía máy chủ. Khi dịch vụ chưa sẵn sàng, trạng thái lịch sử trong ứng dụng vẫn hoạt động.</Text>
@@ -202,6 +339,58 @@ export default function SettingsScreen({ screen = 'settings', account, phone, co
         </View>)}
       </View>}
     </>}
+    {editingMeal && <Modal visible transparent animationType="fade" onRequestClose={() => setEditingMeal(null)}>
+      <View style={styles.modalBackdrop}>
+        <View style={styles.modalCard}>
+          <Text style={styles.modalTitle}>Chọn giờ {MEAL_REMINDER_META[editingMeal]?.label}</Text>
+          <View style={styles.timeEditorRow}>
+            <View style={styles.timeUnitCol}>
+              <Text style={styles.timeUnitLabel}>Giờ</Text>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Tăng giờ" style={styles.stepButton} onPress={() => stepHour(1)}>
+                <AppIcon name="chevron-up" size={18} color={colors.primaryDark} />
+              </TouchableOpacity>
+              <TextInput
+                accessibilityLabel="Giờ"
+                value={hourInput}
+                onChangeText={value => setHourInput(value.replace(/[^0-9]/g, '').slice(0, 2))}
+                keyboardType="number-pad"
+                maxLength={2}
+                style={styles.timeInput}
+              />
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Giảm giờ" style={styles.stepButton} onPress={() => stepHour(-1)}>
+                <AppIcon name="chevron-down" size={18} color={colors.primaryDark} />
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.timeColon}>:</Text>
+            <View style={styles.timeUnitCol}>
+              <Text style={styles.timeUnitLabel}>Phút</Text>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Tăng phút" style={styles.stepButton} onPress={() => stepMinute(1)}>
+                <AppIcon name="chevron-up" size={18} color={colors.primaryDark} />
+              </TouchableOpacity>
+              <TextInput
+                accessibilityLabel="Phút"
+                value={minuteInput}
+                onChangeText={value => setMinuteInput(value.replace(/[^0-9]/g, '').slice(0, 2))}
+                keyboardType="number-pad"
+                maxLength={2}
+                style={styles.timeInput}
+              />
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Giảm phút" style={styles.stepButton} onPress={() => stepMinute(-1)}>
+                <AppIcon name="chevron-down" size={18} color={colors.primaryDark} />
+              </TouchableOpacity>
+            </View>
+          </View>
+          <View style={styles.modalActions}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Hủy chọn giờ" style={styles.modalCancel} onPress={() => setEditingMeal(null)}>
+              <Text style={styles.modalCancelText}>Hủy</Text>
+            </TouchableOpacity>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Lưu giờ" style={styles.modalSave} onPress={saveMealTimePicker}>
+              <Text style={styles.modalSaveText}>Lưu giờ</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>}
   </ScrollView>;
 }
 
@@ -223,4 +412,26 @@ const styles = StyleSheet.create({
   helpTabs: { flexDirection: 'row', gap: 8, marginTop: 14, marginBottom: 15 }, helpTab: { minHeight: 46, flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: '#CCD8FF' }, helpTabActive: { backgroundColor: colors.primary }, helpTabText: { color: colors.primaryDark, fontSize: 15, fontWeight: '700' }, helpTabTextActive: { color: 'white' }, faqCategories: { flexDirection: 'row', gap: 8, marginBottom: 12 }, faqCategory: { minHeight: 32, flex: 1, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: '#CCD8FF' }, faqCategoryActive: { backgroundColor: colors.primary }, faqCategoryText: { color: colors.primaryDark, fontSize: 12, fontWeight: '700' }, faqCategoryTextActive: { color: 'white' }, faqRow: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 7, borderRadius: 14, backgroundColor: '#EEF2FF' }, faqTop: { flexDirection: 'row', alignItems: 'center' }, faqQuestion: { flex: 1, color: colors.text, fontSize: 13, fontWeight: '600', lineHeight: 18 }, faqArrow: { marginLeft: 8 }, helpEmpty: { color: colors.muted, fontSize: 14, lineHeight: 20, paddingVertical: 12 },
   contactList: { marginTop: 24 }, contactRow: { minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 12 }, contactIcon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: '#CCD8FF' }, contactLabel: { flex: 1, color: colors.text, fontSize: 16, fontWeight: '600' }, contactArrow: { paddingHorizontal: 3 }, contactDescription: { color: colors.muted, fontSize: 13, lineHeight: 19, paddingLeft: 52, paddingBottom: 12 }, contactCard: { padding: 16, backgroundColor: '#F5F7FC', borderRadius: 13 },
   deleteCard: { alignItems: 'center', padding: 20, marginTop: 8, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 18 }, deleteIcon: { width: 58, height: 58, borderRadius: 29, backgroundColor: '#FFF1F0', alignItems: 'center', justifyContent: 'center' }, deleteHeading: { color: colors.text, textAlign: 'center', fontSize: 20, fontWeight: '800', marginTop: 18 }, accountAction: { width: '80%', height: 60, alignSelf: 'center', paddingHorizontal: 12 },
+  mealList: { marginTop: 8, gap: 8 },
+  mealReminderRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 15, backgroundColor: colors.surface },
+  mealReminderRowDimmed: { opacity: 0.55 },
+  mealIconWrap: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
+  mealCopy: { flex: 1, gap: 6 },
+  mealTitle: { color: colors.text, fontSize: 15, fontWeight: '700' },
+  timePill: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.softBlue },
+  timePillText: { color: colors.primaryDark, fontSize: 13, fontWeight: '800' },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(18, 28, 45, 0.45)', justifyContent: 'center', alignItems: 'center', padding: 20 },
+  modalCard: { width: '100%', maxWidth: 340, backgroundColor: colors.surface, borderRadius: 20, padding: 20, borderWidth: 1, borderColor: colors.border },
+  modalTitle: { color: colors.text, fontSize: 17, fontWeight: '800', textAlign: 'center', marginBottom: 16 },
+  timeEditorRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14, marginBottom: 20 },
+  timeUnitCol: { alignItems: 'center', gap: 6 },
+  timeUnitLabel: { color: colors.muted, fontSize: 12, fontWeight: '700' },
+  stepButton: { width: 52, height: 38, borderRadius: 12, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
+  timeInput: { width: 64, height: 52, borderWidth: 1, borderColor: colors.border, borderRadius: 12, textAlign: 'center', fontSize: 22, fontWeight: '800', color: colors.text, backgroundColor: colors.canvas },
+  timeColon: { fontSize: 26, fontWeight: '900', color: colors.text, marginTop: 18 },
+  modalActions: { flexDirection: 'row', gap: 10 },
+  modalCancel: { flex: 1, minHeight: 46, borderRadius: radius.pill, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' },
+  modalCancelText: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  modalSave: { flex: 1, minHeight: 46, borderRadius: radius.pill, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  modalSaveText: { color: 'white', fontSize: 14, fontWeight: '800' },
 });

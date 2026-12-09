@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import HomeScreen from './HomeScreen';
 import { api } from '../../services/api';
@@ -16,7 +16,7 @@ beforeEach(() => {
   api.getMyMealEntries.mockImplementation(async ({ date }) => ({ date, items: [], hasEntries: false, totals: null }));
 });
 
-test('shows the designed shortcuts and routes them to their matching features', () => {
+test('groups six illustrated shortcuts by priority and routes them to matching features', () => {
   const onNavigate = jest.fn();
   const screen = render(<HomeScreen onNavigate={onNavigate} />);
 
@@ -27,13 +27,25 @@ test('shows the designed shortcuts and routes them to their matching features', 
   expect(screen.getByRole('button', { name: 'Kho dữ liệu' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Nhật ký' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Đi chợ' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Cá nhân hóa' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Cá nhân hóa' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Trợ lý AI' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Hướng dẫn' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Bác sĩ' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Báo cáo' })).toBeNull();
-  expect(StyleSheet.flatten(screen.getByLabelText('Tìm món ăn và ghi nhật ký').props.style).flex).toBe(1);
+  expect(screen.queryByRole('button', { name: 'Thông báo' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Cài đặt' })).toBeTruthy();
+  expect(screen.queryByLabelText('Tìm món ăn và ghi nhật ký')).toBeNull();
   expect(screen.getByRole('button', { name: 'Mở báo cáo tổng quát' })).toBeTruthy();
-  expect(screen.getByTestId('shortcut-icon-medical-record')).toBeTruthy();
+  expect(within(screen.getByTestId('primary-shortcuts')).getAllByRole('button').map(button => button.props.accessibilityLabel)).toEqual(['Thực đơn', 'Nhật ký', 'Đi chợ']);
+  expect(within(screen.getByTestId('secondary-shortcuts')).getAllByRole('button').map(button => button.props.accessibilityLabel)).toEqual(['Hồ sơ y tế', 'Kho dữ liệu', 'Trợ lý AI', 'Hướng dẫn']);
+  for (const target of ['planner', 'diary', 'grocery', 'medical-record', 'database', 'chat', 'settings-help']) {
+    const iconContainer = screen.getByTestId(`shortcut-icon-${target}`);
+    const svg = iconContainer.findByProps({ testID: `home-feature-icon-${target}` });
+    expect(svg.props.viewBox).toBe('0 0 40 40');
+    expect(svg.props.accessibilityElementsHidden).toBe(true);
+    expect(svg.props.importantForAccessibility).toBe('no-hide-descendants');
+  }
+  expect(StyleSheet.flatten(screen.getByTestId('shortcut-section').props.style).backgroundColor).toBe('#EEF4FF');
   expect(screen.getByTestId('home-dashboard-icon')).toBeTruthy();
 
   fireEvent.press(screen.getByRole('button', { name: 'Kho dữ liệu' }));
@@ -41,6 +53,9 @@ test('shows the designed shortcuts and routes them to their matching features', 
 
   fireEvent.press(screen.getByRole('button', { name: 'Đi chợ' }));
   expect(onNavigate).toHaveBeenCalledWith('grocery');
+
+  fireEvent.press(screen.getByRole('button', { name: 'Trợ lý AI' }));
+  expect(onNavigate).toHaveBeenCalledWith('chat');
 });
 
 test('opens the help center from the Home guide shortcut', () => {
@@ -76,11 +91,11 @@ test('opens account-bounded month options and changes Home month without navigat
 
   expect(screen.getByText(currentLabel)).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Tháng đang chọn' }));
-  expect(screen.getByRole('button', { name: 'tháng 3 năm 2024' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'tháng 2 năm 2024' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Tháng 3/2024' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Tháng 2/2024' })).toBeNull();
 
-  fireEvent.press(screen.getByRole('button', { name: 'tháng 3 năm 2024' }));
-  expect(screen.getByText('tháng 3 năm 2024')).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Tháng 3/2024' }));
+  expect(screen.getByText('Tháng 3/2024')).toBeTruthy();
   expect(screen.getByRole('tab', { name: `${formatWeekdayLabel(new Date(2024, 2, 1, 12))} 1` })).toBeTruthy();
   expect(screen.getByRole('tab', { name: `${formatWeekdayLabel(new Date(2024, 2, 17, 12))} 17` })).toBeTruthy();
   const lastDay = `${formatWeekdayLabel(new Date(2024, 2, 31, 12))} 31`;
@@ -222,4 +237,46 @@ test('ignores a late response after the user selects a different calendar day', 
   } finally {
     jest.useRealTimers();
   }
+});
+
+test('passes the selected calendar date when opening diary from a timeline slot, and opens today from the shortcut', async () => {
+  const onNavigate = jest.fn();
+  const target = getLocalWeek(calendarToday).find(day => day.date < formatLocalDateKey(calendarToday));
+  const screen = render(<HomeScreen onNavigate={onNavigate} today={calendarToday} />);
+
+  fireEvent.press(screen.getByRole('button', { name: 'Nhật ký' }));
+  expect(onNavigate).toHaveBeenLastCalledWith('diary');
+
+  fireEvent.press(screen.getByRole('tab', { name: `${formatWeekdayLabel(target.dateObject)} ${target.dateObject.getDate()}` }));
+  await waitFor(() => expect(api.getMyMealEntries).toHaveBeenLastCalledWith({
+    date: target.date,
+    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+  }));
+  fireEvent.press(screen.getByText('Bữa sáng'));
+  expect(onNavigate).toHaveBeenLastCalledWith('diary', { date: target.date });
+});
+
+test('displays configured meal reminder times for unlogged meals on Home', () => {
+  const screen = render(<HomeScreen
+    onNavigate={jest.fn()}
+    today={calendarToday}
+    diary={[
+      { id: 'meal-1', mealType: 'LUNCH', foodName: 'Cơm tấm', nutrients: { energyKcal: 450 } },
+    ]}
+    mealReminders={{
+      enabled: true,
+      meals: {
+        BREAKFAST: { enabled: true, time: '07:15' },
+        LUNCH: { enabled: true, time: '12:45' },
+        SNACK: { enabled: true, time: '16:10' },
+        DINNER: { enabled: true, time: '19:20' },
+      },
+    }}
+  />);
+
+  expect(screen.getByText('07:15')).toBeTruthy();
+  expect(screen.getByText('16:10')).toBeTruthy();
+  expect(screen.getByText('19:20')).toBeTruthy();
+  // Logged meal keeps its slot time
+  expect(screen.getByText('12:00')).toBeTruthy();
 });

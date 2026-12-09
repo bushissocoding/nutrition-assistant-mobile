@@ -1,15 +1,17 @@
 import {
   convertAmountBetweenUnits,
+  extractSelfCookedIngredients,
   formatGroceryAmount,
-  getLowStockPantryItems,
-  getPantryCoverageForItem,
   groupShoppingItemsByCategory,
+  listDateKeysInRange,
   mergeQuantities,
 } from './grocery-model';
 
 describe('grocery-model domain helpers', () => {
-  test('formats amounts cleanly and converts metric units', () => {
-    expect(formatGroceryAmount(1.5)).toBe('1.5');
+  test('formats amounts rounded like meal-plan and converts metric units', () => {
+    expect(formatGroceryAmount(1.5)).toBe('2');
+    expect(formatGroceryAmount(13.152)).toBe('13');
+    expect(formatGroceryAmount(0.175)).toBe('dưới 1');
     expect(formatGroceryAmount(2.0)).toBe('2');
     expect(convertAmountBetweenUnits('1500', 'g', 'kg')).toBe('1.5');
     expect(convertAmountBetweenUnits('1.2', 'l', 'ml')).toBe('1200');
@@ -32,22 +34,57 @@ describe('grocery-model domain helpers', () => {
     expect(sections[0].data[0].name).toBe('Rau muống');
   });
 
-  test('identifies low-stock pantry items and computes pantry coverage for shopping rows', () => {
-    const pantry = [
-      { id: 'p-1', foodId: 'vietnam-nin:VEG-1', name: 'Rau muống', amount: 1, unit: 'bunch', source: { id: 'vietnam-nin' } },
-      { id: 'p-2', foodId: 'vietnam-nin:RICE-1', name: 'Gạo tẻ', amount: 500, unit: 'g', source: { id: 'vietnam-nin' } },
-      { id: 'p-custom', foodId: 'custom:abcd', name: 'Món cũ', amount: 1, unit: 'piece', source: { id: 'USER-ENTERED' } },
-    ];
-    expect(getLowStockPantryItems(pantry).map(item => item.id)).toEqual(['p-1']);
-
-    const partial = getPantryCoverageForItem({ foodId: 'vietnam-nin:RICE-1', amount: 1, unit: 'kg' }, pantry);
-    expect(partial.compatible).toBe(true);
-    expect(partial.hasEnoughInPantry).toBe(false);
-    expect(partial.remainingNeededAmount).toBe(0.5);
-    expect(partial.remainingNeededUnit).toBe('kg');
-
-    const enough = getPantryCoverageForItem({ foodId: 'vietnam-nin:VEG-1', amount: 1, unit: 'bunch' }, pantry);
-    expect(enough.hasEnoughInPantry).toBe(true);
-    expect(enough.remainingNeededAmount).toBe(0);
+  test('extracts and sums ingredients only for self-cooked meals within the selected date range', () => {
+    expect(listDateKeysInRange('2026-12-09', '2026-12-10')).toEqual(['2026-12-09', '2026-12-10']);
+    const weeklyMenus = {
+      '2026-12-09': {
+        plan: [
+          {
+            id: 'm1',
+            slot: 'Bữa sáng',
+            name: 'Trứng',
+            portions: [{ foodId: 'vietnam-nin:EGG-1', food: 'Trứng gà', grams: 100 }],
+          },
+          {
+            id: 'm2',
+            slot: 'Bữa trưa',
+            name: 'Cơm cá',
+            portions: [
+              {
+                foodId: 'vietnam-nin:FISH-1',
+                food: 'Cá kho',
+                grams: 200,
+                recipeIngredients: [
+                  { foodId: 'ingredient:fish', name: 'Cá', shoppingAmount: 200, shoppingUnit: 'g', groceryEligible: true, stockPolicy: 'tracked' },
+                  { foodId: 'ingredient:salt', name: 'Muối', shoppingAmount: 5, shoppingUnit: 'g', groceryEligible: false, stockPolicy: 'assumed-household-staple' },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+      '2026-12-10': {
+        plan: [
+          {
+            id: 'm3',
+            slot: 'Bữa sáng',
+            name: 'Trứng',
+            portions: [{ foodId: 'vietnam-nin:EGG-1', food: 'Trứng gà', grams: 50 }],
+          },
+        ],
+      },
+    };
+    const homeCookedMeals = {
+      '2026-12-09': { 'Bữa sáng': true, 'Bữa trưa': false },
+      '2026-12-10': { 'Bữa sáng': true },
+    };
+    const result = extractSelfCookedIngredients({
+      weeklyMenus,
+      homeCookedMeals,
+      startDate: '2026-12-09',
+      endDate: '2026-12-10',
+    });
+    expect(result.cookedMealCount).toBe(2);
+    expect(result.items).toEqual([{ foodId: 'vietnam-nin:EGG-1', amount: 150, unit: 'g' }]);
   });
 });

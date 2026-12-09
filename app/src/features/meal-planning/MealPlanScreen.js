@@ -2,12 +2,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
+import AccordionSection from '../../shared/components/AccordionSection';
 import AppIcon from '../../shared/components/AppIcon';
 import ScreenHeader from '../../shared/components/ScreenHeader';
 import FoodCircleAvatar from './FoodCircleAvatar';
 import { api } from '../../services/api';
 import { getDailyMealBudgetVnd } from './meal-plan-budget.cjs';
 import { formatIngredientAmount } from './meal-display.cjs';
+import { normalizeProfile } from '../profile/profile-model.cjs';
+import { useHospitalDietRecord } from '../profile/hospital-diet-display';
+import { calculateHospitalDietReference } from '../../../../shared/domain/hospital-diet-scaling.cjs';
 import {
   AVOIDED_INGREDIENT_BY_ID,
   SPECIAL_DIET_BY_ID,
@@ -86,13 +90,32 @@ const SAMPLE_FOOD_MEDIA = Object.freeze({
     imageCrop: { width: 783, height: 548, cx: 0.4344, cy: 0.4688, diameterW: 0.7344, safe: [0.0437, 0.0536, 0.7812, 0.8304] },
   },
 });
-const WEEKDAY_SHORT = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 const MACRONUTRIENTS = [
   { key: 'proteinG', label: 'Chất đạm', unit: 'g', sampleMaximum: 60 },
   { key: 'fatG', label: 'Chất béo', unit: 'g', sampleMaximum: 60 },
   { key: 'fiberG', label: 'Chất xơ', unit: 'g', sampleMaximum: 35 },
   { key: 'carbohydrateG', label: 'Tinh bột', unit: 'g', sampleMaximum: 220 },
 ];
+const DIET_REFERENCE_KEY_MAP = {
+  energyKcal: { group: 'dynamicNutrients', key: 'energyKcal' },
+  proteinG: { group: 'dynamicNutrients', key: 'protein' },
+  fatG: { group: 'dynamicNutrients', key: 'fat' },
+  carbohydrateG: { group: 'dynamicNutrients', key: 'carbohydrate' },
+  fiberG: { group: 'fixedNutrients', key: 'fiberG' },
+};
+
+function resolveMetricMaximum(metricKey, plan, dietReference, isSample, sampleMaximum) {
+  if (isSample) return sampleMaximum;
+  const mapping = DIET_REFERENCE_KEY_MAP[metricKey];
+  const dietItem = mapping && dietReference?.[mapping.group]
+    ? dietReference[mapping.group].find(item => item.key === mapping.key)
+    : null;
+  if (Number.isFinite(dietItem?.max) && dietItem.max > 0) return dietItem.max;
+  if (Number.isFinite(plan?.hardLimits?.[metricKey]?.max) && plan.hardLimits[metricKey].max > 0) {
+    return plan.hardLimits[metricKey].max;
+  }
+  return plan?.goals?.[metricKey]?.max;
+}
 function hasOwn(object, key) {
   return Object.prototype.hasOwnProperty.call(object, key);
 }
@@ -146,9 +169,12 @@ function accessibleDate(date) {
   return formatDate(date, { weekday: 'long', day: 'numeric', month: 'long' });
 }
 
-function selectedDateLabel(date) {
-  const weekday = formatDate(date, { weekday: 'long' });
-  return weekday.charAt(0).toLocaleUpperCase('vi-VN') + weekday.slice(1) + ', ' + formatDayMonth(date);
+function formatMealPlanDate(date) {
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = date.getFullYear();
+  const weekday = new Intl.DateTimeFormat('vi-VN', { weekday: 'long' }).format(date);
+  return `${weekday}, ${day}/${month}/${year}`;
 }
 
 function weekRangeLabel(days) {
@@ -230,20 +256,41 @@ function resolveMealMedia(meal) {
   return { imageUrl: null, imageCrop: null };
 }
 
+function normalizeMealSlot(slot) {
+  if (slot === 'Bữa phụ sáng' || slot === 'Bữa phụ chiều') return 'Bữa phụ';
+  return slot || 'Bữa ăn';
+}
+
+function combineReferencePriceSummary(meals) {
+  let lowVnd = 0;
+  let highVnd = 0;
+  let midpointVnd = 0;
+  let hasPrice = false;
+  for (const meal of Array.isArray(meals) ? meals : []) {
+    const summary = meal?.referencePriceSummary;
+    if (!summary) continue;
+    const mid = Number.isFinite(summary.midpointVnd)
+      ? summary.midpointVnd
+      : Number.isFinite(summary.lowVnd) && Number.isFinite(summary.highVnd)
+        ? (summary.lowVnd + summary.highVnd) / 2
+        : null;
+    if (mid === null) continue;
+    hasPrice = true;
+    midpointVnd += mid;
+    if (Number.isFinite(summary.lowVnd)) lowVnd += summary.lowVnd;
+    if (Number.isFinite(summary.highVnd)) highVnd += summary.highVnd;
+  }
+  return hasPrice ? referencePriceText({ lowVnd, highVnd, midpointVnd }) : '';
+}
+
 function MealCard({ meal, onPress, editing, items, selectedForDeletion, onToggleSelection }) {
-  const refPrice = referencePriceText(meal.referencePriceSummary);
   const media = resolveMealMedia(meal);
   const portions = Array.isArray(meal.portions) ? meal.portions : [];
   const totalGrams = portions.reduce((total, portion) => total + (Number.isFinite(portion.grams) ? portion.grams : 0), 0);
   const fixedServing = portions.some(portion => portion.portionMode === 'fixed');
-  const estimatedFixedServing = fixedServing && portions.some(portion => portion.provenance?.reviewStatus === 'demo-estimate');
-  const cookingTime = Number.isFinite(meal.preparationTimeMinutes) && meal.preparationTimeMinutes > 0
-    ? `${meal.preparationTimeEstimate?.status === 'estimated' || meal.cookingInstructionBasis === 'generated-reference' ? '~' : ''}${meal.preparationTimeMinutes}`
-    : null;
-  const massLabel = !fixedServing ? 'Tổng khối lượng'
-    : estimatedFixedServing
-      ? portions.length === 1 ? 'Khẩu phần mẫu ước tính' : 'Có món giữ khẩu phần mẫu ước tính'
-      : portions.length === 1 ? 'Khẩu phần gốc' : 'Có món giữ khẩu phần gốc';
+  const massLabel = !fixedServing
+    ? 'Khẩu phần'
+    : portions.length === 1 ? 'Khẩu phần gốc' : 'Có món giữ khẩu phần gốc';
   return (
     <View testID="meal-card" style={[styles.mealCard, editing && styles.mealCardEditing]}>
       <TouchableOpacity
@@ -265,14 +312,12 @@ function MealCard({ meal, onPress, editing, items, selectedForDeletion, onToggle
           importantForAccessibility="no-hide-descendants"
         />
         <View style={styles.mealCardDetails}>
-          <Text style={styles.mealSlot}>{meal.slot || 'Bữa ăn'}</Text>
           <Text style={styles.mealName}>{meal.name}</Text>
-          <View style={styles.mealFacts}>
-            <Text style={styles.mealFact}>Năng lượng <Text style={styles.mealFactValue}>{Math.round(meal.nutrients?.energyKcal) || '—'} kcal</Text></Text>
-            {cookingTime && <Text style={styles.mealFact}>Thời gian <Text style={styles.mealFactValue}>{cookingTime} phút</Text></Text>}
-            {totalGrams > 0 && <Text style={styles.mealFact}>{massLabel} <Text style={styles.mealFactValue}>{Math.round(totalGrams)} g</Text></Text>}
-          </View>
-          {!!refPrice && <Text style={styles.mealFact}>{refPrice}</Text>}
+          {totalGrams > 0 && (
+            <View style={styles.mealFacts}>
+              <Text style={styles.mealFact}>{massLabel} <Text style={styles.mealFactValue}>{Math.round(totalGrams)} g</Text></Text>
+            </View>
+          )}
         </View>
       </TouchableOpacity>
       {editing && (
@@ -302,21 +347,11 @@ function MealCard({ meal, onPress, editing, items, selectedForDeletion, onToggle
   );
 }
 
-function MetricBar({ label, value, unit, minimum, maximum, accessibilityLabel, isSample }) {
+function MetricBar({ metricKey, label, value, unit, maximum, accessibilityLabel }) {
   const valid = Number.isFinite(value) && value >= 0;
-  const hasMinimum = Number.isFinite(minimum) && minimum >= 0;
   const hasMaximum = Number.isFinite(maximum) && maximum > 0;
-  const percent = valid && hasMaximum ? Math.min(100, Math.round((value / maximum) * 100)) : 0;
+  const percent = valid && hasMaximum ? Math.min(100, Math.round((value / maximum) * 90)) : 0;
   const formattedValue = valid ? Math.round(value) + ' ' + unit : 'Chưa có dữ liệu';
-  const targetStatus = !valid ? 'Chưa có dữ liệu để so sánh.'
-    : isSample ? (hasMaximum ? `Mốc minh họa: tối đa ${maximum} ${unit}.` : 'Mốc minh họa.')
-      : hasMinimum && hasMaximum
-        ? value < minimum ? `Dưới khoảng tham khảo ${minimum}–${maximum} ${unit}.`
-          : value > maximum ? `Trên khoảng tham khảo ${minimum}–${maximum} ${unit}.`
-            : `Trong khoảng tham khảo ${minimum}–${maximum} ${unit}.`
-        : hasMaximum ? value > maximum ? `Trên mốc tham khảo (tối đa ${maximum} ${unit}).` : `Trong mốc tham khảo (tối đa ${maximum} ${unit}).`
-          : hasMinimum ? value < minimum ? `Dưới mốc tham khảo (${minimum} ${unit}).` : `Đạt mốc tham khảo (từ ${minimum} ${unit}).`
-            : 'Chưa có mốc tham khảo.';
   return (
     <View style={styles.metricRow}>
       <View style={styles.metricHeader}>
@@ -331,46 +366,41 @@ function MetricBar({ label, value, unit, minimum, maximum, accessibilityLabel, i
           accessibilityValue={valid ? { min: 0, max: maximum, now: value } : { min: 0, max: maximum }}
           style={styles.progressTrack}
         >
-          <View style={[styles.progressFill, { width: percent + '%' }]} />
+          <View testID={metricKey ? `metric-fill-${metricKey}` : undefined} style={[styles.progressFill, { width: percent + '%' }]} />
         </View>
       ) : null}
-      <Text style={styles.metricStatus}>{targetStatus}</Text>
     </View>
   );
 }
 
-function NutritionTracker({ plan, isSample }) {
+function NutritionTracker({ plan, dietReference, isSample }) {
   const totals = plan.dailyTotals || {};
   const energy = { key: 'energyKcal', label: 'Năng lượng', unit: 'kcal', sampleMaximum: 1400 };
   const referenceCost = Number.isFinite(plan.estimatedCostVnd)
     ? (Math.round(plan.estimatedCostVnd / 1000) * 1000).toLocaleString('vi-VN')
     : null;
   return (
-    <View style={styles.trackerCard}>
+    <View testID="nutrition-tracker" style={styles.trackerCard}>
       <Text accessibilityRole="header" style={styles.trackerTitle}>Tổng trong ngày (ước tính)</Text>
-      <Text style={styles.trackerNote}>Các mốc so sánh là mốc chung, không phải mục tiêu cá nhân.</Text>
       {referenceCost ? <Text style={styles.referenceCost}>Chi phí trong ngày (tham khảo): ~{referenceCost} ₫</Text> : null}
-      <Text style={styles.trackerNote}>Giá ước tính dùng trung bình hai đầu khoảng, làm tròn đến 500 đồng/100 g; không phải báo giá cửa hàng.</Text>
       <MetricBar
+        metricKey={energy.key}
         label={energy.label}
         value={totals[energy.key]}
         unit={energy.unit}
-        minimum={isSample ? undefined : plan.goals?.[energy.key]?.min}
-        maximum={isSample ? energy.sampleMaximum : plan.goals?.[energy.key]?.max}
+        maximum={resolveMetricMaximum(energy.key, plan, dietReference, isSample, energy.sampleMaximum)}
         accessibilityLabel={'Tổng năng lượng, ' + (isSample ? 'mốc minh họa' : 'mốc chung, không phải mục tiêu cá nhân')}
-        isSample={isSample}
       />
       <Text accessibilityRole="header" style={styles.macroTitle}>Dưỡng chất chính</Text>
       {MACRONUTRIENTS.map(item => (
         <MetricBar
           key={item.key}
+          metricKey={item.key}
           label={item.label}
           value={totals[item.key]}
           unit={item.unit}
-          minimum={isSample ? undefined : plan.goals?.[item.key]?.min}
-          maximum={isSample ? item.sampleMaximum : plan.goals?.[item.key]?.max}
+          maximum={resolveMetricMaximum(item.key, plan, dietReference, isSample, item.sampleMaximum)}
           accessibilityLabel={item.label + ', ' + (isSample ? 'mốc minh họa' : 'mốc chung, không phải mục tiêu cá nhân')}
-          isSample={isSample}
         />
       ))}
     </View>
@@ -404,14 +434,31 @@ function WeekModeSelector({ weekOffset, maxWeekOffset, disabled, onChange }) {
   );
 }
 
+function stripEstimateText(text) {
+  return String(text || '').replace(/\s*\(?\s*ước tính\s*\)?/gi, '').trim();
+}
+
+function cleanInstructionLine(line, mealName) {
+  let text = String(line || '').trim();
+  text = text.replace(/^\d+[.)]\s*/, '').trim();
+  text = text.replace(/^Gợi ý tham khảo\s*:\s*/i, '').trim();
+  if (mealName) {
+    const escaped = String(mealName).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (escaped) {
+      text = text.replace(new RegExp(`^${escaped}\\s*:\\s*`, 'i'), '').trim();
+    }
+  }
+  text = text.replace(/^\d+[.)]\s*/, '').trim();
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+}
+
 function RecipeView({ meal, onBack, isSample }) {
   const portions = Array.isArray(meal.portions) ? meal.portions : [];
+  const totalGrams = portions.reduce((total, portion) => total + (Number.isFinite(portion.grams) ? portion.grams : 0), 0);
   const ingredients = portions.flatMap(portion => Array.isArray(portion.recipeIngredients)
     ? portion.recipeIngredients
     : [portion]);
-  const hasRecipeIngredients = portions.some(portion => Array.isArray(portion.recipeIngredients) && portion.recipeIngredients.length > 0);
   const instructions = Array.isArray(meal.instructions) ? meal.instructions : [];
-  const ingredientsReviewed = portions.every(portion => portion.recipeIngredientReviewStatus === 'verified');
   const instructionsAreReference = meal.cookingInstructionBasis === 'generated-reference';
   const preparedServing = meal.cookingInstructionBasis === 'prepared-serving'
     || (portions.length > 0 && portions.every(portion => portion.portionMode === 'fixed'));
@@ -424,7 +471,7 @@ function RecipeView({ meal, onBack, isSample }) {
   const instructionsVerified = isSample || meal.cookingInstructionsVerified === true;
   const canShowInstructions = instructions.length > 0 && (instructionsVerified || instructionsAreReference);
   const description = canShowInstructions
-    ? instructions
+    ? instructions.map(line => cleanInstructionLine(line, meal.name)).filter(Boolean)
     : [preparedServing
       ? 'Món này thường đã được chế biến sẵn. Dùng theo khẩu phần gốc đã ghi; không chia nhỏ.'
       : instructionsVerified
@@ -449,38 +496,23 @@ function RecipeView({ meal, onBack, isSample }) {
         accessible
         accessibilityLabel={'Hình minh họa ' + meal.name}
       />
+      {!!meal.name && <Text style={styles.recipeDishName}>{meal.name}</Text>}
       <View style={styles.recipeFacts}>
+        {totalGrams > 0 && <View style={styles.recipeFact}><AppIcon name="package" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Khẩu phần {Math.round(totalGrams)} g</Text></View>}
         {time && <View style={styles.recipeFact}><AppIcon name="clock" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Thời gian {time} phút</Text></View>}
         <View style={styles.recipeFact}><AppIcon name="zap" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Năng lượng {Math.round(energy) || '—'} kcal</Text></View>
-        <View style={styles.recipeFact}><AppIcon name="user-round" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>1 phần</Text></View>
+        {!!refPrice && <View style={styles.recipeFact}><AppIcon name="tag" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>{refPrice}</Text></View>}
       </View>
-      {!!refPrice && !isSample && <Text style={styles.recipeDisclaimer}>{refPrice}</Text>}
       <Text accessibilityRole="header" style={styles.recipeSectionTitle}>Nguyên liệu</Text>
-      {!isSample && hasRecipeIngredients && !ingredientsReviewed && (
-        <Text style={styles.recipeDisclaimer}>
-          Nguyên liệu chưa được xác minh và có thể thiếu gia vị hoặc thành phần theo quán. Hãy kiểm tra nhãn/cửa hàng nếu cần tránh một thành phần.
-        </Text>
-      )}
       {ingredients.length ? (
         <View style={styles.recipeIngredients}>
           {ingredients.map((ingredient, index) => {
-            const ingredientMedia = resolveIngredientMedia(ingredient);
+            const rawName = ingredient.food || ingredient.name || 'Thực phẩm';
+            const cleanName = stripEstimateText(rawName) || 'Thực phẩm';
             return (
-              <View key={String(ingredient.foodId || ingredient.food || ingredient.name || index) + ':' + index} style={styles.recipeIngredient}>
-                <View style={styles.ingredientIcon}>
-                  <FoodCircleAvatar
-                    size={36}
-                    imageUrl={ingredientMedia.imageUrl}
-                    imageCrop={ingredientMedia.imageCrop}
-                    fallbackIcon={ingredientIllustration(ingredient)}
-                    iconSize={20}
-                    testID={'ingredient-avatar-' + (ingredient.foodId || index)}
-                    accessibilityElementsHidden
-                    importantForAccessibility="no-hide-descendants"
-                  />
-                </View>
+              <View key={String(ingredient.foodId || rawName || index) + ':' + index} style={styles.recipeIngredient}>
                 <View style={styles.recipeIngredientDetails}>
-                  <Text style={styles.ingredientName}>{ingredient.food || ingredient.name || 'Thực phẩm'}</Text>
+                  <Text style={styles.ingredientName}>{cleanName}</Text>
                   <Text style={styles.ingredientAmount}>
                     {formatIngredientAmount(ingredient.amount ?? ingredient.grams, ingredient.unit || 'g')}
                   </Text>
@@ -492,16 +524,14 @@ function RecipeView({ meal, onBack, isSample }) {
       ) : (
         <Text style={styles.recipeEmptyIngredients}>Chưa có dữ liệu nguyên liệu cho món này.</Text>
       )}
-      {instructionsAreReference && <Text style={styles.recipeDisclaimer}>Các bước dưới đây chỉ là gợi ý tham khảo từ nguyên liệu có trong dữ liệu; chưa được xác minh hoặc thử nghiệm.</Text>}
       <Text accessibilityRole="header" style={styles.recipeSectionTitle}>{preparedServing ? 'Cách dùng khẩu phần' : instructionsAreReference ? 'Cách làm tham khảo' : 'Hướng dẫn nấu'}</Text>
       <View style={styles.recipeDescription}>
         {description.map((line, index) => (
           <Text key={'recipe-description-' + index} style={styles.recipeDescriptionText}>
-            {canShowInstructions ? (index + 1) + '. ' : ''}{line}
+            {line}
           </Text>
         ))}
       </View>
-      <Text style={styles.recipeDisclaimer}>Khối lượng nguyên liệu được làm tròn đến gam để dễ đong; dinh dưỡng vẫn tính theo số liệu catalog. Đây là thông tin ước tính, không thay thế tư vấn y tế.</Text>
     </ScrollView>
   );
 }
@@ -511,6 +541,8 @@ export default function MealPlanScreen({
   initialPlan,
   weeklyMenus: weeklyMenusFromShell = EMPTY_WEEKLY_MENUS,
   onWeeklyMenusChange,
+  homeCookedMeals: homeCookedMealsProp = null,
+  onHomeCookedMealsChange,
   onOpenGrocery,
   onBack,
 }) {
@@ -553,6 +585,9 @@ export default function MealPlanScreen({
   const [personalizationLoaded, setPersonalizationLoaded] = useState(false);
   const [budgetLoading, setBudgetLoading] = useState(true);
   const [budgetError, setBudgetError] = useState('');
+  const [localHomeCookedMeals, setLocalHomeCookedMeals] = useState({});
+  const [expandedMealSections, setExpandedMealSections] = useState({});
+  const resolvedHomeCookedMeals = homeCookedMealsProp ?? localHomeCookedMeals;
   const deletePlanIntentRef = useRef(null);
   const savePlanIntentRef = useRef(null);
   const weekGenerationKeyRef = useRef(new Set());
@@ -672,16 +707,48 @@ export default function MealPlanScreen({
   const activeMeals = Array.isArray(activePlan?.plan) ? activePlan.plan : [];
   const isSample = activePlan === SAMPLE_PLAN;
   const activeDisplayItems = getMealDisplayItems(activeMeals);
-  const activeMealItems = activeMeals.map((meal, parentIndex) => ({
-    id: getMenuItemId(meal, parentIndex),
-    meal,
-    items: activeDisplayItems.filter(item => item.parentIndex === parentIndex),
-  }));
+  const showSnackSection = includeSnack || activeMeals.some(meal => normalizeMealSlot(meal?.slot) === 'Bữa phụ');
+  const mealSlotOrder = showSnackSection
+    ? ['Bữa sáng', 'Bữa trưa', 'Bữa tối', 'Bữa phụ']
+    : ['Bữa sáng', 'Bữa trưa', 'Bữa tối'];
+  const mealSections = mealSlotOrder.map(slot => {
+    const mealsInSlot = activeMeals.filter(meal => normalizeMealSlot(meal?.slot) === slot);
+    const itemsInSlot = activeDisplayItems.filter(item => normalizeMealSlot(item.meal?.slot) === slot);
+    const hasEnergy = mealsInSlot.some(meal => Number.isFinite(meal?.nutrients?.energyKcal));
+    const totalEnergy = mealsInSlot.reduce(
+      (sum, meal) => sum + (Number.isFinite(meal?.nutrients?.energyKcal) ? meal.nutrients.energyKcal : 0),
+      0,
+    );
+    const prepMinutes = mealsInSlot.reduce((sum, meal) => {
+      const minutes = Number.isFinite(meal?.preparationTimeMinutes) ? meal.preparationTimeMinutes : meal?.cookTimeMinutes;
+      return sum + (Number.isFinite(minutes) && minutes > 0 ? minutes : 0);
+    }, 0);
+    const isEstimatedTime = mealsInSlot.some(
+      meal => meal?.preparationTimeEstimate?.status === 'estimated' || meal?.cookingInstructionBasis === 'generated-reference',
+    );
+    const refPrice = combineReferencePriceSummary(mealsInSlot);
+    return {
+      slot,
+      meals: mealsInSlot,
+      items: itemsInSlot,
+      hasEnergy,
+      totalEnergy,
+      prepMinutes,
+      isEstimatedTime,
+      refPrice,
+    };
+  });
   const hasMeals = activeMeals.length > 0;
   const activePlanWarnings = visiblePlanWarnings(activePlan);
   const canEdit = editable && hasMeals && !isSample && menuHistoryLoaded && personalizationLoaded && !budgetLoading && !generatingWeek;
   const weekLabel = weekOffset === 0 ? 'TUẦN NÀY' : 'TUẦN SAU';
   const dailyBudgetVnd = getDailyMealBudgetVnd(monthlyBudgetVnd, selectedDate);
+  const normalizedProfile = useMemo(() => normalizeProfile(profile), [profile]);
+  const hospitalDietRecord = useHospitalDietRecord(normalizedProfile);
+  const dietReference = useMemo(
+    () => (hospitalDietRecord ? calculateHospitalDietReference(hospitalDietRecord, normalizedProfile) : null),
+    [hospitalDietRecord, normalizedProfile],
+  );
   const generationOffsets = Array.from({ length: maxWeekOffset + 1 }, (_value, offset) => offset);
   const firstMissingWeekOffset = generationOffsets.find(offset => !getWeekDates(new Date(), offset)
     .every(date => isSavedMealPlan(weeklyMenus[toDateKey(date)], currentPersonalizationFingerprint)));
@@ -777,6 +844,25 @@ export default function MealPlanScreen({
 
   function setMenuForDate(dateKey, menu) {
     setWeeklyMenus(current => ({ ...current, [dateKey]: menu }));
+  }
+
+  function toggleMealSection(slot) {
+    setExpandedMealSections(current => ({ ...current, [slot]: !current[slot] }));
+  }
+
+  function setMealCookingMode(slot, isHomeCooked) {
+    const updater = current => ({
+      ...(current || {}),
+      [selectedDateKey]: {
+        ...(current?.[selectedDateKey] || {}),
+        [slot]: isHomeCooked,
+      },
+    });
+    if (onHomeCookedMealsChange) {
+      onHomeCookedMealsChange(updater(resolvedHomeCookedMeals));
+    } else {
+      setLocalHomeCookedMeals(updater);
+    }
   }
 
   function changeMode(nextWeekOffset) {
@@ -987,6 +1073,7 @@ export default function MealPlanScreen({
           onBack={onBack}
           backAccessibilityLabel="Quay lại trang chủ"
           titlePointerEvents="none"
+          sideWidth={110}
           right={<WeekModeSelector weekOffset={weekOffset} maxWeekOffset={maxWeekOffset} disabled={generatingWeek} onChange={changeMode} />}
         />
 
@@ -994,7 +1081,6 @@ export default function MealPlanScreen({
           <Text style={styles.weekEyebrow}>{weekLabel}</Text>
           <Text style={styles.weekRange}>{weekRangeLabel(weekDates)}</Text>
         </View>
-        {profile?.hospitalDietCode ? <View style={styles.readOnlyNotice}><Text style={styles.readOnlyText}>Mã tham khảo hồ sơ: {profile.hospitalDietCode} · Không phải chỉ định; giới hạn cứng và điều kiện an toàn vẫn được áp dụng.</Text></View> : null}
         {specialDiets.length || avoidedIngredients.length ? (
           <View style={styles.readOnlyNotice}>
             <Text style={styles.readOnlyText}>
@@ -1017,29 +1103,35 @@ export default function MealPlanScreen({
             <Text style={styles.planWarningText}>{warning.message}</Text>
           </View>
         ))}
+        <View style={styles.dayRow}>
+          <Text style={styles.dayHeading}>{formatMealPlanDate(selectedDate)}</Text>
+        </View>
         <View
           testID="weekday-strip"
           accessibilityLabel="Chọn ngày trong tuần"
           style={styles.weekdays}
         >
-          {weekDates.map((date, index) => {
+          {weekDates.map(date => {
             const key = toDateKey(date);
             const past = weekOffset === 0 && key < todayKey;
+            const selected = key === selectedDateKey;
             return (
               <TouchableOpacity
                 key={key}
                 accessibilityRole="button"
                 accessibilityLabel={accessibleDate(date) + (past ? ', đã qua, chỉ xem' : '')}
-                accessibilityState={{ selected: key === selectedDateKey }}
+                accessibilityState={{ selected }}
                 onPress={() => {
                   setSelectedDateKey(key);
                   cancelEditing();
                   setReplacementSuccess('');
                 }}
-                style={[styles.dayChip, key === selectedDateKey && styles.dayChipSelected, past && styles.dayChipPast]}
+                style={[styles.dayChip, selected && styles.dayChipSelected, past && styles.dayChipPast]}
               >
-                <Text style={[styles.dayChipName, key === selectedDateKey && styles.dayChipTextSelected]}>{WEEKDAY_SHORT[index]}</Text>
-                <Text style={[styles.dayChipDate, key === selectedDateKey && styles.dayChipTextSelected]}>{date.getDate()}</Text>
+                <Text style={[styles.dayChipName, selected && styles.dayChipTextSelected]}>
+                  {new Intl.DateTimeFormat('vi-VN', { weekday: 'short' }).format(date)}
+                </Text>
+                <Text style={[styles.dayChipDate, selected && styles.dayChipTextSelected]}>{date.getDate()}</Text>
               </TouchableOpacity>
             );
           })}
@@ -1048,7 +1140,6 @@ export default function MealPlanScreen({
         <View style={styles.sectionHeading}>
           <View style={styles.sectionHeadingCopy}>
             <Text accessibilityRole="header" style={styles.sectionTitle}>Thực đơn trong ngày</Text>
-            <Text style={styles.selectedDate}>{selectedDateLabel(selectedDate)}</Text>
           </View>
           {!editing ? (
             <>
@@ -1116,19 +1207,69 @@ export default function MealPlanScreen({
 
         {hasMeals ? (
           <>
-            <NutritionTracker plan={activePlan} isSample={isSample} />
             <View testID="meal-list" accessibilityLabel="Danh sách món ăn" style={styles.mealList}>
-              {activeMealItems.map(({ id, meal, items }) => {
+              {mealSections.map(section => {
+                const isHomeCooked = Boolean(resolvedHomeCookedMeals?.[selectedDateKey]?.[section.slot]);
+                const expanded = Boolean(expandedMealSections[section.slot]);
                 return (
-                  <MealCard
-                    key={id}
-                    meal={meal}
-                    editing={editing}
-                    items={items}
-                    selectedForDeletion={selectedForDeletion}
-                    onToggleSelection={toggleDeleteSelection}
-                    onPress={() => setSelectedMeal({ meal, isSample })}
-                  />
+                  <AccordionSection
+                    key={section.slot}
+                    sectionKey={section.slot}
+                    title={section.slot}
+                    expanded={expanded}
+                    onToggle={() => toggleMealSection(section.slot)}
+                  >
+                    <View style={styles.mealSectionMeta}>
+                      <View style={styles.mealSectionFacts}>
+                        <Text style={styles.mealFact}>
+                          Năng lượng <Text style={styles.mealFactValue}>{section.hasEnergy ? Math.round(section.totalEnergy) : '—'} kcal</Text>
+                        </Text>
+                        {section.prepMinutes > 0 ? (
+                          <Text style={styles.mealFact}>
+                            Thời gian <Text style={styles.mealFactValue}>{section.isEstimatedTime ? '~' : ''}{section.prepMinutes} phút</Text>
+                          </Text>
+                        ) : null}
+                        {!!section.refPrice && <Text style={styles.mealFact}>{section.refPrice}</Text>}
+                      </View>
+                      <View style={styles.cookingModeRow}>
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          accessibilityLabel={`Ăn ngoài ${section.slot}`}
+                          accessibilityState={{ selected: !isHomeCooked }}
+                          onPress={() => setMealCookingMode(section.slot, false)}
+                          style={[styles.cookingModePill, !isHomeCooked && styles.cookingModePillActive]}
+                        >
+                          <Text style={[styles.cookingModeText, !isHomeCooked && styles.cookingModeTextActive]}>Ăn ngoài</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          accessibilityLabel={`Tự nấu ${section.slot}`}
+                          accessibilityState={{ selected: isHomeCooked }}
+                          onPress={() => setMealCookingMode(section.slot, true)}
+                          style={[styles.cookingModePill, isHomeCooked && styles.cookingModePillActive]}
+                        >
+                          <Text style={[styles.cookingModeText, isHomeCooked && styles.cookingModeTextActive]}>Tự nấu</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                    {section.items.length > 0 ? (
+                      <View style={styles.sectionDishes}>
+                        {section.items.map(displayItem => (
+                          <MealCard
+                            key={displayItem.id}
+                            meal={displayItem.meal}
+                            editing={editing}
+                            items={[displayItem]}
+                            selectedForDeletion={selectedForDeletion}
+                            onToggleSelection={toggleDeleteSelection}
+                            onPress={() => setSelectedMeal({ meal: displayItem.meal, isSample })}
+                          />
+                        ))}
+                      </View>
+                    ) : (
+                      <Text style={styles.sectionEmptyText}>Chưa có món cho bữa này.</Text>
+                    )}
+                  </AccordionSection>
                 );
               })}
             </View>
@@ -1166,6 +1307,7 @@ export default function MealPlanScreen({
                 </TouchableOpacity>
               </View>
             )}
+            <NutritionTracker plan={activePlan} dietReference={dietReference} isSample={isSample} />
             {!isSample && activePlan?.limitations?.length > 0 && (
               <Text style={styles.disclaimer}>
                 Số liệu dinh dưỡng và giá trong thực đơn chỉ mang tính tham khảo; thành phần, khẩu phần và giá thực tế có thể khác.
@@ -1273,16 +1415,18 @@ const styles = StyleSheet.create({
   weekOptionSelected: { backgroundColor: colors.surface, shadowColor: '#1D2C49', shadowOpacity: 0.1, shadowRadius: 3, elevation: 1 },
   weekOptionText: { color: colors.text, fontSize: 10, fontWeight: '600' },
   weekOptionTextSelected: { color: colors.primaryDark, fontWeight: '800' },
-  weekHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.sm },
+  weekHeading: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: spacing.xl, marginBottom: spacing.xs },
   weekEyebrow: { color: colors.muted, fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
   weekRange: { color: colors.muted, fontSize: 12, fontWeight: '600' },
-  weekdays: { width: '100%', flexDirection: 'row', gap: spacing.xs, paddingBottom: spacing.md },
-  dayChip: { flex: 1, minWidth: 0, minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface },
-  dayChipSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+  dayRow: { alignItems: 'center', justifyContent: 'center', marginTop: 4, marginBottom: 6 },
+  dayHeading: { color: colors.text, fontWeight: '800', fontSize: 14, textTransform: 'capitalize', textAlign: 'center' },
+  weekdays: { width: '100%', flexDirection: 'row', justifyContent: 'space-between', gap: 5, paddingVertical: 5, paddingHorizontal: 4, paddingBottom: 11, marginBottom: spacing.sm, backgroundColor: colors.surface, borderRadius: 17, borderWidth: 1, borderColor: '#E7EDF6' },
+  dayChip: { flex: 1, minWidth: 0, minHeight: 55, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface },
+  dayChipSelected: { backgroundColor: colors.primary, shadowColor: colors.primary, shadowOpacity: 0.24, shadowRadius: 5, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
   dayChipPast: { opacity: 0.62 },
-  dayChipName: { color: colors.muted, fontSize: 10, fontWeight: '700' },
-  dayChipDate: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: 2 },
-  dayChipTextSelected: { color: colors.surface },
+  dayChipName: { color: colors.muted, fontSize: 10, textTransform: 'capitalize' },
+  dayChipDate: { color: colors.text, fontSize: 13, fontWeight: '700', marginTop: 2 },
+  dayChipTextSelected: { color: 'white' },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.sm, marginBottom: spacing.sm },
   createPlanPanel: { gap: spacing.xs, marginBottom: spacing.sm },
   dailyBudget: { color: colors.primaryDark, fontSize: 12, fontWeight: '700' },
@@ -1308,8 +1452,29 @@ const styles = StyleSheet.create({
   readOnlyText: { flex: 1, color: colors.muted, fontSize: 12, lineHeight: 17 },
   planWarning: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, marginBottom: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.sm, backgroundColor: colors.warningSoft },
   planWarningText: { flex: 1, color: colors.warning, fontSize: 12, lineHeight: 17 },
-  mealList: { gap: spacing.sm, paddingTop: spacing.sm, paddingBottom: spacing.sm },
-  mealCard: { width: '100%', minHeight: 100, backgroundColor: colors.surface, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, shadowColor: '#1D2C49', shadowOpacity: 0.12, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  mealList: { gap: spacing.xs, paddingTop: spacing.xs, paddingBottom: spacing.sm },
+  mealSectionMeta: { gap: spacing.xs, marginTop: spacing.xs },
+  mealSectionFacts: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' },
+  cookingModeRow: { flexDirection: 'row', gap: spacing.xs, marginTop: 2 },
+  cookingModePill: {
+    minHeight: 32,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.canvas,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cookingModePillActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.softBlue,
+  },
+  cookingModeText: { color: colors.muted, fontSize: 11, fontWeight: '700' },
+  cookingModeTextActive: { color: colors.primaryDark, fontWeight: '800' },
+  sectionDishes: { gap: spacing.sm },
+  sectionEmptyText: { color: colors.muted, fontSize: 12, lineHeight: 18 },
+  mealCard: { width: '100%', minHeight: 74, backgroundColor: colors.canvas, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md, borderWidth: 1, borderColor: '#E5ECF8' },
   mealCardEditing: { borderColor: colors.primary },
   mealCardContent: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   mealCardDetails: { flex: 1, minWidth: 0 },
@@ -1322,7 +1487,7 @@ const styles = StyleSheet.create({
   mealEditItems: { gap: spacing.xs, marginTop: spacing.sm },
   mealEditItem: { minHeight: 42, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.xs, borderRadius: radius.sm, backgroundColor: colors.canvas },
   mealEditItemText: { flex: 1, color: colors.text, fontSize: 12, fontWeight: '600' },
-  trackerCard: { minHeight: 332, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, shadowColor: '#1D2C49', shadowOpacity: 0.1, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  trackerCard: { minHeight: 280, marginTop: spacing.sm, padding: spacing.md, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, shadowColor: '#1D2C49', shadowOpacity: 0.1, shadowRadius: 4, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
   trackerTitle: { color: colors.text, fontSize: 15, fontWeight: '800', marginBottom: spacing.sm },
   trackerNote: { color: colors.muted, fontSize: 11, lineHeight: 15, marginBottom: spacing.xs },
   referenceCost: { color: colors.primaryDark, fontSize: 13, lineHeight: 18, fontWeight: '800', marginBottom: spacing.xs },
@@ -1366,13 +1531,22 @@ const styles = StyleSheet.create({
   recipeHeaderTitle: { flex: 1, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' },
   recipeHeaderBalance: { width: 42 },
   recipeHero: { width: 190, height: 190, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', borderRadius: 95, backgroundColor: colors.canvas, marginTop: spacing.xl, shadowColor: '#1D2C49', shadowOpacity: 0.16, shadowRadius: 9, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
-  recipeFacts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-start', gap: spacing.sm, marginTop: 52, marginBottom: spacing.lg },
+  recipeFacts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-start', gap: spacing.sm, marginTop: spacing.md, marginBottom: spacing.md },
   recipeFact: { minWidth: '45%', flexDirection: 'row', alignItems: 'center', gap: 5 },
-  recipeFactText: { color: colors.text, fontSize: 10, fontWeight: '600', flexShrink: 1 },
-  recipeSectionTitle: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: spacing.md, marginBottom: spacing.md },
-  recipeIngredients: { gap: spacing.sm, paddingBottom: spacing.xs },
-  recipeIngredient: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: spacing.md, padding: spacing.sm, borderRadius: radius.sm, backgroundColor: colors.canvas },
-  ingredientIcon: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border },
+  recipeFactText: { color: colors.text, fontSize: 11, fontWeight: '600', flexShrink: 1 },
+  recipeDishName: { color: colors.ink, fontSize: 18, fontWeight: '800', textAlign: 'center', marginTop: spacing.lg },
+  recipeSectionTitle: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: spacing.md, marginBottom: spacing.sm },
+  recipeIngredients: { gap: spacing.xs, paddingBottom: spacing.xs },
+  recipeIngredient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   recipeIngredientDetails: { flex: 1 },
   ingredientName: { color: colors.text, fontSize: 13, lineHeight: 18, fontWeight: '700' },
   ingredientAmount: { color: colors.muted, fontSize: 12, marginTop: spacing.xs },

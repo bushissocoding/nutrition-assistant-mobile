@@ -84,3 +84,19 @@ test('assistant route refuses input before provider configuration, consent and p
     assert.equal(noConsent.status, 403);
   });
 });
+
+test('assistant route deletes conversation history for the authenticated owner', async () => {
+  const calls = [];
+  const repository = {
+    async clearAssistantHistory({ db }) {
+      calls.push(db);
+      return { deletedCount: 3 };
+    },
+  };
+  await withServer(createChatRouter({ repository, assistantProvider: { configured: true }, requireCurrentConsent: (_req, _res, next) => next() }), async base => {
+    const response = await fetch(`${base}/assistant/turns`, { method: 'DELETE' });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { deletedCount: 3 });
+  });
+  assert.equal(calls[0].scoped, true);
+});

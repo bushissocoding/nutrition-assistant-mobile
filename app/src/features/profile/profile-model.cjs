@@ -77,8 +77,8 @@ function validateProfile(profile, limitInputs = {}) {
   if (profile.mode === 'healthy' && String(profile.symptomNotes || '').length > 500) errors.symptomNotes = 'Ghi chú tối đa 500 ký tự.';
   if (profile.mode === 'patient' && String(profile.diagnosisNotes || '').length > 500) errors.diagnosisNotes = 'Ghi chú tối đa 500 ký tự.';
   const allergies = Array.isArray(profile.allergies) ? profile.allergies : [];
-  if (allergies.length > 20 || allergies.some(value => typeof value !== 'string' || value.length > 80)) {
-    errors.allergies = 'Nhập tối đa 20 mục tránh ăn, mỗi mục không quá 80 ký tự.';
+  if (allergies.length > 24 || allergies.some(value => typeof value !== 'string' || value.length > 80)) {
+    errors.allergies = 'Nhập tối đa 24 mục tránh ăn, mỗi mục không quá 80 ký tự.';
   }
   if (profile.mode === 'patient') {
     for (const nutrient of NUTRIENTS) {
@@ -94,7 +94,7 @@ function validateProfile(profile, limitInputs = {}) {
   }
   return errors;
 }
-function buildProfileDraft(profile, allergyText, limitInputs) {
+function buildProfileDraft(profile, allergyInput, limitInputs) {
   const hardLimits = {};
   for (const nutrient of NUTRIENTS) {
     const minText = String(limitInputs[`${nutrient.key}Min`] ?? '').trim();
@@ -104,7 +104,18 @@ function buildProfileDraft(profile, allergyText, limitInputs) {
     if (maxText && Number.isFinite(Number(maxText)) && Number(maxText) >= 0) range.max = Number(maxText);
     if (Object.keys(range).length) hardLimits[nutrient.key] = range;
   }
-  return normalizeProfile({ ...profile, username: normalizeProfileName(profile.username), allergies: allergyText.split(',').map(value => value.trim()).filter(Boolean), hardLimits: profile.mode === 'patient' ? hardLimits : {}, medicalLimitsConfirmed: profile.mode === 'patient' ? profile.medicalLimitsConfirmed : false });
+  const rawAllergies = Array.isArray(allergyInput)
+    ? allergyInput.map(value => String(value ?? '').trim()).filter(Boolean)
+    : String(allergyInput ?? '').split(',').map(value => value.trim()).filter(Boolean);
+  const seenAllergies = new Set();
+  const allergies = [];
+  for (const item of rawAllergies) {
+    const key = item.toLocaleLowerCase('vi');
+    if (seenAllergies.has(key)) continue;
+    seenAllergies.add(key);
+    allergies.push(item);
+  }
+  return normalizeProfile({ ...profile, username: normalizeProfileName(profile.username), allergies, hardLimits: profile.mode === 'patient' ? hardLimits : {}, medicalLimitsConfirmed: profile.mode === 'patient' ? profile.medicalLimitsConfirmed : false });
 }
 function hasUrgentRedFlags(profile) {
   return profile?.mode === 'healthy' && Array.isArray(profile.redFlags) && profile.redFlags.length > 0;
