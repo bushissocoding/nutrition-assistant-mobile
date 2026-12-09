@@ -86,7 +86,6 @@ const CatalogFoodRow = memo(function CatalogFoodRow({ food, active, onSelect }) 
 
 export default function CatalogPickerSheet({
   visible,
-  targetMode = 'shopping',
   catalogQuery,
   onChangeQuery,
   catalogCategory,
@@ -110,14 +109,12 @@ export default function CatalogPickerSheet({
   onSubmitSearch,
   onRetryCatalog,
   onLoadMore,
-  onAddToPantry,
   onAddToShopping,
   onClose,
 }) {
   const selectedMeasurement = selectedFood ? getFoodMeasurement(selectedFood) : null;
   const selectedUnitOptions = selectedFood ? getAllowedUnitOptions(selectedFood) : [];
   const busy = Boolean(submittingTarget);
-  const preferShopping = targetMode === 'shopping';
 
   const renderCatalogItem = useCallback(({ item }) => (
     <CatalogFoodRow
@@ -255,7 +252,7 @@ export default function CatalogPickerSheet({
               </View>
               <View style={styles.amountRow}>
                 <TextInput
-                  accessibilityLabel="Số lượng trong kho"
+                  accessibilityLabel="Số lượng"
                   value={amount}
                   onChangeText={onChangeAmount}
                   keyboardType="decimal-pad"
@@ -283,24 +280,13 @@ export default function CatalogPickerSheet({
                 <MotionPressable
                   accessibilityRole="button"
                   haptic="light"
-                  style={preferShopping ? styles.equalSecondaryButton : styles.equalPrimaryButton}
-                  disabled={busy}
-                  onPress={onAddToPantry}
-                >
-                  {submittingTarget === 'pantry'
-                    ? <ActivityIndicator color={preferShopping ? colors.primaryDark : colors.surface} />
-                    : <Text style={preferShopping ? styles.secondaryButtonText : styles.primaryButtonText}>Thêm vào kho</Text>}
-                </MotionPressable>
-                <MotionPressable
-                  accessibilityRole="button"
-                  haptic="light"
-                  style={preferShopping ? styles.equalPrimaryButton : styles.equalSecondaryButton}
+                  style={styles.equalPrimaryButton}
                   disabled={busy}
                   onPress={onAddToShopping}
                 >
                   {submittingTarget === 'shopping'
-                    ? <ActivityIndicator color={preferShopping ? colors.surface : colors.primaryDark} />
-                    : <Text style={preferShopping ? styles.primaryButtonText : styles.secondaryButtonText}>Thêm vào giỏ</Text>}
+                    ? <ActivityIndicator color={colors.surface} />
+                    : <Text style={styles.primaryButtonText}>Thêm vào giỏ</Text>}
                 </MotionPressable>
               </View>
             </View>
