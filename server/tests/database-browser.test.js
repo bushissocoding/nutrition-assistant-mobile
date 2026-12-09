@@ -99,7 +99,7 @@ test('planner labels tofu braised with minced pork so the meat is visible in mea
   assert.equal(context.foods.some(item => item.name === 'Đậu phụ kho nấm'), false);
 });
 
-test('preparation-ready fixed servings do not receive invented home-cooking steps or durations', () => {
+test('preparation-ready fixed servings do not receive invented home-cooking steps while still reporting prep duration', () => {
   const context = loadDatabaseBrowser().createMealPlanningContext();
   const porkRice = context.foods.find(food => food.name === 'Cơm sườn');
   assert.ok(porkRice);
@@ -109,7 +109,8 @@ test('preparation-ready fixed servings do not receive invented home-cooking step
   });
   assert.equal(enriched.cookingInstructionBasis, 'prepared-serving');
   assert.deepEqual(enriched.instructions, []);
-  assert.equal(enriched.preparationTimeMinutes, null);
+  assert.ok(Number.isFinite(enriched.preparationTimeMinutes) && enriched.preparationTimeMinutes > 0);
+  assert.ok(Number.isFinite(enriched.referencePriceSummary?.midpointVnd) && enriched.referencePriceSummary.midpointVnd > 0);
 });
 
 test('database snapshots hash the same text across Windows and Unix line endings', () => {

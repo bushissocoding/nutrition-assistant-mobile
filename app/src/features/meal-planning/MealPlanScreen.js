@@ -236,10 +236,7 @@ function combineReferencePriceSummary(meals) {
 function MealCard({ meal, onPress, editing, items, selectedForDeletion, onToggleSelection }) {
   const portions = Array.isArray(meal.portions) ? meal.portions : [];
   const totalGrams = portions.reduce((total, portion) => total + (Number.isFinite(portion.grams) ? portion.grams : 0), 0);
-  const fixedServing = portions.some(portion => portion.portionMode === 'fixed');
-  const massLabel = !fixedServing
-    ? 'Khẩu phần'
-    : portions.length === 1 ? 'Khẩu phần gốc' : 'Có món giữ khẩu phần gốc';
+  const massLabel = 'Khẩu phần';
   return (
     <View testID="meal-card" style={[styles.mealCard, editing && styles.mealCardEditing]}>
       <TouchableOpacity
@@ -412,7 +409,7 @@ function RecipeView({ meal, onBack, isSample }) {
   const description = canShowInstructions
     ? instructions.map(line => cleanInstructionLine(line, meal.name)).filter(Boolean)
     : [preparedServing
-      ? 'Món này thường đã được chế biến sẵn. Dùng theo khẩu phần gốc đã ghi; không chia nhỏ.'
+      ? 'Món này thường đã được chế biến sẵn. Dùng theo khẩu phần đã ghi; không chia nhỏ.'
       : instructionsVerified
       ? (meal.explanation || 'Chưa có hướng dẫn nấu cho món ăn này.')
       : 'Chưa có bước nấu đã được xác minh; dữ liệu nguyên liệu hiện chưa đủ để đưa ra cách làm đáng tin cậy.'];

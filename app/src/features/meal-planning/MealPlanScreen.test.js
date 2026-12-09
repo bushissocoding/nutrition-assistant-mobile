@@ -241,7 +241,7 @@ test('displays each dish separately within its meal section with portion mass', 
   expandMeal(screen, 'Bữa sáng');
   expect(screen.getByRole('button', { name: 'Xem công thức Cơm nắm' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Xem công thức Đậu đũa' })).toBeTruthy();
-  expect(screen.getByText('Khẩu phần gốc 195 g')).toBeTruthy();
+  expect(screen.getByText('Khẩu phần 195 g')).toBeTruthy();
   expect(screen.getAllByText('Khẩu phần 100 g').length).toBeGreaterThan(0);
 });
 
@@ -355,7 +355,7 @@ test('shows fixed prepared meals as ready to serve without an invented cooking t
 
   expandMeal(screen, 'Bữa sáng');
   expect(screen.queryByText(/Thời gian/)).toBeNull();
-  expect(screen.getByText('Khẩu phần gốc 415 g')).toBeTruthy();
+  expect(screen.getByText('Khẩu phần 415 g')).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Cơm sườn' }));
   expect(screen.getByRole('header', { name: 'Cách dùng khẩu phần' })).toBeTruthy();
   expect(within(screen.getByTestId('recipe-facts')).getAllByText(/Năng lượng|Thời gian|Giá tham khảo/).map(node => [].concat(node.props.children).join(''))).toEqual([
@@ -363,7 +363,7 @@ test('shows fixed prepared meals as ready to serve without an invented cooking t
     'Thời gian —',
     'Giá tham khảo —',
   ]);
-  expect(screen.getByText(/Dùng theo khẩu phần gốc đã ghi; không chia nhỏ/)).toBeTruthy();
+  expect(screen.getByText(/Dùng theo khẩu phần đã ghi; không chia nhỏ/)).toBeTruthy();
 });
 
 test('does not call a food without recipe ingredients a draft recipe', () => {
