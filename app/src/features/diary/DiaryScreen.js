@@ -926,13 +926,13 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
     const nutrientCards = NUTRIENTS.filter(nutrient => ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG'].includes(nutrient.key));
     const showStickySelectionFooter = addStep === 'search' && selectedFoods.length > 0;
     return <View style={styles.screen}>
-      <ScrollView style={styles.screen} contentContainerStyle={[styles.content, showStickySelectionFooter && styles.contentWithStickyFooter]} keyboardShouldPersistTaps="handled">
       <ScreenHeader
         title={addStep === 'portion' ? 'Chi tiết món ăn' : addStep === 'labelReview' ? 'Xem lại nhãn dinh dưỡng' : 'Ghi nhận bữa ăn'}
         onBack={back}
         backAccessibilityLabel={addStep === 'portion' ? 'Quay lại kết quả tìm kiếm' : addStep === 'labelReview' && !editingId && !openedDirectlyToLabel ? 'Quay lại bước thêm món' : 'Quay lại nhật ký'}
         style={styles.pageHeader}
       />
+      <ScrollView style={styles.screen} contentContainerStyle={[styles.content, showStickySelectionFooter && styles.contentWithStickyFooter]} keyboardShouldPersistTaps="handled">
 
       {addStep === 'search' && <>
         <View style={styles.searchRow}>
@@ -1058,7 +1058,7 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
   const hasBudget = Number.isFinite(dailyBudgetVnd) && dailyBudgetVnd > 0;
   const budgetOver = hasBudget && spentVnd > dailyBudgetVnd;
 
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+  return <View style={styles.screen}>
     <ScreenHeader
       title="Nhật ký bữa ăn"
       onBack={onBack}
@@ -1073,6 +1073,7 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
         <AppIcon name="calendar" size={20} color={colors.primaryDark} />
       </TouchableOpacity>}
     />
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
     <ScrollView
       ref={weekPagerRef}
       testID="diary-week-strip"
@@ -1234,14 +1235,15 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
       </View>
     </Modal>
     {renderScanSheet()}
-  </ScrollView>;
+  </ScrollView>
+  </View>;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 134 },
+  content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 134 },
   contentWithStickyFooter: { paddingBottom: 190 },
-  pageHeader: { marginBottom: 8 },
+  pageHeader: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4, backgroundColor: colors.surface },
   calendarIconButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
   disclaimer: { backgroundColor: 'transparent', color: colors.muted, paddingVertical: 7, fontSize: 11, lineHeight: 16, marginTop: 8 },
   catalogNotice: { backgroundColor: '#FFF7E6', padding: 11, borderRadius: radius.sm, marginTop: 10 },

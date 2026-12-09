@@ -223,12 +223,13 @@ export default function LabScanFlow({
   }
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <View style={styles.screen}>
       <ScreenHeader
         title={screen === 'scan' ? 'Quét xét nghiệm máu' : 'Kết quả xét nghiệm'}
         onBack={handleHeaderBack}
         style={styles.header}
       />
+      <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       {screen === 'scan' && (
         <View style={styles.scanBody}>
           {!healthRecordConsent ? (
@@ -409,13 +410,14 @@ export default function LabScanFlow({
         </View>
       )}
     </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F6F8FC' },
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 112 },
-  header: { marginBottom: 8 },
+  content: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 112 },
+  header: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6, backgroundColor: '#F6F8FC' },
   scanBody: { gap: 14 },
   resultBody: { gap: 10 },
   consentCard: {

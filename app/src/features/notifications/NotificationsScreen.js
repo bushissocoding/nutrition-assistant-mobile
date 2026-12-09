@@ -133,7 +133,7 @@ export default function NotificationsScreen({ accountId, onNavigate, onBack, mea
     finally { setActionId(null); }
   }
 
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+  return <View style={styles.screen}>
     <ScreenHeader
       title="Thông báo"
       onBack={onBack}
@@ -152,6 +152,7 @@ export default function NotificationsScreen({ accountId, onNavigate, onBack, mea
         <Text style={styles.readAllText}>{actionId === 'all' ? 'Đang lưu…' : 'Đọc tất cả'}</Text>
       </TouchableOpacity>}
     />
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
     <View accessibilityRole="tablist" style={styles.tabBar}>
       <MotionPressable
         accessibilityRole="tab"
@@ -213,13 +214,14 @@ export default function NotificationsScreen({ accountId, onNavigate, onBack, mea
     </View>)}
     {!loading && !visibleItems.length && <View style={styles.empty}><AppIcon name="bell-off" size={28} color={colors.success} /><Text style={styles.emptyTitle}>{period === 'unread' ? 'Không còn thông báo chưa đọc' : 'Chưa có thông báo'}</Text><Text style={styles.body}>Các cập nhật từ tài khoản và trợ lý dinh dưỡng sẽ xuất hiện tại đây.</Text></View>}
     {!loading && hasMore && <TouchableOpacity accessibilityRole="button" disabled={loadingMore} style={styles.loadMore} onPress={() => load({ append: true })}><Text style={styles.retryText}>{loadingMore ? 'Đang tải…' : 'Tải thông báo cũ hơn'}</Text></TouchableOpacity>}
-  </ScrollView>;
+  </ScrollView>
+  </View>;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 112 },
-  header: { marginBottom: spacing.xs },
+  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: 112 },
+  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xs, backgroundColor: colors.surface },
   readAllButton: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: radius.pill, backgroundColor: colors.softBlue },
   readAllIconCircle: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, borderColor: colors.primaryDark, alignItems: 'center', justifyContent: 'center' },
   readAllText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' },

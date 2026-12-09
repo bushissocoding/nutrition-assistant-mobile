@@ -265,8 +265,9 @@ export default function DatabaseBrowserScreen({ onBack, onOpenDiary }) {
   const categories = Array.isArray(index?.priceCategories) ? index.priceCategories : [];
   const dietGroups = Array.isArray(index?.hospitalDietGroups) ? index.hospitalDietGroups : [];
   const hospitalDietSnapshot = index?.sources?.find(source => source.id === 'hospital-diet-guidelines')?.snapshot;
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+  return <View style={styles.screen}>
     <ScreenHeader title="Kho dữ liệu" onBack={onBack} style={styles.header} />
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <View style={styles.notice}>
       <Text style={styles.noticeTitle}>Dữ liệu minh họa trong prototype</Text>
       <Text style={styles.noticeText}>{index?.notice || 'Dữ liệu được giữ theo các tệp người dùng cung cấp; chỉ dùng để xem và tra cứu.'}</Text>
@@ -296,13 +297,14 @@ export default function DatabaseBrowserScreen({ onBack, onOpenDiary }) {
           : <HospitalDietCard key={item.id} item={item} snapshotHash={hospitalDietSnapshot} />)}
     {!loading && visiblePagination?.hasMore ? <TouchableOpacity accessibilityRole="button" style={styles.moreButton} disabled={loadingMore} onPress={loadMore}>{loadingMore ? <ActivityIndicator color="white" /> : <Text style={styles.moreText}>Tải thêm ({items.length}/{visiblePagination.total.toLocaleString('vi-VN')})</Text>}</TouchableOpacity> : null}
     <Text style={styles.version}>Bản dữ liệu: {index?.version || 'đang tải'}</Text>
-  </ScrollView>;
+  </ScrollView>
+  </View>;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: 48 },
-  header: { marginBottom: spacing.md },
+  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: 48 },
+  header: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xs, backgroundColor: colors.surface },
   notice: { borderRadius: radius.md, backgroundColor: '#FFF7E6', padding: spacing.md, marginBottom: spacing.md, gap: 6 },
   noticeTitle: { color: '#855900', fontWeight: '800', fontSize: 14 },
   noticeText: { color: '#6E5730', fontSize: 12, lineHeight: 18 },
