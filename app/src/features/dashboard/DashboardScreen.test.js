@@ -317,3 +317,27 @@ test('shows that percentage change has no baseline when the prior month has no s
   expect(within(details).getByText('Mới phát sinh').props.numberOfLines).toBe(1);
   expect(within(details).getByText('mới phát sinh')).toBeTruthy();
 });
+
+test('marks chart bars yellow when outside the hospital diet nutrient range from profile', async () => {
+  const { cacheHospitalDiets, clearHospitalDietCache } = require('../profile/hospital-diet-display');
+  clearHospitalDietCache();
+  cacheHospitalDiets([{
+    code: 'BT01-X',
+    name: 'Chế độ ăn thông thường',
+    ageGroup: 'adult',
+    guidelines: {
+      energyKcal: { min: 1800, max: 2000 },
+      macros: { protein: { min: 55, max: 70 }, fat: { min: 40, max: 55 }, carbohydrate: { min: 220, max: 280 } },
+      fiberG: { min: 20, max: 25 },
+    },
+  }]);
+  try {
+    const profile = { mode: 'healthy', hospitalDietCode: 'BT01-X', age: 30, weightKg: 60, heightCm: 170 };
+    const screen = render(<DashboardScreen profile={profile} diaryHasEntries diaryTotals={{ proteinG: 120 }} />);
+    const warningBar = await screen.findByTestId('chart-bar-warning');
+    expect(StyleSheet.flatten(warningBar.props.style).backgroundColor).toBe(colors.warningChart);
+    expect(screen.getByTestId('chart-range-warning')).toBeTruthy();
+  } finally {
+    clearHospitalDietCache();
+  }
+});

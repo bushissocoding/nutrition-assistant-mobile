@@ -11,6 +11,8 @@ import { motionCurves, motionDurations, useReducedMotion } from '../../theme/mot
 import DropdownMenu from '../../shared/components/DropdownMenu';
 import { formatLocalDateKey, getRecentLocalDays, loadDiaryHistory } from '../diary/diary-history.cjs';
 import { aggregateMonthlySpending, compareAmounts, getBudgetAllocation, getMonthOptions, getNiceChartScale, getPreviousMonth, validateMonthlyReport } from './report-model.cjs';
+import { useHospitalDietRecord } from '../profile/hospital-diet-display';
+import { calculateHospitalDietReference } from '../../../../shared/domain/hospital-diet-scaling.cjs';
 import { NUTRIENTS } from '../profile/profile-model.cjs';
 
 const CHART_LABEL_HEIGHT = 34;
@@ -25,6 +27,13 @@ const metrics = [
   { key: 'carbohydrateG', label: 'Glucid', unit: 'g', icon: 'chart-no-axes-column' },
   { key: 'energyKcal', label: 'Năng lượng', unit: 'kcal', icon: 'zap' },
 ];
+const DIET_REFERENCE_KEY_MAP = {
+  energyKcal: { group: 'dynamicNutrients', key: 'energyKcal' },
+  proteinG: { group: 'dynamicNutrients', key: 'protein' },
+  fatG: { group: 'dynamicNutrients', key: 'fat' },
+  carbohydrateG: { group: 'dynamicNutrients', key: 'carbohydrate' },
+  fiberG: { group: 'fixedNutrients', key: 'fiberG' },
+};
 const expenseColors = { eat_out: '#59BDF0', home_cooked: colors.primary };
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -97,14 +106,26 @@ function formatAxisValue(value) {
   return new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 }).format(value);
 }
 
-function getConfirmedRange(profile, metricKey) {
-  if (profile?.mode !== 'patient' || profile.medicalLimitsConfirmed !== true) return null;
-  const range = profile.hardLimits?.[metricKey];
-  if (!range || (range.min === undefined && range.max === undefined)) return null;
-  if ((range.min !== undefined && (!Number.isFinite(range.min) || range.min < 0))
-    || (range.max !== undefined && (!Number.isFinite(range.max) || range.max < 0))
-    || (range.min !== undefined && range.max !== undefined && range.min > range.max)) return null;
-  return range;
+function getConfirmedRange(profile, metricKey, dietReference = null) {
+  if (profile?.mode === 'patient' && profile.medicalLimitsConfirmed === true) {
+    const range = profile.hardLimits?.[metricKey];
+    if (range && (range.min !== undefined || range.max !== undefined)) {
+      if ((range.min === undefined || (Number.isFinite(range.min) && range.min >= 0))
+        && (range.max === undefined || (Number.isFinite(range.max) && range.max >= 0))
+        && (range.min === undefined || range.max === undefined || range.min <= range.max)) {
+        return range;
+      }
+    }
+  }
+  const mapping = DIET_REFERENCE_KEY_MAP[metricKey];
+  const dietItem = mapping && dietReference?.[mapping.group]
+    ? dietReference[mapping.group].find(item => item.key === mapping.key)
+    : null;
+  if (!dietItem || (dietItem.min === undefined && dietItem.max === undefined)) return null;
+  return {
+    ...(Number.isFinite(dietItem.min) && dietItem.min >= 0 ? { min: dietItem.min } : {}),
+    ...(Number.isFinite(dietItem.max) && dietItem.max >= 0 ? { max: dietItem.max } : {}),
+  };
 }
 
 function valueOutsideRange(value, range) {
@@ -400,7 +421,12 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
     return historyLoading ? null : 0;
   });
   const chartScale = getNiceChartScale(chartValues);
-  const confirmedRange = getConfirmedRange(profile, activeMetric.key);
+  const hospitalDietRecord = useHospitalDietRecord(profile);
+  const dietReference = useMemo(
+    () => (hospitalDietRecord ? calculateHospitalDietReference(hospitalDietRecord, profile) : null),
+    [hospitalDietRecord, profile],
+  );
+  const confirmedRange = getConfirmedRange(profile, activeMetric.key, dietReference);
   const hasRecordedNutrientValue = chartValues.some((value, index) => {
     const day = week[index];
     const hasEntries = day.current ? hasTodayEntries : history.byDate[day.date]?.hasEntries === true;
