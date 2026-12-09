@@ -8,8 +8,10 @@ import {
 } from './grocery-model';
 
 describe('grocery-model domain helpers', () => {
-  test('formats amounts cleanly and converts metric units', () => {
-    expect(formatGroceryAmount(1.5)).toBe('1.5');
+  test('formats amounts rounded like meal-plan and converts metric units', () => {
+    expect(formatGroceryAmount(1.5)).toBe('2');
+    expect(formatGroceryAmount(13.152)).toBe('13');
+    expect(formatGroceryAmount(0.175)).toBe('dưới 1');
     expect(formatGroceryAmount(2.0)).toBe('2');
     expect(convertAmountBetweenUnits('1500', 'g', 'kg')).toBe('1.5');
     expect(convertAmountBetweenUnits('1.2', 'l', 'ml')).toBe('1200');

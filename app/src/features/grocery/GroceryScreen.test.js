@@ -116,7 +116,7 @@ test('shows finite loading then the no-list empty state without sample rows', as
   expect(screen.queryByText(/Danh sách minh họa/)).toBeNull();
   expect(screen.queryByText('+')).toBeNull();
   expect(screen.queryByText('＋')).toBeNull();
-  expect(screen.getByText('Thêm món')).toBeTruthy();
+  expect(screen.getByText('Thêm nguyên liệu')).toBeTruthy();
 });
 
 test('shows load error and retries the current-list request', async () => {
@@ -133,12 +133,15 @@ test('opens catalog modal sheet, hides custom free-text add, restricts units, an
   const screen = render(<GroceryScreen />);
   await waitFor(() => expect(screen.getByText('Chưa có danh sách đi chợ đã lưu.')).toBeTruthy());
 
-  await press(screen, 'Thêm món');
+  await press(screen, 'Thêm nguyên liệu');
   await waitFor(() => expect(api.browseIngredientCatalog).toHaveBeenCalledWith({ query: '', category: '', page: 1, pageSize: 20 }));
 
   expect(screen.queryByText('Thêm tên tự nhập vào kho')).toBeNull();
-  expect(screen.getByText('2/877 nguyên liệu')).toBeTruthy();
-  expect(screen.getByText('Đơn vị từ bản nháp, chưa được thẩm định.')).toBeTruthy();
+  expect(screen.queryByText(/877 nguyên liệu/)).toBeNull();
+  expect(screen.queryByText(/Chọn nguyên liệu để hệ thống/)).toBeNull();
+  expect(screen.queryByText('Đơn vị từ bản nháp, chưa được thẩm định.')).toBeNull();
+  expect(screen.queryByText(/Đong theo:/)).toBeNull();
+  expect(screen.getByTestId('catalog-sheet-drag-handle')).toBeTruthy();
 
   // Spinach selected by default -> leafy_vegetable units only (bunch, g, kg, pack), NOT ml/l/piece
   expect(screen.getByTestId('add-unit-bunch')).toBeTruthy();
@@ -178,7 +181,7 @@ test('debounces catalog search inside the sheet and cancels pending debounce on 
   const screen = render(<GroceryScreen />);
   await waitFor(() => expect(screen.getByText('Chưa có danh sách đi chợ đã lưu.')).toBeTruthy());
 
-  await press(screen, 'Thêm món');
+  await press(screen, 'Thêm nguyên liệu');
   await waitFor(() => expect(api.browseIngredientCatalog).toHaveBeenCalledTimes(1));
 
   await act(async () => {
@@ -198,7 +201,7 @@ test('shows catalog unavailability error without falling back to unsourced creat
   const screen = render(<GroceryScreen />);
   await waitFor(() => expect(screen.getByText('Chưa có danh sách đi chợ đã lưu.')).toBeTruthy());
 
-  await press(screen, 'Thêm món');
+  await press(screen, 'Thêm nguyên liệu');
   expect(await screen.findByText(/Danh mục nguyên liệu chỉ khả dụng/)).toBeTruthy();
   expect(screen.queryByText('Thêm tên tự nhập vào kho')).toBeNull();
   expect(api.createMyShoppingList).not.toHaveBeenCalled();
@@ -218,11 +221,14 @@ test('retries a failed purchased update without reflecting it before server conf
   expect(api.updateMyShoppingListItem.mock.calls[1]).toEqual(api.updateMyShoppingListItem.mock.calls[0]);
 });
 
-test('keeps an edited quantity out of the saved row until a retry is confirmed and supports quick stepper', async () => {
+test('keeps an edited quantity out of the saved row until a retry is confirmed and omits +/- steppers', async () => {
   api.getMyShoppingList.mockResolvedValue({ list: savedList });
   api.updateMyShoppingListItem.mockRejectedValueOnce(new Error('Không lưu được số lượng.')).mockResolvedValueOnce({ item: { ...item, amount: 500 } });
   const screen = render(<GroceryScreen />);
   await waitFor(() => expect(screen.getByText('Cơm trắng')).toBeTruthy());
+
+  expect(screen.queryByLabelText('Tăng số lượng Cơm trắng')).toBeNull();
+  expect(screen.queryByLabelText('Giảm số lượng Cơm trắng')).toBeNull();
 
   await pressNode(screen.getByLabelText('Chỉnh sửa Cơm trắng'));
   await changeText(screen, 'Số lượng Cơm trắng', '500');
@@ -232,10 +238,6 @@ test('keeps an edited quantity out of the saved row until a retry is confirmed a
 
   await press(screen, 'Thử thao tác lại');
   await waitFor(() => expect(screen.getByLabelText('Cơm trắng, 500 g')).toBeTruthy());
-
-  api.updateMyShoppingListItem.mockResolvedValueOnce({ item: { ...item, amount: 600 } });
-  await pressNode(screen.getByLabelText('Tăng số lượng Cơm trắng'));
-  await waitFor(() => expect(api.updateMyShoppingListItem).toHaveBeenLastCalledWith('item-rice', { amount: 600, unit: 'g' }));
 });
 
 test('saves allowed amount/unit chip edits and deletes an item only after API confirmation', async () => {
@@ -394,7 +396,7 @@ test('adds a catalog food via batch upsert and atomically syncs purchased items 
   const screen = render(<GroceryScreen />);
   await waitFor(() => expect(screen.getByText('Tạo danh sách đi chợ')).toBeTruthy());
 
-  await press(screen, 'Thêm món');
+  await press(screen, 'Thêm nguyên liệu');
   await waitFor(() => expect(screen.getByText('Đang chọn')).toBeTruthy());
   await act(async () => {
     fireEvent.changeText(screen.getByLabelText('Số lượng'), '2');
@@ -409,7 +411,8 @@ test('adds a catalog food via batch upsert and atomically syncs purchased items 
     replaceIncompatible: false,
   }));
   await pressNode(screen.getByLabelText('Đóng chọn món'));
-  expect(screen.getByText('2 bó · Rau lá')).toBeTruthy();
+  expect(screen.getByText('2 bó')).toBeTruthy();
+  expect(screen.queryByText('2 bó · Rau lá')).toBeNull();
 
   await pressNode(screen.getByLabelText('Đánh dấu đã mua Rau muống'));
   await waitFor(() => expect(screen.getByLabelText('Đánh dấu chưa mua Rau muống')).toBeTruthy());

@@ -30,8 +30,10 @@ export function formatGroceryUnit(unit) {
 
 export function formatGroceryAmount(amount) {
   const value = Number(amount);
-  if (!Number.isFinite(value)) return '0';
-  return String(Number(value.toFixed(3)));
+  if (!Number.isFinite(value) || value < 0) return '0';
+  const rounded = Math.round(value);
+  if (value > 0 && rounded === 0) return 'dưới 1';
+  return String(rounded);
 }
 
 export function getFoodMeasurement(item) {

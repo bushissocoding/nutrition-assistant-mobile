@@ -28,7 +28,6 @@ import {
   getAllowedUnitOptions,
   getDefaultAmountForUnit,
   getFoodMeasurement,
-  getStepDeltaForUnit,
   groupShoppingItemsByCategory,
   shiftDateKey,
 } from './grocery-model';
@@ -115,8 +114,8 @@ const ShoppingRow = memo(function ShoppingRow({
   isExpanded,
   isPending,
   creating,
+  showCategory = true,
   onTogglePurchased,
-  onQuickStep,
   onToggleExpand,
   onUpdateDraft,
   onSaveDraft,
@@ -125,7 +124,6 @@ const ShoppingRow = memo(function ShoppingRow({
   const locked = isPending || creating;
   const measurement = getFoodMeasurement(item);
   const unitOptions = getAllowedUnitOptions(item);
-  const stepDelta = getStepDeltaForUnit(item.unit);
   const referencePrice = formatReferencePrice(item.priceReference, item.amount, item.unit);
 
   return (
@@ -146,34 +144,12 @@ const ShoppingRow = memo(function ShoppingRow({
         <Pressable style={styles.shoppingMainCopy} onPress={() => onToggleExpand(item.id)}>
           <Text style={[styles.name, item.purchased && styles.strike]}>{item.name}</Text>
           <Text accessibilityLabel={`${item.name}, ${item.amount} ${item.unit}`} style={styles.savedAmount}>
-            {formatGroceryAmount(item.amount)} {formatGroceryUnit(item.unit)} · {measurement.categoryLabel}
+            {formatGroceryAmount(item.amount)} {formatGroceryUnit(item.unit)}{showCategory ? ` · ${measurement.categoryLabel}` : ''}
           </Text>
           {!!referencePrice && <Text style={styles.coverageHint}>{referencePrice}</Text>}
         </Pressable>
 
         <View style={styles.shoppingRightControls}>
-          <View style={styles.miniStepper}>
-            <MotionPressable
-              accessibilityRole="button"
-              accessibilityLabel={`Giảm số lượng ${item.name}`}
-              haptic="selection"
-              disabled={locked || item.amount <= stepDelta}
-              style={[styles.miniStepButton, (locked || item.amount <= stepDelta) && styles.disabledControl]}
-              onPress={() => onQuickStep(item, -stepDelta)}
-            >
-              <AppIcon name="minus" size={13} color={colors.primaryDark} />
-            </MotionPressable>
-            <MotionPressable
-              accessibilityRole="button"
-              accessibilityLabel={`Tăng số lượng ${item.name}`}
-              haptic="selection"
-              disabled={locked}
-              style={styles.miniStepButton}
-              onPress={() => onQuickStep(item, stepDelta)}
-            >
-              <AppIcon name="plus" size={13} color={colors.primaryDark} />
-            </MotionPressable>
-          </View>
           <View style={styles.shoppingIconPair}>
             <MotionPressable
               accessibilityRole="button"
@@ -223,7 +199,6 @@ const ShoppingRow = memo(function ShoppingRow({
             disabled={locked}
             onSelect={unit => onUpdateDraft(item, 'unit', unit)}
           />
-          <Text style={styles.measurementHint}>{measurement.unitHint}</Text>
           <View style={styles.drawerActions}>
             <MotionPressable
               accessibilityRole="button"
@@ -511,7 +486,7 @@ export default function GroceryScreen({
     }
     const measurement = getFoodMeasurement(selectedFood);
     if (!measurement.allowedUnits.includes(addUnit)) {
-      setSheetError(`Món "${selectedFood.name}" không phù hợp với đơn vị đã chọn. ${measurement.unitHint}.`);
+      setSheetError(`Món "${selectedFood.name}" không phù hợp với đơn vị đã chọn.`);
       return null;
     }
     const amount = Number(addAmount);
@@ -710,11 +685,6 @@ export default function GroceryScreen({
     }
   }, [clearMutationFeedback, setItemPending]);
 
-  const quickStepShoppingItem = useCallback((targetItem, delta) => {
-    const nextAmount = Math.max(0.001, Math.min(1_000_000, Number((targetItem.amount + delta).toFixed(3))));
-    mutateShoppingItem(targetItem, { amount: nextAmount, unit: targetItem.unit });
-  }, [mutateShoppingItem]);
-
   const toggleExpandItem = useCallback(itemId => {
     setExpandedItemId(current => (current === itemId ? '' : itemId));
     setDrafts(current => {
@@ -747,8 +717,7 @@ export default function GroceryScreen({
       return;
     }
     if (!allowedUnits.includes(unit)) {
-      const measurement = getFoodMeasurement(targetItem);
-      setMutationError(`Đơn vị không phù hợp với "${targetItem.name}". ${measurement.unitHint}.`);
+      setMutationError(`Đơn vị không phù hợp với "${targetItem.name}".`);
       setRetryAction(null);
       return;
     }
@@ -845,8 +814,8 @@ export default function GroceryScreen({
       isExpanded={expandedItemId === item.id}
       isPending={Boolean(pendingIds[item.id])}
       creating={creating}
+      showCategory={!groupByCategory}
       onTogglePurchased={togglePurchased}
-      onQuickStep={quickStepShoppingItem}
       onToggleExpand={toggleExpandItem}
       onUpdateDraft={updateDraft}
       onSaveDraft={saveDraft}
@@ -857,8 +826,8 @@ export default function GroceryScreen({
     creating,
     drafts,
     expandedItemId,
+    groupByCategory,
     pendingIds,
-    quickStepShoppingItem,
     saveDraft,
     toggleExpandItem,
     togglePurchased,
@@ -1162,7 +1131,7 @@ export default function GroceryScreen({
           style={styles.bottomSecondary}
           onPress={() => openCatalogSheet()}
         >
-          <Text style={styles.bottomSecondaryText}>Thêm món</Text>
+          <Text style={styles.bottomSecondaryText}>Thêm nguyên liệu</Text>
         </MotionPressable>
         {remainingCount > 0 ? (
           <MotionPressable

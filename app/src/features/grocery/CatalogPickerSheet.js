@@ -1,9 +1,11 @@
-import { memo, useCallback } from 'react';
+import { memo, useCallback, useEffect, useRef } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   FlatList,
   KeyboardAvoidingView,
   Modal,
+  PanResponder,
   Platform,
   Pressable,
   ScrollView,
@@ -70,9 +72,7 @@ const CatalogFoodRow = memo(function CatalogFoodRow({ food, active, onSelect }) 
     >
       <View style={styles.catalogItemCopy}>
         <Text style={styles.foodName}>{food.name}</Text>
-        <Text style={styles.foodMeta}>
-          {measurement.categoryLabel} · {measurement.unitHint}
-        </Text>
+        <Text style={styles.foodMeta}>{measurement.categoryLabel}</Text>
         {!!priceText && <Text style={styles.foodMeta}>{priceText}</Text>}
       </View>
       <View style={[styles.selectPill, active && styles.selectPillActive]}>
@@ -115,6 +115,31 @@ export default function CatalogPickerSheet({
   const selectedMeasurement = selectedFood ? getFoodMeasurement(selectedFood) : null;
   const selectedUnitOptions = selectedFood ? getAllowedUnitOptions(selectedFood) : [];
   const busy = Boolean(submittingTarget);
+  const dragY = useRef(new Animated.Value(0)).current;
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (visible) dragY.setValue(0);
+  }, [dragY, visible]);
+
+  const panResponder = useRef(PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: (_evt, gesture) => gesture.dy > 4 && Math.abs(gesture.dy) > Math.abs(gesture.dx),
+    onPanResponderMove: (_evt, gesture) => {
+      if (gesture.dy > 0) dragY.setValue(gesture.dy);
+    },
+    onPanResponderRelease: (_evt, gesture) => {
+      if (gesture.dy > 60 || gesture.vy > 0.6) {
+        onCloseRef.current?.();
+      } else {
+        Animated.spring(dragY, { toValue: 0, useNativeDriver: true }).start();
+      }
+    },
+    onPanResponderTerminate: () => {
+      Animated.spring(dragY, { toValue: 0, useNativeDriver: true }).start();
+    },
+  })).current;
 
   const renderCatalogItem = useCallback(({ item }) => (
     <CatalogFoodRow
@@ -139,29 +164,28 @@ export default function CatalogPickerSheet({
           onPress={onClose}
         />
         <ModalTransitionView visible={visible} variant="sheet" style={styles.sheet}>
-          <View style={styles.handle} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
-          <View style={styles.headerRow}>
-            <View style={styles.headerTitleBox}>
-              <Text accessibilityRole="header" style={styles.title}>Danh mục nguyên liệu</Text>
-              {catalogTotalCount > 0 ? (
-                <Text style={styles.countText}>{catalogCount}/{catalogTotalCount} nguyên liệu</Text>
-              ) : null}
-            </View>
-            <MotionPressable
-              accessibilityRole="button"
-              accessibilityLabel="Đóng chọn món"
-              haptic="selection"
-              style={styles.closeButton}
-              onPress={onClose}
+          <Animated.View style={{ flex: 1, transform: [{ translateY: dragY }] }}>
+            <View
+              testID="catalog-sheet-drag-handle"
+              style={styles.handleTouchArea}
+              {...panResponder.panHandlers}
             >
-              <AppIcon name="x" size={18} color={colors.text} />
-            </MotionPressable>
-          </View>
-
-          <Text style={styles.hint}>
-            Chọn nguyên liệu để hệ thống áp dụng đơn vị đong đếm phù hợp.
-          </Text>
-          {!!catalogNotice && <Text style={styles.hint}>{catalogNotice}</Text>}
+              <View style={styles.handle} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+            </View>
+            <View style={styles.headerRow}>
+              <View style={styles.headerTitleBox}>
+                <Text accessibilityRole="header" style={styles.title}>Danh mục nguyên liệu</Text>
+              </View>
+              <MotionPressable
+                accessibilityRole="button"
+                accessibilityLabel="Đóng chọn món"
+                haptic="selection"
+                style={styles.closeButton}
+                onPress={onClose}
+              >
+                <AppIcon name="x" size={18} color={colors.text} />
+              </MotionPressable>
+            </View>
 
           <View style={styles.searchRow}>
             <View style={styles.searchInputWrap}>
@@ -272,7 +296,6 @@ export default function CatalogPickerSheet({
                 disabled={busy}
                 onSelect={onSelectUnit}
               />
-              <Text style={styles.measurementHint}>{selectedMeasurement.unitHint}</Text>
               {sheetError ? (
                 <Text accessibilityRole="alert" style={styles.error}>{sheetError}</Text>
               ) : null}
@@ -347,6 +370,7 @@ export default function CatalogPickerSheet({
               ) : null}
             />
           )}
+          </Animated.View>
         </ModalTransitionView>
       </KeyboardAvoidingView>
     </Modal>
@@ -368,13 +392,16 @@ const styles = StyleSheet.create({
     paddingTop: spacing.sm,
     paddingBottom: spacing.xl,
   },
+  handleTouchArea: {
+    alignItems: 'center',
+    paddingVertical: spacing.xs,
+    marginBottom: spacing.xs,
+  },
   handle: {
     width: 40,
     height: 4,
     borderRadius: radius.pill,
     backgroundColor: colors.border,
-    alignSelf: 'center',
-    marginBottom: spacing.sm,
   },
   headerRow: {
     flexDirection: 'row',
