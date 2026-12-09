@@ -675,7 +675,7 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { flexGrow: 1, paddingHorizontal: spacing.lg, paddingTop: 4, paddingBottom: 8 },
+  content: { flexGrow: 1, paddingHorizontal: spacing.lg, paddingTop: 4, paddingBottom: 94 },
   header: { marginBottom: 4 },
   sectionHeading: { minHeight: 43, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 },
   sectionTitle: { color: colors.text, fontSize: 18, fontWeight: '600' },

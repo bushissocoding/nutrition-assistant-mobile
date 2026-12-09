@@ -210,6 +210,7 @@ test('marks values outside the confirmed profile range and only exposes confirme
   const rangeWarning = screen.getByTestId('chart-range-warning');
   expect(rangeWarning.props.accessibilityRole).toBe('alert');
   expect(StyleSheet.flatten(rangeWarning.props.style)).toMatchObject({ backgroundColor: '#FFF3D9', borderLeftWidth: 5 });
+  expect(StyleSheet.flatten(screen.getByTestId('report-screen').props.contentContainerStyle).paddingBottom).toBeGreaterThanOrEqual(90);
   expect(StyleSheet.flatten(screen.getByText(/Cột vàng: vượt/).props.style)).toMatchObject({ fontSize: 13, fontWeight: '800' });
   const warningBar = await screen.findByTestId('chart-bar-warning');
   expect(StyleSheet.flatten(warningBar.props.style).backgroundColor).toBe(colors.warningChart);
