@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import MealPlanScreen from './MealPlanScreen';
 import { formatIngredientAmount } from './meal-display.cjs';
 import { api } from '../../services/api';
@@ -327,7 +327,12 @@ test('labels generated cooking steps and time as estimates', () => {
   expect(screen.getByText('Thời gian ~20 phút')).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Rau cải chíp xào nấm' }));
   expect(screen.getByRole('header', { name: 'Cách làm tham khảo' })).toBeTruthy();
-  expect(screen.getByText('Khẩu phần 150 g')).toBeTruthy();
+  expect(screen.queryByText('Khẩu phần 150 g')).toBeNull();
+  expect(within(screen.getByTestId('recipe-facts')).getAllByText(/Năng lượng|Thời gian|Giá tham khảo/).map(node => [].concat(node.props.children).join(''))).toEqual([
+    'Năng lượng 130 kcal',
+    'Thời gian ~20 phút',
+    'Giá tham khảo —',
+  ]);
   expect(screen.queryByText(/chưa được xác minh hoặc thử nghiệm/)).toBeNull();
   expect(screen.queryByText(/Gợi ý tham khảo: Rau cải chíp xào nấm/)).toBeNull();
   expect(screen.queryByText(/^1\.\s/)).toBeNull();
@@ -353,6 +358,11 @@ test('shows fixed prepared meals as ready to serve without an invented cooking t
   expect(screen.getByText('Khẩu phần gốc 415 g')).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Cơm sườn' }));
   expect(screen.getByRole('header', { name: 'Cách dùng khẩu phần' })).toBeTruthy();
+  expect(within(screen.getByTestId('recipe-facts')).getAllByText(/Năng lượng|Thời gian|Giá tham khảo/).map(node => [].concat(node.props.children).join(''))).toEqual([
+    'Năng lượng 130 kcal',
+    'Thời gian —',
+    'Giá tham khảo —',
+  ]);
   expect(screen.getByText(/Dùng theo khẩu phần gốc đã ghi; không chia nhỏ/)).toBeTruthy();
 });
 

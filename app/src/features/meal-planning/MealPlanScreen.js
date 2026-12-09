@@ -395,7 +395,6 @@ function cleanInstructionLine(line, mealName) {
 
 function RecipeView({ meal, onBack, isSample }) {
   const portions = Array.isArray(meal.portions) ? meal.portions : [];
-  const totalGrams = portions.reduce((total, portion) => total + (Number.isFinite(portion.grams) ? portion.grams : 0), 0);
   const ingredients = portions.flatMap(portion => Array.isArray(portion.recipeIngredients)
     ? portion.recipeIngredients
     : [portion]);
@@ -431,11 +430,10 @@ function RecipeView({ meal, onBack, isSample }) {
         <AppIcon name={mealIllustration(meal)} size={78} color={colors.primary} />
       </View>
       {!!meal.name && <Text style={styles.recipeDishName}>{meal.name}</Text>}
-      <View style={styles.recipeFacts}>
-        {totalGrams > 0 && <View style={styles.recipeFact}><AppIcon name="package" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Khẩu phần {Math.round(totalGrams)} g</Text></View>}
-        {time && <View style={styles.recipeFact}><AppIcon name="clock" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Thời gian {time} phút</Text></View>}
+      <View testID="recipe-facts" style={styles.recipeFacts}>
         <View style={styles.recipeFact}><AppIcon name="zap" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Năng lượng {Math.round(energy) || '—'} kcal</Text></View>
-        {!!refPrice && <View style={styles.recipeFact}><AppIcon name="tag" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>{refPrice}</Text></View>}
+        <View style={styles.recipeFact}><AppIcon name="clock" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>{time ? `Thời gian ${time} phút` : 'Thời gian —'}</Text></View>
+        <View style={styles.recipeFact}><AppIcon name="tag" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>{refPrice || 'Giá tham khảo —'}</Text></View>
       </View>
       <Text accessibilityRole="header" style={styles.recipeSectionTitle}>Nguyên liệu</Text>
       {ingredients.length ? (
