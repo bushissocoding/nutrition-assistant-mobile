@@ -810,11 +810,44 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
           },
         };
       });
+      const ref = detail?.priceReference;
+      const estimate = ref?.priceEstimateRangeVnd;
+      const portionRefPrice = ref?.budgetEligible && ref.priceKind === 'category-estimate'
+        && ref.packageAmount === 100 && ref.packageBaseUnit === 'g'
+        && Number.isFinite(portion.grams)
+        && Number.isSafeInteger(estimate?.lowVnd) && Number.isSafeInteger(estimate?.highVnd)
+        && Number.isSafeInteger(ref.budgetPriceVnd)
+        ? {
+            lowVnd: Math.round((estimate.lowVnd * portion.grams) / 100),
+            midpointVnd: Math.round((ref.budgetPriceVnd * portion.grams) / 100),
+            highVnd: Math.round((estimate.highVnd * portion.grams) / 100),
+            unit: 'VND',
+            budgetEligible: true,
+            estimateType: 'category-range-midpoint',
+          }
+        : null;
+      const foodIngredients = detail?.recipeDraft?.ingredients || [];
+      const portionVerified = detail?.recipeDraft?.cookingMethodReviewed === true;
+      const portionDisplayName = detail?.recipeDraft?.displayName || detail?.name || portion.food;
+      let portionPrepMinutes = null;
+      let portionInstructions = [];
+      if (portion.portionMode !== 'fixed' && foodIngredients.length > 0) {
+        const generated = generateRecipeCookingDraft({ name: portionDisplayName, ingredients: foodIngredients });
+        portionPrepMinutes = generated.cookingTimeMinutes;
+        if (portionVerified && typeof detail?.recipeDraft?.cookingMethod === 'string' && detail.recipeDraft.cookingMethod.trim()) {
+          portionInstructions = [detail.recipeDraft.cookingMethod.trim()];
+        } else if (!portionVerified) {
+          portionInstructions = [generated.cookingMethod];
+        }
+      }
       return {
         ...portion,
         recipeIngredients,
         recipeIngredientReviewStatus: recipe?.ingredientReviewStatus || 'unverified',
         recipeIngredientSource: recipe?.ingredientSource || null,
+        ...(portionPrepMinutes !== null ? { preparationTimeMinutes: portionPrepMinutes } : {}),
+        ...(portionInstructions.length ? { instructions: portionInstructions } : {}),
+        ...(portionRefPrice ? { referencePriceSummary: portionRefPrice } : {}),
       };
     });
     const selectedFoods = portions.map(portion => {

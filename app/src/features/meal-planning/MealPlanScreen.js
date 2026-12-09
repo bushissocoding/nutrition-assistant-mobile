@@ -379,6 +379,18 @@ function stripEstimateText(text) {
   return String(text || '').replace(/\s*\(?\s*ước tính\s*\)?/gi, '').trim();
 }
 
+function cleanInstructionLine(line, mealName) {
+  let text = String(line || '').trim();
+  text = text.replace(/^Gợi ý tham khảo\s*:\s*/i, '').trim();
+  if (mealName) {
+    const escaped = String(mealName).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (escaped) {
+      text = text.replace(new RegExp(`^${escaped}\\s*:\\s*`, 'i'), '').trim();
+    }
+  }
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+}
+
 function RecipeView({ meal, onBack, isSample }) {
   const portions = Array.isArray(meal.portions) ? meal.portions : [];
   const ingredients = portions.flatMap(portion => Array.isArray(portion.recipeIngredients)
@@ -388,10 +400,15 @@ function RecipeView({ meal, onBack, isSample }) {
   const instructionsAreReference = meal.cookingInstructionBasis === 'generated-reference';
   const preparedServing = meal.cookingInstructionBasis === 'prepared-serving'
     || (portions.length > 0 && portions.every(portion => portion.portionMode === 'fixed'));
+  const rawTime = Number.isFinite(meal.preparationTimeMinutes) ? meal.preparationTimeMinutes : meal.cookTimeMinutes;
+  const estimatedTime = meal.preparationTimeEstimate?.status === 'estimated' || instructionsAreReference;
+  const time = Number.isFinite(rawTime) && rawTime > 0 ? `${estimatedTime ? '~' : ''}${rawTime}` : null;
+  const energy = meal.nutrients?.energyKcal ?? '—';
+  const refPrice = referencePriceText(meal.referencePriceSummary);
   const instructionsVerified = isSample || meal.cookingInstructionsVerified === true;
   const canShowInstructions = instructions.length > 0 && (instructionsVerified || instructionsAreReference);
   const description = canShowInstructions
-    ? instructions
+    ? instructions.map(line => cleanInstructionLine(line, meal.name)).filter(Boolean)
     : [preparedServing
       ? 'Món này thường đã được chế biến sẵn. Dùng theo khẩu phần gốc đã ghi; không chia nhỏ.'
       : instructionsVerified
@@ -405,7 +422,15 @@ function RecipeView({ meal, onBack, isSample }) {
         onBack={onBack}
         backAccessibilityLabel="Quay lại lịch ăn"
       />
+      <View accessibilityLabel={'Hình minh họa ' + meal.name} style={styles.recipeHero}>
+        <AppIcon name={mealIllustration(meal)} size={78} color={colors.primary} />
+      </View>
       {!!meal.name && <Text style={styles.recipeDishName}>{meal.name}</Text>}
+      <View style={styles.recipeFacts}>
+        {time && <View style={styles.recipeFact}><AppIcon name="clock" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Thời gian {time} phút</Text></View>}
+        <View style={styles.recipeFact}><AppIcon name="zap" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Năng lượng {Math.round(energy) || '—'} kcal</Text></View>
+        {!!refPrice && <View style={styles.recipeFact}><AppIcon name="tag" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>{refPrice}</Text></View>}
+      </View>
       <Text accessibilityRole="header" style={styles.recipeSectionTitle}>Nguyên liệu</Text>
       {ingredients.length ? (
         <View style={styles.recipeIngredients}>
@@ -489,12 +514,7 @@ export default function MealPlanScreen({
   const [budgetLoading, setBudgetLoading] = useState(true);
   const [budgetError, setBudgetError] = useState('');
   const [localHomeCookedMeals, setLocalHomeCookedMeals] = useState({});
-  const [expandedMealSections, setExpandedMealSections] = useState({
-    'Bữa sáng': true,
-    'Bữa trưa': true,
-    'Bữa tối': true,
-    'Bữa phụ': true,
-  });
+  const [expandedMealSections, setExpandedMealSections] = useState({});
   const resolvedHomeCookedMeals = homeCookedMealsProp ?? localHomeCookedMeals;
   const deletePlanIntentRef = useRef(null);
   const savePlanIntentRef = useRef(null);
@@ -751,7 +771,7 @@ export default function MealPlanScreen({
   }
 
   function toggleMealSection(slot) {
-    setExpandedMealSections(current => ({ ...current, [slot]: current[slot] === false }));
+    setExpandedMealSections(current => ({ ...current, [slot]: !current[slot] }));
   }
 
   function setMealCookingMode(slot, isHomeCooked) {
@@ -1114,7 +1134,7 @@ export default function MealPlanScreen({
             <View testID="meal-list" accessibilityLabel="Danh sách món ăn" style={styles.mealList}>
               {mealSections.map(section => {
                 const isHomeCooked = Boolean(resolvedHomeCookedMeals?.[selectedDateKey]?.[section.slot]);
-                const expanded = expandedMealSections[section.slot] !== false;
+                const expanded = Boolean(expandedMealSections[section.slot]);
                 return (
                   <AccordionSection
                     key={section.slot}
@@ -1122,42 +1142,40 @@ export default function MealPlanScreen({
                     title={section.slot}
                     expanded={expanded}
                     onToggle={() => toggleMealSection(section.slot)}
-                    summary={(
-                      <View style={styles.mealSectionMeta}>
-                        <View style={styles.mealSectionFacts}>
-                          <Text style={styles.mealFact}>
-                            Năng lượng <Text style={styles.mealFactValue}>{section.hasEnergy ? Math.round(section.totalEnergy) : '—'} kcal</Text>
-                          </Text>
-                          {section.prepMinutes > 0 ? (
-                            <Text style={styles.mealFact}>
-                              Thời gian <Text style={styles.mealFactValue}>{section.isEstimatedTime ? '~' : ''}{section.prepMinutes} phút</Text>
-                            </Text>
-                          ) : null}
-                          {!!section.refPrice && <Text style={styles.mealFact}>{section.refPrice}</Text>}
-                        </View>
-                        <View style={styles.cookingModeRow}>
-                          <TouchableOpacity
-                            accessibilityRole="button"
-                            accessibilityLabel={`Ăn ngoài ${section.slot}`}
-                            accessibilityState={{ selected: !isHomeCooked }}
-                            onPress={() => setMealCookingMode(section.slot, false)}
-                            style={[styles.cookingModePill, !isHomeCooked && styles.cookingModePillActive]}
-                          >
-                            <Text style={[styles.cookingModeText, !isHomeCooked && styles.cookingModeTextActive]}>Ăn ngoài</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            accessibilityRole="button"
-                            accessibilityLabel={`Tự nấu ${section.slot}`}
-                            accessibilityState={{ selected: isHomeCooked }}
-                            onPress={() => setMealCookingMode(section.slot, true)}
-                            style={[styles.cookingModePill, isHomeCooked && styles.cookingModePillActive]}
-                          >
-                            <Text style={[styles.cookingModeText, isHomeCooked && styles.cookingModeTextActive]}>Tự nấu</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    )}
                   >
+                    <View style={styles.mealSectionMeta}>
+                      <View style={styles.mealSectionFacts}>
+                        <Text style={styles.mealFact}>
+                          Năng lượng <Text style={styles.mealFactValue}>{section.hasEnergy ? Math.round(section.totalEnergy) : '—'} kcal</Text>
+                        </Text>
+                        {section.prepMinutes > 0 ? (
+                          <Text style={styles.mealFact}>
+                            Thời gian <Text style={styles.mealFactValue}>{section.isEstimatedTime ? '~' : ''}{section.prepMinutes} phút</Text>
+                          </Text>
+                        ) : null}
+                        {!!section.refPrice && <Text style={styles.mealFact}>{section.refPrice}</Text>}
+                      </View>
+                      <View style={styles.cookingModeRow}>
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          accessibilityLabel={`Ăn ngoài ${section.slot}`}
+                          accessibilityState={{ selected: !isHomeCooked }}
+                          onPress={() => setMealCookingMode(section.slot, false)}
+                          style={[styles.cookingModePill, !isHomeCooked && styles.cookingModePillActive]}
+                        >
+                          <Text style={[styles.cookingModeText, !isHomeCooked && styles.cookingModeTextActive]}>Ăn ngoài</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          accessibilityLabel={`Tự nấu ${section.slot}`}
+                          accessibilityState={{ selected: isHomeCooked }}
+                          onPress={() => setMealCookingMode(section.slot, true)}
+                          style={[styles.cookingModePill, isHomeCooked && styles.cookingModePillActive]}
+                        >
+                          <Text style={[styles.cookingModeText, isHomeCooked && styles.cookingModeTextActive]}>Tự nấu</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
                     {section.items.length > 0 ? (
                       <View style={styles.sectionDishes}>
                         {section.items.map(displayItem => (
@@ -1437,10 +1455,10 @@ const styles = StyleSheet.create({
   recipeHeaderTitle: { flex: 1, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' },
   recipeHeaderBalance: { width: 42 },
   recipeHero: { width: 190, height: 190, alignItems: 'center', justifyContent: 'center', alignSelf: 'center', borderRadius: 95, backgroundColor: colors.canvas, marginTop: spacing.xl, shadowColor: '#1D2C49', shadowOpacity: 0.16, shadowRadius: 9, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
-  recipeFacts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-start', gap: spacing.sm, marginTop: 52, marginBottom: spacing.lg },
+  recipeFacts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-start', gap: spacing.sm, marginTop: spacing.md, marginBottom: spacing.md },
   recipeFact: { minWidth: '45%', flexDirection: 'row', alignItems: 'center', gap: 5 },
-  recipeFactText: { color: colors.text, fontSize: 10, fontWeight: '600', flexShrink: 1 },
-  recipeDishName: { color: colors.ink, fontSize: 17, fontWeight: '800', marginTop: spacing.md },
+  recipeFactText: { color: colors.text, fontSize: 11, fontWeight: '600', flexShrink: 1 },
+  recipeDishName: { color: colors.ink, fontSize: 18, fontWeight: '800', textAlign: 'center', marginTop: spacing.lg },
   recipeSectionTitle: { color: colors.text, fontSize: 15, fontWeight: '800', marginTop: spacing.md, marginBottom: spacing.sm },
   recipeIngredients: { gap: spacing.xs, paddingBottom: spacing.xs },
   recipeIngredient: {
