@@ -705,7 +705,7 @@ test('uses Home meal icons with matching left border colors and scales bars to 9
     await screen.findByText('Cơm trắng');
 
     const lunchCard = screen.getByTestId('diary-meal-card-lunch');
-    expect(StyleSheet.flatten(lunchCard.props.style).borderLeftColor).toBe('#7DD8C8');
+    expect(StyleSheet.flatten(lunchCard.props.style).borderLeftColor).toBe('#FDBE0F');
     expect(screen.getByTestId('diary-meal-icon-lunch').findByProps({ testID: 'home-meal-svg-lunch' })).toBeTruthy();
 
     const proteinFill = StyleSheet.flatten(screen.getByTestId('diary-macro-fill-proteinG').props.style);

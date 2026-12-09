@@ -32,7 +32,7 @@ const DIET_REFERENCE_KEY_MAP = {
 };
 const MEAL_CARD_ACCENTS = {
   BREAKFAST: { border: '#7CCBF7', iconBg: '#E8F7FF', iconBorder: '#BCE3FA' },
-  LUNCH: { border: '#7DD8C8', iconBg: '#EAF8F4', iconBorder: '#BFE9DC' },
+  LUNCH: { border: '#FDBE0F', iconBg: '#FFF8E1', iconBorder: '#FFE082' },
   SNACK: { border: '#8EC0FA', iconBg: '#EEF2FF', iconBorder: '#CBD5FF' },
   DINNER: { border: '#9DB2FA', iconBg: '#E9F0FF', iconBorder: '#BDD2FF' },
 };
