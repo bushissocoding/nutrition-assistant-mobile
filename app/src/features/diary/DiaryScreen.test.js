@@ -678,3 +678,48 @@ test('snaps the horizontal week pager to the current week once content size sett
   });
   expect(pager.props.contentOffset).toEqual({ x: 328, y: 0 });
 });
+
+test('uses Home meal icons with matching left border colors and scales bars to 90% at max with report colors', async () => {
+  const { StyleSheet } = require('react-native');
+  const { colors } = require('../../theme/tokens');
+  const pricedEntry = {
+    ...savedEntry,
+    mealType: 'LUNCH',
+    consumedAt: '2026-11-18T12:15:00.000Z',
+    foodPriceVnd: 100000,
+    nutrients: { energyKcal: 1800, proteinG: 60, fatG: 80, carbohydrateG: 200, fiberG: 10 },
+  };
+  api.getMyMealEntries.mockResolvedValue({ items: [pricedEntry], hasEntries: true, totals: pricedEntry.nutrients });
+  api.getMyPersonalization = jest.fn().mockResolvedValue({ preferences: { monthlyBudgetVnd: 3000000 } });
+  const profile = {
+    mode: 'patient',
+    medicalLimitsConfirmed: true,
+    hardLimits: {
+      energyKcal: { min: 1500, max: 2000 },
+      proteinG: { min: 40, max: 60 },
+      fatG: { min: 30, max: 70 },
+    },
+  };
+  try {
+    const screen = render(<DiaryScreen initialDate="2026-11-18" profile={profile} />);
+    await screen.findByText('Cơm trắng');
+
+    const lunchCard = screen.getByTestId('diary-meal-card-lunch');
+    expect(StyleSheet.flatten(lunchCard.props.style).borderLeftColor).toBe('#7DD8C8');
+    expect(screen.getByTestId('diary-meal-icon-lunch').findByProps({ testID: 'home-meal-svg-lunch' })).toBeTruthy();
+
+    const proteinFill = StyleSheet.flatten(screen.getByTestId('diary-macro-fill-proteinG').props.style);
+    expect(proteinFill).toMatchObject({ width: '90%', backgroundColor: '#56C1F5' });
+
+    const fatFill = StyleSheet.flatten(screen.getByTestId('diary-macro-fill-fatG').props.style);
+    expect(fatFill.backgroundColor).toBe(colors.warningChart);
+
+    const energyFill = StyleSheet.flatten(screen.getByTestId('diary-energy-fill').props.style);
+    expect(energyFill).toMatchObject({ width: '81%', backgroundColor: '#56C1F5' });
+
+    const budgetFill = StyleSheet.flatten(screen.getByTestId('diary-budget-fill').props.style);
+    expect(budgetFill).toMatchObject({ width: '90%', backgroundColor: '#56C1F5' });
+  } finally {
+    delete api.getMyPersonalization;
+  }
+});

@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
+import { HomeMealIcon } from '../home/HomeFeatureIcon';
 import TextInput from '../../shared/components/ScalableTextInput';
 import MotionPressable from '../../shared/components/MotionPressable';
 import ModalTransitionView from '../../shared/components/ModalTransitionView';
@@ -16,8 +17,25 @@ import { suggestMealType } from './diary-meal-type.cjs';
 import { MAX_FOOD_PRICE_VND, suggestObservedPriceVnd } from './diary-cost.cjs';
 import { formatLocalDateKey, getMondayWeek, isFutureLocalDate } from './diary-history.cjs';
 import { getDailyMealBudgetVnd } from '../meal-planning/meal-plan-budget.cjs';
+import { useHospitalDietRecord } from '../profile/hospital-diet-display';
+import { calculateHospitalDietReference } from '../../../../shared/domain/hospital-diet-scaling.cjs';
 import { NUTRIENTS } from '../profile/profile-model.cjs';
 import { colors, radius } from '../../theme/tokens';
+
+const CHART_BLUE = '#56C1F5';
+const DIET_REFERENCE_KEY_MAP = {
+  energyKcal: { group: 'dynamicNutrients', key: 'energyKcal' },
+  proteinG: { group: 'dynamicNutrients', key: 'protein' },
+  fatG: { group: 'dynamicNutrients', key: 'fat' },
+  carbohydrateG: { group: 'dynamicNutrients', key: 'carbohydrate' },
+  fiberG: { group: 'fixedNutrients', key: 'fiberG' },
+};
+const MEAL_CARD_ACCENTS = {
+  BREAKFAST: { border: '#7CCBF7', iconBg: '#E8F7FF', iconBorder: '#BCE3FA' },
+  LUNCH: { border: '#7DD8C8', iconBg: '#EAF8F4', iconBorder: '#BFE9DC' },
+  SNACK: { border: '#8EC0FA', iconBg: '#EEF2FF', iconBorder: '#CBD5FF' },
+  DINNER: { border: '#9DB2FA', iconBg: '#E9F0FF', iconBorder: '#BDD2FF' },
+};
 
 const FOOD_SEARCH_REFERENCE = require('../../../../assets/design/ui-reference/UI/18. Nhật kí/18.2.png');
 
@@ -230,21 +248,51 @@ function FoodThumbnail({ food, size }) {
     : <AppIcon name={foodIllustration(food)} size={size * 0.56} color={colors.primary} />;
 }
 
-function MacroSummary({ totals }) {
+function resolveNutrientRange(metricKey, dietReference, profile) {
+  const mapping = DIET_REFERENCE_KEY_MAP[metricKey];
+  const dietItem = mapping && dietReference?.[mapping.group]
+    ? dietReference[mapping.group].find(item => item.key === mapping.key)
+    : null;
+  const hardLimit = profile?.hardLimits?.[metricKey];
+  const max = Number.isFinite(dietItem?.max) && dietItem.max > 0
+    ? dietItem.max
+    : (Number.isFinite(hardLimit?.max) && hardLimit.max > 0 ? hardLimit.max : null);
+  const min = Number.isFinite(dietItem?.min)
+    ? dietItem.min
+    : (Number.isFinite(hardLimit?.min) ? hardLimit.min : undefined);
+  return { min, max };
+}
+
+function computeBarProgress(value, min, max, fallbackLargest = 0) {
+  const valid = Number.isFinite(value) && value >= 0;
+  const hasMaximum = Number.isFinite(max) && max > 0;
+  const width = !valid
+    ? '0%'
+    : hasMaximum
+      ? (value > 0 ? `${Math.min(100, Math.round((value / max) * 90))}%` : '0%')
+      : (fallbackLargest > 0 ? `${Math.max(4, Math.round((value / fallbackLargest) * 100))}%` : '0%');
+  const outside = valid && value > 0 && ((min !== undefined && value < min) || (hasMaximum && value > max));
+  return { width, color: outside ? colors.warningChart : CHART_BLUE };
+}
+
+function MacroSummary({ totals, dietReference, profile }) {
   const macros = [
-    { key: 'proteinG', label: 'Protein', color: '#2E69F8' },
-    { key: 'fatG', label: 'Lipid', color: '#F5A000' },
-    { key: 'carbohydrateG', label: 'Glucid', color: '#11B8D7' },
-    { key: 'fiberG', label: 'Chất xơ', color: '#13734D' },
+    { key: 'proteinG', label: 'Protein' },
+    { key: 'fatG', label: 'Lipid' },
+    { key: 'carbohydrateG', label: 'Glucid' },
+    { key: 'fiberG', label: 'Chất xơ' },
   ];
   const largest = Math.max(0, ...macros.map(item => totals?.[item.key]).filter(Number.isFinite));
   return <View style={styles.macroGrid}>{macros.map(item => {
     const value = totals?.[item.key];
-    const width = Number.isFinite(value) && largest > 0 ? `${Math.max(4, Math.round(value / largest * 100))}%` : '0%';
+    const { min, max } = resolveNutrientRange(item.key, dietReference, profile);
+    const { width, color } = computeBarProgress(value, min, max, largest);
     return <View key={item.key} testID={item.key === 'fiberG' ? 'diary-fiber-tile' : undefined} style={styles.macroItem}>
       <Text style={styles.macroName}>{item.label}</Text>
       <Text style={styles.macroValue}>{displayValue(value)}<Text style={styles.macroUnit}> g</Text></Text>
-      <View accessibilityRole="progressbar" accessibilityLabel={`${item.label}, tỷ lệ tương đối`} style={styles.macroTrack}><View style={[styles.macroFill, { width, backgroundColor: item.color }]} /></View>
+      <View accessibilityRole="progressbar" accessibilityLabel={`${item.label}, tỷ lệ tương đối`} style={styles.macroTrack}>
+        <View testID={`diary-macro-fill-${item.key}`} style={[styles.macroFill, { width, backgroundColor: color }]} />
+      </View>
     </View>;
   })}</View>;
 }
@@ -255,7 +303,12 @@ function resolveInitialDiaryDate(initialDate, fallbackToday) {
     : fallbackToday;
 }
 
-export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onDiaryMutation, onBack }) {
+export default function DiaryScreen({ initialDate = null, profile = null, onTodayDataLoaded, onDiaryMutation, onBack }) {
+  const hospitalDietRecord = useHospitalDietRecord(profile);
+  const dietReference = useMemo(
+    () => (hospitalDietRecord ? calculateHospitalDietReference(hospitalDietRecord, profile) : null),
+    [hospitalDietRecord, profile],
+  );
   const [initialDateTime] = useState(getDeviceDateTime);
   const resolvedInitialDate = resolveInitialDiaryDate(initialDate, initialDateTime.date);
   const [selectedDate, setSelectedDate] = useState(resolvedInitialDate);
@@ -1057,6 +1110,9 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
   const dailyBudgetVnd = getDailyMealBudgetVnd(monthlyBudgetVnd, dateFromKey(selectedDate));
   const hasBudget = Number.isFinite(dailyBudgetVnd) && dailyBudgetVnd > 0;
   const budgetOver = hasBudget && spentVnd > dailyBudgetVnd;
+  const energyRange = resolveNutrientRange('energyKcal', dietReference, profile);
+  const energyBar = computeBarProgress(totals.energyKcal, energyRange.min, energyRange.max, 0);
+  const budgetBar = computeBarProgress(spentVnd, undefined, hasBudget ? dailyBudgetVnd : null, 0);
 
   return <View style={styles.screen}>
     <ScreenHeader
@@ -1119,11 +1175,14 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
 
     <View style={styles.summaryCard}>
       <View style={styles.summaryHeader}><View style={styles.summaryAccent} /><Text style={styles.summaryTitle}>Chỉ số dinh dưỡng & ngân sách</Text></View>
-      <MacroSummary totals={totals} />
+      <MacroSummary totals={totals} dietReference={dietReference} profile={profile} />
       <View style={styles.summaryFooter}>
         <View style={styles.summaryFooterItem}>
           <Text style={styles.summaryCaption}>Đã nạp năng lượng</Text>
           <Text style={styles.summaryValue}>{displayValue(totals.energyKcal)} kcal</Text>
+          <View accessibilityRole="progressbar" accessibilityLabel="Năng lượng đã nạp" style={styles.macroTrack}>
+            <View testID="diary-energy-fill" style={[styles.macroFill, { width: energyBar.width, backgroundColor: energyBar.color }]} />
+          </View>
         </View>
         <View style={styles.summarySeparator} />
         <View testID="diary-budget-tile" style={styles.summaryFooterItem}>
@@ -1132,6 +1191,9 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
             {Math.round(spentVnd).toLocaleString('vi-VN')}
             {hasBudget ? ` / ${Math.round(dailyBudgetVnd).toLocaleString('vi-VN')}` : ''} ₫
           </Text>
+          <View accessibilityRole="progressbar" accessibilityLabel="Ngân sách đã sử dụng" style={styles.macroTrack}>
+            <View testID="diary-budget-fill" style={[styles.macroFill, { width: budgetBar.width, backgroundColor: budgetBar.color }]} />
+          </View>
         </View>
       </View>
       <Text style={styles.disclaimer}>Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.</Text>
@@ -1152,8 +1214,13 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
     {!!listError && <View style={styles.errorCard}><Text accessibilityRole="alert" style={styles.error}>{listError}</Text><TouchableOpacity style={styles.retryButton} onPress={() => setReloadCount(value => value + 1)}><Text style={styles.buttonText}>Thử tải lại</Text></TouchableOpacity></View>}
     {!listLoading && !listError && mealGroups.map(({ meal, items }) => {
       const calories = items.reduce((sum, entry) => sum + (Number.isFinite(entry.nutrients?.energyKcal) ? entry.nutrients.energyKcal : 0), 0);
-      return <View key={meal.value} style={[styles.timelineCard, { borderLeftColor: meal.value === 'BREAKFAST' ? '#21B7E8' : meal.value === 'LUNCH' ? colors.primary : '#9373F7' }]}>
-        <View style={styles.timelineCardHeader}><View style={styles.timelineIcon}><AppIcon name={meal.value === 'BREAKFAST' ? 'sunrise' : meal.value === 'LUNCH' ? 'sun' : meal.value === 'DINNER' ? 'moon' : 'sparkles'} size={16} /></View><View style={styles.timelineMealCopy}><Text style={styles.timelineMealName}>Bữa {meal.label}</Text><Text style={styles.timelineTime}>{items[0] ? formatEntryTime(items[0]) : ''}</Text></View><View style={styles.timelineEnergy}><Text style={styles.timelineCalories}>{displayValue(calories)} kcal</Text><Text style={styles.small}>Tổng: {items.length} món</Text></View></View>
+      const accent = MEAL_CARD_ACCENTS[meal.value] || MEAL_CARD_ACCENTS.DINNER;
+      return <View key={meal.value} testID={`diary-meal-card-${meal.value.toLowerCase()}`} style={[styles.timelineCard, { borderLeftColor: accent.border }]}>
+        <View style={styles.timelineCardHeader}>
+          <View testID={`diary-meal-icon-${meal.value.toLowerCase()}`} style={[styles.timelineIcon, { backgroundColor: accent.iconBg, borderColor: accent.iconBorder }]}>
+            <HomeMealIcon mealType={meal.value} size={22} />
+          </View>
+          <View style={styles.timelineMealCopy}><Text style={styles.timelineMealName}>Bữa {meal.label}</Text><Text style={styles.timelineTime}>{items[0] ? formatEntryTime(items[0]) : ''}</Text></View><View style={styles.timelineEnergy}><Text style={styles.timelineCalories}>{displayValue(calories)} kcal</Text><Text style={styles.small}>Tổng: {items.length} món</Text></View></View>
         {items.map(entry => <View key={entry.id} style={styles.timelineEntry}>
           <View style={styles.entryCopy}><Text style={styles.entryFoodName}>{entry.foodName}</Text><Text style={styles.entryMeta}>{entry.portion.amount} {entry.portion.unit || 'g'} · {displayValue(entry.nutrients.energyKcal)} kcal</Text>{entry.source?.id === 'user-entered-label' && <Text style={styles.entryMacros}>Nhãn do người dùng nhập · chưa xác minh</Text>}<Text style={styles.entryMacros}>Đạm {displayValue(entry.nutrients.proteinG)} g · Carb {displayValue(entry.nutrients.carbohydrateG)} g · Béo {displayValue(entry.nutrients.fatG)} g</Text>{Number.isSafeInteger(entry.foodPriceVnd) && <Text style={styles.entryMacros}>{formatMoney(entry.foodPriceVnd)}{entry.mealSource === 'eat_out' ? ' · Ăn ngoài' : entry.mealSource === 'home_cooked' ? ' · Tự nấu' : ''}</Text>}{!!entry.notes && <Text style={styles.entryMacros}>{entry.notes}</Text>}</View>
           <View style={styles.entryActions}>
@@ -1303,7 +1370,7 @@ const styles = StyleSheet.create({
   addEntryText: { color: 'white', fontSize: 12, fontWeight: '800' },
   timelineCard: { backgroundColor: colors.surface, borderRadius: 19, borderWidth: 1, borderColor: '#E7EDF6', borderLeftWidth: 4, padding: 11, marginTop: 11, shadowColor: '#153463', shadowOpacity: 0.04, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
   timelineCardHeader: { flexDirection: 'row', alignItems: 'center', paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: '#F0F3F8' },
-  timelineIcon: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center', marginRight: 8 },
+  timelineIcon: { width: 34, height: 34, borderRadius: 10, borderWidth: 1, backgroundColor: colors.softBlue, borderColor: colors.selectionBorder, alignItems: 'center', justifyContent: 'center', marginRight: 8 },
   timelineMealCopy: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 9 },
   timelineMealName: { color: colors.text, fontSize: 13, fontWeight: '800' },
   timelineTime: { color: '#7C90AE', fontSize: 10 },
