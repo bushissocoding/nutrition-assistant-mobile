@@ -173,7 +173,7 @@ test('shows help center tabs and FAQ categories without a search field', () => {
   const screen = render(<SettingsScreen screen="settings-help" />);
 
   expect(screen.getByText('Trung Tâm Hỗ Trợ')).toBeTruthy();
-  expect(StyleSheet.flatten(screen.getByTestId('settings-scroll').props.contentContainerStyle).paddingHorizontal).toBe(16);
+  expect(StyleSheet.flatten(screen.getByTestId('settings-scroll').props.contentContainerStyle).paddingHorizontal).toBe(20);
   expect(screen.queryByLabelText('Tìm kiếm trợ giúp')).toBeNull();
   expect(screen.getByRole('tab', { name: 'Hỏi đáp' }).props.accessibilityState.selected).toBe(true);
   expect(screen.getByRole('button', { name: 'Phổ biến' })).toBeTruthy();
