@@ -327,9 +327,11 @@ test('labels generated cooking steps and time as estimates', () => {
   expect(screen.getByText('Thời gian ~20 phút')).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Rau cải chíp xào nấm' }));
   expect(screen.getByRole('header', { name: 'Cách làm tham khảo' })).toBeTruthy();
+  expect(screen.getByText('Khẩu phần 150 g')).toBeTruthy();
   expect(screen.queryByText(/chưa được xác minh hoặc thử nghiệm/)).toBeNull();
   expect(screen.queryByText(/Gợi ý tham khảo: Rau cải chíp xào nấm/)).toBeNull();
-  expect(screen.getByText(/Sơ chế rau và nấm rồi xào chín/)).toBeTruthy();
+  expect(screen.queryByText(/^1\.\s/)).toBeNull();
+  expect(screen.getByText('Sơ chế rau và nấm rồi xào chín.')).toBeTruthy();
 });
 
 test('shows fixed prepared meals as ready to serve without an invented cooking time', () => {

@@ -381,6 +381,7 @@ function stripEstimateText(text) {
 
 function cleanInstructionLine(line, mealName) {
   let text = String(line || '').trim();
+  text = text.replace(/^\d+[.)]\s*/, '').trim();
   text = text.replace(/^Gợi ý tham khảo\s*:\s*/i, '').trim();
   if (mealName) {
     const escaped = String(mealName).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -388,11 +389,13 @@ function cleanInstructionLine(line, mealName) {
       text = text.replace(new RegExp(`^${escaped}\\s*:\\s*`, 'i'), '').trim();
     }
   }
+  text = text.replace(/^\d+[.)]\s*/, '').trim();
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
 }
 
 function RecipeView({ meal, onBack, isSample }) {
   const portions = Array.isArray(meal.portions) ? meal.portions : [];
+  const totalGrams = portions.reduce((total, portion) => total + (Number.isFinite(portion.grams) ? portion.grams : 0), 0);
   const ingredients = portions.flatMap(portion => Array.isArray(portion.recipeIngredients)
     ? portion.recipeIngredients
     : [portion]);
@@ -427,6 +430,7 @@ function RecipeView({ meal, onBack, isSample }) {
       </View>
       {!!meal.name && <Text style={styles.recipeDishName}>{meal.name}</Text>}
       <View style={styles.recipeFacts}>
+        {totalGrams > 0 && <View style={styles.recipeFact}><AppIcon name="package" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Khẩu phần {Math.round(totalGrams)} g</Text></View>}
         {time && <View style={styles.recipeFact}><AppIcon name="clock" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Thời gian {time} phút</Text></View>}
         <View style={styles.recipeFact}><AppIcon name="zap" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Năng lượng {Math.round(energy) || '—'} kcal</Text></View>
         {!!refPrice && <View style={styles.recipeFact}><AppIcon name="tag" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>{refPrice}</Text></View>}
@@ -456,7 +460,7 @@ function RecipeView({ meal, onBack, isSample }) {
       <View style={styles.recipeDescription}>
         {description.map((line, index) => (
           <Text key={'recipe-description-' + index} style={styles.recipeDescriptionText}>
-            {canShowInstructions ? (index + 1) + '. ' : ''}{line}
+            {line}
           </Text>
         ))}
       </View>
