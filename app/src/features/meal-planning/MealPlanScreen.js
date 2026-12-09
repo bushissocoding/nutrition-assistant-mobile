@@ -419,12 +419,14 @@ function RecipeView({ meal, onBack, isSample }) {
       : 'Chưa có bước nấu đã được xác minh; dữ liệu nguyên liệu hiện chưa đủ để đưa ra cách làm đáng tin cậy.'];
 
   return (
-    <ScrollView style={styles.recipeScreen} contentContainerStyle={styles.recipeContent}>
+    <View style={styles.recipeScreen}>
       <ScreenHeader
         title="Chi tiết món ăn"
         onBack={onBack}
         backAccessibilityLabel="Quay lại lịch ăn"
+        style={styles.pinnedHeader}
       />
+      <ScrollView style={styles.recipeScreen} contentContainerStyle={styles.recipeContent}>
       <View accessibilityLabel={'Hình minh họa ' + meal.name} style={styles.recipeHero}>
         <AppIcon name={mealIllustration(meal)} size={78} color={colors.primary} />
       </View>
@@ -464,7 +466,8 @@ function RecipeView({ meal, onBack, isSample }) {
           </Text>
         ))}
       </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -994,16 +997,17 @@ export default function MealPlanScreen({
   }
 
   return (
-    <>
+    <View style={styles.screen}>
+      <ScreenHeader
+        title="Thực Đơn"
+        onBack={onBack}
+        backAccessibilityLabel="Quay lại trang chủ"
+        titlePointerEvents="none"
+        sideWidth={110}
+        style={styles.pinnedHeader}
+        right={<WeekModeSelector weekOffset={weekOffset} maxWeekOffset={maxWeekOffset} disabled={generatingWeek} onChange={changeMode} />}
+      />
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <ScreenHeader
-          title="Thực Đơn"
-          onBack={onBack}
-          backAccessibilityLabel="Quay lại trang chủ"
-          titlePointerEvents="none"
-          sideWidth={110}
-          right={<WeekModeSelector weekOffset={weekOffset} maxWeekOffset={maxWeekOffset} disabled={generatingWeek} onChange={changeMode} />}
-        />
 
         <View style={styles.weekHeading}>
           <Text style={styles.weekEyebrow}>{weekLabel}</Text>
@@ -1331,13 +1335,14 @@ export default function MealPlanScreen({
           </View>
         </View>
       </Modal>
-    </>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl, backgroundColor: colors.surface },
+  pinnedHeader: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xs, backgroundColor: colors.surface },
+  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.xxl, backgroundColor: colors.surface },
   weekSelector: { flexDirection: 'row', alignItems: 'center', width: 110, padding: 2, borderRadius: radius.pill, backgroundColor: colors.softBlue },
   weekOption: { flex: 1, minHeight: 28, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, paddingHorizontal: 2 },
   weekOptionSelected: { backgroundColor: colors.surface, shadowColor: '#1D2C49', shadowOpacity: 0.1, shadowRadius: 3, elevation: 1 },
@@ -1453,7 +1458,7 @@ const styles = StyleSheet.create({
   confirmDeleteButton: { minWidth: 130, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.danger },
   confirmDeleteText: { color: colors.surface, fontSize: 13, fontWeight: '800' },
   recipeScreen: { flex: 1, backgroundColor: colors.surface },
-  recipeContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl },
+  recipeContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.xxl },
   recipeHeader: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   recipeBack: { width: 42, minHeight: 44, alignItems: 'flex-start', justifyContent: 'center' },
   recipeHeaderTitle: { flex: 1, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' },
