@@ -179,7 +179,9 @@ test('matches the meal reference and opens the food detail layout', async () => 
   ]));
   expect(screen.getByText('TUẦN NÀY')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Tuần trước' }).props.accessibilityState.disabled).toBe(true);
-  expect(screen.getByText('Trứng và bánh mì')).toBeTruthy();
+  expect(screen.getByText('Trứng gà')).toBeTruthy();
+  expect(screen.getByText('Bánh mì')).toBeTruthy();
+  expect(screen.getByText('Cà chua')).toBeTruthy();
   expect(screen.getByText('Tô salad')).toBeTruthy();
   expect(screen.getByText('Tổng trong ngày (ước tính)')).toBeTruthy();
   expect(screen.getByText('Dưỡng chất chính')).toBeTruthy();
@@ -196,12 +198,10 @@ test('matches the meal reference and opens the food detail layout', async () => 
   expect(screen.queryByText(/Số liệu minh họa,/)).toBeNull();
   expect(screen.queryByText(/Thông tin dinh dưỡng chỉ mang tính tham khảo/)).toBeNull();
 
-  fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Trứng và bánh mì' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Trứng gà' }));
   expect(screen.getByRole('header', { name: 'Chi tiết món ăn' })).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Nguyên liệu' })).toBeTruthy();
   expect(screen.getByText('Trứng gà')).toBeTruthy();
-  expect(screen.getByText('Bánh mì')).toBeTruthy();
-  expect(screen.getByText('Cà chua')).toBeTruthy();
   expect(screen.getByRole('header', { name: 'Hướng dẫn nấu' })).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Quay lại lịch ăn' }));
   expect(screen.getByRole('header', { name: 'Thực Đơn' })).toBeTruthy();
@@ -219,7 +219,7 @@ test('shows every meal in a vertical list with Vietnamese labels and short kitch
   expect(screen.queryByText(/Các mốc so sánh|Mã tham khảo hồ sơ|Giá ước tính dùng|Trong khoảng tham khảo|Dưới khoảng tham khảo/)).toBeNull();
 });
 
-test('labels a mixed meal without implying the total mass is the original serving', () => {
+test('displays each dish separately within its meal section with portion mass', () => {
   const todayKey = toDateKey(new Date());
   const menu = savedPlanForDate(todayKey);
   menu.plan = menu.plan.map((meal, index) => index === 0 ? {
@@ -232,20 +232,34 @@ test('labels a mixed meal without implying the total mass is the original servin
   } : meal);
   const screen = render(<MealPlanScreen profile={profile} weeklyMenus={savedWeekMenus('current', { [todayKey]: menu })} />);
 
-  expect(screen.getByText('Có món giữ khẩu phần gốc 295 g')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Xem công thức Cơm nắm' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Xem công thức Đậu đũa' })).toBeTruthy();
+  expect(screen.getByText('Khẩu phần gốc 195 g')).toBeTruthy();
+  expect(screen.getAllByText('Khẩu phần 100 g').length).toBeGreaterThan(0);
 });
 
-test('labels fixed servings from estimated mass as estimates', () => {
+test('renders 3-4 meal accordion sections depending on snack preference and toggles self-cooked mode', async () => {
+  const onHomeCookedMealsChange = jest.fn();
   const todayKey = toDateKey(new Date());
-  const menu = savedPlanForDate(todayKey);
-  menu.plan = menu.plan.map((meal, index) => index === 0 ? {
-    ...meal,
-    name: 'Chè thưng',
-    portions: [{ foodId: 'dessert', food: 'Chè thưng', grams: 69, portionMode: 'fixed', provenance: { reviewStatus: 'demo-estimate' } }],
-  } : meal);
-  const screen = render(<MealPlanScreen profile={profile} weeklyMenus={savedWeekMenus('current', { [todayKey]: menu })} />);
+  const screen = render(
+    <MealPlanScreen
+      profile={profile}
+      weeklyMenus={savedWeekMenus()}
+      onHomeCookedMealsChange={onHomeCookedMealsChange}
+    />,
+  );
+  await waitFor(() => expect(screen.getByTestId('accordion-toggle-Bữa sáng')).toBeTruthy());
+  expect(screen.getByTestId('accordion-toggle-Bữa trưa')).toBeTruthy();
+  expect(screen.getByTestId('accordion-toggle-Bữa tối')).toBeTruthy();
+  expect(screen.queryByTestId('accordion-toggle-Bữa phụ')).toBeNull();
 
-  expect(screen.getByText('Khẩu phần mẫu ước tính 69 g')).toBeTruthy();
+  expect(screen.getByLabelText('Ăn ngoài Bữa sáng').props.accessibilityState.selected).toBe(true);
+  expect(screen.getByLabelText('Tự nấu Bữa sáng').props.accessibilityState.selected).toBe(false);
+
+  fireEvent.press(screen.getByLabelText('Tự nấu Bữa sáng'));
+  expect(onHomeCookedMealsChange).toHaveBeenCalledWith({
+    [todayKey]: { 'Bữa sáng': true },
+  });
 });
 
 test('explains that fish preference is separate from shellfish preferences', async () => {
@@ -504,13 +518,12 @@ test('normal menu actions enter an edit mode with meal checkboxes, counted delet
   );
 
   await waitForMenuEditing(screen);
-  expect(screen.getAllByTestId('meal-card')).toHaveLength(2);
-  expect(screen.getByRole('button', { name: 'Xem công thức Cơm trắng · Trứng' })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Xem công thức Cơm trắng' })).toBeNull();
-  fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Cơm trắng · Trứng' }));
+  expect(screen.getAllByTestId('meal-card')).toHaveLength(3);
+  expect(screen.getByRole('button', { name: 'Xem công thức Cơm trắng' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Xem công thức Trứng' })).toBeTruthy();
+  fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Cơm trắng' }));
   expect(screen.getByRole('header', { name: 'Chi tiết món ăn' })).toBeTruthy();
   expect(screen.getByText('Cơm trắng')).toBeTruthy();
-  expect(screen.getByText('Trứng')).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Quay lại lịch ăn' }));
   expect(screen.getByRole('button', { name: 'Chỉnh sửa thực đơn' })).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Đi chợ' }));
@@ -864,7 +877,7 @@ test('keeps the sample labeled when a weekly proposal is unavailable', async () 
   await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('Nguồn thực phẩm chưa sẵn sàng.'));
   expect(screen.getByText('Thực đơn đang xem chỉ là minh họa trên thiết bị; hệ thống sẽ tự tạo và lưu đề xuất khi tuần có thể xem.')).toBeTruthy();
   expect(screen.getByText(/Dữ liệu dị ứng của bản demo là dữ liệu tổng hợp/)).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Xem công thức Trứng và bánh mì' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Xem công thức Trứng gà' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Tạo và lưu thực đơn' })).toBeNull();
 });
 

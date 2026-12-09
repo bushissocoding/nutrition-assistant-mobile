@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import Text from '../../shared/components/ScalableText';
+import AccordionSection from '../../shared/components/AccordionSection';
 import AppIcon from '../../shared/components/AppIcon';
 import ScreenHeader from '../../shared/components/ScreenHeader';
 import { api } from '../../services/api';
@@ -205,19 +206,40 @@ function ingredientIllustration(portion) {
   return 'soup';
 }
 
+function normalizeMealSlot(slot) {
+  if (slot === 'Bữa phụ sáng' || slot === 'Bữa phụ chiều') return 'Bữa phụ';
+  return slot || 'Bữa ăn';
+}
+
+function combineReferencePriceSummary(meals) {
+  let lowVnd = 0;
+  let highVnd = 0;
+  let midpointVnd = 0;
+  let hasPrice = false;
+  for (const meal of Array.isArray(meals) ? meals : []) {
+    const summary = meal?.referencePriceSummary;
+    if (!summary) continue;
+    const mid = Number.isFinite(summary.midpointVnd)
+      ? summary.midpointVnd
+      : Number.isFinite(summary.lowVnd) && Number.isFinite(summary.highVnd)
+        ? (summary.lowVnd + summary.highVnd) / 2
+        : null;
+    if (mid === null) continue;
+    hasPrice = true;
+    midpointVnd += mid;
+    if (Number.isFinite(summary.lowVnd)) lowVnd += summary.lowVnd;
+    if (Number.isFinite(summary.highVnd)) highVnd += summary.highVnd;
+  }
+  return hasPrice ? referencePriceText({ lowVnd, highVnd, midpointVnd }) : '';
+}
+
 function MealCard({ meal, onPress, editing, items, selectedForDeletion, onToggleSelection }) {
-  const refPrice = referencePriceText(meal.referencePriceSummary);
   const portions = Array.isArray(meal.portions) ? meal.portions : [];
   const totalGrams = portions.reduce((total, portion) => total + (Number.isFinite(portion.grams) ? portion.grams : 0), 0);
   const fixedServing = portions.some(portion => portion.portionMode === 'fixed');
-  const estimatedFixedServing = fixedServing && portions.some(portion => portion.provenance?.reviewStatus === 'demo-estimate');
-  const cookingTime = Number.isFinite(meal.preparationTimeMinutes) && meal.preparationTimeMinutes > 0
-    ? `${meal.preparationTimeEstimate?.status === 'estimated' || meal.cookingInstructionBasis === 'generated-reference' ? '~' : ''}${meal.preparationTimeMinutes}`
-    : null;
-  const massLabel = !fixedServing ? 'Tổng khối lượng'
-    : estimatedFixedServing
-      ? portions.length === 1 ? 'Khẩu phần mẫu ước tính' : 'Có món giữ khẩu phần mẫu ước tính'
-      : portions.length === 1 ? 'Khẩu phần gốc' : 'Có món giữ khẩu phần gốc';
+  const massLabel = !fixedServing
+    ? 'Khẩu phần'
+    : portions.length === 1 ? 'Khẩu phần gốc' : 'Có món giữ khẩu phần gốc';
   return (
     <View testID="meal-card" style={[styles.mealCard, editing && styles.mealCardEditing]}>
       <TouchableOpacity
@@ -231,14 +253,12 @@ function MealCard({ meal, onPress, editing, items, selectedForDeletion, onToggle
           <AppIcon name={mealIllustration(meal)} size={27} color={colors.primary} />
         </View>
         <View style={styles.mealCardDetails}>
-          <Text style={styles.mealSlot}>{meal.slot || 'Bữa ăn'}</Text>
           <Text style={styles.mealName}>{meal.name}</Text>
-          <View style={styles.mealFacts}>
-            <Text style={styles.mealFact}>Năng lượng <Text style={styles.mealFactValue}>{Math.round(meal.nutrients?.energyKcal) || '—'} kcal</Text></Text>
-            {cookingTime && <Text style={styles.mealFact}>Thời gian <Text style={styles.mealFactValue}>{cookingTime} phút</Text></Text>}
-            {totalGrams > 0 && <Text style={styles.mealFact}>{massLabel} <Text style={styles.mealFactValue}>{Math.round(totalGrams)} g</Text></Text>}
-          </View>
-          {!!refPrice && <Text style={styles.mealFact}>{refPrice}</Text>}
+          {totalGrams > 0 && (
+            <View style={styles.mealFacts}>
+              <Text style={styles.mealFact}>{massLabel} <Text style={styles.mealFactValue}>{Math.round(totalGrams)} g</Text></Text>
+            </View>
+          )}
         </View>
       </TouchableOpacity>
       {editing && (
@@ -439,6 +459,8 @@ export default function MealPlanScreen({
   initialPlan,
   weeklyMenus: weeklyMenusFromShell = EMPTY_WEEKLY_MENUS,
   onWeeklyMenusChange,
+  homeCookedMeals: homeCookedMealsProp = null,
+  onHomeCookedMealsChange,
   onOpenGrocery,
   onBack,
 }) {
@@ -481,6 +503,14 @@ export default function MealPlanScreen({
   const [personalizationLoaded, setPersonalizationLoaded] = useState(false);
   const [budgetLoading, setBudgetLoading] = useState(true);
   const [budgetError, setBudgetError] = useState('');
+  const [localHomeCookedMeals, setLocalHomeCookedMeals] = useState({});
+  const [expandedMealSections, setExpandedMealSections] = useState({
+    'Bữa sáng': true,
+    'Bữa trưa': true,
+    'Bữa tối': true,
+    'Bữa phụ': true,
+  });
+  const resolvedHomeCookedMeals = homeCookedMealsProp ?? localHomeCookedMeals;
   const deletePlanIntentRef = useRef(null);
   const savePlanIntentRef = useRef(null);
   const weekGenerationKeyRef = useRef(new Set());
@@ -596,11 +626,37 @@ export default function MealPlanScreen({
   const activeMeals = Array.isArray(activePlan?.plan) ? activePlan.plan : [];
   const isSample = activePlan === SAMPLE_PLAN;
   const activeDisplayItems = getMealDisplayItems(activeMeals);
-  const activeMealItems = activeMeals.map((meal, parentIndex) => ({
-    id: getMenuItemId(meal, parentIndex),
-    meal,
-    items: activeDisplayItems.filter(item => item.parentIndex === parentIndex),
-  }));
+  const showSnackSection = includeSnack || activeMeals.some(meal => normalizeMealSlot(meal?.slot) === 'Bữa phụ');
+  const mealSlotOrder = showSnackSection
+    ? ['Bữa sáng', 'Bữa trưa', 'Bữa tối', 'Bữa phụ']
+    : ['Bữa sáng', 'Bữa trưa', 'Bữa tối'];
+  const mealSections = mealSlotOrder.map(slot => {
+    const mealsInSlot = activeMeals.filter(meal => normalizeMealSlot(meal?.slot) === slot);
+    const itemsInSlot = activeDisplayItems.filter(item => normalizeMealSlot(item.meal?.slot) === slot);
+    const hasEnergy = mealsInSlot.some(meal => Number.isFinite(meal?.nutrients?.energyKcal));
+    const totalEnergy = mealsInSlot.reduce(
+      (sum, meal) => sum + (Number.isFinite(meal?.nutrients?.energyKcal) ? meal.nutrients.energyKcal : 0),
+      0,
+    );
+    const prepMinutes = mealsInSlot.reduce((sum, meal) => {
+      const minutes = Number.isFinite(meal?.preparationTimeMinutes) ? meal.preparationTimeMinutes : meal?.cookTimeMinutes;
+      return sum + (Number.isFinite(minutes) && minutes > 0 ? minutes : 0);
+    }, 0);
+    const isEstimatedTime = mealsInSlot.some(
+      meal => meal?.preparationTimeEstimate?.status === 'estimated' || meal?.cookingInstructionBasis === 'generated-reference',
+    );
+    const refPrice = combineReferencePriceSummary(mealsInSlot);
+    return {
+      slot,
+      meals: mealsInSlot,
+      items: itemsInSlot,
+      hasEnergy,
+      totalEnergy,
+      prepMinutes,
+      isEstimatedTime,
+      refPrice,
+    };
+  });
   const hasMeals = activeMeals.length > 0;
   const activePlanWarnings = visiblePlanWarnings(activePlan);
   const canEdit = editable && hasMeals && !isSample && menuHistoryLoaded && personalizationLoaded && !budgetLoading && !generatingWeek;
@@ -707,6 +763,25 @@ export default function MealPlanScreen({
 
   function setMenuForDate(dateKey, menu) {
     setWeeklyMenus(current => ({ ...current, [dateKey]: menu }));
+  }
+
+  function toggleMealSection(slot) {
+    setExpandedMealSections(current => ({ ...current, [slot]: current[slot] === false }));
+  }
+
+  function setMealCookingMode(slot, isHomeCooked) {
+    const updater = current => ({
+      ...(current || {}),
+      [selectedDateKey]: {
+        ...(current?.[selectedDateKey] || {}),
+        [slot]: isHomeCooked,
+      },
+    });
+    if (onHomeCookedMealsChange) {
+      onHomeCookedMealsChange(updater(resolvedHomeCookedMeals));
+    } else {
+      setLocalHomeCookedMeals(updater);
+    }
   }
 
   function changeMode(nextWeekOffset) {
@@ -1052,17 +1127,70 @@ export default function MealPlanScreen({
         {hasMeals ? (
           <>
             <View testID="meal-list" accessibilityLabel="Danh sách món ăn" style={styles.mealList}>
-              {activeMealItems.map(({ id, meal, items }) => {
+              {mealSections.map(section => {
+                const isHomeCooked = Boolean(resolvedHomeCookedMeals?.[selectedDateKey]?.[section.slot]);
+                const expanded = expandedMealSections[section.slot] !== false;
                 return (
-                  <MealCard
-                    key={id}
-                    meal={meal}
-                    editing={editing}
-                    items={items}
-                    selectedForDeletion={selectedForDeletion}
-                    onToggleSelection={toggleDeleteSelection}
-                    onPress={() => setSelectedMeal({ meal, isSample })}
-                  />
+                  <AccordionSection
+                    key={section.slot}
+                    sectionKey={section.slot}
+                    title={section.slot}
+                    expanded={expanded}
+                    onToggle={() => toggleMealSection(section.slot)}
+                    summary={(
+                      <View style={styles.mealSectionMeta}>
+                        <View style={styles.mealSectionFacts}>
+                          <Text style={styles.mealFact}>
+                            Năng lượng <Text style={styles.mealFactValue}>{section.hasEnergy ? Math.round(section.totalEnergy) : '—'} kcal</Text>
+                          </Text>
+                          {section.prepMinutes > 0 ? (
+                            <Text style={styles.mealFact}>
+                              Thời gian <Text style={styles.mealFactValue}>{section.isEstimatedTime ? '~' : ''}{section.prepMinutes} phút</Text>
+                            </Text>
+                          ) : null}
+                          {!!section.refPrice && <Text style={styles.mealFact}>{section.refPrice}</Text>}
+                        </View>
+                        <View style={styles.cookingModeRow}>
+                          <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel={`Ăn ngoài ${section.slot}`}
+                            accessibilityState={{ selected: !isHomeCooked }}
+                            onPress={() => setMealCookingMode(section.slot, false)}
+                            style={[styles.cookingModePill, !isHomeCooked && styles.cookingModePillActive]}
+                          >
+                            <Text style={[styles.cookingModeText, !isHomeCooked && styles.cookingModeTextActive]}>Ăn ngoài</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            accessibilityRole="button"
+                            accessibilityLabel={`Tự nấu ${section.slot}`}
+                            accessibilityState={{ selected: isHomeCooked }}
+                            onPress={() => setMealCookingMode(section.slot, true)}
+                            style={[styles.cookingModePill, isHomeCooked && styles.cookingModePillActive]}
+                          >
+                            <Text style={[styles.cookingModeText, isHomeCooked && styles.cookingModeTextActive]}>Tự nấu</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    )}
+                  >
+                    {section.items.length > 0 ? (
+                      <View style={styles.sectionDishes}>
+                        {section.items.map(displayItem => (
+                          <MealCard
+                            key={displayItem.id}
+                            meal={displayItem.meal}
+                            editing={editing}
+                            items={[displayItem]}
+                            selectedForDeletion={selectedForDeletion}
+                            onToggleSelection={toggleDeleteSelection}
+                            onPress={() => setSelectedMeal({ meal: displayItem.meal, isSample })}
+                          />
+                        ))}
+                      </View>
+                    ) : (
+                      <Text style={styles.sectionEmptyText}>Chưa có món cho bữa này.</Text>
+                    )}
+                  </AccordionSection>
                 );
               })}
             </View>
@@ -1245,8 +1373,29 @@ const styles = StyleSheet.create({
   readOnlyText: { flex: 1, color: colors.muted, fontSize: 12, lineHeight: 17 },
   planWarning: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, marginBottom: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.sm, backgroundColor: colors.warningSoft },
   planWarningText: { flex: 1, color: colors.warning, fontSize: 12, lineHeight: 17 },
-  mealList: { gap: spacing.sm, paddingTop: spacing.sm, paddingBottom: spacing.sm },
-  mealCard: { width: '100%', minHeight: 100, backgroundColor: colors.surface, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.border, shadowColor: '#1D2C49', shadowOpacity: 0.12, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
+  mealList: { gap: spacing.xs, paddingTop: spacing.xs, paddingBottom: spacing.sm },
+  mealSectionMeta: { gap: spacing.xs, marginTop: spacing.xs },
+  mealSectionFacts: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' },
+  cookingModeRow: { flexDirection: 'row', gap: spacing.xs, marginTop: 2 },
+  cookingModePill: {
+    minHeight: 32,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.canvas,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cookingModePillActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.softBlue,
+  },
+  cookingModeText: { color: colors.muted, fontSize: 11, fontWeight: '700' },
+  cookingModeTextActive: { color: colors.primaryDark, fontWeight: '800' },
+  sectionDishes: { gap: spacing.sm },
+  sectionEmptyText: { color: colors.muted, fontSize: 12, lineHeight: 18 },
+  mealCard: { width: '100%', minHeight: 74, backgroundColor: colors.canvas, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.md, borderWidth: 1, borderColor: '#E5ECF8' },
   mealCardEditing: { borderColor: colors.primary },
   mealCardContent: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   mealCardDetails: { flex: 1, minWidth: 0 },
