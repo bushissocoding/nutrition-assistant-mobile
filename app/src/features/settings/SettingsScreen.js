@@ -208,7 +208,7 @@ export default function SettingsScreen({ screen = 'settings', account, phone, co
     {screen === 'settings-help' ? <View style={styles.helpHero}>
       <ScreenHeader title="Trung Tâm Hỗ Trợ" onBack={onBack} tone="inverse" />
     </View> : <ScreenHeader title={title} onBack={onBack} style={styles.header} />}
-    <ScrollView style={styles.screen} contentContainerStyle={screen === 'settings-help' ? styles.helpContent : styles.content} keyboardShouldPersistTaps="handled">
+    <ScrollView testID="settings-scroll" style={styles.screen} contentContainerStyle={screen === 'settings-help' ? styles.helpContent : styles.content} keyboardShouldPersistTaps="handled">
     {screen === 'settings' && <>
       <Text style={styles.sectionHeading}>Tùy chọn tài khoản</Text>
       {settingsRows.map(([icon, label, route, hint]) => <TouchableOpacity accessibilityRole="button" key={route} style={styles.menuRow} onPress={() => onNavigate?.(route)}><View style={styles.menuIconWrap}><AppIcon name={icon} size={19} /></View><View style={styles.menuCopy}><Text style={styles.menuTitle}>{label}</Text><Text style={styles.menuHint}>{hint}</Text></View><AppIcon name="chevron-right" size={19} /></TouchableOpacity>)}
@@ -404,7 +404,7 @@ function Input({ label, value, setValue, placeholder, secureTextEntry }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.surface }, content: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 112 }, helpContent: { paddingBottom: 112 },
+  screen: { flex: 1, backgroundColor: colors.surface }, content: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 112 }, helpContent: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 112 },
   header: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6, backgroundColor: colors.surface },
   menuRow: { minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, marginTop: 8, borderRadius: 15, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }, menuIconWrap: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.softBlue }, menuCopy: { flex: 1 }, menuTitle: { color: colors.text, fontSize: 16, fontWeight: '700' }, menuHint: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 3 }, copy: { color: colors.muted, fontSize: 14, lineHeight: 21, marginTop: 8 }, sectionHeading: { color: colors.primaryDark, fontSize: 14, fontWeight: '900', marginTop: 8, marginBottom: 4 },
   toggleRow: { minHeight: 88, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: colors.border, borderRadius: 15, backgroundColor: colors.surface, paddingHorizontal: 14, marginTop: 8 }, toggleCopy: { flex: 1, paddingRight: 14 }, track: { width: 51, height: 30, borderRadius: 16, justifyContent: 'center', padding: 4, backgroundColor: '#D8DFEE' }, trackOn: { backgroundColor: colors.primary }, thumb: { width: 22, height: 22, borderRadius: 12, backgroundColor: 'white' }, thumbOn: { alignSelf: 'flex-end' }, previewCard: { borderWidth: 1, borderColor: colors.border, borderRadius: 15, padding: 16, marginTop: 18, backgroundColor: colors.surface }, previewLabel: { color: colors.muted, fontSize: 13, fontWeight: '800' }, previewText: { color: colors.text, fontSize: 16, lineHeight: 24, marginTop: 8 }, notice: { backgroundColor: '#FFF7E6', color: colors.warning, borderRadius: 11, padding: 14, marginTop: 17, fontSize: 14, lineHeight: 21 },
