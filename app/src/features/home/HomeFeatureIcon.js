@@ -102,11 +102,14 @@ function BreakfastMeal() {
 
 function LunchMeal() {
   return <>
-    <Path d="M11 15.5a5 5 0 0 1 10 0Z" fill={fill.ice} {...outline} />
-    <Path d="M19.5 8.2l6.2-2.2M20.5 10.6l6.2-1.2" fill="none" {...outline} />
-    <Path d="M6.5 15.5h19a9.5 9.5 0 0 1-19 0Z" fill={fill.mint} {...outline} />
-    <Path d="M10.5 18.8c2.2 1.8 8.8 1.8 11 0" fill="none" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" />
-    <Path d="M12 25h8" fill="none" {...outline} />
+    <Circle cx="16" cy="16" r="5.5" fill="#FFD54F" {...outline} />
+    <Path
+      d="M16 5.5v2.3M16 24.2v2.3M5.5 16h2.3M24.2 16h2.3M8.6 8.6l1.7 1.7M21.7 21.7l1.7 1.7M23.4 8.6l-1.7 1.7M10.3 21.7l-1.7 1.7"
+      fill="none"
+      stroke="#2C4364"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+    />
   </>;
 }
 

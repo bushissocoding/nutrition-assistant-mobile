@@ -60,7 +60,7 @@ export default function HomeScreen({ onNavigate, diary = [], diaryTotals = {}, d
   useEffect(() => {
     const shouldAnimate = hasScrolledDateStrip.current && !reducedMotion;
     hasScrolledDateStrip.current = true;
-    dateStripRef.current?.scrollTo({ x: Math.max(0, selectedDateIndex * 54 - 120), animated: shouldAnimate });
+    dateStripRef.current?.scrollTo({ x: Math.max(0, selectedDateIndex * 60 - 120), animated: shouldAnimate });
   }, [reducedMotion, selectedDate, selectedDateIndex]);
 
   function selectMonth(value) {
@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
   monthChevron: { marginTop: 1 },
   calendarButton: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
   dateScroller: { width: '100%', height: 72, flexGrow: 0, flexShrink: 0 },
-  dateStrip: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 11, paddingVertical: 9 },
+  dateStrip: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 11, paddingVertical: 9 },
   dayCard: { width: 42, minHeight: 54, flexShrink: 0, alignItems: 'center', justifyContent: 'center', borderRadius: 12, borderWidth: 1, borderColor: '#E3E6EA', backgroundColor: 'white' },
   dayCardSelected: { backgroundColor: '#D3F3FF', borderColor: '#4BBEFF' },
   dayName: { color: '#616875', fontSize: 12 },
@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
   mealCardLogged: { backgroundColor: '#D7F4FF', borderColor: '#4BBEFF' },
   mealIcon: { width: 42, height: 42, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   breakfastIcon: { backgroundColor: '#E8F7FF', borderColor: '#BCE3FA' },
-  lunchIcon: { backgroundColor: '#EAF8F4', borderColor: '#BFE9DC' },
+  lunchIcon: { backgroundColor: '#FFF8E1', borderColor: '#FFE082' },
   snackIcon: { backgroundColor: '#EEF2FF', borderColor: '#CBD5FF' },
   dinnerIcon: { backgroundColor: '#E9F0FF', borderColor: '#BDD2FF' },
   mealCopy: { flex: 1, minWidth: 0 },
