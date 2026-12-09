@@ -133,11 +133,39 @@ function removeMealDisplayItems(meals, selectedItemIds) {
     const nutrients = hasPortionNutrients
       ? Object.fromEntries(nutrientKeys.map(key => [key, retained.reduce((sum, portion) => sum + portion.nutrients[key], 0)]))
       : Object.fromEntries(nutrientKeys.map(key => [key, null]));
+    const retainedPrepMinutes = retained
+      .map(portion => portion?.preparationTimeMinutes)
+      .filter(value => Number.isFinite(value) && value > 0);
+    const retainedPrices = retained
+      .map(portion => portion?.referencePriceSummary)
+      .filter(Boolean);
+    const retainedRefPrice = retainedPrices.length === retained.length && retainedPrices.length > 0
+      ? {
+          lowVnd: Math.round(retainedPrices.reduce((sum, price) => sum + (Number.isFinite(price.lowVnd) ? price.lowVnd : 0), 0)),
+          midpointVnd: Math.round(retainedPrices.reduce((sum, price) => sum + (
+            Number.isFinite(price.midpointVnd)
+              ? price.midpointVnd
+              : Number.isFinite(price.lowVnd) && Number.isFinite(price.highVnd)
+                ? (price.lowVnd + price.highVnd) / 2
+                : 0
+          ), 0)),
+          highVnd: Math.round(retainedPrices.reduce((sum, price) => sum + (Number.isFinite(price.highVnd) ? price.highVnd : 0), 0)),
+          unit: 'VND',
+          budgetEligible: retainedPrices.every(price => price.budgetEligible === true),
+        }
+      : null;
+    const {
+      preparationTimeMinutes: _ignoredPrepTime,
+      referencePriceSummary: _ignoredRefPrice,
+      ...retainedMealFields
+    } = meal;
     return [{
-      ...meal,
+      ...retainedMealFields,
       name: retained.map(portion => portion?.food).filter(Boolean).join(' · ') || meal.name,
       portions: retained,
       nutrients,
+      ...(retainedPrepMinutes.length ? { preparationTimeMinutes: Math.max(...retainedPrepMinutes) } : {}),
+      ...(retainedRefPrice ? { referencePriceSummary: retainedRefPrice } : {}),
     }];
   });
 }
