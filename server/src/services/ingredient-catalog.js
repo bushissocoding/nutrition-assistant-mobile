@@ -157,7 +157,7 @@ function buildIngredientCatalog({ records, recipeSnapshot } = {}) {
       unitHint: allowedUnits.length
         ? isLiquidMilk(row.name)
           ? 'Ưu tiên mua theo ml hoặc l; công thức ghi g được quy đổi bằng mật độ demo.'
-          : `Đơn vị được ghi nhận: ${allowedUnits.join(', ')}`
+          : ''
         : 'Đơn vị trong các bản nháp chưa thống nhất; chưa thể thêm vào danh sách.',
     };
     const householdStaple = isHouseholdStaple(row.name);

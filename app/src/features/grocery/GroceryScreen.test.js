@@ -327,7 +327,7 @@ test('creates from plan, then retries the same payload and idempotency key after
   expect(screen.queryByText('Đã lưu danh sách đi chợ.')).toBeNull();
   await press(screen, 'Thử thao tác lại');
   await waitFor(() => expect(screen.getByText('Cơm trắng')).toBeTruthy());
-  expect(screen.getByText('Đã lưu danh sách đi chợ.').props.accessibilityLiveRegion).toBe('polite');
+  expect(screen.queryByText('Đã lưu danh sách đi chợ.')).toBeNull();
 
   expect(api.createMyShoppingList).toHaveBeenCalledTimes(2);
   expect(api.createMyShoppingList.mock.calls[0][0]).toEqual(savedPlanId);
@@ -423,4 +423,37 @@ test('shows sample-plan guidance and grouping toggle', async () => {
 
   await press(screen, 'Theo nhóm quầy');
   expect(screen.getByText('Danh sách phẳng')).toBeTruthy();
+  expect(screen.queryByText('Hiển thị danh sách')).toBeNull();
+  expect(screen.queryByText('1 món')).toBeNull();
+  expect(screen.getByText('Xóa tất cả')).toBeTruthy();
+});
+
+test('resets unsaved draft edits on close and applies immediate strikethrough on purchased tick without in-page banner', async () => {
+  const item100g = { ...item, amount: 100, unit: 'g', purchased: false };
+  api.getMyShoppingList.mockResolvedValue({ list: { ...savedList, items: [item100g] } });
+  let resolveToggle;
+  api.updateMyShoppingListItem.mockImplementationOnce(() => new Promise(resolve => { resolveToggle = resolve; }));
+
+  const screen = render(<GroceryScreen />);
+  await waitFor(() => expect(screen.getByText('Cơm trắng')).toBeTruthy());
+
+  await pressNode(screen.getByLabelText('Chỉnh sửa Cơm trắng'));
+  await changeText(screen, 'Số lượng Cơm trắng', '200');
+  await pressNode(screen.getByLabelText('Chỉnh sửa Cơm trắng'));
+  await pressNode(screen.getByLabelText('Chỉnh sửa Cơm trắng'));
+  expect(screen.getByLabelText('Số lượng Cơm trắng').props.value).toBe('100');
+
+  await act(async () => {
+    fireEvent.press(screen.getByLabelText('Đánh dấu đã mua Cơm trắng'));
+  });
+  const nameNode = screen.getByText('Cơm trắng');
+  const flatStyle = Array.isArray(nameNode.props.style) ? Object.assign({}, ...nameNode.props.style.filter(Boolean)) : nameNode.props.style;
+  expect(flatStyle.textDecorationLine).toBe('line-through');
+  expect(screen.queryByText('Đã cập nhật trạng thái mua.')).toBeNull();
+
+  await act(async () => {
+    resolveToggle({ item: { ...item100g, purchased: true } });
+    await Promise.resolve();
+  });
+  expect(screen.queryByText('Đã cập nhật trạng thái mua.')).toBeNull();
 });

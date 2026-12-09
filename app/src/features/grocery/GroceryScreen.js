@@ -474,7 +474,7 @@ export default function GroceryScreen({
     return { food: selectedFood, amount: Number(amount.toFixed(3)), unit: addUnit };
   }, [addAmount, addUnit, selectedFood]);
 
-  const upsertShoppingBatch = useCallback(async (items, { replaceIncompatible = false, sourceLabel = '' } = {}) => {
+  const upsertShoppingBatch = useCallback(async (items, { replaceIncompatible = false } = {}) => {
     await ensureCurrentShoppingList();
     if (typeof api.batchAddMyShoppingListItems === 'function') {
       const result = await api.batchAddMyShoppingListItems({
@@ -489,14 +489,6 @@ export default function GroceryScreen({
       } else {
         setAddConflict(null);
       }
-      const addedCount = Array.isArray(result?.items) ? result.items.length : 0;
-      if (addedCount > 0) {
-        setSuccessMessage(
-          sourceLabel || (addedCount === 1
-            ? `Đã thêm ${result.items[0].name} vào danh sách đi chợ.`
-            : `Đã đưa ${addedCount} món vào danh sách đi chợ.`),
-        );
-      }
       return result;
     }
 
@@ -504,7 +496,6 @@ export default function GroceryScreen({
     const created = await api.createMyShoppingListItem(first);
     if (!created?.item?.id) throw new Error('Máy chủ chưa xác nhận món đã thêm vào giỏ.');
     setList(current => current && ({ ...current, items: [...current.items.filter(row => row.id !== created.item.id), created.item] }));
-    setSuccessMessage(sourceLabel || `Đã thêm ${created.item.name} vào danh sách đi chợ.`);
     return { items: [created.item], conflicts: [] };
   }, [ensureCurrentShoppingList]);
 
@@ -517,7 +508,6 @@ export default function GroceryScreen({
     try {
       const result = await upsertShoppingBatch(
         [{ foodId: valid.food.id, amount: valid.amount, unit: valid.unit }],
-        { sourceLabel: `Đã thêm ${valid.food.name} vào danh sách đi chợ.` },
       );
       if (result?.conflicts?.length) {
         const conflict = result.conflicts[0];
@@ -556,7 +546,6 @@ export default function GroceryScreen({
       setList(nextList);
       setExpandedItemId('');
       setDrafts({});
-      setSuccessMessage('Đã lưu danh sách đi chợ.');
     } catch (error) {
       setMutationError(error?.message || 'Không tạo được danh sách đi chợ.');
       setRetryAction(() => () => runCreate(planId, intentKey));
@@ -585,37 +574,64 @@ export default function GroceryScreen({
     runCreate(intent.planId, intent.key);
   }
 
-  const mutateShoppingItem = useCallback(async (targetItem, patch, nextSuccess) => {
+  const mutateShoppingItem = useCallback(async (targetItem, patch) => {
     setItemPending(targetItem.id, true);
     clearMutationFeedback();
     try {
       const updated = readItemResponse(await api.updateMyShoppingListItem(targetItem.id, patch), targetItem.id);
       setList(current => current && ({ ...current, items: current.items.map(row => row.id === updated.id ? updated : row) }));
       setExpandedItemId('');
-      setSuccessMessage(nextSuccess);
     } catch (error) {
       setMutationError(error?.message || 'Không cập nhật được nguyên liệu.');
-      setRetryAction(() => () => mutateShoppingItem(targetItem, patch, nextSuccess));
+      setRetryAction(() => () => mutateShoppingItem(targetItem, patch));
     } finally {
       setItemPending(targetItem.id, false);
     }
   }, [clearMutationFeedback, setItemPending]);
 
-  const togglePurchased = useCallback(targetItem => {
-    mutateShoppingItem(targetItem, { purchased: !targetItem.purchased }, 'Đã cập nhật trạng thái mua.');
-  }, [mutateShoppingItem]);
+  const togglePurchased = useCallback(async targetItem => {
+    const nextPurchased = !targetItem.purchased;
+    setList(current => current && ({
+      ...current,
+      items: current.items.map(row => row.id === targetItem.id ? { ...row, purchased: nextPurchased } : row),
+    }));
+    setItemPending(targetItem.id, true);
+    clearMutationFeedback();
+    try {
+      const updated = readItemResponse(
+        await api.updateMyShoppingListItem(targetItem.id, { purchased: nextPurchased }),
+        targetItem.id,
+      );
+      setList(current => current && ({
+        ...current,
+        items: current.items.map(row => row.id === updated.id ? updated : row),
+      }));
+      setExpandedItemId(current => current === targetItem.id ? '' : current);
+    } catch (error) {
+      setList(current => current && ({
+        ...current,
+        items: current.items.map(row => row.id === targetItem.id ? { ...row, purchased: targetItem.purchased } : row),
+      }));
+      setMutationError(error?.message || 'Không cập nhật được nguyên liệu.');
+      setRetryAction(() => () => togglePurchased(targetItem));
+    } finally {
+      setItemPending(targetItem.id, false);
+    }
+  }, [clearMutationFeedback, setItemPending]);
 
   const quickStepShoppingItem = useCallback((targetItem, delta) => {
     const nextAmount = Math.max(0.001, Math.min(1_000_000, Number((targetItem.amount + delta).toFixed(3))));
-    mutateShoppingItem(
-      targetItem,
-      { amount: nextAmount, unit: targetItem.unit },
-      `Đã cập nhật ${targetItem.name} thành ${formatGroceryAmount(nextAmount)} ${formatGroceryUnit(targetItem.unit)}.`,
-    );
+    mutateShoppingItem(targetItem, { amount: nextAmount, unit: targetItem.unit });
   }, [mutateShoppingItem]);
 
   const toggleExpandItem = useCallback(itemId => {
-    setExpandedItemId(current => current === itemId ? '' : itemId);
+    setExpandedItemId(current => (current === itemId ? '' : itemId));
+    setDrafts(current => {
+      if (!Object.prototype.hasOwnProperty.call(current, itemId)) return current;
+      const next = { ...current };
+      delete next[itemId];
+      return next;
+    });
   }, []);
 
   const updateDraft = useCallback((targetItem, field, value) => {
@@ -645,7 +661,7 @@ export default function GroceryScreen({
       setRetryAction(null);
       return;
     }
-    mutateShoppingItem(targetItem, { amount: Number(amount.toFixed(3)), unit }, `Đã lưu thay đổi cho ${targetItem.name}.`);
+    mutateShoppingItem(targetItem, { amount: Number(amount.toFixed(3)), unit });
   }, [drafts, mutateShoppingItem]);
 
   const deleteShoppingItem = useCallback(async (targetItem, isRetry = false) => {
@@ -657,14 +673,12 @@ export default function GroceryScreen({
           const latest = readListResponse(await api.getMyShoppingList());
           if (!latest || !latest.items.some(row => row.id === targetItem.id)) {
             setList(latest);
-            setSuccessMessage(`${targetItem.name} đã được xóa khỏi danh sách.`);
             return;
           }
         } catch { /* Proceed to delete below. */ }
       }
       await api.deleteMyShoppingListItem(targetItem.id);
       setList(current => current && ({ ...current, items: current.items.filter(row => row.id !== targetItem.id) }));
-      setSuccessMessage(`Đã xóa ${targetItem.name}.`);
     } catch (error) {
       setMutationError(error?.message || 'Không xóa được nguyên liệu.');
       setRetryAction(() => () => deleteShoppingItem(targetItem, true));
@@ -689,7 +703,6 @@ export default function GroceryScreen({
       setList(null);
       setExpandedItemId('');
       setDrafts({});
-      setSuccessMessage('Đã xóa danh sách đi chợ.');
     } catch (error) {
       setMutationError(error?.message || 'Không xóa được danh sách đi chợ.');
       setRetryAction(() => () => clearShoppingList());
@@ -715,7 +728,6 @@ export default function GroceryScreen({
       if (typeof api.markAllMyShoppingListItems === 'function') {
         const result = await api.markAllMyShoppingListItems(true);
         if (result?.list) setList(readListResponse({ list: result.list }));
-        setSuccessMessage(`Đã đánh dấu đã mua ${pending.length} món.`);
         return;
       }
       const updatedMap = new Map();
@@ -727,7 +739,6 @@ export default function GroceryScreen({
         ...current,
         items: current.items.map(item => updatedMap.get(item.id) || item),
       }));
-      setSuccessMessage(`Đã đánh dấu đã mua ${pending.length} món.`);
     } catch (error) {
       setMutationError(error?.message || 'Không cập nhật được tất cả món còn lại.');
       setRetryAction(() => () => markAllRemainingPurchased());
@@ -845,7 +856,6 @@ export default function GroceryScreen({
             </View>
 
             <View style={styles.groupRow}>
-              <Text style={styles.small}>Hiển thị danh sách</Text>
               <MotionPressable
                 accessibilityRole="button"
                 accessibilityState={{ selected: groupByCategory }}
@@ -857,6 +867,17 @@ export default function GroceryScreen({
                   {groupByCategory ? 'Theo nhóm quầy' : 'Danh sách phẳng'}
                 </Text>
               </MotionPressable>
+              {list ? (
+                <MotionPressable
+                  accessibilityRole="button"
+                  haptic="light"
+                  style={styles.headerPill}
+                  disabled={creating}
+                  onPress={confirmClearList}
+                >
+                  <Text style={styles.headerPillDanger}>Xóa tất cả</Text>
+                </MotionPressable>
+              ) : null}
             </View>
           </View>
 
@@ -900,19 +921,7 @@ export default function GroceryScreen({
         title="Đi Chợ"
         onBack={onBack}
         style={styles.header}
-        right={
-          list ? (
-            <MotionPressable
-              accessibilityRole="button"
-              haptic="light"
-              style={styles.headerPill}
-              disabled={creating}
-              onPress={confirmClearList}
-            >
-              <Text style={styles.headerPillDanger}>Xóa hết</Text>
-            </MotionPressable>
-          ) : null
-        }
+        right={null}
       />
 
       {(mutationError || successMessage || addConflict) ? (
@@ -965,7 +974,6 @@ export default function GroceryScreen({
         renderSectionHeader={({ section }) => (
           <View style={styles.sectionHeader}>
             <Text accessibilityRole="header" style={styles.section}>{section.title}</Text>
-            <Text style={styles.sectionCount}>{section.data.length} món</Text>
           </View>
         )}
         stickySectionHeadersEnabled={false}

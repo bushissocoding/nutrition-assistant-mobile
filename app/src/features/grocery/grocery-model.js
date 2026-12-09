@@ -40,12 +40,15 @@ export function getFoodMeasurement(item) {
     const allowedUnits = apiMeasurement.allowedUnits.filter(unit => SUPPORTED_UNITS.has(unit));
     if (allowedUnits.length > 0) {
       const defaultUnit = allowedUnits.includes(apiMeasurement.defaultUnit) ? apiMeasurement.defaultUnit : allowedUnits[0];
+      const rawHint = typeof apiMeasurement.unitHint === 'string' && !apiMeasurement.unitHint.startsWith('Đơn vị được ghi nhận')
+        ? apiMeasurement.unitHint
+        : '';
       return {
         group: apiMeasurement.group || 'general',
         categoryLabel: apiMeasurement.categoryLabel || item?.category || 'Thực phẩm',
         defaultUnit,
         allowedUnits,
-        unitHint: apiMeasurement.unitHint || `Đong theo: ${allowedUnits.map(formatGroceryUnit).join(', ')}`,
+        unitHint: rawHint || `Đong theo: ${allowedUnits.map(formatGroceryUnit).join(', ')}`,
       };
     }
   }
