@@ -701,3 +701,38 @@ test('exhaustive dataset invariants hold across all 1024 NIN foods, recipes, pri
     }
   }
 });
+
+test('refreshPlanImageCrops backfills imageUrl and imageCrop on legacy saved plans missing media fields', () => {
+  const browser = loadDatabaseBrowser();
+  const plannerContext = browser.createMealPlanningContext();
+  const foodWithMedia = plannerContext.foods.find(food => {
+    const ref = browser.getFoodReference(food.id);
+    return ref?.imageUrl && ref?.imageCrop;
+  });
+  assert.ok(foodWithMedia, 'expected at least one planner food with imageUrl and imageCrop');
+  const expectedRef = browser.getFoodReference(foodWithMedia.id);
+
+  const legacySavedPlan = {
+    status: 'feasible',
+    planFeasible: true,
+    plan: [{
+      id: 'legacy-meal-1',
+      slot: 'Bữa sáng',
+      name: foodWithMedia.name,
+      portions: [{
+        foodId: foodWithMedia.id,
+        food: foodWithMedia.name,
+        grams: 100,
+        recipeIngredients: [{ name: foodWithMedia.name }],
+      }],
+    }],
+  };
+
+  const refreshed = plannerContext.refreshPlanImageCrops(legacySavedPlan);
+  assert.equal(refreshed.plan[0].imageUrl, expectedRef.imageUrl);
+  assert.deepEqual(refreshed.plan[0].imageCrop, expectedRef.imageCrop);
+  assert.equal(refreshed.plan[0].portions[0].imageUrl, expectedRef.imageUrl);
+  assert.deepEqual(refreshed.plan[0].portions[0].imageCrop, expectedRef.imageCrop);
+  assert.equal(refreshed.plan[0].portions[0].recipeIngredients[0].imageUrl, expectedRef.imageUrl);
+  assert.deepEqual(refreshed.plan[0].portions[0].recipeIngredients[0].imageCrop, expectedRef.imageCrop);
+});

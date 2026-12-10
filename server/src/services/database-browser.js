@@ -898,12 +898,14 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
     }
   }
 
-  function withFreshImageCrop(record) {
-    if (!record || typeof record !== 'object' || typeof record.imageUrl !== 'string' || !record.imageUrl) {
-      return record;
-    }
-    const freshCrop = lookupImageCrop(record.imageUrl, imageCropsByPath);
-    const next = { ...record };
+  function withFreshImageCrop(record, fallbackImageUrl = null) {
+    if (!record || typeof record !== 'object') return record;
+    const imageUrl = typeof record.imageUrl === 'string' && record.imageUrl
+      ? record.imageUrl
+      : (typeof fallbackImageUrl === 'string' && fallbackImageUrl ? fallbackImageUrl : null);
+    if (!imageUrl) return record;
+    const freshCrop = lookupImageCrop(imageUrl, imageCropsByPath);
+    const next = { ...record, imageUrl };
     if (freshCrop) next.imageCrop = freshCrop;
     else delete next.imageCrop;
     return next;
@@ -919,19 +921,32 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
         const refreshedPortions = Array.isArray(meal.portions)
           ? meal.portions.map(portion => {
             if (!portion || typeof portion !== 'object') return portion;
+            const recordId = String(portion.foodId || '').startsWith('vietnam-nin:')
+              ? String(portion.foodId).slice('vietnam-nin:'.length)
+              : '';
+            const detail = recordId ? nutritionBySourceRecordId.get(recordId) : null;
             const refreshedIngredients = Array.isArray(portion.recipeIngredients)
-              ? portion.recipeIngredients.map(withFreshImageCrop)
+              ? portion.recipeIngredients.map(ingredient => {
+                if (!ingredient || typeof ingredient !== 'object') return ingredient;
+                const matchedMedia = !ingredient.imageUrl && ingredient.name
+                  ? foodMediaByNormalizedName.get(normalizeSearch(ingredient.name))
+                  : null;
+                return withFreshImageCrop(ingredient, matchedMedia?.imageUrl);
+              })
               : portion.recipeIngredients;
             return withFreshImageCrop({
               ...portion,
               ...(refreshedIngredients !== undefined ? { recipeIngredients: refreshedIngredients } : {}),
-            });
+            }, detail?.imageUrl);
           })
           : meal.portions;
+        const heroPortion = Array.isArray(refreshedPortions)
+          ? refreshedPortions.find(portion => typeof portion?.imageUrl === 'string' && portion.imageUrl)
+          : null;
         return withFreshImageCrop({
           ...meal,
           ...(refreshedPortions !== undefined ? { portions: refreshedPortions } : {}),
-        });
+        }, heroPortion?.imageUrl);
       }),
     };
   }
