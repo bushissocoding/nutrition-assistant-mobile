@@ -18,7 +18,7 @@ const primaryShortcuts = [
 ];
 const secondaryShortcuts = [
   ['Hồ sơ y tế', 'medical-record'],
-  ['Kho dữ liệu', 'database'],
+  ['Quét XN máu', 'blood-scan'],
   ['Trợ lý AI', 'chat'],
   ['Hướng dẫn', 'settings-help'],
 ];

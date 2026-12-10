@@ -57,7 +57,7 @@ function MedicalRecord() {
   </>;
 }
 
-function Database() {
+function BloodScan() {
   return <>
     <Path d="M8 10.5h9v18.5a4.5 4.5 0 0 1-9 0V10.5Z" fill={fill.ice} {...outline} />
     <Path d="M8 20.5c2.5-1.1 5 1.1 9 0v8.5a4.5 4.5 0 0 1-9 0v-8.5Z" fill={fill.blood} {...outline} />
@@ -135,7 +135,7 @@ const illustrations = {
   diary: Diary,
   grocery: Grocery,
   'medical-record': MedicalRecord,
-  database: Database,
+  'blood-scan': BloodScan,
   chat: Chat,
   'settings-help': Guide,
 };

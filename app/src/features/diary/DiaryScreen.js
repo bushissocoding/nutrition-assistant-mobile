@@ -47,6 +47,7 @@ const MEAL_TYPES = [
 ];
 const FOOD_CATEGORIES = [
   { key: 'all', label: 'Tất cả' },
+  { key: 'today', label: 'Hôm nay' },
   { key: 'grain', label: 'Cơm & Tinh bột' },
   { key: 'protein', label: 'Thịt & Hải sản' },
   { key: 'vegetable', label: 'Rau củ' },
@@ -303,7 +304,62 @@ function resolveInitialDiaryDate(initialDate, fallbackToday) {
     : fallbackToday;
 }
 
-export default function DiaryScreen({ initialDate = null, profile = null, onTodayDataLoaded, onDiaryMutation, onBack }) {
+function roundMacroValue(value) {
+  return Number.isFinite(value) ? Math.round(value * 10) / 10 : null;
+}
+
+function mealTypeFromSlot(slot) {
+  if (slot === 'Bữa sáng') return 'BREAKFAST';
+  if (slot === 'Bữa trưa') return 'LUNCH';
+  if (slot === 'Bữa tối') return 'DINNER';
+  if (slot === 'Bữa phụ' || slot === 'Bữa phụ sáng' || slot === 'Bữa phụ chiều') return 'SNACK';
+  return null;
+}
+
+function normalizePlanSlot(slot) {
+  if (slot === 'Bữa phụ sáng' || slot === 'Bữa phụ chiều') return 'Bữa phụ';
+  return slot || null;
+}
+
+function mealSourceFromPlan(homeCookedMeals, targetDate, slot) {
+  const normalizedSlot = normalizePlanSlot(slot);
+  if (!normalizedSlot) return null;
+  return homeCookedMeals?.[targetDate]?.[normalizedSlot] ? 'home_cooked' : 'eat_out';
+}
+
+function extractPlannedFoodsForDate(weeklyMenus, targetDate) {
+  const dayPlan = weeklyMenus?.[targetDate];
+  const meals = Array.isArray(dayPlan?.plan) ? dayPlan.plan : [];
+  const seenIds = new Set();
+  const items = [];
+  for (const meal of meals) {
+    const portions = Array.isArray(meal?.portions) ? meal.portions : [];
+    for (const portion of portions) {
+      const foodId = typeof portion?.foodId === 'string' ? portion.foodId.trim() : '';
+      const foodName = typeof portion?.food === 'string' ? portion.food.trim() : '';
+      if (!foodId || !foodName || seenIds.has(foodId)) continue;
+      seenIds.add(foodId);
+      const amount = Number.isFinite(portion.grams) && portion.grams > 0 ? portion.grams : 100;
+      items.push({
+        id: foodId,
+        name: foodName,
+        mealSlot: meal?.slot || null,
+        basis: { amount, unit: 'g' },
+        nutrition: {
+          values: {
+            energyKcal: { value: Number.isFinite(portion.nutrients?.energyKcal) ? Math.round(portion.nutrients.energyKcal) : null },
+            proteinG: { value: roundMacroValue(portion.nutrients?.proteinG) },
+            carbohydrateG: { value: roundMacroValue(portion.nutrients?.carbohydrateG) },
+            fatG: { value: roundMacroValue(portion.nutrients?.fatG) },
+          },
+        },
+      });
+    }
+  }
+  return items;
+}
+
+export default function DiaryScreen({ initialDate = null, profile = null, weeklyMenus = null, homeCookedMeals = null, onTodayDataLoaded, onDiaryMutation, onBack }) {
   const hospitalDietRecord = useHospitalDietRecord(profile);
   const dietReference = useMemo(
     () => (hospitalDietRecord ? calculateHospitalDietReference(hospitalDietRecord, profile) : null),
@@ -327,6 +383,8 @@ export default function DiaryScreen({ initialDate = null, profile = null, onToda
   const [catalogInfo, setCatalogInfo] = useState(null);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState('');
+  const [loadedWeeklyMenus, setLoadedWeeklyMenus] = useState({});
+  const [todayMenuLoading, setTodayMenuLoading] = useState(false);
   const [selectedFood, setSelectedFood] = useState(null);
   const [selectedFoods, setSelectedFoods] = useState([]);
   const [portionIndex, setPortionIndex] = useState(0);
@@ -834,6 +892,10 @@ export default function DiaryScreen({ initialDate = null, profile = null, onToda
         setSelectedFoods(nextFoods);
         setSelectedFood(nextFood);
         setGrams(String(nextFood.grams || (nextFood.basis?.unit === 'g' ? nextFood.basis.amount : 100)));
+        const nextPlannedMealType = mealTypeFromSlot(nextFood?.mealSlot);
+        if (nextPlannedMealType) setMealType(nextPlannedMealType);
+        const nextPlannedMealSource = mealSourceFromPlan(homeCookedMeals, todayKey, nextFood?.mealSlot);
+        if (nextPlannedMealSource) setMealSource(nextPlannedMealSource);
         setFoodPriceVnd('');
         setPriceSuggested(false);
         setPriceLookupState('idle');
@@ -915,9 +977,50 @@ export default function DiaryScreen({ initialDate = null, profile = null, onToda
     setMutationError('');
   }
 
-  const filteredFoods = foodCategory === 'all'
-    ? foods
-    : foods.filter(food => FOOD_CATEGORY_PATTERNS[foodCategory]?.test(`${food.name || ''} ${food.category || ''}`));
+  const resolvedWeeklyMenus = weeklyMenus?.[todayKey]
+    ? weeklyMenus
+    : loadedWeeklyMenus?.[todayKey]
+      ? loadedWeeklyMenus
+      : (weeklyMenus && Object.keys(weeklyMenus).length > 0 ? weeklyMenus : loadedWeeklyMenus);
+
+  useEffect(() => {
+    if (!showAddFood || addStep !== 'search' || foodCategory !== 'today') return undefined;
+    if (weeklyMenus?.[todayKey] || loadedWeeklyMenus?.[todayKey] || typeof api.getMyMealPlans !== 'function') return undefined;
+    let active = true;
+    setTodayMenuLoading(true);
+    Promise.resolve()
+      .then(() => api.getMyMealPlans({ limit: 50, offset: 0 }))
+      .then(data => {
+        if (!active) return;
+        const restored = {};
+        for (const item of Array.isArray(data?.items) ? data.items : []) {
+          const scheduledDate = item?.plan?.metadata?.scheduledDate;
+          if (scheduledDate && !restored[scheduledDate] && Array.isArray(item?.plan?.plan) && item.plan.plan.length > 0) {
+            restored[scheduledDate] = item.plan;
+          }
+        }
+        setLoadedWeeklyMenus(restored);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setTodayMenuLoading(false);
+      });
+    return () => { active = false; };
+  }, [showAddFood, addStep, foodCategory, todayKey, weeklyMenus, loadedWeeklyMenus]);
+
+  const todayPlannedFoods = useMemo(
+    () => extractPlannedFoodsForDate(resolvedWeeklyMenus, todayKey),
+    [resolvedWeeklyMenus, todayKey],
+  );
+
+  const normalizedQuery = query.trim().toLocaleLowerCase('vi-VN');
+  const filteredFoods = foodCategory === 'today'
+    ? (normalizedQuery
+      ? todayPlannedFoods.filter(food => String(food.name || '').toLocaleLowerCase('vi-VN').includes(normalizedQuery))
+      : todayPlannedFoods)
+    : foodCategory === 'all'
+      ? foods
+      : foods.filter(food => FOOD_CATEGORY_PATTERNS[foodCategory]?.test(`${food.name || ''} ${food.category || ''}`));
 
   const mealGroups = MEAL_TYPES.map(meal => ({ meal, items: entries.filter(entry => entry.mealType === meal.value) })).filter(group => group.items.length > 0);
 
@@ -996,13 +1099,14 @@ export default function DiaryScreen({ initialDate = null, profile = null, onToda
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
           {FOOD_CATEGORIES.map(category => <TouchableOpacity key={category.key} accessibilityRole="button" accessibilityState={{ selected: foodCategory === category.key }} onPress={() => setFoodCategory(category.key)} style={[styles.categoryChip, foodCategory === category.key && styles.categoryChipActive]}><Text style={[styles.categoryText, foodCategory === category.key && styles.categoryTextActive]}>{category.label}</Text></TouchableOpacity>)}
         </ScrollView>
-        {query.trim() === '' && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickTermRow}>
+        {query.trim() === '' && foodCategory !== 'today' && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickTermRow}>
           {QUICK_SEARCH_TERMS.map(term => <TouchableOpacity key={term} accessibilityRole="button" accessibilityLabel={`Tìm nhanh ${term}`} onPress={() => searchFoods(term)} style={styles.quickTermChip}><Text style={styles.quickTermText}>{term}</Text></TouchableOpacity>)}
         </ScrollView>}
         {!!labelError && addStep === 'search' && <Text accessibilityRole="alert" style={styles.error}>{labelError}</Text>}
-        {searchLoading && <ActivityIndicator accessibilityLabel="Đang tìm thực phẩm" color={colors.primary} style={styles.spinner} />}
-        {!!searchError && <View><Text accessibilityRole="alert" style={styles.error}>{searchError}</Text><TouchableOpacity onPress={searchFoods} style={styles.retryInline}><Text style={styles.link}>Thử tìm lại</Text></TouchableOpacity></View>}
-        {!searchLoading && !searchError && foods.length === 0 && query.trim() !== '' && <Text style={styles.small}>Không tìm thấy thực phẩm phù hợp.</Text>}
+        {(searchLoading || (foodCategory === 'today' && todayMenuLoading)) && <ActivityIndicator accessibilityLabel="Đang tìm thực phẩm" color={colors.primary} style={styles.spinner} />}
+        {!!searchError && foodCategory !== 'today' && <View><Text accessibilityRole="alert" style={styles.error}>{searchError}</Text><TouchableOpacity onPress={searchFoods} style={styles.retryInline}><Text style={styles.link}>Thử tìm lại</Text></TouchableOpacity></View>}
+        {!searchLoading && !searchError && foodCategory !== 'today' && foods.length === 0 && query.trim() !== '' && <Text style={styles.small}>Không tìm thấy thực phẩm phù hợp.</Text>}
+        {foodCategory === 'today' && !todayMenuLoading && !filteredFoods.length && <Text style={styles.small}>{normalizedQuery ? 'Không tìm thấy món phù hợp trong thực đơn hôm nay.' : 'Chưa có món ăn trong thực đơn hôm nay.'}</Text>}
         {filteredFoods.map(food => {
           const selected = selectedFoods.some(item => item.id === food.id);
           const defaultGrams = food.basis?.unit === 'g' && Number.isFinite(food.basis.amount) ? food.basis.amount : 100;
@@ -1011,11 +1115,21 @@ export default function DiaryScreen({ initialDate = null, profile = null, onToda
             setMutationError('');
           }}>
             <View style={styles.foodThumb}><FoodThumbnail food={food} size={48} /></View>
-            <View style={styles.foodResultCopy}><Text style={styles.foodName}>{food.name}</Text>{Number.isFinite(food.nutrition?.values?.energyKcal?.value) && <Text style={styles.small}>{food.nutrition.values.energyKcal.value} kcal · {food.basis?.amount || 100} {food.basis?.unit || 'g'}</Text>}</View>
+            <View style={styles.foodResultCopy}>
+              <Text style={styles.foodName}>{food.name}</Text>
+              {(food.mealSlot || Number.isFinite(food.nutrition?.values?.energyKcal?.value)) && (
+                <Text style={styles.small}>
+                  {food.mealSlot ? `${food.mealSlot} · ` : ''}
+                  {Number.isFinite(food.nutrition?.values?.energyKcal?.value)
+                    ? `${food.nutrition.values.energyKcal.value} kcal · ${food.basis?.amount || 100} ${food.basis?.unit || 'g'}`
+                    : `${food.basis?.amount || 100} ${food.basis?.unit || 'g'}`}
+                </Text>
+              )}
+            </View>
             <View style={[styles.selectMark, selected && styles.selectMarkActive]}><AppIcon name={selected ? 'check' : 'plus'} size={16} color={selected ? 'white' : colors.primary} /></View>
           </TouchableOpacity>;
         })}
-        {!searchLoading && foods.length > 0 && !filteredFoods.length && <Text style={styles.small}>Không có kết quả trong nhóm món này.</Text>}
+        {!searchLoading && foodCategory !== 'today' && foods.length > 0 && !filteredFoods.length && <Text style={styles.small}>Không có kết quả trong nhóm món này.</Text>}
       </>}
 
       {addStep === 'labelReview' && labelDraft && <NutritionLabelReview
@@ -1091,6 +1205,10 @@ export default function DiaryScreen({ initialDate = null, profile = null, onToda
           const firstFood = selectedFoods[0];
           setSelectedFood(firstFood);
           setGrams(String(firstFood.grams || (firstFood.basis?.unit === 'g' ? firstFood.basis.amount : 100)));
+          const plannedMealType = mealTypeFromSlot(firstFood?.mealSlot);
+          if (plannedMealType) setMealType(plannedMealType);
+          const plannedMealSource = mealSourceFromPlan(homeCookedMeals, todayKey, firstFood?.mealSlot);
+          if (plannedMealSource) setMealSource(plannedMealSource);
           setFoodPriceVnd('');
           setPriceSuggested(false);
           setPriceLookupState('idle');

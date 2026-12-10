@@ -24,7 +24,8 @@ test('groups six illustrated shortcuts by priority and routes them to matching f
   expect(screen.queryByRole('button', { name: 'Lịch hẹn' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Hồ sơ y tế' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Thực đơn' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Kho dữ liệu' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Quét XN máu' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Kho dữ liệu' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Nhật ký' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Đi chợ' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Cá nhân hóa' })).toBeNull();
@@ -37,8 +38,8 @@ test('groups six illustrated shortcuts by priority and routes them to matching f
   expect(screen.queryByLabelText('Tìm món ăn và ghi nhật ký')).toBeNull();
   expect(screen.getByRole('button', { name: 'Mở báo cáo tổng quát' })).toBeTruthy();
   expect(within(screen.getByTestId('primary-shortcuts')).getAllByRole('button').map(button => button.props.accessibilityLabel)).toEqual(['Thực đơn', 'Nhật ký', 'Đi chợ']);
-  expect(within(screen.getByTestId('secondary-shortcuts')).getAllByRole('button').map(button => button.props.accessibilityLabel)).toEqual(['Hồ sơ y tế', 'Kho dữ liệu', 'Trợ lý AI', 'Hướng dẫn']);
-  for (const target of ['planner', 'diary', 'grocery', 'medical-record', 'database', 'chat', 'settings-help']) {
+  expect(within(screen.getByTestId('secondary-shortcuts')).getAllByRole('button').map(button => button.props.accessibilityLabel)).toEqual(['Hồ sơ y tế', 'Quét XN máu', 'Trợ lý AI', 'Hướng dẫn']);
+  for (const target of ['planner', 'diary', 'grocery', 'medical-record', 'blood-scan', 'chat', 'settings-help']) {
     const iconContainer = screen.getByTestId(`shortcut-icon-${target}`);
     const svg = iconContainer.findByProps({ testID: `home-feature-icon-${target}` });
     expect(svg.props.viewBox).toBe('0 0 40 40');
@@ -48,8 +49,8 @@ test('groups six illustrated shortcuts by priority and routes them to matching f
   expect(StyleSheet.flatten(screen.getByTestId('shortcut-section').props.style).backgroundColor).toBe('#EEF4FF');
   expect(screen.getByTestId('home-dashboard-icon')).toBeTruthy();
 
-  fireEvent.press(screen.getByRole('button', { name: 'Kho dữ liệu' }));
-  expect(onNavigate).toHaveBeenCalledWith('database');
+  fireEvent.press(screen.getByRole('button', { name: 'Quét XN máu' }));
+  expect(onNavigate).toHaveBeenCalledWith('blood-scan');
 
   fireEvent.press(screen.getByRole('button', { name: 'Đi chợ' }));
   expect(onNavigate).toHaveBeenCalledWith('grocery');

@@ -1,7 +1,7 @@
 export const routes = Object.freeze({
   home: 'home',
   planner: 'planner',
-  database: 'database',
+  bloodScan: 'blood-scan',
   grocery: 'grocery',
   diary: 'diary',
   dashboard: 'dashboard',

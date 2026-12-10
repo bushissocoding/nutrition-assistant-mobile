@@ -723,3 +723,129 @@ test('uses Home meal icons with matching left border colors and scales bars to 9
     delete api.getMyPersonalization;
   }
 });
+
+test('shows Hôm nay chip between Tất cả and Cơm & Tinh bột and lists today planned dishes for quick logging', async () => {
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const weeklyMenus = {
+    [todayKey]: {
+      status: 'feasible',
+      planFeasible: true,
+      plan: [
+        {
+          slot: 'Bữa sáng',
+          name: 'Xôi lạp xưởng',
+          portions: [
+            {
+              foodId: 'vietnam-nin:xoi-1',
+              food: 'Xôi lạp xưởng',
+              grams: 333,
+              nutrients: { energyKcal: 657, proteinG: 18, carbohydrateG: 80, fatG: 26 },
+            },
+          ],
+        },
+        {
+          slot: 'Bữa trưa',
+          name: 'Cơm tẻ · Rau giền luộc',
+          portions: [
+            {
+              foodId: 'vietnam-nin:com-1',
+              food: 'Cơm tẻ miệng bát',
+              grams: 80,
+              nutrients: { energyKcal: 117, proteinG: 2.5, carbohydrateG: 26, fatG: 0.3 },
+            },
+            {
+              foodId: 'vietnam-nin:rau-1',
+              food: 'Rau giền luộc',
+              grams: 200,
+              nutrients: { energyKcal: 42, proteinG: 3.1, carbohydrateG: 6.2, fatG: 0.5 },
+            },
+          ],
+        },
+      ],
+    },
+  };
+
+  const homeCookedMeals = {
+    [todayKey]: {
+      'Bữa sáng': false,
+      'Bữa trưa': true,
+    },
+  };
+
+  const screen = render(<DiaryScreen weeklyMenus={weeklyMenus} homeCookedMeals={homeCookedMeals} />);
+  await screen.findByText('Nhật ký bữa ăn');
+  await press(screen, 'Thêm món ăn');
+
+  const categoryButtons = ['Tất cả', 'Hôm nay', 'Cơm & Tinh bột'].map(label => screen.getByRole('button', { name: label }));
+  expect(categoryButtons).toHaveLength(3);
+
+  await press(screen, 'Hôm nay');
+  expect(screen.getByText('Xôi lạp xưởng')).toBeTruthy();
+  expect(screen.getByText('Bữa sáng · 657 kcal · 333 g')).toBeTruthy();
+  expect(screen.getByText('Cơm tẻ miệng bát')).toBeTruthy();
+  expect(screen.getByText('Rau giền luộc')).toBeTruthy();
+
+  await press(screen, 'Xôi lạp xưởng');
+  await press(screen, 'Cơm tẻ miệng bát');
+  await press(screen, 'Xem khẩu phần (2)');
+  expect(screen.getByDisplayValue('333')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Sáng' }).props.accessibilityState.selected).toBe(true);
+  expect(screen.getByRole('button', { name: 'Ăn ngoài' }).props.accessibilityState.selected).toBe(true);
+
+  await press(screen, 'Xác nhận thêm vào bữa');
+  await waitFor(() => expect(api.createMyMealEntry).toHaveBeenCalledTimes(1));
+  expect(api.createMyMealEntry.mock.calls[0][0].mealType).toBe('BREAKFAST');
+  expect(api.createMyMealEntry.mock.calls[0][0].mealSource).toBe('eat_out');
+  expect(screen.getByDisplayValue('80')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Trưa' }).props.accessibilityState.selected).toBe(true);
+  expect(screen.getByRole('button', { name: 'Tự nấu' }).props.accessibilityState.selected).toBe(true);
+
+  await press(screen, 'Xác nhận thêm vào bữa');
+  await waitFor(() => expect(api.createMyMealEntry).toHaveBeenCalledTimes(2));
+  expect(api.createMyMealEntry.mock.calls[1][0].mealType).toBe('LUNCH');
+  expect(api.createMyMealEntry.mock.calls[1][0].mealSource).toBe('home_cooked');
+});
+
+test('loads today planned dishes from api.getMyMealPlans when weeklyMenus is not passed', async () => {
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  api.getMyMealPlans = jest.fn().mockResolvedValue({
+    items: [
+      {
+        id: 'saved-1',
+        plan: {
+          status: 'feasible',
+          planFeasible: true,
+          metadata: { scheduledDate: todayKey },
+          plan: [
+            {
+              slot: 'Bữa tối',
+              name: 'Canh cua rau đay',
+              portions: [
+                {
+                  foodId: 'vietnam-nin:canh-1',
+                  food: 'Canh cua rau đay',
+                  grams: 250,
+                  nutrients: { energyKcal: 95, proteinG: 6, carbohydrateG: 8, fatG: 4 },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  });
+
+  try {
+    const screen = render(<DiaryScreen />);
+    await screen.findByText('Nhật ký bữa ăn');
+    await press(screen, 'Thêm món ăn');
+    await press(screen, 'Hôm nay');
+
+    await waitFor(() => expect(screen.getByText('Canh cua rau đay')).toBeTruthy());
+    expect(screen.getByText('Bữa tối · 95 kcal · 250 g')).toBeTruthy();
+  } finally {
+    delete api.getMyMealPlans;
+  }
+});
