@@ -12,7 +12,7 @@ import NutritionLabelReview from './NutritionLabelReview';
 import { api } from '../../services/api';
 import { recognizeNutritionLabelImage } from '../../services/nutrition-label-ocr';
 import { MAX_LABEL_SOURCE_BYTES, NUTRIENT_MAX_PER_100G, parseLabelDecimalInput } from '../../services/nutrition-label-ocr.cjs';
-import CroppedReferenceImage from '../../shared/components/CroppedReferenceImage';
+import FoodCircleAvatar from '../../shared/components/FoodCircleAvatar';
 import { suggestMealType } from './diary-meal-type.cjs';
 import { MAX_FOOD_PRICE_VND, suggestObservedPriceVnd } from './diary-cost.cjs';
 import { formatLocalDateKey, getMondayWeek, isFutureLocalDate } from './diary-history.cjs';
@@ -36,8 +36,6 @@ const MEAL_CARD_ACCENTS = {
   SNACK: { border: '#8EC0FA', iconBg: '#EEF2FF', iconBorder: '#CBD5FF' },
   DINNER: { border: '#9DB2FA', iconBg: '#E9F0FF', iconBorder: '#BDD2FF' },
 };
-
-const FOOD_SEARCH_REFERENCE = require('../../../../assets/design/ui-reference/UI/18. Nhật kí/18.2.png');
 
 const MEAL_TYPES = [
   { value: 'BREAKFAST', label: 'Sáng' },
@@ -233,20 +231,19 @@ function foodIllustration(food) {
   return 'soup';
 }
 
-function foodReferenceCrop(food) {
-  const name = `${food?.name || ''}`.toLocaleLowerCase('vi-VN');
-  if (/gạo|cơm|rice|grain/.test(name)) return { x: 16, y: 334, width: 42 };
-  if (/gà|chicken|poultry/.test(name)) return { x: 16, y: 428, width: 42 };
-  if (/rau|cải|canh|vegetable/.test(name)) return { x: 16, y: 520, width: 42 };
-  if (/trứng|egg/.test(name)) return { x: 16, y: 612, width: 42 };
-  return null;
-}
-
-function FoodThumbnail({ food, size }) {
-  const crop = foodReferenceCrop(food);
-  return crop
-    ? <CroppedReferenceImage source={FOOD_SEARCH_REFERENCE} crop={crop} size={size} radius={size * 0.2} />
-    : <AppIcon name={foodIllustration(food)} size={size * 0.56} color={colors.primary} />;
+function FoodThumbnail({ food, size, testID }) {
+  return (
+    <FoodCircleAvatar
+      size={size}
+      imageUrl={food?.imageUrl}
+      imageCrop={food?.imageCrop}
+      fallbackIcon={foodIllustration(food)}
+      iconSize={Math.round(size * 0.52)}
+      testID={testID}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    />
+  );
 }
 
 function resolveNutrientRange(metricKey, dietReference, profile) {
@@ -344,6 +341,8 @@ function extractPlannedFoodsForDate(weeklyMenus, targetDate) {
         id: foodId,
         name: foodName,
         mealSlot: meal?.slot || null,
+        imageUrl: portion?.imageUrl || meal?.imageUrl || null,
+        imageCrop: portion?.imageCrop || meal?.imageCrop || null,
         basis: { amount, unit: 'g' },
         nutrition: {
           values: {
@@ -1114,7 +1113,7 @@ export default function DiaryScreen({ initialDate = null, profile = null, weekly
             setSelectedFoods(current => selected ? current.filter(item => item.id !== food.id) : [...current, { ...food, grams: String(defaultGrams) }]);
             setMutationError('');
           }}>
-            <View style={styles.foodThumb}><FoodThumbnail food={food} size={48} /></View>
+            <View style={styles.foodThumb}><FoodThumbnail food={food} size={48} testID={`diary-food-avatar-${food.id}`} /></View>
             <View style={styles.foodResultCopy}>
               <Text style={styles.foodName}>{food.name}</Text>
               {(food.mealSlot || Number.isFinite(food.nutrition?.values?.energyKcal?.value)) && (
@@ -1164,7 +1163,7 @@ export default function DiaryScreen({ initialDate = null, profile = null, weekly
 
       {addStep === 'portion' && selectedFood && <>
         <View style={styles.selectedFoodCard}>
-          <View style={styles.foodThumbLarge}><FoodThumbnail food={selectedFood} size={66} /></View>
+          <View style={styles.foodThumbLarge}><FoodThumbnail food={selectedFood} size={66} testID="diary-selected-food-avatar" /></View>
           <View style={styles.selectedFoodCopy}><Text style={styles.selectedFoodTitle}>{selectedFood.name}</Text></View>
         </View>
         {portionIndex > 0 && <Text style={styles.progressCopy}>Món {portionIndex + 1} · các món trước đã được lưu thành công.</Text>}
@@ -1572,7 +1571,7 @@ const styles = StyleSheet.create({
   quickTermChip: { minHeight: 32, paddingHorizontal: 11, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: '#EEF3FF' },
   quickTermText: { color: colors.primaryDark, fontSize: 11, fontWeight: '700' },
   foodResult: { minHeight: 78, flexDirection: 'row', alignItems: 'center', gap: 9, padding: 8, backgroundColor: colors.surface, borderRadius: 15, borderWidth: 1, borderColor: '#EEF1F6', marginTop: 7 },
-  foodThumb: { width: 48, height: 48, borderRadius: 11, backgroundColor: '#F7EDE5', alignItems: 'center', justifyContent: 'center' },
+  foodThumb: { width: 48, height: 48, borderRadius: 24, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center' },
   foodResultCopy: { flex: 1, minWidth: 0 },
   foodName: { color: colors.text, fontWeight: '800', fontSize: 13 },
   sourceText: { color: colors.muted, fontSize: 9, lineHeight: 13, marginTop: 3 },
@@ -1598,7 +1597,7 @@ const styles = StyleSheet.create({
   selectedCountSub: { flex: 1, color: colors.muted, fontSize: 10, textAlign: 'right' },
   selectedFoodCard: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, padding: 12, borderRadius: 16, marginTop: 7, borderWidth: 1, borderColor: '#EEF1F6' },
   progressCopy: { color: colors.success, fontSize: 11, lineHeight: 16, marginTop: 7, marginLeft: 2 },
-  foodThumbLarge: { width: 66, height: 66, borderRadius: 13, backgroundColor: '#F7EDE5', alignItems: 'center', justifyContent: 'center' },
+  foodThumbLarge: { width: 66, height: 66, borderRadius: 33, backgroundColor: colors.canvas, alignItems: 'center', justifyContent: 'center' },
   selectedFoodCopy: { flex: 1, minWidth: 0 },
   tagRow: { flexDirection: 'row', gap: 6, marginBottom: 4 },
   sourceTag: { color: colors.primaryDark, backgroundColor: '#DCEAFF', borderRadius: 10, paddingHorizontal: 8, paddingVertical: 3, fontSize: 9, fontWeight: '800' },

@@ -30,7 +30,7 @@ test('groups six illustrated shortcuts by priority and routes them to matching f
   expect(screen.getByRole('button', { name: 'Đi chợ' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Cá nhân hóa' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Trợ lý AI' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Hướng dẫn' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Hỗ trợ' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Bác sĩ' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Báo cáo' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Thông báo' })).toBeNull();
@@ -38,7 +38,7 @@ test('groups six illustrated shortcuts by priority and routes them to matching f
   expect(screen.queryByLabelText('Tìm món ăn và ghi nhật ký')).toBeNull();
   expect(screen.getByRole('button', { name: 'Mở báo cáo tổng quát' })).toBeTruthy();
   expect(within(screen.getByTestId('primary-shortcuts')).getAllByRole('button').map(button => button.props.accessibilityLabel)).toEqual(['Thực đơn', 'Nhật ký', 'Đi chợ']);
-  expect(within(screen.getByTestId('secondary-shortcuts')).getAllByRole('button').map(button => button.props.accessibilityLabel)).toEqual(['Hồ sơ y tế', 'Quét XN máu', 'Trợ lý AI', 'Hướng dẫn']);
+  expect(within(screen.getByTestId('secondary-shortcuts')).getAllByRole('button').map(button => button.props.accessibilityLabel)).toEqual(['Hồ sơ y tế', 'Quét XN máu', 'Trợ lý AI', 'Hỗ trợ']);
   for (const target of ['planner', 'diary', 'grocery', 'medical-record', 'blood-scan', 'chat', 'settings-help']) {
     const iconContainer = screen.getByTestId(`shortcut-icon-${target}`);
     const svg = iconContainer.findByProps({ testID: `home-feature-icon-${target}` });
@@ -59,11 +59,11 @@ test('groups six illustrated shortcuts by priority and routes them to matching f
   expect(onNavigate).toHaveBeenCalledWith('chat');
 });
 
-test('opens the help center from the Home guide shortcut', () => {
+test('opens the help center from the Home support shortcut', () => {
   const onNavigate = jest.fn();
   const screen = render(<HomeScreen onNavigate={onNavigate} />);
 
-  fireEvent.press(screen.getByRole('button', { name: 'Hướng dẫn' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Hỗ trợ' }));
   expect(onNavigate).toHaveBeenCalledWith('settings-help');
 });
 

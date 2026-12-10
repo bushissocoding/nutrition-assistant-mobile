@@ -13,6 +13,7 @@ import { calculateAdultBmi, normalizeProfile, NUTRIENTS } from '../profile/profi
 import { colors, radius } from '../../theme/tokens';
 import { createAndShareMedicalRecord } from './medical-record-export';
 import { api } from '../../services/api';
+const { rankSearchMatches } = require('../../../../shared/domain/search-ranking.cjs');
 import { cacheHospitalDiets, CONDITION_LABELS, formatHospitalDietDisplayName, useHospitalDietRecord } from '../profile/hospital-diet-display';
 import {
   calculateHospitalDietReference,
@@ -269,14 +270,14 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
 
   const normalizedDiseaseQuery = useMemo(() => normalizeSearchText(diseaseQuery), [diseaseQuery]);
   const diseaseOptions = useMemo(() => {
-    const rows = [];
-    for (const entry of indexedHospitalDiets) {
-      if (!normalizedDiseaseQuery || entry.searchName.includes(normalizedDiseaseQuery) || entry.searchCode.includes(normalizedDiseaseQuery)) {
-        rows.push(entry);
-      }
-    }
-    return rows;
-  }, [indexedHospitalDiets, normalizedDiseaseQuery]);
+    if (!normalizedDiseaseQuery) return indexedHospitalDiets;
+    return rankSearchMatches(
+      indexedHospitalDiets,
+      diseaseQuery,
+      entry => entry.label || '',
+      entry => entry.searchCode || '',
+    );
+  }, [diseaseQuery, indexedHospitalDiets, normalizedDiseaseQuery]);
 
   const [fallbackDietRecord, setFallbackDietRecord] = useState(null);
   const directHospitalDietRecord = useHospitalDietRecord(liveProfileForCalculation);

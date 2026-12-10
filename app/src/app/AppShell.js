@@ -30,6 +30,7 @@ import { TypographyProvider, useTypography } from '../shared/components/Typograp
 import { bottomTabs, routes } from '../navigation/routes';
 import { hasUrgentRedFlags, validateProfile } from '../features/profile/profile-model.cjs';
 import { unregisterPushDevice } from '../services/push-notifications';
+import * as SecureStore from '../services/secure-storage';
 import * as Notifications from '../services/notifications';
 import {
   DEFAULT_MEAL_REMINDER_SETTINGS,
@@ -109,6 +110,7 @@ function AppShellContent() {
   const [weeklyMenus, setWeeklyMenus] = useState({});
   const [homeCookedMeals, setHomeCookedMeals] = useState({});
   const [syncedGrocerySignature, setSyncedGrocerySignature] = useState('');
+  const [syncedGroceryDateRange, setSyncedGroceryDateRange] = useState(null);
   const [diary, setDiary] = useState([]);
   const [diaryTotals, setDiaryTotals] = useState(emptyTotals);
   const [diaryHasEntries, setDiaryHasEntries] = useState(false);
@@ -135,7 +137,7 @@ function AppShellContent() {
   const clearAccountState = useCallback(() => {
     authEpoch.current += 1;
     authAccountId.current = null;
-    setAccount(null); setConsentRecord(null); setConsented(false); setProfile(null); setPlan(null); setWeeklyMenus({}); setHomeCookedMeals({}); setSyncedGrocerySignature('');
+    setAccount(null); setConsentRecord(null); setConsented(false); setProfile(null); setPlan(null); setWeeklyMenus({}); setHomeCookedMeals({}); setSyncedGrocerySignature(''); setSyncedGroceryDateRange(null);
     setDiary([]); setDiaryTotals(emptyTotals); setDiaryHasEntries(false); setDiaryHydrationError(''); setDiaryLoading(false);
     setGroceryPlanId(null); setGroceryPlanContext(null); setDiaryInitialDate(null); setChatReturnScreen('home'); pendingNotificationOpen.current = false;
     setMealReminders(DEFAULT_MEAL_REMINDER_SETTINGS); setInAppNotificationsEnabled(true); setActiveMealBanner(null);
@@ -148,7 +150,7 @@ function AppShellContent() {
     authAccountId.current = user.id;
     setAccount(user);
     setStorageError('');
-    setProfile(null); setPlan(null); setWeeklyMenus({}); setHomeCookedMeals({}); setSyncedGrocerySignature(''); setDiary([]); setDiaryTotals(emptyTotals); setDiaryHasEntries(false); setGroceryPlanId(null); setGroceryPlanContext(null);
+    setProfile(null); setPlan(null); setWeeklyMenus({}); setHomeCookedMeals({}); setSyncedGrocerySignature(''); setSyncedGroceryDateRange(null); setDiary([]); setDiaryTotals(emptyTotals); setDiaryHasEntries(false); setGroceryPlanId(null); setGroceryPlanContext(null);
     try {
       const currentUser = await api.getCurrentUser();
       if (currentUser?.user?.id !== user.id || epoch !== authEpoch.current) return;
@@ -491,6 +493,34 @@ function AppShellContent() {
     finally { setAuthBusy(false); }
   }
 
+  useEffect(() => {
+    const accountId = account?.id;
+    if (!accountId || typeof SecureStore.getItemAsync !== 'function') return undefined;
+    let active = true;
+    const scope = /^[A-Za-z0-9_-]{1,128}$/.test(accountId) ? accountId : 'default';
+    SecureStore.getItemAsync(`nutrition-assistant.grocery-date-range.v1.${scope}`)
+      .then(raw => {
+        if (!active || !raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.startDate === 'string' && typeof parsed.endDate === 'string') {
+          setSyncedGroceryDateRange({ startDate: parsed.startDate, endDate: parsed.endDate });
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [account?.id]);
+
+  const handleSyncedGroceryDateRangeChange = useCallback(range => {
+    if (!range?.startDate || !range?.endDate) return;
+    const next = { startDate: range.startDate, endDate: range.endDate };
+    setSyncedGroceryDateRange(next);
+    const accountId = account?.id;
+    if (accountId && typeof SecureStore.setItemAsync === 'function') {
+      const scope = /^[A-Za-z0-9_-]{1,128}$/.test(accountId) ? accountId : 'default';
+      SecureStore.setItemAsync(`nutrition-assistant.grocery-date-range.v1.${scope}`, JSON.stringify(next)).catch(() => {});
+    }
+  }, [account?.id]);
+
   if (!launchComplete) return <SafeAreaView style={styles.safe}><View testID="app-page-content" style={styles.pageContent}><LaunchScreen onComplete={finishLaunch} ready={ready} /></View></SafeAreaView>;
   if (!ready) return <SafeAreaView style={[styles.safe, styles.splash]}><StatusBar barStyle="light-content" /><BrandMark size={76} color="#FFFFFF" cutout={colors.primary} /><Text style={styles.splashTitle}>CLINICARE</Text><ActivityIndicator color="white" style={styles.splashLoader} /><Text style={styles.splashCopy}>Đang khôi phục phiên tài khoản…</Text></SafeAreaView>;
   if (screen === 'welcome') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}><WelcomeScreen serviceConfigured={isAuthConfigured} onLogin={() => { setAuthReturn('welcome'); setScreen('auth-login', 'forward'); }} onRegister={() => { setAuthReturn('welcome'); setScreen('auth-register', 'forward'); }} /></ScreenTransitionView></View>{!!storageError && <Text style={styles.storageError}>{storageError}</Text>}</SafeAreaView>;
@@ -559,11 +589,11 @@ function AppShellContent() {
   let content;
   if (screen === 'home') content = <HomeScreen onNavigate={navigate} diary={diary} diaryTotals={diaryTotals} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} profile={profile} account={account} mealReminders={mealReminders} />;
   else if (screen === 'planner') content = <MealPlanScreen profile={profile} initialPlan={plan} weeklyMenus={weeklyMenus} onWeeklyMenusChange={setWeeklyMenus} homeCookedMeals={homeCookedMeals} onHomeCookedMealsChange={setHomeCookedMeals} onBack={() => setScreen('home', 'back')} onOpenProfile={() => openProfileSetup('planner')} onOpenGrocery={openGrocery} onPlanGenerated={setPlan} />;
-  else if (screen === 'grocery') content = <GroceryScreen savedPlanId={groceryPlanId} openedFromPlanner={Boolean(groceryPlanContext?.openedFromPlanner)} isSamplePlanContext={Boolean(groceryPlanContext?.isSamplePlan)} weeklyMenus={weeklyMenus} homeCookedMeals={homeCookedMeals} syncedGrocerySignature={syncedGrocerySignature} onSyncedGrocerySignatureChange={setSyncedGrocerySignature} onBack={() => setScreen(groceryReturn, 'back')} />;
+  else if (screen === 'grocery') content = <GroceryScreen savedPlanId={groceryPlanId} openedFromPlanner={Boolean(groceryPlanContext?.openedFromPlanner)} isSamplePlanContext={Boolean(groceryPlanContext?.isSamplePlan)} weeklyMenus={weeklyMenus} homeCookedMeals={homeCookedMeals} syncedGrocerySignature={syncedGrocerySignature} onSyncedGrocerySignatureChange={setSyncedGrocerySignature} syncedDateRange={syncedGroceryDateRange} onSyncedDateRangeChange={handleSyncedGroceryDateRangeChange} onBack={() => setScreen(groceryReturn, 'back')} />;
   else if (screen === 'diary') content = <DiaryScreen initialDate={diaryInitialDate} profile={profile} weeklyMenus={weeklyMenus} homeCookedMeals={homeCookedMeals} onTodayDataLoaded={updateTodayDiary} onDiaryMutation={() => setDiaryHydrationVersion(value => value + 1)} onBack={() => setScreen(diaryReturn, 'back')} />;
   else if (screen === 'dashboard') content = <DashboardScreen profile={profile} accountCreatedAt={account?.createdAt} diary={diary} diaryTotals={diaryTotals} diaryHasEntries={diaryHasEntries} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} />;
   else if (screen === 'profile') content = <ProfileScreen profile={profile} account={account} onSaveProfile={persistProfile} onNavigate={navigate} onExitDemo={handleLogout} />;
-  else if (screen === routes.chat) content = <ChatScreen account={account} onBack={() => setScreen(chatReturnScreen, 'back')} />;
+  else if (screen === routes.chat) content = <ChatScreen account={account} profile={profile} onBack={() => setScreen(chatReturnScreen, 'back')} />;
   else if (screen === 'notifications') content = <NotificationsScreen accountId={account?.id} onNavigate={navigate} mealReminderVersion={mealReminderVersion} />;
   else if (screen.startsWith('settings')) content = <SettingsScreen screen={screen} account={account} phone={account?.phone} consentRecord={consentRecord} busy={authBusy} elderlyMode={elderlyMode} elderlyModeBusy={elderlyModeBusy} elderlyModeError={elderlyModeError} elderlyModeLoading={elderlyModeLoading} onToggleElderlyMode={setElderlyMode} onNavigate={navigate} onBack={() => setScreen(screen === 'settings' ? settingsReturn : settingsPageReturn, 'back')} onReviewConsent={() => reviewConsent('settings-privacy')} onWithdrawConsent={withdrawConsentAndDelete} onForgotPassword={() => { setAuthReturn('settings-password'); setScreen('auth-forgot', 'forward'); }} onUpdatePassword={handleAccountPasswordUpdate} onRequestPhoneLink={handlePhoneLink} onVerifyPhoneLink={handlePhoneVerify} onExportAccount={handleAccountExport} onDeleteAccount={handleAccountDelete} onMealRemindersChange={setMealReminders} onNotificationPreferencesChange={prefs => setInAppNotificationsEnabled(prefs?.inAppNotifications !== false)} />;
   else if (screen === 'medical-record') content = <MedicalRecordScreen profile={profile} account={account} onSaveProfile={persistProfile} onBack={() => setScreen(medicalRecordReturn, 'back')} onNavigate={navigate} onScanBloodTest={() => { setPersonalizationReturn('medical-record'); setPersonalizationInitialScreen('scan'); setScreen('personalization', 'forward'); }} />;

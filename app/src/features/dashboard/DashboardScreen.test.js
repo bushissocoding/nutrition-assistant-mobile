@@ -337,7 +337,32 @@ test('marks chart bars yellow when outside the hospital diet nutrient range from
     const warningBar = await screen.findByTestId('chart-bar-warning');
     expect(StyleSheet.flatten(warningBar.props.style).backgroundColor).toBe(colors.warningChart);
     expect(screen.getByTestId('chart-range-warning')).toBeTruthy();
+    const minLine = screen.getByTestId('chart-range-min-line');
+    const maxLine = screen.getByTestId('chart-range-max-line');
+    expect(StyleSheet.flatten(minLine.props.style).borderTopWidth).toBe(1.5);
+    expect(StyleSheet.flatten(maxLine.props.style).borderTopWidth).toBe(1.5);
+    expect(screen.getByTestId('chart-legend-range-line')).toBeTruthy();
+    expect(StyleSheet.flatten(screen.getByTestId('chart-legend').props.style).justifyContent).toBe('center');
+
+    // Even when logged protein is below the diet range (15g < 55-70g), both range lines still appear.
+    screen.rerender(<DashboardScreen profile={profile} diaryHasEntries diaryTotals={{ proteinG: 15 }} />);
+    expect(screen.getByTestId('chart-range-min-line')).toBeTruthy();
+    expect(screen.getByTestId('chart-range-max-line')).toBeTruthy();
   } finally {
     clearHospitalDietCache();
   }
+});
+
+test('uses larger readable font sizes inside the budget spending details modal', async () => {
+  const now = new Date();
+  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  api.getMyNutritionReport.mockImplementation(async query => query.month === currentMonth
+    ? reportForMonth(currentMonth, spending(150000, 90000, 60000))
+    : { days: [] });
+  const screen = render(<DashboardScreen />);
+  fireEvent.press(screen.getByRole('button', { name: 'Nhấn để xem chi tiết' }));
+  const details = await screen.findByTestId('spending-details-modal');
+  expect(StyleSheet.flatten(within(details).getByText('Chi theo ngân sách').props.style).fontSize).toBeGreaterThanOrEqual(16);
+  expect(StyleSheet.flatten(within(details).getByText('Tối đa/ngày').props.style).fontSize).toBeGreaterThanOrEqual(14);
+  expect(StyleSheet.flatten(within(details).getByText('Mức tham khảo, chia đều từ ngân sách tháng.').props.style).fontSize).toBeGreaterThanOrEqual(13);
 });

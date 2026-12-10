@@ -1,5 +1,5 @@
 const { createHash } = require('node:crypto');
-const { classifyFoodMeasurement } = require('./food-measurement');
+const { classifyFoodMeasurement, isAssumedWaterIngredient } = require('./food-measurement');
 
 const UNIT_DIMENSIONS = Object.freeze({
   g: 'mass', kg: 'mass',
@@ -13,7 +13,7 @@ const OPTIONAL_OR_ALTERNATIVE_PATTERN = /\b(?:hoac|tuy chon)\b/;
 const HOUSEHOLD_STAPLE_PATTERN = /(?:^| )(?:duong|duong cat|duong phe|muoi|muoi an|nuoc mam|mam tom|nuoc tuong|xi dau|tieu|hat nem|mi chinh|bot canh|dau an|dau thuc vat|giam|nuoc loc|nuoc sach)(?: |$)/;
 
 function isHouseholdStaple(value) {
-  return HOUSEHOLD_STAPLE_PATTERN.test(normalizeIngredientName(value));
+  return HOUSEHOLD_STAPLE_PATTERN.test(normalizeIngredientName(value)) || isAssumedWaterIngredient(value);
 }
 
 function isLiquidMilk(value) {

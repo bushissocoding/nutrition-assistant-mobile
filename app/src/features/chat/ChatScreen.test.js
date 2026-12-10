@@ -31,7 +31,8 @@ test('shows the user message immediately while the assistant reply is pending', 
   let resolveReply;
   api.sendMyAssistantTurn.mockReturnValueOnce(new Promise(resolve => { resolveReply = resolve; }));
   const screen = render(<ChatScreen account={{ id: 'patient-1' }} />);
-  await waitFor(() => expect(screen.getByText('Lịch sử hội thoại của bạn sẽ hiển thị tại đây.')).toBeTruthy());
+  await waitFor(() => expect(screen.getByTestId('chat-empty-ai-icon')).toBeTruthy());
+  expect(screen.getByText(/Tôi là trợ lý ảo Vici/)).toBeTruthy();
   fireEvent.changeText(screen.getByLabelText('Tin nhắn'), 'Câu hỏi mới');
   fireEvent.press(screen.getByLabelText('Gửi tin nhắn'));
 
@@ -47,7 +48,8 @@ test('shows the user message immediately while the assistant reply is pending', 
 test('automatically records required AI processing consent on first send without showing the consent toggle card', async () => {
   api.getMyAssistantThread.mockResolvedValue({ threadId: 'thread-1', aiConsent: false, turns: [] });
   const screen = render(<ChatScreen account={{ id: 'patient-1' }} />);
-  await waitFor(() => expect(screen.getByText('Lịch sử hội thoại của bạn sẽ hiển thị tại đây.')).toBeTruthy());
+  await waitFor(() => expect(screen.getByTestId('chat-empty-ai-icon')).toBeTruthy());
+  expect(screen.getByText(/Tôi là trợ lý ảo Vici/)).toBeTruthy();
   expect(screen.queryByText('Chia sẻ tin nhắn với trợ lý AI')).toBeNull();
   expect(screen.queryByText('Đồng ý và bật trợ lý AI')).toBeNull();
   expect(screen.getByLabelText('Tin nhắn').props.editable).toBe(true);
@@ -62,7 +64,8 @@ test('retries an assistant request with the same idempotency identifier and does
   api.sendMyAssistantTurn.mockRejectedValueOnce(new Error('Kết nối bị gián đoạn.'))
     .mockResolvedValueOnce({ turn: { id: 'turn-2', userMessage: 'Xin chào', assistantMessage: 'Chào bạn.', status: 'completed' } });
   const screen = render(<ChatScreen account={{ id: 'patient-1' }} />);
-  await waitFor(() => expect(screen.getByText('Lịch sử hội thoại của bạn sẽ hiển thị tại đây.')).toBeTruthy());
+  await waitFor(() => expect(screen.getByTestId('chat-empty-ai-icon')).toBeTruthy());
+  expect(screen.getByText(/Tôi là trợ lý ảo Vici/)).toBeTruthy();
   fireEvent.changeText(screen.getByLabelText('Tin nhắn'), 'Xin chào');
   fireEvent.press(screen.getByLabelText('Gửi tin nhắn'));
   await waitFor(() => expect(screen.getByText('Thử gửi lại')).toBeTruthy());
@@ -76,7 +79,8 @@ test('uses the caller-provided back target when returning from ViCi assistant ch
   const onBack = jest.fn();
   const onNavigate = jest.fn();
   const screen = render(<ChatScreen account={{ id: 'patient-1' }} onBack={onBack} onNavigate={onNavigate} />);
-  await waitFor(() => expect(screen.getByText('Lịch sử hội thoại của bạn sẽ hiển thị tại đây.')).toBeTruthy());
+  await waitFor(() => expect(screen.getByTestId('chat-empty-ai-icon')).toBeTruthy());
+  expect(screen.getByText(/Tôi là trợ lý ảo Vici/)).toBeTruthy();
   fireEvent.press(screen.getByLabelText('Quay lại'));
   expect(onBack).toHaveBeenCalledTimes(1);
   expect(onNavigate).not.toHaveBeenCalled();
@@ -151,5 +155,14 @@ test('uses dashboard notice font size (13) and clears chat history from the top-
 
   await waitFor(() => expect(api.clearMyAssistantHistory).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(screen.queryByText('Trả lời mẫu')).toBeNull());
-  expect(screen.getByText('Lịch sử hội thoại của bạn sẽ hiển thị tại đây.')).toBeTruthy();
+  expect(screen.getByTestId('chat-empty-ai-icon')).toBeTruthy();
+  expect(screen.getByText(/Tôi là trợ lý ảo Vici/)).toBeTruthy();
+});
+
+test('shows personalized Vici welcome greeting with user name when chat history is empty', async () => {
+  const screen = render(<ChatScreen profile={{ name: 'Minh' }} />);
+
+  await waitFor(() => expect(screen.getByTestId('chat-empty-ai-icon')).toBeTruthy());
+  expect(screen.getByText('Chào Minh,')).toBeTruthy();
+  expect(screen.getByText(/Tôi là trợ lý ảo Vici/)).toBeTruthy();
 });

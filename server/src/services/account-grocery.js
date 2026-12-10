@@ -2,6 +2,7 @@ const { FOOD_ID_PATTERN, parseFoodId } = require('./food-source');
 const {
   classifyFoodMeasurement,
   formatAllowedUnitsLabel,
+  isAssumedWaterIngredient,
   isUnitAllowedForFood,
   mergeQuantities,
 } = require('./food-measurement');
@@ -216,6 +217,7 @@ function combineSavedPlanPortions(savedResult) {
       if (Array.isArray(portion.recipeIngredients)) {
         for (const ingredient of portion.recipeIngredients) {
           if (ingredient?.groceryEligible !== true || ingredient.stockPolicy !== 'tracked') continue;
+          if (isAssumedWaterIngredient(ingredient?.name, ingredient?.foodId)) continue;
           addItem(ingredient, { nestedIngredient: true });
         }
       } else {

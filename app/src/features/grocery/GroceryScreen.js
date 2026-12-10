@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   Pressable,
   SectionList,
   StyleSheet,
@@ -18,6 +19,7 @@ import { colors, radius, spacing } from '../../theme/tokens';
 import { motionOffsets } from '../../theme/motion';
 import CatalogPickerSheet, { UnitChips } from './CatalogPickerSheet';
 import {
+  clampGroceryDateRange,
   convertAmountBetweenUnits,
   extractSelfCookedIngredients,
   filterShoppingItems,
@@ -171,7 +173,7 @@ const ShoppingRow = memo(function ShoppingRow({
               style={styles.rowDeleteIconButton}
               onPress={() => onConfirmDelete(item)}
             >
-              <AppIcon name="x" size={15} color={colors.danger} />
+              <AppIcon name="trash-2" size={15} color={colors.danger} />
             </MotionPressable>
           </View>
         </View>
@@ -234,11 +236,19 @@ export default function GroceryScreen({
   homeCookedMeals = null,
   syncedGrocerySignature = '',
   onSyncedGrocerySignatureChange,
+  syncedDateRange = null,
+  onSyncedDateRangeChange,
   onBack,
 }) {
   const todayKey = useMemo(() => formatLocalDateKey(new Date()), []);
-  const [startDate, setStartDate] = useState(todayKey);
-  const [endDate, setEndDate] = useState(todayKey);
+  const initialDateRange = clampGroceryDateRange({
+    startDate: syncedDateRange?.startDate,
+    endDate: syncedDateRange?.endDate,
+    todayKey,
+  });
+  const [startDate, setStartDate] = useState(initialDateRange.startDate);
+  const [endDate, setEndDate] = useState(initialDateRange.endDate);
+  const hasEditedDatesRef = useRef(false);
   const [localSyncedSignature, setLocalSyncedSignature] = useState(syncedGrocerySignature);
   const [updatingFromMenu, setUpdatingFromMenu] = useState(false);
   const [loadedWeeklyMenus, setLoadedWeeklyMenus] = useState({});
@@ -275,6 +285,7 @@ export default function GroceryScreen({
   const [retryAction, setRetryAction] = useState(null);
   const [successMessage, setSuccessMessage] = useState('');
   const [addConflict, setAddConflict] = useState(null);
+  const [confirmDialog, setConfirmDialog] = useState(null);
 
   const createIntent = useRef(null);
   const catalogRequestId = useRef(0);
@@ -312,6 +323,17 @@ export default function GroceryScreen({
     weeklyMenus && Object.keys(weeklyMenus).length > 0 ? weeklyMenus : loadedWeeklyMenus
   ), [loadedWeeklyMenus, weeklyMenus]);
   const maxMenuDate = useMemo(() => getMaxMenuDateKey(resolvedWeeklyMenus), [resolvedWeeklyMenus]);
+  useEffect(() => {
+    if (!syncedDateRange || hasEditedDatesRef.current) return;
+    const clamped = clampGroceryDateRange({
+      startDate: syncedDateRange.startDate,
+      endDate: syncedDateRange.endDate,
+      todayKey,
+      maxMenuDate,
+    });
+    setStartDate(clamped.startDate);
+    setEndDate(clamped.endDate);
+  }, [maxMenuDate, syncedDateRange, todayKey]);
   useEffect(() => {
     if (!maxMenuDate) return;
     setEndDate(current => (current > maxMenuDate ? maxMenuDate : current));
@@ -560,18 +582,21 @@ export default function GroceryScreen({
   }, [clearMutationFeedback, upsertShoppingBatch, validateSheetSelection]);
 
   const handleShiftStartDate = useCallback(deltaDays => {
+    hasEditedDatesRef.current = true;
     setStartDate(current => {
       const shifted = shiftDateKey(current, deltaDays);
-      const next = maxMenuDate && shifted > maxMenuDate ? maxMenuDate : shifted;
+      const clampedLow = shifted < todayKey ? todayKey : shifted;
+      const next = maxMenuDate && maxMenuDate >= todayKey && clampedLow > maxMenuDate ? maxMenuDate : clampedLow;
       setEndDate(currentEnd => {
         const synced = next > currentEnd ? next : currentEnd;
-        return maxMenuDate && synced > maxMenuDate ? maxMenuDate : synced;
+        return maxMenuDate && maxMenuDate >= next && synced > maxMenuDate ? maxMenuDate : synced;
       });
       return next;
     });
-  }, [maxMenuDate]);
+  }, [maxMenuDate, todayKey]);
 
   const handleShiftEndDate = useCallback(deltaDays => {
+    hasEditedDatesRef.current = true;
     setEndDate(current => {
       const next = shiftDateKey(current, deltaDays);
       const clampedLow = next < startDate ? startDate : next;
@@ -590,6 +615,7 @@ export default function GroceryScreen({
       }
       setLocalSyncedSignature(selfCookedPlan.signature);
       onSyncedGrocerySignatureChange?.(selfCookedPlan.signature);
+      onSyncedDateRangeChange?.({ startDate, endDate });
       setSuccessMessage('Đã cập nhật nguyên liệu từ các bữa tự nấu trong thực đơn.');
     } catch (error) {
       setMutationError(error?.message || 'Không cập nhật được nguyên liệu từ thực đơn.');
@@ -620,20 +646,39 @@ export default function GroceryScreen({
     }
   }, [addConflict, clearMutationFeedback, creating, upsertShoppingBatch]);
 
-  async function runCreate(planId, intentKey) {
+  async function runCreate(planId, intentKey, seedItems = [], seedSignature = '') {
     setCreating(true);
     clearMutationFeedback();
     try {
       const result = await api.createMyShoppingList(planId, intentKey);
-      const nextList = readListResponse(result);
+      let nextList = readListResponse(result);
       if (!nextList) throw new Error('Máy chủ chưa trả về danh sách đi chợ.');
+      if (seedItems.length > 0 && typeof api.batchAddMyShoppingListItems === 'function') {
+        for (let index = 0; index < seedItems.length; index += 50) {
+          const chunk = seedItems.slice(index, index + 50);
+          const batchResult = await api.batchAddMyShoppingListItems({
+            items: chunk,
+            mergeExisting: true,
+            replaceIncompatible: false,
+          });
+          if (batchResult?.list) {
+            nextList = readListResponse({ list: batchResult.list }) || nextList;
+          }
+        }
+        if (seedSignature) {
+          setLocalSyncedSignature(seedSignature);
+          onSyncedGrocerySignatureChange?.(seedSignature);
+        }
+        onSyncedDateRangeChange?.({ startDate, endDate });
+        setSuccessMessage('Đã tạo danh sách đi chợ từ các bữa tự nấu trong thực đơn.');
+      }
       createIntent.current = null;
       setList(nextList);
       setExpandedItemId('');
       setDrafts({});
     } catch (error) {
       setMutationError(error?.message || 'Không tạo được danh sách đi chợ.');
-      setRetryAction(() => () => runCreate(planId, intentKey));
+      setRetryAction(() => () => runCreate(planId, intentKey, seedItems, seedSignature));
     } finally {
       setCreating(false);
     }
@@ -642,7 +687,7 @@ export default function GroceryScreen({
   function createManualList() {
     const intent = { planId: null, key: createIntentKey() };
     createIntent.current = intent;
-    runCreate(null, intent.key);
+    runCreate(null, intent.key, selfCookedPlan.items, selfCookedPlan.signature);
   }
 
   function createFromPlan() {
@@ -771,10 +816,12 @@ export default function GroceryScreen({
   }, [clearMutationFeedback, setItemPending]);
 
   const confirmDeleteShoppingItem = useCallback(targetItem => {
-    Alert.alert('Xóa nguyên liệu?', `Xóa ${targetItem.name} khỏi danh sách đi chợ?`, [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Xóa', style: 'destructive', onPress: () => deleteShoppingItem(targetItem) },
-    ]);
+    setConfirmDialog({
+      title: 'Xóa nguyên liệu?',
+      message: `Xóa ${targetItem.name} khỏi danh sách đi chợ?`,
+      confirmLabel: 'Xóa',
+      onConfirm: () => deleteShoppingItem(targetItem),
+    });
   }, [deleteShoppingItem]);
 
   async function clearShoppingList() {
@@ -786,6 +833,8 @@ export default function GroceryScreen({
       setList(null);
       setExpandedItemId('');
       setDrafts({});
+      setLocalSyncedSignature('');
+      onSyncedGrocerySignatureChange?.('');
     } catch (error) {
       setMutationError(error?.message || 'Không xóa được danh sách đi chợ.');
       setRetryAction(() => () => clearShoppingList());
@@ -796,10 +845,12 @@ export default function GroceryScreen({
 
   function confirmClearList() {
     if (!list) return;
-    Alert.alert('Xóa danh sách đi chợ?', 'Toàn bộ món trong danh sách đi chợ hiện tại sẽ bị xóa.', [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Xóa hết', style: 'destructive', onPress: clearShoppingList },
-    ]);
+    setConfirmDialog({
+      title: 'Xóa danh sách đi chợ?',
+      message: 'Toàn bộ món trong danh sách đi chợ hiện tại sẽ bị xóa.',
+      confirmLabel: 'Xóa hết',
+      onConfirm: clearShoppingList,
+    });
   }
 
   const markAllRemainingPurchased = useCallback(async () => {
@@ -897,7 +948,8 @@ export default function GroceryScreen({
                 accessibilityRole="button"
                 accessibilityLabel="Lùi ngày bắt đầu"
                 haptic="selection"
-                style={styles.dateStepButton}
+                disabled={startDate <= todayKey}
+                style={[styles.dateStepButton, startDate <= todayKey && styles.disabledControl]}
                 onPress={() => handleShiftStartDate(-1)}
               >
                 <AppIcon name="chevron-left" size={16} color={colors.primaryDark} />
@@ -1033,9 +1085,11 @@ export default function GroceryScreen({
             <View style={styles.empty}>
               <Text style={styles.heading}>Chưa có danh sách đi chợ đã lưu.</Text>
               <Text style={styles.small}>
-                {savedPlanId
-                  ? 'Tạo danh sách từ thực đơn đã lưu trong tài khoản hoặc lập danh sách thủ công.'
-                  : 'Tạo danh sách mới để chọn món ăn cần mua từ danh sách dữ liệu.'}
+                {selfCookedPlan.items.length > 0
+                  ? 'Tạo danh sách đi chợ tự động từ các bữa tự nấu trong khoảng ngày đã chọn.'
+                  : savedPlanId
+                    ? 'Tạo danh sách từ thực đơn đã lưu trong tài khoản hoặc lập danh sách thủ công.'
+                    : 'Tạo danh sách mới để chọn món ăn cần mua từ danh sách dữ liệu.'}
               </Text>
               <MotionPressable
                 accessibilityRole="button"
@@ -1204,6 +1258,51 @@ export default function GroceryScreen({
         onAddToShopping={addSelectedToShoppingList}
         onClose={closeCatalogSheet}
       />
+
+      <Modal
+        visible={Boolean(confirmDialog)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setConfirmDialog(null)}
+      >
+        <View testID="grocery-confirm-overlay" style={styles.confirmOverlay}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Đóng hộp thoại xác nhận"
+            style={styles.confirmBackdrop}
+            onPress={() => setConfirmDialog(null)}
+          />
+          <View testID="grocery-confirm-modal" accessibilityViewIsModal style={styles.confirmModal}>
+            <View style={styles.confirmIconBadge}>
+              <AppIcon name="trash-2" size={22} color={colors.danger} />
+            </View>
+            <Text accessibilityRole="header" style={styles.confirmTitle}>{confirmDialog?.title}</Text>
+            <Text style={styles.confirmMessage}>{confirmDialog?.message}</Text>
+            <View style={styles.confirmActions}>
+              <MotionPressable
+                accessibilityRole="button"
+                haptic="selection"
+                style={styles.confirmCancelButton}
+                onPress={() => setConfirmDialog(null)}
+              >
+                <Text style={styles.confirmCancelText}>Hủy</Text>
+              </MotionPressable>
+              <MotionPressable
+                accessibilityRole="button"
+                haptic="light"
+                style={styles.confirmDeleteButton}
+                onPress={() => {
+                  const action = confirmDialog?.onConfirm;
+                  setConfirmDialog(null);
+                  action?.();
+                }}
+              >
+                <Text style={styles.confirmDeleteText}>{confirmDialog?.confirmLabel || 'Xóa'}</Text>
+              </MotionPressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1538,10 +1637,13 @@ const styles = StyleSheet.create({
   },
   rowEditText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' },
   rowDeleteIconButton: {
-    minWidth: 32,
-    minHeight: 32,
+    minWidth: 36,
+    minHeight: 34,
+    paddingHorizontal: 8,
     borderRadius: radius.sm,
-    backgroundColor: colors.dangerSoft,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1587,6 +1689,90 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   drawerSaveText: { color: colors.surface, fontWeight: '800', fontSize: 13 },
+  confirmOverlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  confirmBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: colors.backdrop,
+  },
+  confirmModal: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: colors.surface,
+    borderRadius: 22,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
+    shadowColor: '#1D2C49',
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
+  },
+  confirmIconBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  confirmTitle: {
+    color: colors.text,
+    fontSize: 18,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  confirmMessage: {
+    color: colors.muted,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginBottom: 18,
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  confirmCancelButton: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+  },
+  confirmCancelText: {
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  confirmDeleteButton: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: radius.md,
+    backgroundColor: colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+  },
+  confirmDeleteText: {
+    color: colors.surface,
+    fontSize: 14,
+    fontWeight: '800',
+  },
   stateBox: {
     padding: spacing.xl,
     alignItems: 'center',

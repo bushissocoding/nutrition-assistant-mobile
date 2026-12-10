@@ -300,14 +300,14 @@ function summarizeChange(current, previous, hasPrevious, previousError) {
   };
 }
 
-function SummaryRow({ label, value, emphasized = false, trend = null, tone = null, icon = null, iconColor = colors.muted, iconTestID, oneLine = false }) {
-  return <View style={styles.summaryRow}>
+function SummaryRow({ label, value, emphasized = false, trend = null, tone = null, icon = null, iconColor = colors.muted, iconTestID, oneLine = false, large = false }) {
+  return <View style={[styles.summaryRow, large && styles.summaryRowLarge]}>
     <View style={styles.summaryLabelCell}>
       {icon ? <View testID={iconTestID} style={styles.summaryIcon}><AppIcon name={icon} size={14} color={iconColor} /></View> : null}
-      <Text numberOfLines={oneLine ? 1 : undefined} adjustsFontSizeToFit={oneLine} minimumFontScale={oneLine ? 0.8 : undefined} style={styles.summaryLabel}>{label}</Text>
+      <Text numberOfLines={oneLine ? 1 : undefined} adjustsFontSizeToFit={oneLine} minimumFontScale={oneLine ? 0.8 : undefined} style={[styles.summaryLabel, large && styles.summaryLabelLarge]}>{label}</Text>
     </View>
     <View style={styles.summaryValueCell}>
-      <Text style={[styles.summaryValue, emphasized && styles.summaryValueEmphasized, tone === 'danger' && styles.summaryValueDanger, tone === 'warning' && styles.summaryValueWarning]} numberOfLines={oneLine ? 1 : 2} adjustsFontSizeToFit={oneLine} minimumFontScale={oneLine ? 0.8 : undefined}>{value}</Text>
+      <Text style={[styles.summaryValue, large && styles.summaryValueLarge, emphasized && styles.summaryValueEmphasized, emphasized && large && styles.summaryValueEmphasizedLarge, tone === 'danger' && styles.summaryValueDanger, tone === 'warning' && styles.summaryValueWarning]} numberOfLines={oneLine ? 1 : 2} adjustsFontSizeToFit={oneLine} minimumFontScale={oneLine ? 0.8 : undefined}>{value}</Text>
       {trend && <View testID={`spending-trend-${trend}`} style={styles.trendIcon}>
         <AppIcon name={trend === 'up' ? 'arrow-up' : 'arrow-down'} size={15} color={trend === 'up' ? colors.danger : colors.success} />
       </View>}
@@ -420,13 +420,22 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
     }
     return historyLoading ? null : 0;
   });
-  const chartScale = getNiceChartScale(chartValues);
   const hospitalDietRecord = useHospitalDietRecord(profile);
   const dietReference = useMemo(
     () => (hospitalDietRecord ? calculateHospitalDietReference(hospitalDietRecord, profile) : null),
     [hospitalDietRecord, profile],
   );
   const confirmedRange = getConfirmedRange(profile, activeMetric.key, dietReference);
+  const hasChartData = chartValues.some(value => Number.isFinite(value) && value > 0);
+  const hasExplicitPatientHardLimit = profile?.mode === 'patient'
+    && profile.medicalLimitsConfirmed === true
+    && Boolean(profile.hardLimits?.[activeMetric.key]);
+  const includeRangeInScale = Boolean(confirmedRange) && (!hasChartData || !hasExplicitPatientHardLimit);
+  const chartScale = getNiceChartScale(
+    includeRangeInScale
+      ? [...chartValues, confirmedRange?.min, confirmedRange?.max].filter(value => Number.isFinite(value))
+      : chartValues,
+  );
   const hasRecordedNutrientValue = chartValues.some((value, index) => {
     const day = week[index];
     const hasEntries = day.current ? hasTodayEntries : history.byDate[day.date]?.hasEntries === true;
@@ -604,6 +613,26 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
               </MotionPressable>;
             })}
           </View>
+          {confirmedRange?.min !== undefined && confirmedRange.min >= 0 && confirmedRange.min <= chartScale.maximum && (
+            <View
+              testID="chart-range-min-line"
+              pointerEvents="none"
+              style={[
+                styles.chartRangeLine,
+                { top: Math.max(0, Math.min(chartHeight - 1.5, chartHeight - (confirmedRange.min / chartScale.maximum) * chartHeight)) },
+              ]}
+            />
+          )}
+          {confirmedRange?.max !== undefined && confirmedRange.max >= 0 && confirmedRange.max <= chartScale.maximum && (
+            <View
+              testID="chart-range-max-line"
+              pointerEvents="none"
+              style={[
+                styles.chartRangeLine,
+                { top: Math.max(0, Math.min(chartHeight - 1.5, chartHeight - (confirmedRange.max / chartScale.maximum) * chartHeight)) },
+              ]}
+            />
+          )}
         </View>
       </View>
       <View testID="chart-legend" accessibilityLabel="Chú giải biểu đồ dinh dưỡng" style={styles.chartLegend}>
@@ -614,6 +643,10 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
         {confirmedRange ? <View style={styles.chartLegendItem}>
           <View style={[styles.chartLegendSwatch, { backgroundColor: colors.warningChart }]} />
           <Text style={styles.chartLegendText}>Ngoài giới hạn đã xác nhận</Text>
+        </View> : null}
+        {confirmedRange ? <View style={styles.chartLegendItem}>
+          <View testID="chart-legend-range-line" style={styles.chartLegendLine} />
+          <Text style={styles.chartLegendText}>Khoảng khuyến nghị</Text>
         </View> : null}
       </View>
       {confirmedRange && (hasOutOfRangeValue
@@ -666,30 +699,30 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
           <View style={styles.detailOverview}>
             <ExpensePie spending={spending} selectedSource={selectedExpenseSource} reveal={1} onSelect={setSelectedExpenseSource} />
             <View style={styles.detailOverviewSummary}>
-              <SummaryRow label="Dùng bữa bên ngoài" value={spending ? formatCompactMoney(spending.eatOutVnd) : '—'} oneLine />
-              <SummaryRow label="Tự chuẩn bị tại nhà" value={spending ? formatCompactMoney(spending.homeCookedVnd) : '—'} oneLine />
-              <SummaryRow label="Tổng" value={spending ? formatCompactMoney(spending.totalVnd) : monthReport.loading ? 'Đang tải…' : '—'} emphasized oneLine />
+              <SummaryRow label="Dùng bữa bên ngoài" value={spending ? formatCompactMoney(spending.eatOutVnd) : '—'} oneLine large />
+              <SummaryRow label="Tự chuẩn bị tại nhà" value={spending ? formatCompactMoney(spending.homeCookedVnd) : '—'} oneLine large />
+              <SummaryRow label="Tổng" value={spending ? formatCompactMoney(spending.totalVnd) : monthReport.loading ? 'Đang tải…' : '—'} emphasized oneLine large />
             </View>
           </View>
 
           <View style={styles.detailSection}>
             <Text accessibilityRole="header" numberOfLines={1} style={styles.detailSectionTitle}>So với tháng trước</Text>
-            <SummaryRow label="Tổng" value={spending ? totalChange.amount : monthReport.loading ? 'Đang tải…' : '—'} trend={totalTrend} oneLine />
+            <SummaryRow label="Tổng" value={spending ? totalChange.amount : monthReport.loading ? 'Đang tải…' : '—'} trend={totalTrend} oneLine large />
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.detailPercent}>{spending ? totalChange.percent : '—'}</Text>
-            <SummaryRow label="Dùng bữa bên ngoài" value={spending ? formatCompactMoney(spending.eatOutVnd) : '—'} trend={eatOutTrend} oneLine />
+            <SummaryRow label="Dùng bữa bên ngoài" value={spending ? formatCompactMoney(spending.eatOutVnd) : '—'} trend={eatOutTrend} oneLine large />
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.detailPercent}>{spending ? eatOutChange.category : '—'}</Text>
-            <SummaryRow label="Tự chuẩn bị tại nhà" value={spending ? formatCompactMoney(spending.homeCookedVnd) : '—'} trend={homeCookedTrend} oneLine />
+            <SummaryRow label="Tự chuẩn bị tại nhà" value={spending ? formatCompactMoney(spending.homeCookedVnd) : '—'} trend={homeCookedTrend} oneLine large />
             <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.detailPercent}>{spending ? homeCookedChange.category : '—'}</Text>
           </View>
 
           <View style={styles.detailSection}>
             <Text accessibilityRole="header" numberOfLines={1} style={styles.detailSectionTitle}>Chi theo ngân sách</Text>
-            <SummaryRow label="Ngân sách" value={personalization.monthlyBudgetVnd === null ? 'Chưa đặt' : formatCompactMoney(personalization.monthlyBudgetVnd)} oneLine />
-            <SummaryRow label="Tối đa/ngày" value={budgetAllocation ? formatCompactMoney(budgetAllocation.dailyVnd) : '—'} oneLine />
-            <SummaryRow label="Tối đa/bữa" value={budgetAllocation ? formatCompactMoney(budgetAllocation.perMealVnd) : '—'} oneLine />
-            <SummaryRow label="Cao nhất/ngày" value={spending?.maxDailyVnd ? formatCompactMoney(spending.maxDailyVnd) : 'Chưa có chi tiêu'} oneLine />
-            <SummaryRow label="Số ngày chi" value={spending ? `${spending.spendingDays} ngày` : '—'} oneLine />
-            <SummaryRow label="Món có giá" value={spending ? `${spending.pricedEntries} món` : '—'} oneLine />
+            <SummaryRow label="Ngân sách" value={personalization.monthlyBudgetVnd === null ? 'Chưa đặt' : formatCompactMoney(personalization.monthlyBudgetVnd)} oneLine large />
+            <SummaryRow label="Tối đa/ngày" value={budgetAllocation ? formatCompactMoney(budgetAllocation.dailyVnd) : '—'} oneLine large />
+            <SummaryRow label="Tối đa/bữa" value={budgetAllocation ? formatCompactMoney(budgetAllocation.perMealVnd) : '—'} oneLine large />
+            <SummaryRow label="Cao nhất/ngày" value={spending?.maxDailyVnd ? formatCompactMoney(spending.maxDailyVnd) : 'Chưa có chi tiêu'} oneLine large />
+            <SummaryRow label="Số ngày chi" value={spending ? `${spending.spendingDays} ngày` : '—'} oneLine large />
+            <SummaryRow label="Món có giá" value={spending ? `${spending.pricedEntries} món` : '—'} oneLine large />
           </View>
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.detailDisclaimer}>Mức tham khảo, chia đều từ ngân sách tháng.</Text>
         </ScrollView>
@@ -724,13 +757,17 @@ const styles = StyleSheet.create({
   noExpenseText: { color: colors.muted, fontSize: 9, textAlign: 'center' },
   spendingSummary: { flex: 1, justifyContent: 'center', minWidth: 0 },
   summaryRow: { minHeight: 26, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5 },
+  summaryRowLarge: { minHeight: 30 },
   summaryIcon: { width: 14, height: 16, alignItems: 'center', justifyContent: 'center' },
   summaryLabelCell: { flex: 1.1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 4 },
   summaryLabel: { flex: 1, minWidth: 0, color: colors.muted, fontSize: 11, lineHeight: 15 },
+  summaryLabelLarge: { fontSize: 14, lineHeight: 20 },
   summaryValueCell: { flex: 1.25, minWidth: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
   trendIcon: { width: 15, alignItems: 'center', justifyContent: 'center' },
   summaryValue: { flex: 1, minWidth: 0, color: colors.text, fontSize: 11, lineHeight: 15, fontWeight: '700', textAlign: 'right' },
+  summaryValueLarge: { fontSize: 14, lineHeight: 20 },
   summaryValueEmphasized: { color: colors.primaryDark, fontSize: 13, fontWeight: '900' },
+  summaryValueEmphasizedLarge: { fontSize: 16, lineHeight: 22 },
   summaryValueWarning: { color: colors.warning },
   summaryValueDanger: { color: colors.danger },
   detailLink: { minHeight: 28, alignSelf: 'flex-end', justifyContent: 'center', paddingHorizontal: 4 },
@@ -741,16 +778,16 @@ const styles = StyleSheet.create({
   detailHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 },
   detailHeaderCopy: { flex: 1 },
   detailTitle: { color: colors.text, fontSize: 18, fontWeight: '700' },
-  detailMonth: { color: colors.muted, fontSize: 11, marginTop: 2 },
+  detailMonth: { color: colors.muted, fontSize: 14, marginTop: 2 },
   detailCloseButton: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceMuted },
   detailScroll: { flexShrink: 1 },
   detailContent: { gap: 12, paddingBottom: 4 },
   detailOverview: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 16 },
   detailOverviewSummary: { flex: 1, minWidth: 0 },
   detailSection: { padding: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 15, backgroundColor: colors.surfaceMuted },
-  detailSectionTitle: { color: colors.text, fontSize: 13, fontWeight: '700', marginBottom: 6 },
-  detailPercent: { alignSelf: 'flex-end', color: colors.muted, fontSize: 10, fontWeight: '600', marginTop: -1, marginBottom: 5 },
-  detailDisclaimer: { color: colors.muted, fontSize: 10, lineHeight: 14, paddingHorizontal: 2 },
+  detailSectionTitle: { color: colors.text, fontSize: 16, fontWeight: '700', marginBottom: 6 },
+  detailPercent: { alignSelf: 'flex-end', color: colors.muted, fontSize: 13, fontWeight: '600', marginTop: 1, marginBottom: 6 },
+  detailDisclaimer: { color: colors.muted, fontSize: 13, lineHeight: 18, paddingHorizontal: 2 },
   reportErrorBox: { marginTop: 5, paddingHorizontal: 9, paddingVertical: 6, borderRadius: radius.sm, backgroundColor: colors.dangerSoft },
   reportError: { color: colors.danger, fontSize: 10, lineHeight: 14 },
   retryButton: { minHeight: 36, alignSelf: 'flex-start', justifyContent: 'center', paddingHorizontal: 7 },
@@ -765,6 +802,7 @@ const styles = StyleSheet.create({
   axisLabel: { position: 'absolute', right: 4, color: colors.muted, fontSize: 9, lineHeight: 15, textAlign: 'right' },
   chartPlot: { flex: 1, position: 'relative' },
   chartLine: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: '#EEF0F4' },
+  chartRangeLine: { position: 'absolute', left: 0, right: 0, height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderTopColor: colors.primaryDark, zIndex: 1 },
   chartColumns: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, flexDirection: 'row', justifyContent: 'space-around' },
   chartColumn: { flex: 1, alignItems: 'center', justifyContent: 'flex-end', minWidth: 0 },
   chartTrack: { width: 28, justifyContent: 'flex-end', alignItems: 'center' },
@@ -780,9 +818,10 @@ const styles = StyleSheet.create({
   weekdayLabel: { color: colors.muted, fontSize: 9, lineHeight: 12, textAlign: 'center' },
   dateLabel: { color: colors.text, fontSize: 9, lineHeight: 12, fontWeight: '700', textAlign: 'center' },
   dayLabelTextCurrent: { color: colors.primaryDark, fontWeight: '800' },
-  chartLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10, paddingVertical: 5 },
-  chartLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 24 },
+  chartLegend: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 16, rowGap: 6, marginTop: 10, paddingVertical: 5, paddingHorizontal: 4 },
+  chartLegendItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 24 },
   chartLegendSwatch: { width: 12, height: 12, borderRadius: 4 },
+  chartLegendLine: { width: 16, height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderTopColor: colors.primaryDark },
   chartLegendText: { color: colors.text, fontSize: 12, lineHeight: 18, fontWeight: '700', flexShrink: 1 },
   rangeNotice: { color: '#354B68', fontSize: 13, lineHeight: 19, fontWeight: '600', marginTop: 8, padding: 10, borderRadius: 10, backgroundColor: '#F2F7FF' },
   rangeNoticeWarning: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 10, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#EABF57', borderLeftWidth: 5, borderLeftColor: colors.warning, backgroundColor: '#FFF3D9', elevation: 1 },
