@@ -342,6 +342,12 @@ test('marks chart bars yellow when outside the hospital diet nutrient range from
     expect(StyleSheet.flatten(minLine.props.style).borderTopWidth).toBe(1.5);
     expect(StyleSheet.flatten(maxLine.props.style).borderTopWidth).toBe(1.5);
     expect(screen.getByTestId('chart-legend-range-line')).toBeTruthy();
+    expect(StyleSheet.flatten(screen.getByTestId('chart-legend').props.style).justifyContent).toBe('center');
+
+    // Even when logged protein is below the diet range (15g < 55-70g), both range lines still appear.
+    screen.rerender(<DashboardScreen profile={profile} diaryHasEntries diaryTotals={{ proteinG: 15 }} />);
+    expect(screen.getByTestId('chart-range-min-line')).toBeTruthy();
+    expect(screen.getByTestId('chart-range-max-line')).toBeTruthy();
   } finally {
     clearHospitalDietCache();
   }

@@ -427,10 +427,14 @@ export default function DashboardScreen({ profile, accountCreatedAt, diaryTotals
   );
   const confirmedRange = getConfirmedRange(profile, activeMetric.key, dietReference);
   const hasChartData = chartValues.some(value => Number.isFinite(value) && value > 0);
+  const hasExplicitPatientHardLimit = profile?.mode === 'patient'
+    && profile.medicalLimitsConfirmed === true
+    && Boolean(profile.hardLimits?.[activeMetric.key]);
+  const includeRangeInScale = Boolean(confirmedRange) && (!hasChartData || !hasExplicitPatientHardLimit);
   const chartScale = getNiceChartScale(
-    hasChartData
-      ? chartValues
-      : [...chartValues, confirmedRange?.min, confirmedRange?.max].filter(value => Number.isFinite(value)),
+    includeRangeInScale
+      ? [...chartValues, confirmedRange?.min, confirmedRange?.max].filter(value => Number.isFinite(value))
+      : chartValues,
   );
   const hasRecordedNutrientValue = chartValues.some((value, index) => {
     const day = week[index];
@@ -814,8 +818,8 @@ const styles = StyleSheet.create({
   weekdayLabel: { color: colors.muted, fontSize: 9, lineHeight: 12, textAlign: 'center' },
   dateLabel: { color: colors.text, fontSize: 9, lineHeight: 12, fontWeight: '700', textAlign: 'center' },
   dayLabelTextCurrent: { color: colors.primaryDark, fontWeight: '800' },
-  chartLegend: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10, paddingVertical: 5 },
-  chartLegendItem: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 24 },
+  chartLegend: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 16, rowGap: 6, marginTop: 10, paddingVertical: 5, paddingHorizontal: 4 },
+  chartLegendItem: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 24 },
   chartLegendSwatch: { width: 12, height: 12, borderRadius: 4 },
   chartLegendLine: { width: 16, height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderTopColor: colors.primaryDark },
   chartLegendText: { color: colors.text, fontSize: 12, lineHeight: 18, fontWeight: '700', flexShrink: 1 },
