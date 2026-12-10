@@ -493,6 +493,34 @@ function AppShellContent() {
     finally { setAuthBusy(false); }
   }
 
+  useEffect(() => {
+    const accountId = account?.id;
+    if (!accountId || typeof SecureStore.getItemAsync !== 'function') return undefined;
+    let active = true;
+    const scope = /^[A-Za-z0-9_-]{1,128}$/.test(accountId) ? accountId : 'default';
+    SecureStore.getItemAsync(`nutrition-assistant.grocery-date-range.v1.${scope}`)
+      .then(raw => {
+        if (!active || !raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.startDate === 'string' && typeof parsed.endDate === 'string') {
+          setSyncedGroceryDateRange({ startDate: parsed.startDate, endDate: parsed.endDate });
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [account?.id]);
+
+  const handleSyncedGroceryDateRangeChange = useCallback(range => {
+    if (!range?.startDate || !range?.endDate) return;
+    const next = { startDate: range.startDate, endDate: range.endDate };
+    setSyncedGroceryDateRange(next);
+    const accountId = account?.id;
+    if (accountId && typeof SecureStore.setItemAsync === 'function') {
+      const scope = /^[A-Za-z0-9_-]{1,128}$/.test(accountId) ? accountId : 'default';
+      SecureStore.setItemAsync(`nutrition-assistant.grocery-date-range.v1.${scope}`, JSON.stringify(next)).catch(() => {});
+    }
+  }, [account?.id]);
+
   if (!launchComplete) return <SafeAreaView style={styles.safe}><View testID="app-page-content" style={styles.pageContent}><LaunchScreen onComplete={finishLaunch} ready={ready} /></View></SafeAreaView>;
   if (!ready) return <SafeAreaView style={[styles.safe, styles.splash]}><StatusBar barStyle="light-content" /><BrandMark size={76} color="#FFFFFF" cutout={colors.primary} /><Text style={styles.splashTitle}>CLINICARE</Text><ActivityIndicator color="white" style={styles.splashLoader} /><Text style={styles.splashCopy}>Đang khôi phục phiên tài khoản…</Text></SafeAreaView>;
   if (screen === 'welcome') return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><View testID="app-page-content" style={styles.pageContent}><ScreenTransitionView transitionKey={screen} direction={transitionDirection}><WelcomeScreen serviceConfigured={isAuthConfigured} onLogin={() => { setAuthReturn('welcome'); setScreen('auth-login', 'forward'); }} onRegister={() => { setAuthReturn('welcome'); setScreen('auth-register', 'forward'); }} /></ScreenTransitionView></View>{!!storageError && <Text style={styles.storageError}>{storageError}</Text>}</SafeAreaView>;
@@ -557,34 +585,6 @@ function AppShellContent() {
     }
     setScreen(target);
   }
-
-  useEffect(() => {
-    const accountId = account?.id;
-    if (!accountId || typeof SecureStore.getItemAsync !== 'function') return undefined;
-    let active = true;
-    const scope = /^[A-Za-z0-9_-]{1,128}$/.test(accountId) ? accountId : 'default';
-    SecureStore.getItemAsync(`nutrition-assistant.grocery-date-range.v1.${scope}`)
-      .then(raw => {
-        if (!active || !raw) return;
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed.startDate === 'string' && typeof parsed.endDate === 'string') {
-          setSyncedGroceryDateRange({ startDate: parsed.startDate, endDate: parsed.endDate });
-        }
-      })
-      .catch(() => {});
-    return () => { active = false; };
-  }, [account?.id]);
-
-  const handleSyncedGroceryDateRangeChange = useCallback(range => {
-    if (!range?.startDate || !range?.endDate) return;
-    const next = { startDate: range.startDate, endDate: range.endDate };
-    setSyncedGroceryDateRange(next);
-    const accountId = account?.id;
-    if (accountId && typeof SecureStore.setItemAsync === 'function') {
-      const scope = /^[A-Za-z0-9_-]{1,128}$/.test(accountId) ? accountId : 'default';
-      SecureStore.setItemAsync(`nutrition-assistant.grocery-date-range.v1.${scope}`, JSON.stringify(next)).catch(() => {});
-    }
-  }, [account?.id]);
 
   let content;
   if (screen === 'home') content = <HomeScreen onNavigate={navigate} diary={diary} diaryTotals={diaryTotals} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} profile={profile} account={account} mealReminders={mealReminders} />;
