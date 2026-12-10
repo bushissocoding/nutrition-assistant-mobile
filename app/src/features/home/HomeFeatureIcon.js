@@ -68,16 +68,15 @@ function BloodScan() {
   </>;
 }
 
-function Guide() {
+function SupportCenter() {
   return <>
-    <Path d="M9 20v-2a11 11 0 0 1 22 0v2" fill="none" stroke="#2C4364" strokeWidth="1.8" strokeLinecap="round" />
-    <Rect x="6" y="18" width="5" height="9.5" rx="2.5" fill={fill.blue} {...outline} />
-    <Rect x="29" y="18" width="5" height="9.5" rx="2.5" fill={fill.blue} {...outline} />
-    <Path d="M31.5 27.5V29a4 4 0 0 1-4 4H23" fill="none" {...outline} />
-    <Rect x="19" y="31.5" width="4.5" height="3" rx="1.5" fill={fill.blue} {...outline} />
-    <Path d="M20.5 12a7.2 7.2 0 1 1-4.5 12.8l-3.2 1 1-3.1A7.2 7.2 0 0 1 20.5 12Z" fill={fill.coral} {...outline} />
-    <Path d="M18.6 17.2a2.1 2.1 0 1 1 3 1.9c-.7.4-1.1.8-1.1 1.6" fill="none" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-    <Circle cx="20.5" cy="23" r="0.95" fill="#FFFFFF" />
+    <Path d="M6.5 11.5c0-1.4 1.1-2.5 2.5-2.5h9.5c1 0 1.5.5 1.5 1.5v19c0-1-.5-1.5-1.5-1.5H9a2.5 2.5 0 0 1-2.5-2.5v-14Z" fill={fill.ice} {...outline} />
+    <Path d="M33.5 11.5c0-1.4-1.1-2.5-2.5-2.5h-9.5c-1 0-1.5.5-1.5 1.5v19c0-1 .5-1.5 1.5-1.5H31a2.5 2.5 0 0 0 2.5-2.5v-14Z" fill="#FFFFFF" {...outline} />
+    <Path d="M10.5 14.5h5.5M10.5 18.5h5.5M10.5 22.5h4" fill="none" {...outline} />
+    <Path d="M24 22.5h5.5" fill="none" {...outline} />
+    <Circle cx="26.5" cy="14.5" r="7" fill={fill.coral} {...outline} />
+    <Path d="M24.6 12.7a2.1 2.1 0 1 1 3 1.9c-.7.4-1.1.8-1.1 1.5" fill="none" stroke="#FFFFFF" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    <Circle cx="26.5" cy="18.3" r="0.95" fill="#FFFFFF" />
   </>;
 }
 
@@ -137,7 +136,7 @@ const illustrations = {
   'medical-record': MedicalRecord,
   'blood-scan': BloodScan,
   chat: Chat,
-  'settings-help': Guide,
+  'settings-help': SupportCenter,
 };
 
 const mealIllustrations = {

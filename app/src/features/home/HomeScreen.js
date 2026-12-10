@@ -20,7 +20,7 @@ const secondaryShortcuts = [
   ['Hồ sơ y tế', 'medical-record'],
   ['Quét XN máu', 'blood-scan'],
   ['Trợ lý AI', 'chat'],
-  ['Hướng dẫn', 'settings-help'],
+  ['Hỗ trợ', 'settings-help'],
 ];
 
 const mealLabels = { BREAKFAST: 'Bữa sáng', LUNCH: 'Bữa trưa', DINNER: 'Bữa tối', SNACK: 'Bữa phụ' };
