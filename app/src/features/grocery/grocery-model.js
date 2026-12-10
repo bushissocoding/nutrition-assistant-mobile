@@ -15,6 +15,7 @@ const {
   UNIT_LABELS,
   classifyFoodMeasurement,
   convertMetricAmount,
+  isAssumedWaterIngredient,
   mergeQuantities,
 } = require('../../../../shared/domain/food-measurement.cjs');
 
@@ -97,7 +98,9 @@ export function isCustomGroceryFood(item) {
 }
 
 export function filterShoppingItems(items, filter) {
-  const list = Array.isArray(items) ? items : [];
+  const list = (Array.isArray(items) ? items : []).filter(
+    item => !isAssumedWaterIngredient(item?.foodName || item?.name, item?.foodId),
+  );
   if (filter === 'pending') return list.filter(item => !item.purchased);
   if (filter === 'purchased') return list.filter(item => item.purchased);
   return list;
@@ -147,6 +150,21 @@ export function formatDisplayDate(dateKey) {
   return `${day}/${month}/${year}`;
 }
 
+export function clampGroceryDateRange({ startDate, endDate, todayKey, maxMenuDate = '' } = {}) {
+  const safeToday = parseDateKey(todayKey) ? todayKey : formatLocalDateKey(new Date());
+  const rawStart = parseDateKey(startDate) ? startDate : safeToday;
+  let nextStart = rawStart < safeToday ? safeToday : rawStart;
+  if (maxMenuDate && parseDateKey(maxMenuDate) && maxMenuDate >= safeToday && nextStart > maxMenuDate) {
+    nextStart = maxMenuDate;
+  }
+  const rawEnd = parseDateKey(endDate) ? endDate : nextStart;
+  let nextEnd = rawEnd < nextStart ? nextStart : rawEnd;
+  if (maxMenuDate && parseDateKey(maxMenuDate) && maxMenuDate >= nextStart && nextEnd > maxMenuDate) {
+    nextEnd = maxMenuDate;
+  }
+  return { startDate: nextStart, endDate: nextEnd };
+}
+
 export function listDateKeysInRange(startDateKey, endDateKey) {
   const start = parseDateKey(startDateKey);
   const end = parseDateKey(endDateKey);
@@ -188,6 +206,7 @@ export function extractSelfCookedIngredients({ weeklyMenus = {}, homeCookedMeals
         if (Array.isArray(portion?.recipeIngredients) && portion.recipeIngredients.length > 0) {
           for (const ingredient of portion.recipeIngredients) {
             if (ingredient?.groceryEligible === false || ingredient?.stockPolicy === 'assumed-household-staple') continue;
+            if (isAssumedWaterIngredient(ingredient?.name, ingredient?.foodId)) continue;
             const foodId = ingredient?.foodId;
             const amount = Number(ingredient?.shoppingAmount ?? ingredient?.amount ?? ingredient?.grams);
             const unit = ingredient?.shoppingUnit || ingredient?.unit || 'g';

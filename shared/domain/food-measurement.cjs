@@ -339,6 +339,23 @@ function subtractQuantities(neededAmount, neededUnit, availableAmount, available
   };
 }
 
+function isAssumedWaterIngredient(name, foodId = '') {
+  const normalizedId = String(foodId || '').trim().toLowerCase();
+  if (
+    normalizedId.startsWith('ingredient:nuoc-hap-thu-')
+    || normalizedId.startsWith('ingredient:nuoc-loc-')
+    || normalizedId.startsWith('ingredient:nuoc-sach-')
+  ) {
+    return true;
+  }
+  const normalizedName = normalizeText(name);
+  if (!normalizedName) return false;
+  if (/^nuoc(?: (?:loc|sach|dun soi|dun soi de nguoi|soi|soi de nguoi|lanh|nong|am|may|uong|tinh khiet))?$/.test(normalizedName)) {
+    return true;
+  }
+  return /^nuoc hap thu\b|^nuoc (?:dung de )?nau (?:com|gao)\b/.test(normalizedName);
+}
+
 module.exports = {
   MAX_GROCERY_AMOUNT,
   MEASUREMENT_GROUPS,
@@ -348,6 +365,7 @@ module.exports = {
   classifyFoodMeasurement,
   convertMetricAmount,
   formatAllowedUnitsLabel,
+  isAssumedWaterIngredient,
   isUnitAllowedForFood,
   mergeQuantities,
   subtractQuantities,

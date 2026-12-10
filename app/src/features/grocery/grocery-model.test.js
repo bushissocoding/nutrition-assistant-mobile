@@ -87,4 +87,33 @@ describe('grocery-model domain helpers', () => {
     expect(result.cookedMealCount).toBe(2);
     expect(result.items).toEqual([{ foodId: 'vietnam-nin:EGG-1', amount: 150, unit: 'g' }]);
   });
+
+  test('skips assumed household water ingredients such as rice-cooking water', () => {
+    const { extractSelfCookedIngredients, filterShoppingItems } = require('./grocery-model');
+    const result = extractSelfCookedIngredients({
+      weeklyMenus: {
+        '2026-12-10': {
+          plan: [{
+            id: 'm-rice',
+            slot: 'Bữa trưa',
+            portions: [{
+              recipeIngredients: [
+                { foodId: 'ingredient:gao-te-1', name: 'Gạo tẻ', shoppingAmount: 150, shoppingUnit: 'g', groceryEligible: true, stockPolicy: 'tracked' },
+                { foodId: 'ingredient:nuoc-hap-thu-khi-nau-gao-uoc-tinh-152809e474d2', name: 'Nước hấp thụ khi nấu gạo (ước tính)', shoppingAmount: 180, shoppingUnit: 'ml', groceryEligible: true, stockPolicy: 'tracked' },
+                { foodId: 'ingredient:nuoc-loc-1', name: 'Nước lọc', shoppingAmount: 200, shoppingUnit: 'ml', groceryEligible: true, stockPolicy: 'tracked' },
+              ],
+            }],
+          }],
+        },
+      },
+      homeCookedMeals: { '2026-12-10': { 'Bữa trưa': true } },
+      startDate: '2026-12-10',
+      endDate: '2026-12-10',
+    });
+    expect(result.items).toEqual([{ foodId: 'ingredient:gao-te-1', amount: 150, unit: 'g' }]);
+    expect(filterShoppingItems([
+      { id: '1', foodId: 'ingredient:gao-te-1', foodName: 'Gạo tẻ', purchased: false },
+      { id: '2', foodId: 'ingredient:nuoc-hap-thu-khi-nau-gao-uoc-tinh-152809e474d2', foodName: 'Nước hấp thụ khi nấu gạo (ước tính)', purchased: false },
+    ], 'all').map(item => item.id)).toEqual(['1']);
+  });
 });

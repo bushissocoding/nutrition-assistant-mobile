@@ -545,3 +545,41 @@ test('shows date range selectors and manual Cập nhật button for self-cooked 
   expect(screen.getByText('Đã cập nhật nguyên liệu từ các bữa tự nấu trong thực đơn.')).toBeTruthy();
   expect(screen.queryByText('Cập nhật')).toBeNull();
 });
+
+test('prevents shifting startDate before today and persists synced date range', async () => {
+  const pad = value => String(value).padStart(2, '0');
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const tomorrowKey = `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`;
+  const formatDisplay = key => `${key.slice(8, 10)}/${key.slice(5, 7)}/${key.slice(0, 4)}`;
+
+  const weeklyMenus = {
+    [todayKey]: {
+      plan: [{ id: 'm1', slot: 'Bữa sáng', name: 'Rau', portions: [{ foodId: catalogSpinach.id, food: catalogSpinach.name, grams: 100 }] }],
+    },
+    [tomorrowKey]: {
+      plan: [{ id: 'm2', slot: 'Bữa tối', name: 'Rau', portions: [{ foodId: catalogSpinach.id, food: catalogSpinach.name, grams: 100 }] }],
+    },
+  };
+  const homeCookedMeals = { [todayKey]: { 'Bữa sáng': true }, [tomorrowKey]: { 'Bữa tối': true } };
+  const onSyncedDateRangeChange = jest.fn();
+
+  api.getMyShoppingList.mockResolvedValue({ list: savedList });
+  const screen = render(
+    <GroceryScreen
+      weeklyMenus={weeklyMenus}
+      homeCookedMeals={homeCookedMeals}
+      syncedDateRange={{ startDate: todayKey, endDate: tomorrowKey }}
+      onSyncedDateRangeChange={onSyncedDateRangeChange}
+    />,
+  );
+
+  await waitFor(() => expect(screen.getByTestId('grocery-end-date').props.children).toBe(formatDisplay(tomorrowKey)));
+  expect(screen.getByLabelText('Lùi ngày bắt đầu').props.accessibilityState?.disabled).toBe(true);
+  await pressNode(screen.getByLabelText('Lùi ngày bắt đầu'));
+  expect(screen.getByTestId('grocery-start-date').props.children).toBe(formatDisplay(todayKey));
+
+  await press(screen, 'Cập nhật');
+  await waitFor(() => expect(onSyncedDateRangeChange).toHaveBeenCalledWith({ startDate: todayKey, endDate: tomorrowKey }));
+});

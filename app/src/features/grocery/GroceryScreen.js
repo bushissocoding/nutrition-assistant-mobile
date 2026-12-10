@@ -18,6 +18,7 @@ import { colors, radius, spacing } from '../../theme/tokens';
 import { motionOffsets } from '../../theme/motion';
 import CatalogPickerSheet, { UnitChips } from './CatalogPickerSheet';
 import {
+  clampGroceryDateRange,
   convertAmountBetweenUnits,
   extractSelfCookedIngredients,
   filterShoppingItems,
@@ -234,11 +235,19 @@ export default function GroceryScreen({
   homeCookedMeals = null,
   syncedGrocerySignature = '',
   onSyncedGrocerySignatureChange,
+  syncedDateRange = null,
+  onSyncedDateRangeChange,
   onBack,
 }) {
   const todayKey = useMemo(() => formatLocalDateKey(new Date()), []);
-  const [startDate, setStartDate] = useState(todayKey);
-  const [endDate, setEndDate] = useState(todayKey);
+  const initialDateRange = clampGroceryDateRange({
+    startDate: syncedDateRange?.startDate,
+    endDate: syncedDateRange?.endDate,
+    todayKey,
+  });
+  const [startDate, setStartDate] = useState(initialDateRange.startDate);
+  const [endDate, setEndDate] = useState(initialDateRange.endDate);
+  const hasEditedDatesRef = useRef(false);
   const [localSyncedSignature, setLocalSyncedSignature] = useState(syncedGrocerySignature);
   const [updatingFromMenu, setUpdatingFromMenu] = useState(false);
   const [loadedWeeklyMenus, setLoadedWeeklyMenus] = useState({});
@@ -312,6 +321,17 @@ export default function GroceryScreen({
     weeklyMenus && Object.keys(weeklyMenus).length > 0 ? weeklyMenus : loadedWeeklyMenus
   ), [loadedWeeklyMenus, weeklyMenus]);
   const maxMenuDate = useMemo(() => getMaxMenuDateKey(resolvedWeeklyMenus), [resolvedWeeklyMenus]);
+  useEffect(() => {
+    if (!syncedDateRange || hasEditedDatesRef.current) return;
+    const clamped = clampGroceryDateRange({
+      startDate: syncedDateRange.startDate,
+      endDate: syncedDateRange.endDate,
+      todayKey,
+      maxMenuDate,
+    });
+    setStartDate(clamped.startDate);
+    setEndDate(clamped.endDate);
+  }, [maxMenuDate, syncedDateRange, todayKey]);
   useEffect(() => {
     if (!maxMenuDate) return;
     setEndDate(current => (current > maxMenuDate ? maxMenuDate : current));
@@ -560,18 +580,21 @@ export default function GroceryScreen({
   }, [clearMutationFeedback, upsertShoppingBatch, validateSheetSelection]);
 
   const handleShiftStartDate = useCallback(deltaDays => {
+    hasEditedDatesRef.current = true;
     setStartDate(current => {
       const shifted = shiftDateKey(current, deltaDays);
-      const next = maxMenuDate && shifted > maxMenuDate ? maxMenuDate : shifted;
+      const clampedLow = shifted < todayKey ? todayKey : shifted;
+      const next = maxMenuDate && maxMenuDate >= todayKey && clampedLow > maxMenuDate ? maxMenuDate : clampedLow;
       setEndDate(currentEnd => {
         const synced = next > currentEnd ? next : currentEnd;
-        return maxMenuDate && synced > maxMenuDate ? maxMenuDate : synced;
+        return maxMenuDate && maxMenuDate >= next && synced > maxMenuDate ? maxMenuDate : synced;
       });
       return next;
     });
-  }, [maxMenuDate]);
+  }, [maxMenuDate, todayKey]);
 
   const handleShiftEndDate = useCallback(deltaDays => {
+    hasEditedDatesRef.current = true;
     setEndDate(current => {
       const next = shiftDateKey(current, deltaDays);
       const clampedLow = next < startDate ? startDate : next;
@@ -590,6 +613,7 @@ export default function GroceryScreen({
       }
       setLocalSyncedSignature(selfCookedPlan.signature);
       onSyncedGrocerySignatureChange?.(selfCookedPlan.signature);
+      onSyncedDateRangeChange?.({ startDate, endDate });
       setSuccessMessage('Đã cập nhật nguyên liệu từ các bữa tự nấu trong thực đơn.');
     } catch (error) {
       setMutationError(error?.message || 'Không cập nhật được nguyên liệu từ thực đơn.');
@@ -897,7 +921,8 @@ export default function GroceryScreen({
                 accessibilityRole="button"
                 accessibilityLabel="Lùi ngày bắt đầu"
                 haptic="selection"
-                style={styles.dateStepButton}
+                disabled={startDate <= todayKey}
+                style={[styles.dateStepButton, startDate <= todayKey && styles.disabledControl]}
                 onPress={() => handleShiftStartDate(-1)}
               >
                 <AppIcon name="chevron-left" size={16} color={colors.primaryDark} />
