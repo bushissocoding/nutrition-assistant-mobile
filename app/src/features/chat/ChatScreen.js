@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
 import ScreenHeader from '../../shared/components/ScreenHeader';
@@ -29,7 +30,40 @@ function assistantItems(thread) {
   });
 }
 
-export default function ChatScreen({ onNavigate, onBack }) {
+function resolveDisplayName(profile, account) {
+  const candidates = [profile?.name, account?.username, account?.user_metadata?.name];
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim();
+  }
+  return 'bạn';
+}
+
+function GeminiSparkleLogo() {
+  return (
+    <View testID="chat-empty-ai-icon" style={styles.emptyIconWrap}>
+      <Svg width={64} height={64} viewBox="0 0 64 64" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Defs>
+          <LinearGradient id="viciSparkleGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <Stop offset="0%" stopColor="#4285F4" />
+            <Stop offset="55%" stopColor="#5B8DEF" />
+            <Stop offset="100%" stopColor="#26C6DA" />
+          </LinearGradient>
+        </Defs>
+        <Circle cx="32" cy="32" r="30" fill="#EEF4FF" />
+        <Path
+          d="M32 13C33.4 23.2 40.8 30.6 51 32C40.8 33.4 33.4 40.8 32 51C30.6 40.8 23.2 33.4 13 32C23.2 30.6 30.6 23.2 32 13Z"
+          fill="url(#viciSparkleGrad)"
+        />
+        <Path
+          d="M47.5 14C48 16.8 50.2 19 53 19.5C50.2 20 48 22.2 47.5 25C47 22.2 44.8 20 42 19.5C44.8 19 47 16.8 47.5 14Z"
+          fill="#7CCBF7"
+        />
+      </Svg>
+    </View>
+  );
+}
+
+export default function ChatScreen({ account, profile, onNavigate, onBack }) {
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
   const [aiConsent, setAiConsent] = useState(false);
@@ -186,9 +220,25 @@ export default function ChatScreen({ onNavigate, onBack }) {
         </View>
       </View>
     </Modal>
-    <ScrollView ref={scroll} style={styles.messages} contentContainerStyle={styles.messageContent} onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}>
+    <ScrollView
+      ref={scroll}
+      style={styles.messages}
+      contentContainerStyle={[
+        styles.messageContent,
+        !loading && messages.length === 0 && !error && styles.messageContentEmpty,
+      ]}
+      onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })}
+    >
       {loading ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.empty}>Đang tải hội thoại…</Text></View> : null}
-      {!loading && messages.length === 0 && !error ? <Text style={styles.empty}>Lịch sử hội thoại của bạn sẽ hiển thị tại đây.</Text> : null}
+      {!loading && messages.length === 0 && !error ? (
+        <View testID="chat-empty-welcome" style={styles.emptyWelcome}>
+          <GeminiSparkleLogo />
+          <Text style={styles.emptyGreeting}>Chào {resolveDisplayName(profile, account)},</Text>
+          <Text style={styles.emptySubtitle}>
+            Tôi là trợ lý ảo Vici, hỗ trợ bạn tra cứu dinh dưỡng, gợi ý bữa ăn và theo dõi thói quen ăn uống hằng ngày. Tôi có thể giúp gì cho bạn?
+          </Text>
+        </View>
+      ) : null}
       {messages.map(item => <View key={item.id} style={[styles.bubble, item.from === 'user' ? styles.userBubble : styles.assistantBubble]}><Text style={[styles.messageText, item.from === 'user' && styles.userText]}>{item.text}</Text></View>)}
       {!!error && <View style={styles.errorCard}><Text accessibilityRole="alert" style={styles.errorText}>{error}</Text><TouchableOpacity accessibilityRole="button" onPress={() => retryRequest.current ? send(retryRequest.current.text, retryRequest.current) : setVersion(value => value + 1)}><Text style={styles.retryAction}>{retryRequest.current ? 'Thử gửi lại' : 'Tải lại'}</Text></TouchableOpacity></View>}
       {sending && <Text style={styles.pending}>Đang chờ trợ lý trả lời…</Text>}
@@ -210,6 +260,11 @@ const styles = StyleSheet.create({
   retryAction: { color: colors.primaryDark, fontSize: 12, fontWeight: '800', marginTop: 6 },
   messages: { flex: 1 },
   messageContent: { paddingHorizontal: spacing.lg, paddingTop: 14, paddingBottom: 14 },
+  messageContentEmpty: { flexGrow: 1, justifyContent: 'center', alignItems: 'center' },
+  emptyWelcome: { alignItems: 'center', paddingHorizontal: spacing.md, maxWidth: 320 },
+  emptyIconWrap: { marginBottom: 16 },
+  emptyGreeting: { color: colors.text, fontSize: 20, fontWeight: '700', textAlign: 'center', marginBottom: 8 },
+  emptySubtitle: { color: colors.muted, fontSize: 14, lineHeight: 21, textAlign: 'center' },
   loading: { flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'center' },
   empty: { color: colors.muted, fontSize: 13, textAlign: 'center', alignSelf: 'center', marginVertical: 16 },
   bubble: { maxWidth: '88%', paddingHorizontal: 14, paddingVertical: 12, borderRadius: 18, marginBottom: 12 },
