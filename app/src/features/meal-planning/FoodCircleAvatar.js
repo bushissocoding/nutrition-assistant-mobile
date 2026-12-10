@@ -44,6 +44,7 @@ export default function FoodCircleAvatar({
       accessibilityLabel={accessibilityLabel}
       accessibilityElementsHidden={accessibilityElementsHidden}
       importantForAccessibility={importantForAccessibility}
+      collapsable={false}
       style={[
         styles.frame,
         style,
@@ -55,51 +56,68 @@ export default function FoodCircleAvatar({
         },
       ]}
     >
-      {canRenderImage ? (
-        <View
-          testID={testID ? `${testID}-mask` : undefined}
-          style={[
-            styles.mask,
-            {
-              left: layout.maskLeft,
-              top: layout.maskTop,
-              width: layout.maskWidth,
-              height: layout.maskHeight,
-            },
-          ]}
-        >
-          <Image
-            testID={testID ? `${testID}-image` : undefined}
-            source={{ uri: imageUrl }}
-            resizeMode="stretch"
-            onLoad={event => {
-              if (normalizedCrop) return;
-              const src = event?.nativeEvent?.source;
-              if (src && Number.isFinite(src.width) && src.width > 0 && Number.isFinite(src.height) && src.height > 0) {
-                setMeasuredDims({ url: imageUrl, width: src.width, height: src.height });
-              }
-            }}
-            onError={() => setFailedUrl(imageUrl)}
+      <View
+        testID={testID ? `${testID}-clip` : undefined}
+        collapsable={false}
+        style={[
+          styles.clip,
+          {
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+          },
+        ]}
+      >
+        {canRenderImage ? (
+          <View
+            testID={testID ? `${testID}-mask` : undefined}
             style={[
-              styles.image,
+              styles.mask,
               {
-                left: layout.imageLeft,
-                top: layout.imageTop,
-                width: layout.imageWidth,
-                height: layout.imageHeight,
+                left: layout.maskLeft,
+                top: layout.maskTop,
+                width: layout.maskWidth,
+                height: layout.maskHeight,
               },
             ]}
-          />
-        </View>
-      ) : (
-        <AppIcon name={fallbackIcon} size={iconSize} color={colors.primary} />
-      )}
+          >
+            <Image
+              testID={testID ? `${testID}-image` : undefined}
+              source={{ uri: imageUrl }}
+              resizeMode="stretch"
+              onLoad={event => {
+                if (normalizedCrop) return;
+                const src = event?.nativeEvent?.source;
+                if (src && Number.isFinite(src.width) && src.width > 0 && Number.isFinite(src.height) && src.height > 0) {
+                  setMeasuredDims({ url: imageUrl, width: src.width, height: src.height });
+                }
+              }}
+              onError={() => setFailedUrl(imageUrl)}
+              style={[
+                styles.image,
+                {
+                  left: layout.imageLeft,
+                  top: layout.imageTop,
+                  width: layout.imageWidth,
+                  height: layout.imageHeight,
+                },
+              ]}
+            />
+          </View>
+        ) : (
+          <AppIcon name={fallbackIcon} size={iconSize} color={colors.primary} />
+        )}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   frame: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clip: {
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
