@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
-import Svg, { Circle, Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
 import ScreenHeader from '../../shared/components/ScreenHeader';
@@ -38,26 +38,27 @@ function resolveDisplayName(profile, account) {
   return 'bạn';
 }
 
-function GeminiSparkleLogo() {
+function ViciAssistantLogo() {
   return (
     <View testID="chat-empty-ai-icon" style={styles.emptyIconWrap}>
-      <Svg width={64} height={64} viewBox="0 0 64 64" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Svg width={68} height={68} viewBox="0 0 68 68" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
         <Defs>
-          <LinearGradient id="viciSparkleGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <Stop offset="0%" stopColor="#4285F4" />
-            <Stop offset="55%" stopColor="#5B8DEF" />
-            <Stop offset="100%" stopColor="#26C6DA" />
+          <LinearGradient id="viciEmblemGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+            <Stop offset="0%" stopColor="#699CF7" />
+            <Stop offset="100%" stopColor="#3B6FE0" />
           </LinearGradient>
         </Defs>
-        <Circle cx="32" cy="32" r="30" fill="#EEF4FF" />
-        <Path
-          d="M32 13C33.4 23.2 40.8 30.6 51 32C40.8 33.4 33.4 40.8 32 51C30.6 40.8 23.2 33.4 13 32C23.2 30.6 30.6 23.2 32 13Z"
-          fill="url(#viciSparkleGrad)"
-        />
-        <Path
-          d="M47.5 14C48 16.8 50.2 19 53 19.5C50.2 20 48 22.2 47.5 25C47 22.2 44.8 20 42 19.5C44.8 19 47 16.8 47.5 14Z"
-          fill="#7CCBF7"
-        />
+        <Circle cx="34" cy="34" r="32" fill="#EEF4FF" />
+        {/* Mint leaf accent on top */}
+        <Path d="M34 15.5c2.2-4.2 6.8-5.5 10.2-3.4-1.5 3.6-5.2 5.4-10.2 3.4Z" fill="#7DD8C8" stroke="#2C4364" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+        {/* Friendly rounded assistant speech-head */}
+        <Path d="M18 27.5A9.5 9.5 0 0 1 27.5 18h13A9.5 9.5 0 0 1 50 27.5v11A9.5 9.5 0 0 1 40.5 48H28l-6.8 5.2v-5.6A9.5 9.5 0 0 1 18 38.5v-11Z" fill="url(#viciEmblemGrad)" stroke="#2C4364" strokeWidth="1.6" strokeLinejoin="round" />
+        {/* Inner visor */}
+        <Rect x="23" y="25.5" width="22" height="14" rx="7" fill="#1E355E" />
+        {/* Friendly eyes & smile */}
+        <Circle cx="29.5" cy="31.5" r="2.2" fill="#7CCBF7" />
+        <Circle cx="38.5" cy="31.5" r="2.2" fill="#7CCBF7" />
+        <Path d="M31 35.5c1.6 1.5 4.4 1.5 6 0" fill="none" stroke="#FFFFFF" strokeWidth="1.7" strokeLinecap="round" />
       </Svg>
     </View>
   );
@@ -232,7 +233,7 @@ export default function ChatScreen({ account, profile, onNavigate, onBack }) {
       {loading ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.empty}>Đang tải hội thoại…</Text></View> : null}
       {!loading && messages.length === 0 && !error ? (
         <View testID="chat-empty-welcome" style={styles.emptyWelcome}>
-          <GeminiSparkleLogo />
+          <ViciAssistantLogo />
           <Text style={styles.emptyGreeting}>Chào {resolveDisplayName(profile, account)},</Text>
           <Text style={styles.emptySubtitle}>
             Tôi là trợ lý ảo Vici, hỗ trợ bạn tra cứu dinh dưỡng, gợi ý bữa ăn và theo dõi thói quen ăn uống hằng ngày. Tôi có thể giúp gì cho bạn?
