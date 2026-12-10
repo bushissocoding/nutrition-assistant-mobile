@@ -413,7 +413,13 @@ async function runJourney() {
     const shoppingListResult = await api.createMyShoppingList(savedPlanId, randomUUID());
     const shoppingListId = shoppingListResult.list?.id;
     ensure(typeof shoppingListId === 'string' && Array.isArray(shoppingListResult.list?.items) && shoppingListResult.list.items.length > 0, 'shopping list derived from saved snapshot meal plan');
-    ensure(shoppingListResult.list.items.every(item => item.foodId.startsWith('vietnam-nin:') && Boolean(item.priceReference)), 'shopping list items include linked reference prices');
+    ensure(
+      shoppingListResult.list.items.every(item => (
+        (item.foodId.startsWith('ingredient:') && item.ingredientDraft === true && Boolean(item.measurement))
+        || (item.foodId.startsWith('vietnam-nin:') && Boolean(item.priceReference))
+      )),
+      'shopping list items include linked ingredient metadata or reference prices',
+    );
     ensure((await api.searchSourcedFoods('Nước mía')).items.some(item => item.id === pantryFood.id), 'test source retains its source record');
 
     stage = 'verify account export';
