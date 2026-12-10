@@ -12,6 +12,7 @@ import AgeWheelPicker from './AgeWheelPicker';
 import { cacheHospitalDiets, formatHospitalDietDisplayName } from '../profile/hospital-diet-display';
 import { classifyNormalHospitalDietCode, isAdultNormalHospitalDietCode } from '../../../../shared/domain/hospital-diet-scaling.cjs';
 import { AVOIDED_INGREDIENTS } from '../../../../shared/domain/personalization.cjs';
+const { rankSearchMatches } = require('../../../../shared/domain/search-ranking.cjs');
 
 const ALLERGY_OPTIONS = AVOIDED_INGREDIENTS.map(item => item.label);
 const STEP_COUNT = 6;
@@ -143,8 +144,13 @@ export default function ProfileSetupScreen({ onComplete, initialProfile, onBack,
   const normalizedDiseaseQuery = useMemo(() => normalizeSearchText(diseaseQuery), [diseaseQuery]);
   const filteredHospitalDiets = useMemo(() => {
     if (!normalizedDiseaseQuery) return indexedHospitalDiets;
-    return indexedHospitalDiets.filter(entry => entry.searchName.includes(normalizedDiseaseQuery) || entry.searchCode.includes(normalizedDiseaseQuery));
-  }, [indexedHospitalDiets, normalizedDiseaseQuery]);
+    return rankSearchMatches(
+      indexedHospitalDiets,
+      diseaseQuery,
+      entry => entry.label || '',
+      entry => entry.searchCode || '',
+    );
+  }, [diseaseQuery, indexedHospitalDiets, normalizedDiseaseQuery]);
 
   const diseaseListData = useMemo(() => [...filteredHospitalDiets], [filteredHospitalDiets]);
 

@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
+const { foldVietnamese, rankSearchMatches } = require('../../../shared/domain/search-ranking.cjs');
 const { classifyFoodMeasurement } = require('./food-measurement');
 const { normalizeImageCrop } = require('./food-image-crop');
 const { buildIngredientCatalog, ingredientId, isLiquidMilk, normalizeIngredientName } = require('./ingredient-catalog');
@@ -99,7 +100,7 @@ function parseCsv(bytes) {
 }
 
 function normalizeSearch(value) {
-  return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLocaleLowerCase('vi').trim().replace(/\s+/g, ' ');
+  return foldVietnamese(value);
 }
 
 function numberOrNull(value) {
@@ -1150,16 +1151,23 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
 
   function search(collection, query, predicate = () => true) {
     const needle = normalizeSearch(query);
+    const filtered = collection.filter(predicate);
+    if (!needle) return filtered;
     const ingredientValues = item => Array.isArray(item.ingredients)
       ? item.ingredients.flatMap(ingredient => ingredient && typeof ingredient === 'object'
         ? [ingredient.name, ingredient.nutritionFoodCode, ingredient.nutritionFoodId, ingredient.code]
         : [ingredient])
       : [item.ingredients];
-    return collection.filter(item => predicate(item) && (!needle || normalizeSearch([
-      item.name, item.nameEnglish, item.code, item.sku, item.category, item.subcategory, item.diseaseGroupLabel,
-      item.nutritionFoodCode, item.nutritionFoodId,
-      item.description, item.provenance?.section, ...ingredientValues(item), ...(item.tags || []),
-    ].filter(Boolean).join(' ')).includes(needle)));
+    return rankSearchMatches(
+      filtered,
+      query,
+      item => (item.code && normalizeSearch(item.code) === needle) ? item.code : (item.name || item.diseaseGroupLabel || item.code || ''),
+      item => [
+        item.nameEnglish, item.code, item.sku, item.category, item.subcategory, item.diseaseGroupLabel,
+        item.nutritionFoodCode, item.nutritionFoodId,
+        item.description, item.provenance?.section, ...ingredientValues(item), ...(item.tags || []),
+      ].filter(Boolean).join(' '),
+    );
   }
 
   const foodSourceLimitations = [
@@ -1233,19 +1241,17 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
           syncFoodImageCropsIfChanged();
           const needle = normalizeSearch(query);
           const categoryNeedle = normalizeSearch(category);
-          const matches = catalogFoods.filter(({ browse, food }) => {
-            const categoryMatch = !categoryNeedle
-              || food.measurement.group === category
-              || normalizeSearch(food.measurement.categoryLabel) === categoryNeedle;
-            if (!categoryMatch) return false;
-            if (!needle) return true;
-            return normalizeSearch([
-              browse.name,
-              browse.nameEnglish,
-              browse.code,
-              food.category,
-            ].filter(Boolean).join(' ')).includes(needle);
-          });
+          const categoryFiltered = catalogFoods.filter(({ food }) => !categoryNeedle
+            || food.measurement.group === category
+            || normalizeSearch(food.measurement.categoryLabel) === categoryNeedle);
+          const matches = needle
+            ? rankSearchMatches(
+              categoryFiltered,
+              query,
+              ({ browse, food }) => browse.name || food.name || '',
+              ({ browse, food }) => [browse.nameEnglish, browse.code, food.category].filter(Boolean).join(' '),
+            )
+            : categoryFiltered;
           const safePageSize = Math.max(1, Math.min(60, Number(pageSize) || FOOD_PAGE_SIZE));
           const start = (page - 1) * safePageSize;
           return {
