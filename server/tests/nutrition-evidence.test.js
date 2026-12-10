@@ -400,3 +400,13 @@ test('preserves identical duplicate source rows as separate sourceRow evidence r
   assert.equal(result.counts.matchedSourceRows, 3);
   assert.equal(result.counts.duplicateSourceRecordIds, 1);
 });
+
+test('validates LF-hashed evidence against CRLF-checked-out source bytes', () => {
+  const rows = sourceRows();
+  const lfBytes = Buffer.from(`${JSON.stringify(rows, null, 2)}\n`, 'utf8');
+  const crlfBytes = Buffer.from(lfBytes.toString('utf8').replace(/\n/g, '\r\n'), 'utf8');
+  const result = validateNutritionEvidenceDataset(rows, documentFor(rows, lfBytes), { sourceBytes: crlfBytes, requireComplete: true });
+
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.errors, []);
+});

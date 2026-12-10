@@ -9,7 +9,7 @@
     "datasetFile": "database/data/Nutrition/vdd_mon_an.json",
     "attribution": "Ảnh và các con số trên ảnh được dẫn nguồn Viện Dinh dưỡng; nội dung chỉ dùng trong bản demo đồ án theo yêu cầu của người dùng.",
     "method": "Tesseract.js 6.0.1 Vietnamese OCR for the full snapshot, two page-segmentation reads selected per source row, then direct visual transcription of the five pilot images. OCR alternatives and confidence are retained; no nutrient values are rewritten.",
-    "nutritionSnapshotSha256": "cb1370ed8482c4203123eeeaaf2deae203355b7c406bbceb2e97622d963c6dea"
+    "nutritionSnapshotSha256": "801889077b279d6921a0a98d3c1412e73244879b8e696adf9bfda49969570aba"
   },
   "interpretation": "Source nutrient amounts remain unchanged. The five transcribed source-image ingredient lists use estimated prepared mass for the demo: ingredient gram totals plus explicit class-specific water/density estimates. This is distinct from a measured cooked yield and is not independently verified.",
   "records": [

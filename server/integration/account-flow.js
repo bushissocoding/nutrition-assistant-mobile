@@ -146,11 +146,21 @@ async function runJourney() {
   const baseUrl = `http://127.0.0.1:${port}`;
   let child = null;
   let activeToken = null;
-  const api = createApiMethods(createApiClient({
+  const apiClient = createApiClient({
     baseUrl,
     getAccessToken: async () => activeToken,
     timeoutMs: 10_000,
-  }));
+  });
+  // Pantry UI was removed from the mobile client, but /api/v1/me/grocery/pantry*
+  // remains supported on the API and is still covered by this integration check.
+  const api = {
+    ...createApiMethods(apiClient),
+    getMyPantry: ({ limit = 100, offset = 0 } = {}) => apiClient.request(`/api/v1/me/grocery/pantry?${new URLSearchParams({ limit: String(limit), offset: String(offset) })}`, { authenticated: true }),
+    getMyPantryItem: id => apiClient.request(`/api/v1/me/grocery/pantry/${encodeURIComponent(id)}`, { authenticated: true }),
+    createMyPantryItem: payload => apiClient.request('/api/v1/me/grocery/pantry', { method: 'POST', authenticated: true, body: JSON.stringify(payload) }),
+    updateMyPantryItem: (id, payload) => apiClient.request(`/api/v1/me/grocery/pantry/${encodeURIComponent(id)}`, { method: 'PATCH', authenticated: true, body: JSON.stringify(payload) }),
+    syncPurchasedMyGroceryToPantry: (options = {}) => apiClient.request('/api/v1/me/grocery/shopping-list/sync-purchased', { method: 'POST', authenticated: true, body: JSON.stringify(options) }),
+  };
 
   try {
     const first = await createSyntheticAccount(admin, authClient, cleanupIds, 'account A');
@@ -403,7 +413,13 @@ async function runJourney() {
     const shoppingListResult = await api.createMyShoppingList(savedPlanId, randomUUID());
     const shoppingListId = shoppingListResult.list?.id;
     ensure(typeof shoppingListId === 'string' && Array.isArray(shoppingListResult.list?.items) && shoppingListResult.list.items.length > 0, 'shopping list derived from saved snapshot meal plan');
-    ensure(shoppingListResult.list.items.every(item => item.foodId.startsWith('vietnam-nin:') && Boolean(item.priceReference)), 'shopping list items include linked reference prices');
+    ensure(
+      shoppingListResult.list.items.every(item => (
+        (item.foodId.startsWith('ingredient:') && item.ingredientDraft === true && Boolean(item.measurement))
+        || (item.foodId.startsWith('vietnam-nin:') && Boolean(item.priceReference))
+      )),
+      'shopping list items include linked ingredient metadata or reference prices',
+    );
     ensure((await api.searchSourcedFoods('Nước mía')).items.some(item => item.id === pantryFood.id), 'test source retains its source record');
 
     stage = 'verify account export';

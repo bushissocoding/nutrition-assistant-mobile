@@ -7,7 +7,7 @@
     "id": "vietnam-nin-lookup-scrape",
     "name": "Viện Dinh dưỡng — công cụ tra cứu giá trị dinh dưỡng món ăn",
     "url": "https://viendinhduong.vn/vi/cong-cu-va-tien-ich/gia-tri-dinh-duong-mon-an",
-    "nutritionSnapshotSha256": "cb1370ed8482c4203123eeeaaf2deae203355b7c406bbceb2e97622d963c6dea",
+    "nutritionSnapshotSha256": "801889077b279d6921a0a98d3c1412e73244879b8e696adf9bfda49969570aba",
     "imageProcessing": "Image bytes were processed in memory and not written to disk by the OCR tool.",
     "useScope": "Course-project demo only; source attribution retained.",
     "textSelection": "Per source row, selected among the supplied Tesseract page-segmentation reads by parsed ingredient rows, unresolved quantity fragments, component-energy agreement with the linked source total, and OCR confidence.",
