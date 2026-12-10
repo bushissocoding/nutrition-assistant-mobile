@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createSourcedMealPlan, toPlannerFood } = require('../src/services/sourced-meal-plans');
 const { loadDatabaseBrowser } = require('../src/services/database-browser');
+const { isValidImageCrop } = require('../src/services/food-image-crop');
 const { createSyntheticPlannerFixture } = require('./helpers/synthetic-planner-data');
 const { evaluateMealPersonalization } = require('../../shared/domain/personalization.cjs');
 const { classifyMealPolicy } = require('../../shared/domain/meal-roles.cjs');
@@ -166,6 +167,9 @@ test('meal planning generates three core meals with optional snacks from estimat
   assert.ok(estimatedPlan.warnings.some(warning => warning.code === 'MASS_BASIS_DEMO_ESTIMATE'));
   assert.ok(estimatedPlan.plan.every(meal => meal.portions.length > 0));
   assert.ok(estimatedPlan.plan.every(meal => meal.portions.every(portion => portion.provenance.reviewStatus === 'demo-estimate')));
+  assert.ok(estimatedPlan.plan.every(meal => typeof meal.imageUrl === 'string' && meal.imageUrl.startsWith('https://viendinhduong.vn/storage/app/uploads/public/')));
+  assert.ok(estimatedPlan.plan.every(meal => isValidImageCrop(meal.imageCrop)));
+  assert.ok(estimatedPlan.plan.every(meal => meal.portions.every(portion => typeof portion.imageUrl === 'string' && isValidImageCrop(portion.imageCrop))));
   const estimatedPlanDishNames = estimatedPlan.plan.flatMap(meal => meal.portions.map(portion =>
     portion.food.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('vi').trim()));
   assert.equal(new Set(estimatedPlanDishNames).size, estimatedPlanDishNames.length, 'one dish must not appear in multiple slots on the same day');

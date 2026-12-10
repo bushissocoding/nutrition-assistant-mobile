@@ -16,8 +16,14 @@ function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
-function normalizeSnapshotBytes(bytes) {
-  return Buffer.from(Buffer.from(bytes).toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
+function matchesTextSnapshotSha256(bytes, expectedSha256) {
+  if (typeof expectedSha256 !== 'string' || !expectedSha256) return false;
+  if (expectedSha256 === sha256(bytes)) return true;
+  const text = Buffer.isBuffer(bytes) ? bytes.toString('utf8') : String(bytes);
+  const lf = text.replace(/\r\n/g, '\n');
+  if (expectedSha256 === sha256(Buffer.from(lf, 'utf8'))) return true;
+  const crlf = lf.replace(/\n/g, '\r\n');
+  return expectedSha256 === sha256(Buffer.from(crlf, 'utf8'));
 }
 
 function normalizeSearchLabel(value) {
@@ -307,8 +313,7 @@ function validateNutritionEvidenceDataset(sourceRows, evidenceDocument, { source
   const evidenceRows = evidenceDocument?.records;
   if (!Array.isArray(evidenceRows)) return { valid: false, errors: ['evidence document records must be an array.'], counts: {} };
 
-  const expectedSnapshotHash = evidenceDocument?.source?.nutritionSnapshotSha256;
-  if (sourceBytes && expectedSnapshotHash !== sha256(sourceBytes) && expectedSnapshotHash !== sha256(normalizeSnapshotBytes(sourceBytes))) {
+  if (sourceBytes && !matchesTextSnapshotSha256(sourceBytes, evidenceDocument?.source?.nutritionSnapshotSha256)) {
     errors.push('evidence document snapshot hash does not match the supplied nutrition source bytes.');
   }
 

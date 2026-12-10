@@ -941,3 +941,183 @@ test('shows the planner reason when a weekly proposal is infeasible', async () =
   expect(screen.getByText('Thực đơn đang xem chỉ là minh họa trên thiết bị; hệ thống sẽ tự tạo và lưu đề xuất khi tuần có thể xem.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Tạo và lưu thực đơn' })).toBeNull();
 });
+
+test('renders smart-cropped circular food avatars on meal cards and recipe hero', async () => {
+  const imageCrop = { width: 938, height: 533, cx: 0.2562, cy: 0.4286, diameterW: 0.4817, safe: [0, 0.1099, 0.5125, 0.6374] };
+  const sideCrop = { width: 658, height: 567, cx: 0.5969, cy: 0.3406, diameterW: 0.6991, safe: [0.225, 0.0435, 0.7438, 0.5942] };
+  const todayKey = toDateKey(new Date());
+  const croppedPlan = {
+    ...persistedPlan,
+    plan: [{
+      id: 'vn-lunch-com-suon',
+      slot: 'Bữa trưa',
+      name: 'Cơm sườn · Canh rau cải',
+      imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/11/screenshot_127.webp',
+      imageCrop,
+      instructions: ['Dùng nóng.'],
+      portions: [
+        {
+          foodId: 'vietnam-nin:VPF-000013-420',
+          food: 'Cơm sườn',
+          grams: 120,
+          imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/11/screenshot_127.webp',
+          imageCrop,
+        },
+        {
+          foodId: 'vietnam-nin:VPF-000014-421',
+          food: 'Canh rau cải',
+          grams: 150,
+          imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/12/screenshot_289.webp',
+          imageCrop: sideCrop,
+        },
+      ],
+      nutrients: { energyKcal: 420, proteinG: 24, carbohydrateG: 48, fatG: 14, fiberG: 3 },
+    }],
+  };
+
+  const screen = render(
+    <MealPlanScreen
+      profile={profile}
+      weeklyMenus={savedWeekMenus('current', { [todayKey]: croppedPlan })}
+    />,
+  );
+  await waitForMenuEditing(screen);
+  expandMeal(screen, 'Bữa trưa');
+
+  const hidden = { includeHiddenElements: true };
+  const mainDishId = 'vn-lunch-com-suon:vietnam-nin:VPF-000013-420';
+  const sideDishId = 'vn-lunch-com-suon:vietnam-nin:VPF-000014-421';
+
+  const cardAvatar = screen.getByTestId(`meal-avatar-${mainDishId}`, hidden);
+  expect(cardAvatar.props.style).toEqual(expect.arrayContaining([
+    expect.objectContaining({ width: 58, height: 58, borderRadius: 29 }),
+  ]));
+  const cardMask = screen.getByTestId(`meal-avatar-${mainDishId}-mask`, hidden);
+  const cardImage = screen.getByTestId(`meal-avatar-${mainDishId}-image`, hidden);
+  expect(cardImage.props.source).toEqual({ uri: croppedPlan.plan[0].portions[0].imageUrl });
+  expect(cardMask.props.style).toEqual(expect.arrayContaining([
+    expect.objectContaining({ width: expect.any(Number), height: expect.any(Number) }),
+  ]));
+
+  const sideAvatar = screen.getByTestId(`meal-avatar-${sideDishId}`, hidden);
+  expect(sideAvatar.props.style).toEqual(expect.arrayContaining([
+    expect.objectContaining({ width: 58, height: 58, borderRadius: 29 }),
+  ]));
+  expect(screen.getByTestId(`meal-avatar-${sideDishId}-image`, hidden).props.source).toEqual({
+    uri: croppedPlan.plan[0].portions[1].imageUrl,
+  });
+
+  fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Cơm sườn' }));
+  const heroAvatar = screen.getByTestId('recipe-hero-avatar');
+  expect(heroAvatar.props.accessibilityLabel).toBe('Hình minh họa Cơm sườn');
+  expect(heroAvatar.props.style).toEqual(expect.arrayContaining([
+    expect.objectContaining({ width: 190, height: 190, borderRadius: 95 }),
+  ]));
+  expect(screen.getByTestId('recipe-hero-avatar-image').props.source).toEqual({ uri: croppedPlan.plan[0].portions[0].imageUrl });
+
+  fireEvent.press(screen.getByRole('button', { name: 'Quay lại lịch ăn' }));
+  fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Canh rau cải' }));
+  expect(screen.getByTestId('recipe-hero-avatar').props.accessibilityLabel).toBe('Hình minh họa Canh rau cải');
+  expect(screen.getByTestId('recipe-hero-avatar-image').props.source).toEqual({ uri: croppedPlan.plan[0].portions[1].imageUrl });
+});
+
+test('adapts heuristic circular crop on image load when imageCrop is omitted and falls back to icon on error', async () => {
+  const todayKey = toDateKey(new Date());
+  const uncroppedPlan = {
+    ...persistedPlan,
+    plan: [{
+      id: 'meal-wide-fallback',
+      slot: 'Bữa tối',
+      name: 'Bún cá hải sản',
+      imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/10/22/bun_ca_cay_chu_kho.png',
+      instructions: ['Dùng nóng.'],
+      portions: [{ foodId: 'custom-fish', food: 'Cá', grams: 100 }],
+      nutrients: { energyKcal: 380, proteinG: 22, carbohydrateG: 42, fatG: 12, fiberG: 2 },
+    }],
+  };
+
+  const screen = render(
+    <MealPlanScreen
+      profile={profile}
+      weeklyMenus={savedWeekMenus('current', { [todayKey]: uncroppedPlan })}
+    />,
+  );
+  await waitForMenuEditing(screen);
+  expandMeal(screen, 'Bữa tối');
+
+  const hidden = { includeHiddenElements: true };
+  const avatarId = 'meal-avatar-meal-wide-fallback:custom-fish';
+  const beforeImage = screen.getByTestId(`${avatarId}-image`, hidden);
+  const initialWidth = beforeImage.props.style[1].width;
+
+  fireEvent(beforeImage, 'load', { nativeEvent: { source: { width: 938, height: 533 } } });
+  const afterWidth = screen.getByTestId(`${avatarId}-image`, hidden).props.style[1].width;
+  expect(afterWidth).toBeGreaterThan(initialWidth);
+
+  fireEvent(screen.getByTestId(`${avatarId}-image`, hidden), 'error');
+  expect(screen.queryByTestId(`${avatarId}-image`, hidden)).toBeNull();
+  expect(screen.getByTestId(avatarId, hidden)).toBeTruthy();
+});
+
+test('refreshes imageCrop on an already-loaded saved plan when getMyMealPlans returns updated crops for the same savedPlan id', async () => {
+  const todayKey = toDateKey(new Date());
+  const oldCrop = { width: 668, height: 536, cx: 0.5, cy: 0.35, diameterW: 0.6, safe: [0.1, 0.05, 0.8, 0.65] };
+  const newCrop = { width: 668, height: 536, cx: 0.32, cy: 0.42, diameterW: 0.3, safe: [0, 0, 1, 1] };
+  const baseMeal = {
+    id: 'vn-live-crop-meal',
+    slot: 'Bữa trưa',
+    name: 'Cơm sườn',
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/11/screenshot_127.webp',
+    instructions: ['Dùng nóng.'],
+    portions: [{
+      foodId: 'vietnam-nin:VPF-000013-420',
+      food: 'Cơm sườn',
+      grams: 120,
+      imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/11/screenshot_127.webp',
+    }],
+    nutrients: { energyKcal: 420, proteinG: 24, carbohydrateG: 48, fatG: 14, fiberG: 3 },
+  };
+  const initialSavedPlan = {
+    ...persistedPlan,
+    savedPlan: { id: 'saved-live-1', createdAt: '2026-12-08T01:00:00.000Z', catalogVersion: 'v1', profileUpdatedAt: null },
+    metadata: { ...persistedPlan.metadata, scheduledDate: todayKey },
+    plan: [{
+      ...baseMeal,
+      imageCrop: oldCrop,
+      portions: [{ ...baseMeal.portions[0], imageCrop: oldCrop }],
+    }],
+  };
+  const refreshedSavedPlan = {
+    ...initialSavedPlan,
+    plan: [{
+      ...baseMeal,
+      imageCrop: newCrop,
+      portions: [{ ...baseMeal.portions[0], imageCrop: newCrop }],
+    }],
+  };
+  api.getMyMealPlans.mockResolvedValueOnce({
+    items: [{
+      id: 'saved-live-1',
+      createdAt: '2026-12-08T01:00:00.000Z',
+      catalogVersion: 'v1',
+      profileUpdatedAt: null,
+      plan: refreshedSavedPlan,
+    }],
+  });
+
+  const screen = render(
+    <MealPlanScreen
+      profile={profile}
+      weeklyMenus={savedWeekMenus('current', { [todayKey]: initialSavedPlan })}
+    />,
+  );
+  await waitForMenuEditing(screen);
+  expandMeal(screen, 'Bữa trưa');
+
+  const hidden = { includeHiddenElements: true };
+  // With diameterW=0.3 on size=58, imageWidth = 58 / 0.3 ~= 193.33 (vs 58 / 0.6 ~= 96.67 before refresh)
+  await waitFor(() => {
+    const imgWidth = screen.getByTestId('meal-avatar-vn-live-crop-meal:vietnam-nin:VPF-000013-420-image', hidden).props.style[1].width;
+    expect(imgWidth).toBeGreaterThan(180);
+  });
+});

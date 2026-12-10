@@ -160,9 +160,15 @@ function createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, snaps
   router.use(requireCurrentConsent);
   const effectiveCatalogVersion = snapshotPlanner?.catalog?.version || catalog?.version || 'catalog-pending';
 
+  function refreshPlanCrops(plan) {
+    return typeof snapshotPlanner?.refreshPlanImageCrops === 'function'
+      ? snapshotPlanner.refreshPlanImageCrops(plan)
+      : plan;
+  }
+
   function savedResponse(record) {
     return {
-      ...record.plan,
+      ...refreshPlanCrops(record.plan),
       savedPlan: { id: record.id, createdAt: record.createdAt, catalogVersion: record.catalogVersion, profileUpdatedAt: record.profileUpdatedAt },
     };
   }
@@ -209,7 +215,16 @@ function createMealPlanRouter({ foods, mealTemplates, catalog, foodSource, snaps
     const limit = pageValue(req.query.limit, 20, 50);
     const offset = pageValue(req.query.offset, 0, 10000);
     if (!limit || offset === null) return res.status(400).json({ error: 'Phân trang kế hoạch không hợp lệ.', code: 'INVALID_PAGINATION' });
-    try { return res.json(await repository.list({ db: req.userDatabase, userId: req.auth.user.id, limit, offset })); }
+    try {
+      const listed = await repository.list({ db: req.userDatabase, userId: req.auth.user.id, limit, offset });
+      if (Array.isArray(listed?.items) && typeof snapshotPlanner?.refreshPlanImageCrops === 'function') {
+        return res.json({
+          ...listed,
+          items: listed.items.map(item => (item?.plan ? { ...item, plan: refreshPlanCrops(item.plan) } : item)),
+        });
+      }
+      return res.json(listed);
+    }
     catch { return res.status(503).json({ error: 'Không thể tải lịch sử kế hoạch lúc này.', code: 'MEAL_PLAN_UNAVAILABLE' }); }
   });
 

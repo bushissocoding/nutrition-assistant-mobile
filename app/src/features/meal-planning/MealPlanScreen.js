@@ -5,6 +5,7 @@ import Text from '../../shared/components/ScalableText';
 import AccordionSection from '../../shared/components/AccordionSection';
 import AppIcon from '../../shared/components/AppIcon';
 import ScreenHeader from '../../shared/components/ScreenHeader';
+import FoodCircleAvatar from './FoodCircleAvatar';
 import { api } from '../../services/api';
 import { getDailyMealBudgetVnd } from './meal-plan-budget.cjs';
 import { formatIngredientAmount } from './meal-display.cjs';
@@ -67,6 +68,28 @@ const SAMPLE_PLAN = {
 };
 
 const EMPTY_WEEKLY_MENUS = Object.freeze({});
+const SAMPLE_FOOD_MEDIA = Object.freeze({
+  'reference-breakfast': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/22/screenshot_134.webp',
+    imageCrop: { width: 495, height: 366, cx: 0.3781, cy: 0.4068, diameterW: 0.6521, safe: [0.0312, 0, 0.6937, 0.8136] },
+  },
+  'sample-egg': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2026/02/06/screenshot_336.webp',
+    imageCrop: { width: 650, height: 571, cx: 0.4406, cy: 0.3369, diameterW: 0.5464, safe: [0.15, 0.0496, 0.5812, 0.5745] },
+  },
+  'sample-bread': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/22/screenshot_135.webp',
+    imageCrop: { width: 589, height: 402, cx: 0.4344, cy: 0.4633, diameterW: 0.6874, safe: [0.0688, 0.055, 0.7313, 0.8165] },
+  },
+  'sample-tomato': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/17/screenshot_20.webp',
+    imageCrop: { width: 873, height: 536, cx: 0.4781, cy: 0.4082, diameterW: 0.6521, safe: [0.1313, 0.0102, 0.6937, 0.7959] },
+  },
+  'reference-lunch': {
+    imageUrl: 'https://viendinhduong.vn/storage/app/uploads/public/2025/12/19/screenshot_35.webp',
+    imageCrop: { width: 783, height: 548, cx: 0.4344, cy: 0.4688, diameterW: 0.7344, safe: [0.0437, 0.0536, 0.7812, 0.8304] },
+  },
+});
 const MACRONUTRIENTS = [
   { key: 'proteinG', label: 'Chất đạm (Protein)', unit: 'g', sampleMaximum: 60 },
   { key: 'fatG', label: 'Chất béo (Lipid)', unit: 'g', sampleMaximum: 60 },
@@ -197,13 +220,40 @@ function mealIllustration(meal) {
 }
 
 function ingredientIllustration(portion) {
-  const name = String(portion?.food || '').toLocaleLowerCase('vi-VN');
+  const name = String(portion?.food || portion?.name || '').toLocaleLowerCase('vi-VN');
   if (/trứng|egg/.test(name)) return 'egg';
   if (/bánh mì|bread|wheat/.test(name)) return 'wheat';
   if (/cà chua|tomato/.test(name)) return 'salad';
   if (/cơm|gạo|rice/.test(name)) return 'wheat';
   if (/cá|fish/.test(name)) return 'fish';
   return 'soup';
+}
+
+function resolveIngredientMedia(item) {
+  if (typeof item?.imageUrl === 'string' && item.imageUrl) {
+    return { imageUrl: item.imageUrl, imageCrop: item.imageCrop || null };
+  }
+  const sample = item?.foodId ? SAMPLE_FOOD_MEDIA[item.foodId] : null;
+  if (sample) return sample;
+  return { imageUrl: null, imageCrop: null };
+}
+
+function resolveMealMedia(meal) {
+  const portions = Array.isArray(meal?.portions) ? meal.portions : [];
+  if (portions.length === 1) {
+    const singlePortionMedia = resolveIngredientMedia(portions[0]);
+    if (singlePortionMedia.imageUrl) return singlePortionMedia;
+  }
+  if (typeof meal?.imageUrl === 'string' && meal.imageUrl) {
+    return { imageUrl: meal.imageUrl, imageCrop: meal.imageCrop || null };
+  }
+  const sample = meal?.id ? SAMPLE_FOOD_MEDIA[meal.id] : null;
+  if (sample) return sample;
+  for (const portion of portions) {
+    const portionMedia = resolveIngredientMedia(portion);
+    if (portionMedia.imageUrl) return portionMedia;
+  }
+  return { imageUrl: null, imageCrop: null };
 }
 
 function normalizeMealSlot(slot) {
@@ -234,6 +284,7 @@ function combineReferencePriceSummary(meals) {
 }
 
 function MealCard({ meal, onPress, editing, items, selectedForDeletion, onToggleSelection }) {
+  const media = resolveMealMedia(meal);
   const portions = Array.isArray(meal.portions) ? meal.portions : [];
   const totalGrams = portions.reduce((total, portion) => total + (Number.isFinite(portion.grams) ? portion.grams : 0), 0);
   const massLabel = 'Khẩu phần';
@@ -246,9 +297,17 @@ function MealCard({ meal, onPress, editing, items, selectedForDeletion, onToggle
         onPress={onPress}
         activeOpacity={0.86}
       >
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.mealPhoto}>
-          <AppIcon name={mealIllustration(meal)} size={27} color={colors.primary} />
-        </View>
+        <FoodCircleAvatar
+          size={58}
+          imageUrl={media.imageUrl}
+          imageCrop={media.imageCrop}
+          fallbackIcon={mealIllustration(meal)}
+          iconSize={27}
+          style={styles.mealPhoto}
+          testID={'meal-avatar-' + (meal.id || meal.slot || 'item')}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        />
         <View style={styles.mealCardDetails}>
           <Text style={styles.mealName}>{meal.name}</Text>
           {totalGrams > 0 && (
@@ -404,6 +463,7 @@ function RecipeView({ meal, onBack, isSample }) {
   const time = Number.isFinite(rawTime) && rawTime > 0 ? `${estimatedTime ? '~' : ''}${rawTime}` : null;
   const energy = meal.nutrients?.energyKcal ?? '—';
   const refPrice = referencePriceText(meal.referencePriceSummary);
+  const media = resolveMealMedia(meal);
   const instructionsVerified = isSample || meal.cookingInstructionsVerified === true;
   const canShowInstructions = instructions.length > 0 && (instructionsVerified || instructionsAreReference);
   const description = canShowInstructions
@@ -423,9 +483,17 @@ function RecipeView({ meal, onBack, isSample }) {
         style={styles.pinnedHeader}
       />
       <ScrollView style={styles.recipeScreen} contentContainerStyle={styles.recipeContent}>
-      <View accessibilityLabel={'Hình minh họa ' + meal.name} style={styles.recipeHero}>
-        <AppIcon name={mealIllustration(meal)} size={78} color={colors.primary} />
-      </View>
+      <FoodCircleAvatar
+        size={190}
+        imageUrl={media.imageUrl}
+        imageCrop={media.imageCrop}
+        fallbackIcon={mealIllustration(meal)}
+        iconSize={78}
+        style={styles.recipeHero}
+        testID="recipe-hero-avatar"
+        accessible
+        accessibilityLabel={'Hình minh họa ' + meal.name}
+      />
       {!!meal.name && <Text style={styles.recipeDishName}>{meal.name}</Text>}
       <View testID="recipe-facts" style={styles.recipeFacts}>
         <View style={styles.recipeFact}><AppIcon name="zap" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Năng lượng {Math.round(energy) || '—'} kcal</Text></View>
@@ -573,7 +641,11 @@ export default function MealPlanScreen({
           let changed = false;
           const next = { ...current };
           for (const [dateKey, restored] of restoredByDate) {
-            if (!isDisplayablePlan(next[dateKey]) || next[dateKey] === SAMPLE_PLAN) {
+            const existing = next[dateKey];
+            const isSameSavedPlanUpdated = existing?.savedPlan?.id
+              && existing.savedPlan.id === restored.savedPlan?.id
+              && JSON.stringify(existing.plan) !== JSON.stringify(restored.plan);
+            if (!isDisplayablePlan(existing) || existing === SAMPLE_PLAN || isSameSavedPlanUpdated) {
               next[dateKey] = restored;
               changed = true;
             }

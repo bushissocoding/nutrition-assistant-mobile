@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { classifyFoodMeasurement } = require('./food-measurement');
+const { normalizeImageCrop } = require('./food-image-crop');
 const { buildIngredientCatalog, ingredientId, isLiquidMilk, normalizeIngredientName } = require('./ingredient-catalog');
 const { canonicalizeList } = require('./allergen-evidence');
 const {
@@ -266,6 +267,43 @@ function readNutritionLinkedDataset(dataDirectory, relativePath, nutritionSnapsh
   return { bytes, document };
 }
 
+function readFileSignature(filePath) {
+  try {
+    const stat = fs.statSync(filePath);
+    return `${stat.mtimeMs}:${stat.size}`;
+  } catch {
+    return null;
+  }
+}
+
+function loadOptionalFoodImageCrops(dataDirectory, nutritionSnapshot) {
+  const filePath = path.join(dataDirectory, 'Nutrition/food_image_crops.json');
+  if (!fs.existsSync(filePath)) return new Map();
+  const bytes = fs.readFileSync(filePath);
+  const document = JSON.parse(bytes.toString('utf8'));
+  if (document?.schemaVersion !== 1 || !document.crops || typeof document.crops !== 'object' || Array.isArray(document.crops)) {
+    throw new Error('Nutrition/food_image_crops.json must be a version 1 crop manifest with a crops object.');
+  }
+  if (document.nutritionSnapshot !== nutritionSnapshot) {
+    throw new Error('Nutrition/food_image_crops.json uses a different nutrition snapshot. Rebuild food image crops.');
+  }
+  const map = new Map();
+  for (const [pathname, rawCrop] of Object.entries(document.crops)) {
+    const normalized = normalizeImageCrop(rawCrop);
+    if (normalized) map.set(pathname, normalized);
+  }
+  return map;
+}
+
+function lookupImageCrop(imageUrl, imageCropsByPath) {
+  if (typeof imageUrl !== 'string' || !imageUrl || !(imageCropsByPath instanceof Map)) return null;
+  try {
+    return imageCropsByPath.get(new URL(imageUrl).pathname) || null;
+  } catch {
+    return null;
+  }
+}
+
 function readGeneratedDataset(dataDirectory, relativePath, nutritionSnapshot) {
   const bytes = readBytes(dataDirectory, relativePath);
   const document = JSON.parse(bytes.toString('utf8'));
@@ -337,6 +375,9 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
   }
 
   const nutritionSnapshot = sha256(nutritionBytes);
+  const cropsFilePath = path.join(dataDirectory, 'Nutrition/food_image_crops.json');
+  let imageCropsByPath = loadOptionalFoodImageCrops(dataDirectory, nutritionSnapshot);
+  let lastCropsSignature = readFileSignature(cropsFilePath);
   const recipeFile = readNutritionLinkedDataset(dataDirectory, 'recipe/food_recipes.json', nutritionSnapshot);
   const priceFile = readNutritionLinkedDataset(dataDirectory, 'price/food_prices.json', nutritionSnapshot);
   const ingredientBytes = readBytes(dataDirectory, 'ingredients/ingredients.json');
@@ -385,24 +426,39 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
     'Nguồn, mã provisional và hướng dẫn lâm sàng chưa được xác minh; chỉ dùng để tra cứu phát triển/kiểm thử.'
   );
 
-  const nutrition = nutritionRows.map((row, rowIndex) => ({
-    id: `nin-${String(row.code || 'record').replace(/[^A-Za-z0-9._-]/g, '-')}-${rowIndex + 1}`,
-    code: String(row.code || ''),
-    sourceRecordId: String(row._id || ''),
-    sourceRow: rowIndex + 1,
-    name: String(row.name_vi || row.name_en || 'Chưa có tên'),
-    nameEnglish: typeof row.name_en === 'string' ? row.name_en : null,
-    categoryId: row.category_id === undefined || row.category_id === null ? null : String(row.category_id),
-    description: typeof row.description === 'string' ? row.description : '',
-    imageUrl: safeNinImageUrl(row.image_url ?? row.image),
-    components: (Array.isArray(row.nutritional_components) ? row.nutritional_components : []).map(component => ({
-      key: typeof component?.key === 'string' ? component.key : '',
-      name: typeof component?.name === 'string' ? component.name : '',
-      amount: component?.amount === null || component?.amount === undefined || component?.amount === '' ? null : component.amount,
-      unit: typeof component?.unit_name === 'string' ? component.unit_name : '',
-    })),
-    source: nutritionSource,
-  }));
+  const nutrition = nutritionRows.map((row, rowIndex) => {
+    const imageUrl = safeNinImageUrl(row.image_url ?? row.image);
+    return {
+      id: `nin-${String(row.code || 'record').replace(/[^A-Za-z0-9._-]/g, '-')}-${rowIndex + 1}`,
+      code: String(row.code || ''),
+      sourceRecordId: String(row._id || ''),
+      sourceRow: rowIndex + 1,
+      name: String(row.name_vi || row.name_en || 'Chưa có tên'),
+      nameEnglish: typeof row.name_en === 'string' ? row.name_en : null,
+      categoryId: row.category_id === undefined || row.category_id === null ? null : String(row.category_id),
+      description: typeof row.description === 'string' ? row.description : '',
+      imageUrl,
+      imageCrop: lookupImageCrop(imageUrl, imageCropsByPath),
+      components: (Array.isArray(row.nutritional_components) ? row.nutritional_components : []).map(component => ({
+        key: typeof component?.key === 'string' ? component.key : '',
+        name: typeof component?.name === 'string' ? component.name : '',
+        amount: component?.amount === null || component?.amount === undefined || component?.amount === '' ? null : component.amount,
+        unit: typeof component?.unit_name === 'string' ? component.unit_name : '',
+      })),
+      source: nutritionSource,
+    };
+  });
+  const foodMediaByNormalizedName = new Map();
+  for (const item of nutrition) {
+    if (!item.imageUrl) continue;
+    const normalized = normalizeSearch(item.name);
+    if (normalized && !foodMediaByNormalizedName.has(normalized)) {
+      foodMediaByNormalizedName.set(normalized, {
+        imageUrl: item.imageUrl,
+        imageCrop: item.imageCrop,
+      });
+    }
+  }
 
   const recipeRecords = recipeFile.document.records;
   const priceRecords = priceFile.document.records;
@@ -588,6 +644,8 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       nameEnglish: browseRecord.nameEnglish,
       categoryId: browseRecord.categoryId,
       category: priceRecord?.category || measurement.categoryLabel,
+      imageUrl: browseRecord.imageUrl,
+      imageCrop: browseRecord.imageCrop,
       measurement,
       basis,
       massAccounting,
@@ -818,7 +876,68 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
     nutrientUnits: { ...NUTRIENT_UNITS },
   };
 
+  function syncFoodImageCropsIfChanged() {
+    const nextSignature = readFileSignature(cropsFilePath);
+    if (nextSignature === lastCropsSignature) return false;
+    try {
+      const nextMap = loadOptionalFoodImageCrops(dataDirectory, nutritionSnapshot);
+      imageCropsByPath = nextMap;
+      lastCropsSignature = nextSignature;
+      for (const item of nutrition) {
+        item.imageCrop = lookupImageCrop(item.imageUrl, imageCropsByPath);
+      }
+      for (const media of foodMediaByNormalizedName.values()) {
+        media.imageCrop = lookupImageCrop(media.imageUrl, imageCropsByPath);
+      }
+      for (const foodRecord of nutritionBySourceRecordId.values()) {
+        foodRecord.imageCrop = lookupImageCrop(foodRecord.imageUrl, imageCropsByPath);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function withFreshImageCrop(record) {
+    if (!record || typeof record !== 'object' || typeof record.imageUrl !== 'string' || !record.imageUrl) {
+      return record;
+    }
+    const freshCrop = lookupImageCrop(record.imageUrl, imageCropsByPath);
+    const next = { ...record };
+    if (freshCrop) next.imageCrop = freshCrop;
+    else delete next.imageCrop;
+    return next;
+  }
+
+  function refreshPlanImageCrops(plan) {
+    syncFoodImageCropsIfChanged();
+    if (!plan || typeof plan !== 'object' || !Array.isArray(plan.plan)) return plan;
+    return {
+      ...plan,
+      plan: plan.plan.map(meal => {
+        if (!meal || typeof meal !== 'object') return meal;
+        const refreshedPortions = Array.isArray(meal.portions)
+          ? meal.portions.map(portion => {
+            if (!portion || typeof portion !== 'object') return portion;
+            const refreshedIngredients = Array.isArray(portion.recipeIngredients)
+              ? portion.recipeIngredients.map(withFreshImageCrop)
+              : portion.recipeIngredients;
+            return withFreshImageCrop({
+              ...portion,
+              ...(refreshedIngredients !== undefined ? { recipeIngredients: refreshedIngredients } : {}),
+            });
+          })
+          : meal.portions;
+        return withFreshImageCrop({
+          ...meal,
+          ...(refreshedPortions !== undefined ? { portions: refreshedPortions } : {}),
+        });
+      }),
+    };
+  }
+
   function enrichPlannedMeal(meal) {
+    syncFoodImageCropsIfChanged();
     const portions = Array.isArray(meal.portions) ? meal.portions : [];
     const enrichedPortions = portions.map(portion => {
       const recordId = String(portion.foodId || '').startsWith('vietnam-nin:')
@@ -847,9 +966,14 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
           }[`${item.unit}:${shoppingUnit}`];
           if (conversion) shoppingAmount = conversion(rawAmount);
         }
+        const matchedMedia = foodMediaByNormalizedName.get(normalizeSearch(catalogIngredient?.name || item.name));
         return {
           foodId: catalogId,
           name: catalogIngredient?.name || item.name,
+          ...(matchedMedia ? {
+            imageUrl: matchedMedia.imageUrl,
+            ...(matchedMedia.imageCrop ? { imageCrop: matchedMedia.imageCrop } : {}),
+          } : {}),
           amount: rawAmount === null ? null : Math.round(rawAmount * 1000) / 1000,
           unit: item.unit || null,
           shoppingAmount: shoppingAmount === null ? null : Math.round(shoppingAmount * 1000) / 1000,
@@ -889,6 +1013,10 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       return {
         ...portion,
         recipeIngredients,
+        ...(detail?.imageUrl ? {
+          imageUrl: detail.imageUrl,
+          ...(detail.imageCrop ? { imageCrop: detail.imageCrop } : {}),
+        } : {}),
         recipeIngredientReviewStatus: recipe?.ingredientReviewStatus || 'unverified',
         recipeIngredientSource: recipe?.ingredientSource || null,
         ...(portionPrepMinutes !== null ? { preparationTimeMinutes: portionPrepMinutes } : {}),
@@ -896,6 +1024,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
         ...(portionRefPrice ? { referencePriceSummary: portionRefPrice } : {}),
       };
     });
+    const heroPortion = enrichedPortions.find(portion => typeof portion.imageUrl === 'string' && portion.imageUrl);
     const selectedFoods = portions.map(portion => {
       const recordId = String(portion.foodId || '').startsWith('vietnam-nin:')
         ? String(portion.foodId).slice('vietnam-nin:'.length)
@@ -949,6 +1078,10 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
     return {
       ...meal,
       portions: enrichedPortions,
+      ...(heroPortion ? {
+        imageUrl: heroPortion.imageUrl,
+        ...(heroPortion.imageCrop ? { imageCrop: heroPortion.imageCrop } : {}),
+      } : {}),
       instructions,
       cookingInstructionsVerified,
       cookingInstructionBasis,
@@ -964,6 +1097,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
     };
   }
   function getFoodReference(foodId) {
+    syncFoodImageCropsIfChanged();
     const recordId = String(foodId || '').startsWith('vietnam-nin:')
       ? String(foodId).slice('vietnam-nin:'.length)
       : '';
@@ -972,6 +1106,8 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
     return {
       nutritionFoodId: food.id,
       category: food.category,
+      imageUrl: food.imageUrl,
+      imageCrop: food.imageCrop,
       recipeDraft: food.recipeDraft,
       priceReference: food.priceReference,
     };
@@ -1019,7 +1155,10 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
 
   return Object.freeze({
     index,
-    searchNutrition(query) { return search(nutrition, query); },
+    searchNutrition(query) {
+      syncFoodImageCropsIfChanged();
+      return search(nutrition, query);
+    },
     searchRecipes(query) { return search(recipes, query); },
     searchPrices(query, category) {
       const categoryKey = normalizeSearch(category);
@@ -1033,6 +1172,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
         catalog: snapshotPlannerCatalog,
         foods: snapshotPlannerFoods,
         enrichMeal: enrichPlannedMeal,
+        refreshPlanImageCrops,
       });
     },
     searchHospitalDiets(query, { category = '', conditionType = '' } = {}) {
@@ -1046,6 +1186,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       const snapshotLimitations = ['Khối lượng thành phẩm dùng làm mẫu số là ước tính độ tin cậy thấp từ công thức demo và lượng nước; không phải khối lượng thành phẩm đã đo.', 'Dưỡng chất thiếu hoặc ngoài phạm vi kiểm tra hiển thị là chưa có dữ liệu; không được xem là 0.', 'Dữ liệu không xác nhận dị ứng hoặc thay thế tư vấn y tế; bộ tối ưu MILP từ snapshot chỉ là prototype trong môi trường phát triển/kiểm thử.'];
       return Object.freeze({
         async search(query, { page = 1 } = {}) {
+          syncFoodImageCropsIfChanged();
           const matches = search(nutrition, query);
           const start = (page - 1) * FOOD_PAGE_SIZE;
           return {
@@ -1060,6 +1201,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
           };
         },
         async list({ page = 1 } = {}) {
+          syncFoodImageCropsIfChanged();
           const start = (page - 1) * FOOD_PAGE_SIZE;
           return {
             items: orderedBrowseRecordIds.slice(start, start + FOOD_PAGE_SIZE).map(recordId => nutritionBySourceRecordId.get(recordId)),
@@ -1073,6 +1215,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
           };
         },
         async listCatalog({ query = '', category = '', page = 1, pageSize = FOOD_PAGE_SIZE } = {}) {
+          syncFoodImageCropsIfChanged();
           const needle = normalizeSearch(query);
           const categoryNeedle = normalizeSearch(category);
           const matches = catalogFoods.filter(({ browse, food }) => {
@@ -1104,6 +1247,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
           };
         },
         async getFood(recordId) {
+          syncFoodImageCropsIfChanged();
           const food = nutritionBySourceRecordId.get(recordId);
           if (!food) {
             const error = new Error('Không tìm thấy bản ghi trong snapshot dinh dưỡng.');
@@ -1124,4 +1268,4 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
   });
 }
 
-module.exports = { DEFAULT_DATA_DIRECTORY, loadDatabaseBrowser, mapSnapshotNutrition, normalizeSearch, numberOrNull, parseCsv, readGeneratedDataset, readNutritionLinkedDataset, safeNinImageUrl, sha256, validateAlignedRecords };
+module.exports = { DEFAULT_DATA_DIRECTORY, loadDatabaseBrowser, loadOptionalFoodImageCrops, lookupImageCrop, mapSnapshotNutrition, normalizeSearch, numberOrNull, parseCsv, readGeneratedDataset, readNutritionLinkedDataset, safeNinImageUrl, sha256, validateAlignedRecords };

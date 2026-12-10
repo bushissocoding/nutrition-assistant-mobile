@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const { loadDatabaseBrowser, mapSnapshotNutrition, parseCsv, sha256 } = require('../src/services/database-browser');
+const { isValidImageCrop } = require('../src/services/food-image-crop');
 const { calculateFood } = require('../src/services/nutrition');
 const { createDatabaseBrowserRouter, parseListQuery } = require('../src/routes/database-browser');
 const { validateHospitalDietDataset } = require('../scripts/validate-hospital-diets');
@@ -285,6 +286,8 @@ test('nutrition snapshot source maps only supported components and keeps unknown
   const result = await source.search('chuối khô');
   const food = result.items[0];
   assert.equal(food.id, 'vietnam-nin:VPF-000428-5');
+  assert.equal(food.imageUrl, 'https://viendinhduong.vn/storage/app/uploads/public/2026/02/06/screenshot_285.webp');
+  assert.equal(isValidImageCrop(food.imageCrop), true);
   assert.equal(food.basis.status, 'estimated');
   assert.ok(food.basis.amount > 0);
   assert.equal(food.massAccounting.status, 'demo-estimate');
@@ -511,6 +514,8 @@ test('database browser exposes estimated source foods for development-only MILP 
 
   const ref = browser.getFoodReference('vietnam-nin:VPF-000428-5');
   assert.equal(ref.nutritionFoodId, 'vietnam-nin:VPF-000428-5');
+  assert.equal(ref.imageUrl, 'https://viendinhduong.vn/storage/app/uploads/public/2026/02/06/screenshot_285.webp');
+  assert.equal(isValidImageCrop(ref.imageCrop), true);
   assert.equal(ref.priceReference.priceKind, 'category-estimate');
   assert.equal(ref.recipeDraft.status, 'draft');
   assert.equal(browser.getFoodReference('custom:unknown'), null);

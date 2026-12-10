@@ -401,12 +401,18 @@ test('preserves identical duplicate source rows as separate sourceRow evidence r
   assert.equal(result.counts.duplicateSourceRecordIds, 1);
 });
 
-test('validates LF-hashed evidence against CRLF-checked-out source bytes', () => {
+test('accepts LF and CRLF line-ending variants of identical JSON source bytes while rejecting content edits', () => {
   const rows = sourceRows();
   const lfBytes = Buffer.from(`${JSON.stringify(rows, null, 2)}\n`, 'utf8');
   const crlfBytes = Buffer.from(lfBytes.toString('utf8').replace(/\n/g, '\r\n'), 'utf8');
-  const result = validateNutritionEvidenceDataset(rows, documentFor(rows, lfBytes), { sourceBytes: crlfBytes, requireComplete: true });
+  const crlfEvidence = documentFor(rows, crlfBytes);
+  const lfEvidence = documentFor(rows, lfBytes);
 
-  assert.equal(result.valid, true);
-  assert.deepEqual(result.errors, []);
+  assert.equal(validateNutritionEvidenceDataset(rows, crlfEvidence, { sourceBytes: lfBytes, requireComplete: true }).valid, true);
+  assert.equal(validateNutritionEvidenceDataset(rows, lfEvidence, { sourceBytes: crlfBytes, requireComplete: true }).valid, true);
+
+  const modifiedBytes = Buffer.from(lfBytes.toString('utf8').replace('SYN-1', 'SYN-9'), 'utf8');
+  const modifiedResult = validateNutritionEvidenceDataset(rows, crlfEvidence, { sourceBytes: modifiedBytes, requireComplete: true });
+  assert.equal(modifiedResult.valid, false);
+  assert.ok(modifiedResult.errors.some(error => /snapshot hash/i.test(error)));
 });
