@@ -146,11 +146,21 @@ async function runJourney() {
   const baseUrl = `http://127.0.0.1:${port}`;
   let child = null;
   let activeToken = null;
-  const api = createApiMethods(createApiClient({
+  const apiClient = createApiClient({
     baseUrl,
     getAccessToken: async () => activeToken,
     timeoutMs: 10_000,
-  }));
+  });
+  // Pantry UI was removed from the mobile client, but /api/v1/me/grocery/pantry*
+  // remains supported on the API and is still covered by this integration check.
+  const api = {
+    ...createApiMethods(apiClient),
+    getMyPantry: ({ limit = 100, offset = 0 } = {}) => apiClient.request(`/api/v1/me/grocery/pantry?${new URLSearchParams({ limit: String(limit), offset: String(offset) })}`, { authenticated: true }),
+    getMyPantryItem: id => apiClient.request(`/api/v1/me/grocery/pantry/${encodeURIComponent(id)}`, { authenticated: true }),
+    createMyPantryItem: payload => apiClient.request('/api/v1/me/grocery/pantry', { method: 'POST', authenticated: true, body: JSON.stringify(payload) }),
+    updateMyPantryItem: (id, payload) => apiClient.request(`/api/v1/me/grocery/pantry/${encodeURIComponent(id)}`, { method: 'PATCH', authenticated: true, body: JSON.stringify(payload) }),
+    syncPurchasedMyGroceryToPantry: (options = {}) => apiClient.request('/api/v1/me/grocery/shopping-list/sync-purchased', { method: 'POST', authenticated: true, body: JSON.stringify(options) }),
+  };
 
   try {
     const first = await createSyntheticAccount(admin, authClient, cleanupIds, 'account A');

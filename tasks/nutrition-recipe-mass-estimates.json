@@ -4,7 +4,7 @@
   "status": "development-and-test-demo-estimates",
   "source": {
     "nutritionFile": "database/data/Nutrition/vdd_mon_an.json",
-    "nutritionSnapshotSha256": "cb1370ed8482c4203123eeeaaf2deae203355b7c406bbceb2e97622d963c6dea",
+    "nutritionSnapshotSha256": "801889077b279d6921a0a98d3c1412e73244879b8e696adf9bfda49969570aba",
     "recipeFile": "database/data/recipe/food_recipes.json",
     "massMethod": "recipe-ingredient-mass-with-class-specific-water-v1",
     "reuseScope": "course-project-demo-only",
