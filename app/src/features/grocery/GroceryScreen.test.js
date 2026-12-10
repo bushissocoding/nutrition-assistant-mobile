@@ -583,3 +583,47 @@ test('prevents shifting startDate before today and persists synced date range', 
   await press(screen, 'Cập nhật');
   await waitFor(() => expect(onSyncedDateRangeChange).toHaveBeenCalledWith({ startDate: todayKey, endDate: tomorrowKey }));
 });
+
+test('creates a shopping list seeded with self-cooked meals after clearing all items', async () => {
+  const pad = value => String(value).padStart(2, '0');
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  const weeklyMenus = {
+    [todayKey]: {
+      plan: [{ id: 'm1', slot: 'Bữa sáng', name: 'Rau luộc', portions: [{ foodId: catalogSpinach.id, food: catalogSpinach.name, grams: 200 }] }],
+    },
+  };
+  const homeCookedMeals = { [todayKey]: { 'Bữa sáng': true } };
+  const emptyList = { id: 'list-new', sourcePlanId: null, isCurrent: true, items: [] };
+  const seededList = {
+    id: 'list-new',
+    sourcePlanId: null,
+    isCurrent: true,
+    items: [{ id: 'item-spinach', foodId: catalogSpinach.id, name: catalogSpinach.name, amount: 200, unit: 'g', purchased: false, measurement: catalogSpinach.measurement }],
+  };
+
+  const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
+    buttons.find(b => b.style === 'destructive')?.onPress();
+  });
+  api.getMyShoppingList.mockResolvedValue({ list: savedList });
+  api.clearMyShoppingList.mockResolvedValue({ ok: true });
+  api.createMyShoppingList.mockResolvedValue({ list: emptyList });
+  api.batchAddMyShoppingListItems.mockResolvedValue({ list: seededList });
+
+  try {
+    const screen = render(<GroceryScreen weeklyMenus={weeklyMenus} homeCookedMeals={homeCookedMeals} />);
+    await waitFor(() => expect(screen.getByText('Xóa tất cả')).toBeTruthy());
+    await press(screen, 'Xóa tất cả');
+    await waitFor(() => expect(screen.getByText('Tạo danh sách đi chợ')).toBeTruthy());
+
+    await press(screen, 'Tạo danh sách đi chợ');
+    await waitFor(() => expect(api.batchAddMyShoppingListItems).toHaveBeenCalledWith({
+      items: [{ foodId: catalogSpinach.id, amount: 200, unit: 'g' }],
+      mergeExisting: true,
+      replaceIncompatible: false,
+    }));
+    expect(screen.getByText(catalogSpinach.name)).toBeTruthy();
+  } finally {
+    alertSpy.mockRestore();
+  }
+});

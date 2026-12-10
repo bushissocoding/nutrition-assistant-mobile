@@ -172,7 +172,7 @@ const ShoppingRow = memo(function ShoppingRow({
               style={styles.rowDeleteIconButton}
               onPress={() => onConfirmDelete(item)}
             >
-              <AppIcon name="x" size={15} color={colors.danger} />
+              <AppIcon name="trash-2" size={15} color={colors.danger} />
             </MotionPressable>
           </View>
         </View>
@@ -209,6 +209,16 @@ const ShoppingRow = memo(function ShoppingRow({
             onSelect={unit => onUpdateDraft(item, 'unit', unit)}
           />
           <View style={styles.drawerActions}>
+            <MotionPressable
+              accessibilityRole="button"
+              haptic="light"
+              style={styles.drawerDeleteButton}
+              disabled={locked}
+              onPress={() => onConfirmDelete(item)}
+            >
+              <AppIcon name="trash-2" size={15} color={colors.danger} />
+              <Text style={styles.drawerDeleteText}>Xóa món</Text>
+            </MotionPressable>
             <MotionPressable
               accessibilityRole="button"
               haptic="light"
@@ -644,20 +654,39 @@ export default function GroceryScreen({
     }
   }, [addConflict, clearMutationFeedback, creating, upsertShoppingBatch]);
 
-  async function runCreate(planId, intentKey) {
+  async function runCreate(planId, intentKey, seedItems = [], seedSignature = '') {
     setCreating(true);
     clearMutationFeedback();
     try {
       const result = await api.createMyShoppingList(planId, intentKey);
-      const nextList = readListResponse(result);
+      let nextList = readListResponse(result);
       if (!nextList) throw new Error('Máy chủ chưa trả về danh sách đi chợ.');
+      if (seedItems.length > 0 && typeof api.batchAddMyShoppingListItems === 'function') {
+        for (let index = 0; index < seedItems.length; index += 50) {
+          const chunk = seedItems.slice(index, index + 50);
+          const batchResult = await api.batchAddMyShoppingListItems({
+            items: chunk,
+            mergeExisting: true,
+            replaceIncompatible: false,
+          });
+          if (batchResult?.list) {
+            nextList = readListResponse({ list: batchResult.list }) || nextList;
+          }
+        }
+        if (seedSignature) {
+          setLocalSyncedSignature(seedSignature);
+          onSyncedGrocerySignatureChange?.(seedSignature);
+        }
+        onSyncedDateRangeChange?.({ startDate, endDate });
+        setSuccessMessage('Đã tạo danh sách đi chợ từ các bữa tự nấu trong thực đơn.');
+      }
       createIntent.current = null;
       setList(nextList);
       setExpandedItemId('');
       setDrafts({});
     } catch (error) {
       setMutationError(error?.message || 'Không tạo được danh sách đi chợ.');
-      setRetryAction(() => () => runCreate(planId, intentKey));
+      setRetryAction(() => () => runCreate(planId, intentKey, seedItems, seedSignature));
     } finally {
       setCreating(false);
     }
@@ -666,7 +695,7 @@ export default function GroceryScreen({
   function createManualList() {
     const intent = { planId: null, key: createIntentKey() };
     createIntent.current = intent;
-    runCreate(null, intent.key);
+    runCreate(null, intent.key, selfCookedPlan.items, selfCookedPlan.signature);
   }
 
   function createFromPlan() {
@@ -810,6 +839,8 @@ export default function GroceryScreen({
       setList(null);
       setExpandedItemId('');
       setDrafts({});
+      setLocalSyncedSignature('');
+      onSyncedGrocerySignatureChange?.('');
     } catch (error) {
       setMutationError(error?.message || 'Không xóa được danh sách đi chợ.');
       setRetryAction(() => () => clearShoppingList());
@@ -1058,9 +1089,11 @@ export default function GroceryScreen({
             <View style={styles.empty}>
               <Text style={styles.heading}>Chưa có danh sách đi chợ đã lưu.</Text>
               <Text style={styles.small}>
-                {savedPlanId
-                  ? 'Tạo danh sách từ thực đơn đã lưu trong tài khoản hoặc lập danh sách thủ công.'
-                  : 'Tạo danh sách mới để chọn món ăn cần mua từ danh sách dữ liệu.'}
+                {selfCookedPlan.items.length > 0
+                  ? 'Tạo danh sách đi chợ tự động từ các bữa tự nấu trong khoảng ngày đã chọn.'
+                  : savedPlanId
+                    ? 'Tạo danh sách từ thực đơn đã lưu trong tài khoản hoặc lập danh sách thủ công.'
+                    : 'Tạo danh sách mới để chọn món ăn cần mua từ danh sách dữ liệu.'}
               </Text>
               <MotionPressable
                 accessibilityRole="button"
@@ -1563,10 +1596,13 @@ const styles = StyleSheet.create({
   },
   rowEditText: { color: colors.primaryDark, fontSize: 12, fontWeight: '800' },
   rowDeleteIconButton: {
-    minWidth: 32,
-    minHeight: 32,
+    minWidth: 36,
+    minHeight: 34,
+    paddingHorizontal: 8,
     borderRadius: radius.sm,
-    backgroundColor: colors.dangerSoft,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1602,8 +1638,22 @@ const styles = StyleSheet.create({
   },
   unitTagText: { color: colors.primaryDark, fontSize: 14, fontWeight: '800' },
   measurementHint: { color: colors.primaryDark, fontSize: 12, fontWeight: '700', marginTop: spacing.xs },
-  drawerActions: { marginTop: spacing.md },
+  drawerActions: { marginTop: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  drawerDeleteButton: {
+    minHeight: 44,
+    borderRadius: radius.sm,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.md,
+  },
+  drawerDeleteText: { color: colors.danger, fontWeight: '800', fontSize: 13 },
   drawerSaveButton: {
+    flex: 1,
     minHeight: 44,
     borderRadius: radius.sm,
     backgroundColor: colors.primary,
