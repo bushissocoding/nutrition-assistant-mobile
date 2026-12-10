@@ -1,8 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import Text from '../../shared/components/ScalableText';
 import AppIcon from '../../shared/components/AppIcon';
+import { HomeMealIcon } from '../home/HomeFeatureIcon';
 import TextInput from '../../shared/components/ScalableTextInput';
 import MotionPressable from '../../shared/components/MotionPressable';
 import ModalTransitionView from '../../shared/components/ModalTransitionView';
@@ -16,8 +17,25 @@ import { suggestMealType } from './diary-meal-type.cjs';
 import { MAX_FOOD_PRICE_VND, suggestObservedPriceVnd } from './diary-cost.cjs';
 import { formatLocalDateKey, getMondayWeek, isFutureLocalDate } from './diary-history.cjs';
 import { getDailyMealBudgetVnd } from '../meal-planning/meal-plan-budget.cjs';
+import { useHospitalDietRecord } from '../profile/hospital-diet-display';
+import { calculateHospitalDietReference } from '../../../../shared/domain/hospital-diet-scaling.cjs';
 import { NUTRIENTS } from '../profile/profile-model.cjs';
 import { colors, radius } from '../../theme/tokens';
+
+const CHART_BLUE = '#56C1F5';
+const DIET_REFERENCE_KEY_MAP = {
+  energyKcal: { group: 'dynamicNutrients', key: 'energyKcal' },
+  proteinG: { group: 'dynamicNutrients', key: 'protein' },
+  fatG: { group: 'dynamicNutrients', key: 'fat' },
+  carbohydrateG: { group: 'dynamicNutrients', key: 'carbohydrate' },
+  fiberG: { group: 'fixedNutrients', key: 'fiberG' },
+};
+const MEAL_CARD_ACCENTS = {
+  BREAKFAST: { border: '#7CCBF7', iconBg: '#E8F7FF', iconBorder: '#BCE3FA' },
+  LUNCH: { border: '#FDBE0F', iconBg: '#FFF8E1', iconBorder: '#FFE082' },
+  SNACK: { border: '#8EC0FA', iconBg: '#EEF2FF', iconBorder: '#CBD5FF' },
+  DINNER: { border: '#9DB2FA', iconBg: '#E9F0FF', iconBorder: '#BDD2FF' },
+};
 
 const FOOD_SEARCH_REFERENCE = require('../../../../assets/design/ui-reference/UI/18. Nhật kí/18.2.png');
 
@@ -29,6 +47,7 @@ const MEAL_TYPES = [
 ];
 const FOOD_CATEGORIES = [
   { key: 'all', label: 'Tất cả' },
+  { key: 'today', label: 'Hôm nay' },
   { key: 'grain', label: 'Cơm & Tinh bột' },
   { key: 'protein', label: 'Thịt & Hải sản' },
   { key: 'vegetable', label: 'Rau củ' },
@@ -230,21 +249,51 @@ function FoodThumbnail({ food, size }) {
     : <AppIcon name={foodIllustration(food)} size={size * 0.56} color={colors.primary} />;
 }
 
-function MacroSummary({ totals }) {
+function resolveNutrientRange(metricKey, dietReference, profile) {
+  const mapping = DIET_REFERENCE_KEY_MAP[metricKey];
+  const dietItem = mapping && dietReference?.[mapping.group]
+    ? dietReference[mapping.group].find(item => item.key === mapping.key)
+    : null;
+  const hardLimit = profile?.hardLimits?.[metricKey];
+  const max = Number.isFinite(dietItem?.max) && dietItem.max > 0
+    ? dietItem.max
+    : (Number.isFinite(hardLimit?.max) && hardLimit.max > 0 ? hardLimit.max : null);
+  const min = Number.isFinite(dietItem?.min)
+    ? dietItem.min
+    : (Number.isFinite(hardLimit?.min) ? hardLimit.min : undefined);
+  return { min, max };
+}
+
+function computeBarProgress(value, min, max, fallbackLargest = 0) {
+  const valid = Number.isFinite(value) && value >= 0;
+  const hasMaximum = Number.isFinite(max) && max > 0;
+  const width = !valid
+    ? '0%'
+    : hasMaximum
+      ? (value > 0 ? `${Math.min(100, Math.round((value / max) * 90))}%` : '0%')
+      : (fallbackLargest > 0 ? `${Math.max(4, Math.round((value / fallbackLargest) * 100))}%` : '0%');
+  const outside = valid && value > 0 && ((min !== undefined && value < min) || (hasMaximum && value > max));
+  return { width, color: outside ? colors.warningChart : CHART_BLUE };
+}
+
+function MacroSummary({ totals, dietReference, profile }) {
   const macros = [
-    { key: 'proteinG', label: 'Protein', color: '#2E69F8' },
-    { key: 'fatG', label: 'Lipid', color: '#F5A000' },
-    { key: 'carbohydrateG', label: 'Glucid', color: '#11B8D7' },
-    { key: 'fiberG', label: 'Chất xơ', color: '#13734D' },
+    { key: 'proteinG', label: 'Chất đạm (Protein)' },
+    { key: 'fatG', label: 'Chất béo (Lipid)' },
+    { key: 'carbohydrateG', label: 'Tinh bột (Glucid)' },
+    { key: 'fiberG', label: 'Chất xơ' },
   ];
   const largest = Math.max(0, ...macros.map(item => totals?.[item.key]).filter(Number.isFinite));
   return <View style={styles.macroGrid}>{macros.map(item => {
     const value = totals?.[item.key];
-    const width = Number.isFinite(value) && largest > 0 ? `${Math.max(4, Math.round(value / largest * 100))}%` : '0%';
+    const { min, max } = resolveNutrientRange(item.key, dietReference, profile);
+    const { width, color } = computeBarProgress(value, min, max, largest);
     return <View key={item.key} testID={item.key === 'fiberG' ? 'diary-fiber-tile' : undefined} style={styles.macroItem}>
       <Text style={styles.macroName}>{item.label}</Text>
       <Text style={styles.macroValue}>{displayValue(value)}<Text style={styles.macroUnit}> g</Text></Text>
-      <View accessibilityRole="progressbar" accessibilityLabel={`${item.label}, tỷ lệ tương đối`} style={styles.macroTrack}><View style={[styles.macroFill, { width, backgroundColor: item.color }]} /></View>
+      <View accessibilityRole="progressbar" accessibilityLabel={`${item.label}, tỷ lệ tương đối`} style={styles.macroTrack}>
+        <View testID={`diary-macro-fill-${item.key}`} style={[styles.macroFill, { width, backgroundColor: color }]} />
+      </View>
     </View>;
   })}</View>;
 }
@@ -255,7 +304,67 @@ function resolveInitialDiaryDate(initialDate, fallbackToday) {
     : fallbackToday;
 }
 
-export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onDiaryMutation, onBack }) {
+function roundMacroValue(value) {
+  return Number.isFinite(value) ? Math.round(value * 10) / 10 : null;
+}
+
+function mealTypeFromSlot(slot) {
+  if (slot === 'Bữa sáng') return 'BREAKFAST';
+  if (slot === 'Bữa trưa') return 'LUNCH';
+  if (slot === 'Bữa tối') return 'DINNER';
+  if (slot === 'Bữa phụ' || slot === 'Bữa phụ sáng' || slot === 'Bữa phụ chiều') return 'SNACK';
+  return null;
+}
+
+function normalizePlanSlot(slot) {
+  if (slot === 'Bữa phụ sáng' || slot === 'Bữa phụ chiều') return 'Bữa phụ';
+  return slot || null;
+}
+
+function mealSourceFromPlan(homeCookedMeals, targetDate, slot) {
+  const normalizedSlot = normalizePlanSlot(slot);
+  if (!normalizedSlot) return null;
+  return homeCookedMeals?.[targetDate]?.[normalizedSlot] ? 'home_cooked' : 'eat_out';
+}
+
+function extractPlannedFoodsForDate(weeklyMenus, targetDate) {
+  const dayPlan = weeklyMenus?.[targetDate];
+  const meals = Array.isArray(dayPlan?.plan) ? dayPlan.plan : [];
+  const seenIds = new Set();
+  const items = [];
+  for (const meal of meals) {
+    const portions = Array.isArray(meal?.portions) ? meal.portions : [];
+    for (const portion of portions) {
+      const foodId = typeof portion?.foodId === 'string' ? portion.foodId.trim() : '';
+      const foodName = typeof portion?.food === 'string' ? portion.food.trim() : '';
+      if (!foodId || !foodName || seenIds.has(foodId)) continue;
+      seenIds.add(foodId);
+      const amount = Number.isFinite(portion.grams) && portion.grams > 0 ? portion.grams : 100;
+      items.push({
+        id: foodId,
+        name: foodName,
+        mealSlot: meal?.slot || null,
+        basis: { amount, unit: 'g' },
+        nutrition: {
+          values: {
+            energyKcal: { value: Number.isFinite(portion.nutrients?.energyKcal) ? Math.round(portion.nutrients.energyKcal) : null },
+            proteinG: { value: roundMacroValue(portion.nutrients?.proteinG) },
+            carbohydrateG: { value: roundMacroValue(portion.nutrients?.carbohydrateG) },
+            fatG: { value: roundMacroValue(portion.nutrients?.fatG) },
+          },
+        },
+      });
+    }
+  }
+  return items;
+}
+
+export default function DiaryScreen({ initialDate = null, profile = null, weeklyMenus = null, homeCookedMeals = null, onTodayDataLoaded, onDiaryMutation, onBack }) {
+  const hospitalDietRecord = useHospitalDietRecord(profile);
+  const dietReference = useMemo(
+    () => (hospitalDietRecord ? calculateHospitalDietReference(hospitalDietRecord, profile) : null),
+    [hospitalDietRecord, profile],
+  );
   const [initialDateTime] = useState(getDeviceDateTime);
   const resolvedInitialDate = resolveInitialDiaryDate(initialDate, initialDateTime.date);
   const [selectedDate, setSelectedDate] = useState(resolvedInitialDate);
@@ -274,6 +383,8 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
   const [catalogInfo, setCatalogInfo] = useState(null);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState('');
+  const [loadedWeeklyMenus, setLoadedWeeklyMenus] = useState({});
+  const [todayMenuLoading, setTodayMenuLoading] = useState(false);
   const [selectedFood, setSelectedFood] = useState(null);
   const [selectedFoods, setSelectedFoods] = useState([]);
   const [portionIndex, setPortionIndex] = useState(0);
@@ -781,6 +892,10 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
         setSelectedFoods(nextFoods);
         setSelectedFood(nextFood);
         setGrams(String(nextFood.grams || (nextFood.basis?.unit === 'g' ? nextFood.basis.amount : 100)));
+        const nextPlannedMealType = mealTypeFromSlot(nextFood?.mealSlot);
+        if (nextPlannedMealType) setMealType(nextPlannedMealType);
+        const nextPlannedMealSource = mealSourceFromPlan(homeCookedMeals, todayKey, nextFood?.mealSlot);
+        if (nextPlannedMealSource) setMealSource(nextPlannedMealSource);
         setFoodPriceVnd('');
         setPriceSuggested(false);
         setPriceLookupState('idle');
@@ -862,9 +977,50 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
     setMutationError('');
   }
 
-  const filteredFoods = foodCategory === 'all'
-    ? foods
-    : foods.filter(food => FOOD_CATEGORY_PATTERNS[foodCategory]?.test(`${food.name || ''} ${food.category || ''}`));
+  const resolvedWeeklyMenus = weeklyMenus?.[todayKey]
+    ? weeklyMenus
+    : loadedWeeklyMenus?.[todayKey]
+      ? loadedWeeklyMenus
+      : (weeklyMenus && Object.keys(weeklyMenus).length > 0 ? weeklyMenus : loadedWeeklyMenus);
+
+  useEffect(() => {
+    if (!showAddFood || addStep !== 'search' || foodCategory !== 'today') return undefined;
+    if (weeklyMenus?.[todayKey] || loadedWeeklyMenus?.[todayKey] || typeof api.getMyMealPlans !== 'function') return undefined;
+    let active = true;
+    setTodayMenuLoading(true);
+    Promise.resolve()
+      .then(() => api.getMyMealPlans({ limit: 50, offset: 0 }))
+      .then(data => {
+        if (!active) return;
+        const restored = {};
+        for (const item of Array.isArray(data?.items) ? data.items : []) {
+          const scheduledDate = item?.plan?.metadata?.scheduledDate;
+          if (scheduledDate && !restored[scheduledDate] && Array.isArray(item?.plan?.plan) && item.plan.plan.length > 0) {
+            restored[scheduledDate] = item.plan;
+          }
+        }
+        setLoadedWeeklyMenus(restored);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setTodayMenuLoading(false);
+      });
+    return () => { active = false; };
+  }, [showAddFood, addStep, foodCategory, todayKey, weeklyMenus, loadedWeeklyMenus]);
+
+  const todayPlannedFoods = useMemo(
+    () => extractPlannedFoodsForDate(resolvedWeeklyMenus, todayKey),
+    [resolvedWeeklyMenus, todayKey],
+  );
+
+  const normalizedQuery = query.trim().toLocaleLowerCase('vi-VN');
+  const filteredFoods = foodCategory === 'today'
+    ? (normalizedQuery
+      ? todayPlannedFoods.filter(food => String(food.name || '').toLocaleLowerCase('vi-VN').includes(normalizedQuery))
+      : todayPlannedFoods)
+    : foodCategory === 'all'
+      ? foods
+      : foods.filter(food => FOOD_CATEGORY_PATTERNS[foodCategory]?.test(`${food.name || ''} ${food.category || ''}`));
 
   const mealGroups = MEAL_TYPES.map(meal => ({ meal, items: entries.filter(entry => entry.mealType === meal.value) })).filter(group => group.items.length > 0);
 
@@ -926,13 +1082,13 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
     const nutrientCards = NUTRIENTS.filter(nutrient => ['energyKcal', 'proteinG', 'carbohydrateG', 'fatG'].includes(nutrient.key));
     const showStickySelectionFooter = addStep === 'search' && selectedFoods.length > 0;
     return <View style={styles.screen}>
-      <ScrollView style={styles.screen} contentContainerStyle={[styles.content, showStickySelectionFooter && styles.contentWithStickyFooter]} keyboardShouldPersistTaps="handled">
       <ScreenHeader
         title={addStep === 'portion' ? 'Chi tiết món ăn' : addStep === 'labelReview' ? 'Xem lại nhãn dinh dưỡng' : 'Ghi nhận bữa ăn'}
         onBack={back}
         backAccessibilityLabel={addStep === 'portion' ? 'Quay lại kết quả tìm kiếm' : addStep === 'labelReview' && !editingId && !openedDirectlyToLabel ? 'Quay lại bước thêm món' : 'Quay lại nhật ký'}
         style={styles.pageHeader}
       />
+      <ScrollView style={styles.screen} contentContainerStyle={[styles.content, showStickySelectionFooter && styles.contentWithStickyFooter]} keyboardShouldPersistTaps="handled">
 
       {addStep === 'search' && <>
         <View style={styles.searchRow}>
@@ -943,13 +1099,14 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryRow}>
           {FOOD_CATEGORIES.map(category => <TouchableOpacity key={category.key} accessibilityRole="button" accessibilityState={{ selected: foodCategory === category.key }} onPress={() => setFoodCategory(category.key)} style={[styles.categoryChip, foodCategory === category.key && styles.categoryChipActive]}><Text style={[styles.categoryText, foodCategory === category.key && styles.categoryTextActive]}>{category.label}</Text></TouchableOpacity>)}
         </ScrollView>
-        {query.trim() === '' && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickTermRow}>
+        {query.trim() === '' && foodCategory !== 'today' && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.quickTermRow}>
           {QUICK_SEARCH_TERMS.map(term => <TouchableOpacity key={term} accessibilityRole="button" accessibilityLabel={`Tìm nhanh ${term}`} onPress={() => searchFoods(term)} style={styles.quickTermChip}><Text style={styles.quickTermText}>{term}</Text></TouchableOpacity>)}
         </ScrollView>}
         {!!labelError && addStep === 'search' && <Text accessibilityRole="alert" style={styles.error}>{labelError}</Text>}
-        {searchLoading && <ActivityIndicator accessibilityLabel="Đang tìm thực phẩm" color={colors.primary} style={styles.spinner} />}
-        {!!searchError && <View><Text accessibilityRole="alert" style={styles.error}>{searchError}</Text><TouchableOpacity onPress={searchFoods} style={styles.retryInline}><Text style={styles.link}>Thử tìm lại</Text></TouchableOpacity></View>}
-        {!searchLoading && !searchError && foods.length === 0 && query.trim() !== '' && <Text style={styles.small}>Không tìm thấy thực phẩm phù hợp.</Text>}
+        {(searchLoading || (foodCategory === 'today' && todayMenuLoading)) && <ActivityIndicator accessibilityLabel="Đang tìm thực phẩm" color={colors.primary} style={styles.spinner} />}
+        {!!searchError && foodCategory !== 'today' && <View><Text accessibilityRole="alert" style={styles.error}>{searchError}</Text><TouchableOpacity onPress={searchFoods} style={styles.retryInline}><Text style={styles.link}>Thử tìm lại</Text></TouchableOpacity></View>}
+        {!searchLoading && !searchError && foodCategory !== 'today' && foods.length === 0 && query.trim() !== '' && <Text style={styles.small}>Không tìm thấy thực phẩm phù hợp.</Text>}
+        {foodCategory === 'today' && !todayMenuLoading && !filteredFoods.length && <Text style={styles.small}>{normalizedQuery ? 'Không tìm thấy món phù hợp trong thực đơn hôm nay.' : 'Chưa có món ăn trong thực đơn hôm nay.'}</Text>}
         {filteredFoods.map(food => {
           const selected = selectedFoods.some(item => item.id === food.id);
           const defaultGrams = food.basis?.unit === 'g' && Number.isFinite(food.basis.amount) ? food.basis.amount : 100;
@@ -958,11 +1115,21 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
             setMutationError('');
           }}>
             <View style={styles.foodThumb}><FoodThumbnail food={food} size={48} /></View>
-            <View style={styles.foodResultCopy}><Text style={styles.foodName}>{food.name}</Text>{Number.isFinite(food.nutrition?.values?.energyKcal?.value) && <Text style={styles.small}>{food.nutrition.values.energyKcal.value} kcal · {food.basis?.amount || 100} {food.basis?.unit || 'g'}</Text>}</View>
+            <View style={styles.foodResultCopy}>
+              <Text style={styles.foodName}>{food.name}</Text>
+              {(food.mealSlot || Number.isFinite(food.nutrition?.values?.energyKcal?.value)) && (
+                <Text style={styles.small}>
+                  {food.mealSlot ? `${food.mealSlot} · ` : ''}
+                  {Number.isFinite(food.nutrition?.values?.energyKcal?.value)
+                    ? `${food.nutrition.values.energyKcal.value} kcal · ${food.basis?.amount || 100} ${food.basis?.unit || 'g'}`
+                    : `${food.basis?.amount || 100} ${food.basis?.unit || 'g'}`}
+                </Text>
+              )}
+            </View>
             <View style={[styles.selectMark, selected && styles.selectMarkActive]}><AppIcon name={selected ? 'check' : 'plus'} size={16} color={selected ? 'white' : colors.primary} /></View>
           </TouchableOpacity>;
         })}
-        {!searchLoading && foods.length > 0 && !filteredFoods.length && <Text style={styles.small}>Không có kết quả trong nhóm món này.</Text>}
+        {!searchLoading && foodCategory !== 'today' && foods.length > 0 && !filteredFoods.length && <Text style={styles.small}>Không có kết quả trong nhóm món này.</Text>}
       </>}
 
       {addStep === 'labelReview' && labelDraft && <NutritionLabelReview
@@ -1038,6 +1205,10 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
           const firstFood = selectedFoods[0];
           setSelectedFood(firstFood);
           setGrams(String(firstFood.grams || (firstFood.basis?.unit === 'g' ? firstFood.basis.amount : 100)));
+          const plannedMealType = mealTypeFromSlot(firstFood?.mealSlot);
+          if (plannedMealType) setMealType(plannedMealType);
+          const plannedMealSource = mealSourceFromPlan(homeCookedMeals, todayKey, firstFood?.mealSlot);
+          if (plannedMealSource) setMealSource(plannedMealSource);
           setFoodPriceVnd('');
           setPriceSuggested(false);
           setPriceLookupState('idle');
@@ -1057,8 +1228,11 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
   const dailyBudgetVnd = getDailyMealBudgetVnd(monthlyBudgetVnd, dateFromKey(selectedDate));
   const hasBudget = Number.isFinite(dailyBudgetVnd) && dailyBudgetVnd > 0;
   const budgetOver = hasBudget && spentVnd > dailyBudgetVnd;
+  const energyRange = resolveNutrientRange('energyKcal', dietReference, profile);
+  const energyBar = computeBarProgress(totals.energyKcal, energyRange.min, energyRange.max, 0);
+  const budgetBar = computeBarProgress(spentVnd, undefined, hasBudget ? dailyBudgetVnd : null, 0);
 
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+  return <View style={styles.screen}>
     <ScreenHeader
       title="Nhật ký bữa ăn"
       onBack={onBack}
@@ -1073,6 +1247,7 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
         <AppIcon name="calendar" size={20} color={colors.primaryDark} />
       </TouchableOpacity>}
     />
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
     <ScrollView
       ref={weekPagerRef}
       testID="diary-week-strip"
@@ -1118,11 +1293,14 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
 
     <View style={styles.summaryCard}>
       <View style={styles.summaryHeader}><View style={styles.summaryAccent} /><Text style={styles.summaryTitle}>Chỉ số dinh dưỡng & ngân sách</Text></View>
-      <MacroSummary totals={totals} />
+      <MacroSummary totals={totals} dietReference={dietReference} profile={profile} />
       <View style={styles.summaryFooter}>
         <View style={styles.summaryFooterItem}>
           <Text style={styles.summaryCaption}>Đã nạp năng lượng</Text>
           <Text style={styles.summaryValue}>{displayValue(totals.energyKcal)} kcal</Text>
+          <View accessibilityRole="progressbar" accessibilityLabel="Năng lượng đã nạp" style={styles.macroTrack}>
+            <View testID="diary-energy-fill" style={[styles.macroFill, { width: energyBar.width, backgroundColor: energyBar.color }]} />
+          </View>
         </View>
         <View style={styles.summarySeparator} />
         <View testID="diary-budget-tile" style={styles.summaryFooterItem}>
@@ -1131,6 +1309,9 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
             {Math.round(spentVnd).toLocaleString('vi-VN')}
             {hasBudget ? ` / ${Math.round(dailyBudgetVnd).toLocaleString('vi-VN')}` : ''} ₫
           </Text>
+          <View accessibilityRole="progressbar" accessibilityLabel="Ngân sách đã sử dụng" style={styles.macroTrack}>
+            <View testID="diary-budget-fill" style={[styles.macroFill, { width: budgetBar.width, backgroundColor: budgetBar.color }]} />
+          </View>
         </View>
       </View>
       <Text style={styles.disclaimer}>Dinh dưỡng là ước tính từ dữ liệu nguồn, không phải tư vấn y tế.</Text>
@@ -1151,10 +1332,15 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
     {!!listError && <View style={styles.errorCard}><Text accessibilityRole="alert" style={styles.error}>{listError}</Text><TouchableOpacity style={styles.retryButton} onPress={() => setReloadCount(value => value + 1)}><Text style={styles.buttonText}>Thử tải lại</Text></TouchableOpacity></View>}
     {!listLoading && !listError && mealGroups.map(({ meal, items }) => {
       const calories = items.reduce((sum, entry) => sum + (Number.isFinite(entry.nutrients?.energyKcal) ? entry.nutrients.energyKcal : 0), 0);
-      return <View key={meal.value} style={[styles.timelineCard, { borderLeftColor: meal.value === 'BREAKFAST' ? '#21B7E8' : meal.value === 'LUNCH' ? colors.primary : '#9373F7' }]}>
-        <View style={styles.timelineCardHeader}><View style={styles.timelineIcon}><AppIcon name={meal.value === 'BREAKFAST' ? 'sunrise' : meal.value === 'LUNCH' ? 'sun' : meal.value === 'DINNER' ? 'moon' : 'sparkles'} size={16} /></View><View style={styles.timelineMealCopy}><Text style={styles.timelineMealName}>Bữa {meal.label}</Text><Text style={styles.timelineTime}>{items[0] ? formatEntryTime(items[0]) : ''}</Text></View><View style={styles.timelineEnergy}><Text style={styles.timelineCalories}>{displayValue(calories)} kcal</Text><Text style={styles.small}>Tổng: {items.length} món</Text></View></View>
+      const accent = MEAL_CARD_ACCENTS[meal.value] || MEAL_CARD_ACCENTS.DINNER;
+      return <View key={meal.value} testID={`diary-meal-card-${meal.value.toLowerCase()}`} style={[styles.timelineCard, { borderLeftColor: accent.border }]}>
+        <View style={styles.timelineCardHeader}>
+          <View testID={`diary-meal-icon-${meal.value.toLowerCase()}`} style={[styles.timelineIcon, { backgroundColor: accent.iconBg, borderColor: accent.iconBorder }]}>
+            <HomeMealIcon mealType={meal.value} size={22} />
+          </View>
+          <View style={styles.timelineMealCopy}><Text style={styles.timelineMealName}>Bữa {meal.label}</Text><Text style={styles.timelineTime}>{items[0] ? formatEntryTime(items[0]) : ''}</Text></View><View style={styles.timelineEnergy}><Text style={styles.timelineCalories}>{displayValue(calories)} kcal</Text><Text style={styles.small}>Tổng: {items.length} món</Text></View></View>
         {items.map(entry => <View key={entry.id} style={styles.timelineEntry}>
-          <View style={styles.entryCopy}><Text style={styles.entryFoodName}>{entry.foodName}</Text><Text style={styles.entryMeta}>{entry.portion.amount} {entry.portion.unit || 'g'} · {displayValue(entry.nutrients.energyKcal)} kcal</Text>{entry.source?.id === 'user-entered-label' && <Text style={styles.entryMacros}>Nhãn do người dùng nhập · chưa xác minh</Text>}<Text style={styles.entryMacros}>Đạm {displayValue(entry.nutrients.proteinG)} g · Carb {displayValue(entry.nutrients.carbohydrateG)} g · Béo {displayValue(entry.nutrients.fatG)} g</Text>{Number.isSafeInteger(entry.foodPriceVnd) && <Text style={styles.entryMacros}>{formatMoney(entry.foodPriceVnd)}{entry.mealSource === 'eat_out' ? ' · Ăn ngoài' : entry.mealSource === 'home_cooked' ? ' · Tự nấu' : ''}</Text>}{!!entry.notes && <Text style={styles.entryMacros}>{entry.notes}</Text>}</View>
+          <View style={styles.entryCopy}><Text style={styles.entryFoodName}>{entry.foodName}</Text><Text style={styles.entryMeta}>{entry.portion.amount} {entry.portion.unit || 'g'} · {displayValue(entry.nutrients.energyKcal)} kcal</Text>{entry.source?.id === 'user-entered-label' && <Text style={styles.entryMacros}>Nhãn do người dùng nhập · chưa xác minh</Text>}<Text style={styles.entryMacros}>Chất đạm (Protein) {displayValue(entry.nutrients.proteinG)} g · Tinh bột (Glucid) {displayValue(entry.nutrients.carbohydrateG)} g · Chất béo (Lipid) {displayValue(entry.nutrients.fatG)} g</Text>{Number.isSafeInteger(entry.foodPriceVnd) && <Text style={styles.entryMacros}>{formatMoney(entry.foodPriceVnd)}{entry.mealSource === 'eat_out' ? ' · Ăn ngoài' : entry.mealSource === 'home_cooked' ? ' · Tự nấu' : ''}</Text>}{!!entry.notes && <Text style={styles.entryMacros}>{entry.notes}</Text>}</View>
           <View style={styles.entryActions}>
             <TouchableOpacity accessibilityRole="button" style={styles.editActionPill} onPress={() => startEditing(entry)} disabled={mutationLoading}><Text style={styles.editActionText}>Sửa</Text></TouchableOpacity>
             <TouchableOpacity accessibilityRole="button" style={styles.deleteActionPill} onPress={() => deleteEntry(entry)} disabled={mutationLoading}><Text style={styles.deleteActionText}>Xóa</Text></TouchableOpacity>
@@ -1234,14 +1420,15 @@ export default function DiaryScreen({ initialDate = null, onTodayDataLoaded, onD
       </View>
     </Modal>
     {renderScanSheet()}
-  </ScrollView>;
+  </ScrollView>
+  </View>;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 134 },
+  content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 134 },
   contentWithStickyFooter: { paddingBottom: 190 },
-  pageHeader: { marginBottom: 8 },
+  pageHeader: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4, backgroundColor: colors.surface },
   calendarIconButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center' },
   disclaimer: { backgroundColor: 'transparent', color: colors.muted, paddingVertical: 7, fontSize: 11, lineHeight: 16, marginTop: 8 },
   catalogNotice: { backgroundColor: '#FFF7E6', padding: 11, borderRadius: radius.sm, marginTop: 10 },
@@ -1301,7 +1488,7 @@ const styles = StyleSheet.create({
   addEntryText: { color: 'white', fontSize: 12, fontWeight: '800' },
   timelineCard: { backgroundColor: colors.surface, borderRadius: 19, borderWidth: 1, borderColor: '#E7EDF6', borderLeftWidth: 4, padding: 11, marginTop: 11, shadowColor: '#153463', shadowOpacity: 0.04, shadowRadius: 5, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
   timelineCardHeader: { flexDirection: 'row', alignItems: 'center', paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: '#F0F3F8' },
-  timelineIcon: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.softBlue, alignItems: 'center', justifyContent: 'center', marginRight: 8 },
+  timelineIcon: { width: 34, height: 34, borderRadius: 10, borderWidth: 1, backgroundColor: colors.softBlue, borderColor: colors.selectionBorder, alignItems: 'center', justifyContent: 'center', marginRight: 8 },
   timelineMealCopy: { flex: 1, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 9 },
   timelineMealName: { color: colors.text, fontSize: 13, fontWeight: '800' },
   timelineTime: { color: '#7C90AE', fontSize: 10 },

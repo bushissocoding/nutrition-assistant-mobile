@@ -68,10 +68,10 @@ const SAMPLE_PLAN = {
 
 const EMPTY_WEEKLY_MENUS = Object.freeze({});
 const MACRONUTRIENTS = [
-  { key: 'proteinG', label: 'Chất đạm', unit: 'g', sampleMaximum: 60 },
-  { key: 'fatG', label: 'Chất béo', unit: 'g', sampleMaximum: 60 },
+  { key: 'proteinG', label: 'Chất đạm (Protein)', unit: 'g', sampleMaximum: 60 },
+  { key: 'fatG', label: 'Chất béo (Lipid)', unit: 'g', sampleMaximum: 60 },
   { key: 'fiberG', label: 'Chất xơ', unit: 'g', sampleMaximum: 35 },
-  { key: 'carbohydrateG', label: 'Tinh bột', unit: 'g', sampleMaximum: 220 },
+  { key: 'carbohydrateG', label: 'Tinh bột (Glucid)', unit: 'g', sampleMaximum: 220 },
 ];
 const DIET_REFERENCE_KEY_MAP = {
   energyKcal: { group: 'dynamicNutrients', key: 'energyKcal' },
@@ -236,10 +236,7 @@ function combineReferencePriceSummary(meals) {
 function MealCard({ meal, onPress, editing, items, selectedForDeletion, onToggleSelection }) {
   const portions = Array.isArray(meal.portions) ? meal.portions : [];
   const totalGrams = portions.reduce((total, portion) => total + (Number.isFinite(portion.grams) ? portion.grams : 0), 0);
-  const fixedServing = portions.some(portion => portion.portionMode === 'fixed');
-  const massLabel = !fixedServing
-    ? 'Khẩu phần'
-    : portions.length === 1 ? 'Khẩu phần gốc' : 'Có món giữ khẩu phần gốc';
+  const massLabel = 'Khẩu phần';
   return (
     <View testID="meal-card" style={[styles.mealCard, editing && styles.mealCardEditing]}>
       <TouchableOpacity
@@ -395,7 +392,6 @@ function cleanInstructionLine(line, mealName) {
 
 function RecipeView({ meal, onBack, isSample }) {
   const portions = Array.isArray(meal.portions) ? meal.portions : [];
-  const totalGrams = portions.reduce((total, portion) => total + (Number.isFinite(portion.grams) ? portion.grams : 0), 0);
   const ingredients = portions.flatMap(portion => Array.isArray(portion.recipeIngredients)
     ? portion.recipeIngredients
     : [portion]);
@@ -413,27 +409,28 @@ function RecipeView({ meal, onBack, isSample }) {
   const description = canShowInstructions
     ? instructions.map(line => cleanInstructionLine(line, meal.name)).filter(Boolean)
     : [preparedServing
-      ? 'Món này thường đã được chế biến sẵn. Dùng theo khẩu phần gốc đã ghi; không chia nhỏ.'
+      ? 'Món này thường đã được chế biến sẵn. Dùng theo khẩu phần đã ghi; không chia nhỏ.'
       : instructionsVerified
       ? (meal.explanation || 'Chưa có hướng dẫn nấu cho món ăn này.')
       : 'Chưa có bước nấu đã được xác minh; dữ liệu nguyên liệu hiện chưa đủ để đưa ra cách làm đáng tin cậy.'];
 
   return (
-    <ScrollView style={styles.recipeScreen} contentContainerStyle={styles.recipeContent}>
+    <View style={styles.recipeScreen}>
       <ScreenHeader
         title="Chi tiết món ăn"
         onBack={onBack}
         backAccessibilityLabel="Quay lại lịch ăn"
+        style={styles.pinnedHeader}
       />
+      <ScrollView style={styles.recipeScreen} contentContainerStyle={styles.recipeContent}>
       <View accessibilityLabel={'Hình minh họa ' + meal.name} style={styles.recipeHero}>
         <AppIcon name={mealIllustration(meal)} size={78} color={colors.primary} />
       </View>
       {!!meal.name && <Text style={styles.recipeDishName}>{meal.name}</Text>}
-      <View style={styles.recipeFacts}>
-        {totalGrams > 0 && <View style={styles.recipeFact}><AppIcon name="package" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Khẩu phần {Math.round(totalGrams)} g</Text></View>}
-        {time && <View style={styles.recipeFact}><AppIcon name="clock" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Thời gian {time} phút</Text></View>}
+      <View testID="recipe-facts" style={styles.recipeFacts}>
         <View style={styles.recipeFact}><AppIcon name="zap" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>Năng lượng {Math.round(energy) || '—'} kcal</Text></View>
-        {!!refPrice && <View style={styles.recipeFact}><AppIcon name="tag" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>{refPrice}</Text></View>}
+        <View style={styles.recipeFact}><AppIcon name="clock" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>{time ? `Thời gian ${time} phút` : 'Thời gian —'}</Text></View>
+        <View style={styles.recipeFact}><AppIcon name="tag" size={16} color="#6D8FFF" /><Text style={styles.recipeFactText}>{refPrice || 'Giá tham khảo —'}</Text></View>
       </View>
       <Text accessibilityRole="header" style={styles.recipeSectionTitle}>Nguyên liệu</Text>
       {ingredients.length ? (
@@ -464,7 +461,8 @@ function RecipeView({ meal, onBack, isSample }) {
           </Text>
         ))}
       </View>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -994,16 +992,17 @@ export default function MealPlanScreen({
   }
 
   return (
-    <>
+    <View style={styles.screen}>
+      <ScreenHeader
+        title="Thực Đơn"
+        onBack={onBack}
+        backAccessibilityLabel="Quay lại trang chủ"
+        titlePointerEvents="none"
+        sideWidth={110}
+        style={styles.pinnedHeader}
+        right={<WeekModeSelector weekOffset={weekOffset} maxWeekOffset={maxWeekOffset} disabled={generatingWeek} onChange={changeMode} />}
+      />
       <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        <ScreenHeader
-          title="Thực Đơn"
-          onBack={onBack}
-          backAccessibilityLabel="Quay lại trang chủ"
-          titlePointerEvents="none"
-          sideWidth={110}
-          right={<WeekModeSelector weekOffset={weekOffset} maxWeekOffset={maxWeekOffset} disabled={generatingWeek} onChange={changeMode} />}
-        />
 
         <View style={styles.weekHeading}>
           <Text style={styles.weekEyebrow}>{weekLabel}</Text>
@@ -1331,13 +1330,14 @@ export default function MealPlanScreen({
           </View>
         </View>
       </Modal>
-    </>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl, backgroundColor: colors.surface },
+  pinnedHeader: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xs, backgroundColor: colors.surface },
+  content: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.xxl, backgroundColor: colors.surface },
   weekSelector: { flexDirection: 'row', alignItems: 'center', width: 110, padding: 2, borderRadius: radius.pill, backgroundColor: colors.softBlue },
   weekOption: { flex: 1, minHeight: 28, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, paddingHorizontal: 2 },
   weekOptionSelected: { backgroundColor: colors.surface, shadowColor: '#1D2C49', shadowOpacity: 0.1, shadowRadius: 3, elevation: 1 },
@@ -1381,7 +1381,7 @@ const styles = StyleSheet.create({
   planWarning: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm, marginBottom: spacing.sm, paddingVertical: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.sm, backgroundColor: colors.warningSoft },
   planWarningText: { flex: 1, color: colors.warning, fontSize: 12, lineHeight: 17 },
   mealList: { gap: spacing.xs, paddingTop: spacing.xs, paddingBottom: spacing.sm },
-  mealSectionMeta: { gap: spacing.xs, marginTop: spacing.xs },
+  mealSectionMeta: { gap: spacing.xs, marginTop: spacing.xs, marginBottom: spacing.md },
   mealSectionFacts: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center' },
   cookingModeRow: { flexDirection: 'row', gap: spacing.xs, marginTop: 2 },
   cookingModePill: {
@@ -1453,7 +1453,7 @@ const styles = StyleSheet.create({
   confirmDeleteButton: { minWidth: 130, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: radius.pill, backgroundColor: colors.danger },
   confirmDeleteText: { color: colors.surface, fontSize: 13, fontWeight: '800' },
   recipeScreen: { flex: 1, backgroundColor: colors.surface },
-  recipeContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xxl },
+  recipeContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs, paddingBottom: spacing.xxl },
   recipeHeader: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   recipeBack: { width: 42, minHeight: 44, alignItems: 'flex-start', justifyContent: 'center' },
   recipeHeaderTitle: { flex: 1, color: colors.primary, fontSize: 20, fontWeight: '800', textAlign: 'center' },

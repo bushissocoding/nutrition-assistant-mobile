@@ -14,7 +14,6 @@ import DiaryScreen from '../features/diary/DiaryScreen';
 import GroceryScreen from '../features/grocery/GroceryScreen';
 import HomeScreen from '../features/home/HomeScreen';
 import MealPlanScreen from '../features/meal-planning/MealPlanScreen';
-import DatabaseBrowserScreen from '../features/database-browser/DatabaseBrowserScreen';
 import ProfileScreen from '../features/profile/ProfileScreen';
 import WelcomeScreen from '../features/onboarding/WelcomeScreen';
 import LaunchScreen from '../features/onboarding/LaunchScreen';
@@ -523,6 +522,12 @@ function AppShellContent() {
       if (!screen.startsWith('settings')) setSettingsReturn(screen);
       setSettingsPageReturn(screen);
     }
+    if (target === routes.bloodScan) {
+      setPersonalizationReturn(screen);
+      setPersonalizationInitialScreen('scan');
+      setScreen('personalization', 'forward');
+      return;
+    }
     if (target === 'personalization') {
       setPersonalizationReturn(screen);
       setPersonalizationInitialScreen('preferences');
@@ -553,10 +558,9 @@ function AppShellContent() {
 
   let content;
   if (screen === 'home') content = <HomeScreen onNavigate={navigate} diary={diary} diaryTotals={diaryTotals} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} profile={profile} account={account} mealReminders={mealReminders} />;
-  else if (screen === routes.database) content = <DatabaseBrowserScreen onBack={() => setScreen('home', 'back')} onOpenDiary={() => navigate('diary')} />;
   else if (screen === 'planner') content = <MealPlanScreen profile={profile} initialPlan={plan} weeklyMenus={weeklyMenus} onWeeklyMenusChange={setWeeklyMenus} homeCookedMeals={homeCookedMeals} onHomeCookedMealsChange={setHomeCookedMeals} onBack={() => setScreen('home', 'back')} onOpenProfile={() => openProfileSetup('planner')} onOpenGrocery={openGrocery} onPlanGenerated={setPlan} />;
   else if (screen === 'grocery') content = <GroceryScreen savedPlanId={groceryPlanId} openedFromPlanner={Boolean(groceryPlanContext?.openedFromPlanner)} isSamplePlanContext={Boolean(groceryPlanContext?.isSamplePlan)} weeklyMenus={weeklyMenus} homeCookedMeals={homeCookedMeals} syncedGrocerySignature={syncedGrocerySignature} onSyncedGrocerySignatureChange={setSyncedGrocerySignature} onBack={() => setScreen(groceryReturn, 'back')} />;
-  else if (screen === 'diary') content = <DiaryScreen initialDate={diaryInitialDate} onTodayDataLoaded={updateTodayDiary} onDiaryMutation={() => setDiaryHydrationVersion(value => value + 1)} onBack={() => setScreen(diaryReturn, 'back')} />;
+  else if (screen === 'diary') content = <DiaryScreen initialDate={diaryInitialDate} profile={profile} weeklyMenus={weeklyMenus} homeCookedMeals={homeCookedMeals} onTodayDataLoaded={updateTodayDiary} onDiaryMutation={() => setDiaryHydrationVersion(value => value + 1)} onBack={() => setScreen(diaryReturn, 'back')} />;
   else if (screen === 'dashboard') content = <DashboardScreen profile={profile} accountCreatedAt={account?.createdAt} diary={diary} diaryTotals={diaryTotals} diaryHasEntries={diaryHasEntries} diaryError={diaryHydrationError} diaryLoading={diaryLoading} onRetryDiary={() => setDiaryHydrationVersion(value => value + 1)} plan={plan} />;
   else if (screen === 'profile') content = <ProfileScreen profile={profile} account={account} onSaveProfile={persistProfile} onNavigate={navigate} onExitDemo={handleLogout} />;
   else if (screen === routes.chat) content = <ChatScreen account={account} onBack={() => setScreen(chatReturnScreen, 'back')} />;

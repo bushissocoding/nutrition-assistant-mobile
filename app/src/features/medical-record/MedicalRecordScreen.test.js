@@ -372,7 +372,7 @@ test('updates dynamic nutrition values immediately when profile weight changes w
 
   screen.rerender(<MedicalRecordScreen profile={{ ...baseProfile, weightKg: 75 }} />);
   expect(screen.getByText('Năng lượng: 3140–3430 kcal')).toBeTruthy();
-  expect(screen.getByText('Đạm (Protein): 94–120 g/ngày')).toBeTruthy();
+  expect(screen.getByText('Chất đạm (Protein): 94–120 g/ngày')).toBeTruthy();
   expect(screen.getByText('Natri: ≤ 2400 mg')).toBeTruthy();
   expect(screen.getByText('Chất xơ: 15–25 g')).toBeTruthy();
 });

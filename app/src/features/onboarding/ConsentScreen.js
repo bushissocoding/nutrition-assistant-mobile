@@ -21,8 +21,9 @@ export default function ConsentScreen({ onContinue, onWithdraw, onBack, initialC
     setChoices(current => ({ ...current, [key]: !current[key] }));
   }
 
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+  return <View style={styles.screen}>
     {onBack && <View style={styles.topBar}><BackButton onPress={onBack} /></View>}
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <View style={styles.brand}>
       <AppIcon name="heart" size={32} style={styles.mark} />
       <Text accessibilityRole="header" style={styles.title}>Nutrition Advisor</Text>
@@ -66,13 +67,14 @@ export default function ConsentScreen({ onContinue, onWithdraw, onBack, initialC
         <Text style={styles.withdrawText}>Rút lựa chọn và yêu cầu xử lý dữ liệu</Text>
       </TouchableOpacity>}
     </View>
-  </ScrollView>;
+  </ScrollView>
+  </View>;
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 28 },
-  topBar: { minHeight: 52, justifyContent: 'center' },
+  content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 28 },
+  topBar: { minHeight: 52, justifyContent: 'center', paddingHorizontal: 16, paddingTop: 8, backgroundColor: colors.surface },
   brand: { alignItems: 'center', marginTop: 12, marginBottom: 14 },
   mark: { marginBottom: 4 },
   title: { color: colors.primary, fontSize: 25, fontWeight: '800', marginTop: 5 },

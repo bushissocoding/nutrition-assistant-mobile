@@ -1,6 +1,6 @@
 const NUTRIENTS = [
   { key: 'energyKcal', label: 'Năng lượng', unit: 'kcal' },
-  { key: 'proteinG', label: 'Đạm (Protein)', unit: 'g' },
+  { key: 'proteinG', label: 'Chất đạm (Protein)', unit: 'g' },
   { key: 'carbohydrateG', label: 'Tinh bột (Glucid)', unit: 'g' },
   { key: 'fatG', label: 'Chất béo (Lipid)', unit: 'g' },
   { key: 'fiberG', label: 'Chất xơ', unit: 'g' },

@@ -59,7 +59,7 @@ test('shows monthly budget and spending comparison, and limits month choices to 
   expect(StyleSheet.flatten(chartHeading.props.style).fontWeight).toBe('600');
   expect(StyleSheet.flatten(chartHeading.props.style).fontSize).toBe(StyleSheet.flatten(budgetHeading.props.style).fontSize);
   const monthPickerStyle = StyleSheet.flatten(screen.getByRole('button', { name: `Tháng ${now.getMonth() + 1}/${now.getFullYear()}` }).props.style);
-  const metricPickerStyle = StyleSheet.flatten(screen.getByRole('button', { name: 'Chỉ số đang xem: Protein' }).props.style);
+  const metricPickerStyle = StyleSheet.flatten(screen.getByRole('button', { name: 'Chỉ số đang xem: Chất đạm (Protein)' }).props.style);
   expect(metricPickerStyle.minHeight).toBe(monthPickerStyle.minHeight);
   expect(metricPickerStyle.paddingHorizontal).toBe(monthPickerStyle.paddingHorizontal);
   const budgetSummary = within(screen.getByTestId('budget-summary'));
@@ -169,7 +169,7 @@ test('uses a bounded adaptive scale, two-line dates, and selects a chart column 
   const profile = { mode: 'patient', medicalLimitsConfirmed: true, hardLimits: { proteinG: { min: 20, max: 90 } } };
   const screen = render(<DashboardScreen profile={profile} diaryHasEntries diaryTotals={{ proteinG: 62 }} />);
 
-  const label = `Protein ${dateKey}: 62 g · Trong khoảng bạn xác nhận`;
+  const label = `Chất đạm (Protein) ${dateKey}: 62 g · Trong khoảng bạn xác nhận`;
   await waitFor(() => expect(screen.getByRole('button', { name: label })).toBeTruthy());
   expect(screen.getByText('80')).toBeTruthy();
   expect(screen.getByText('60')).toBeTruthy();
@@ -202,7 +202,7 @@ test('marks values outside the confirmed profile range and only exposes confirme
   const profile = { mode: 'patient', medicalLimitsConfirmed: true, hardLimits: { proteinG: { max: 50 } } };
   const screen = render(<DashboardScreen profile={profile} diaryHasEntries diaryTotals={{ proteinG: 62 }} />);
 
-  expect(await screen.findByRole('button', { name: new RegExp(`Protein ${today}: 62 g · Ngoài giới hạn đã xác nhận`) })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: new RegExp(`Chất đạm \\(Protein\\) ${today}: 62 g · Ngoài giới hạn đã xác nhận`) })).toBeTruthy();
   expect(screen.getByText(/Cột vàng: vượt giới hạn đã xác nhận trong hồ sơ/)).toBeTruthy();
   const legend = screen.getByTestId('chart-legend');
   expect(within(legend).getByText('Trong giới hạn xác nhận')).toBeTruthy();
@@ -210,6 +210,7 @@ test('marks values outside the confirmed profile range and only exposes confirme
   const rangeWarning = screen.getByTestId('chart-range-warning');
   expect(rangeWarning.props.accessibilityRole).toBe('alert');
   expect(StyleSheet.flatten(rangeWarning.props.style)).toMatchObject({ backgroundColor: '#FFF3D9', borderLeftWidth: 5 });
+  expect(StyleSheet.flatten(screen.getByTestId('report-screen').props.contentContainerStyle).paddingBottom).toBeGreaterThanOrEqual(90);
   expect(StyleSheet.flatten(screen.getByText(/Cột vàng: vượt/).props.style)).toMatchObject({ fontSize: 13, fontWeight: '800' });
   const warningBar = await screen.findByTestId('chart-bar-warning');
   expect(StyleSheet.flatten(warningBar.props.style).backgroundColor).toBe(colors.warningChart);
@@ -315,4 +316,28 @@ test('shows that percentage change has no baseline when the prior month has no s
   expect(newSpendAmount.props.numberOfLines).toBe(1);
   expect(within(details).getByText('Mới phát sinh').props.numberOfLines).toBe(1);
   expect(within(details).getByText('mới phát sinh')).toBeTruthy();
+});
+
+test('marks chart bars yellow when outside the hospital diet nutrient range from profile', async () => {
+  const { cacheHospitalDiets, clearHospitalDietCache } = require('../profile/hospital-diet-display');
+  clearHospitalDietCache();
+  cacheHospitalDiets([{
+    code: 'BT01-X',
+    name: 'Chế độ ăn thông thường',
+    ageGroup: 'adult',
+    guidelines: {
+      energyKcal: { min: 1800, max: 2000 },
+      macros: { protein: { min: 55, max: 70 }, fat: { min: 40, max: 55 }, carbohydrate: { min: 220, max: 280 } },
+      fiberG: { min: 20, max: 25 },
+    },
+  }]);
+  try {
+    const profile = { mode: 'healthy', hospitalDietCode: 'BT01-X', age: 30, weightKg: 60, heightCm: 170 };
+    const screen = render(<DashboardScreen profile={profile} diaryHasEntries diaryTotals={{ proteinG: 120 }} />);
+    const warningBar = await screen.findByTestId('chart-bar-warning');
+    expect(StyleSheet.flatten(warningBar.props.style).backgroundColor).toBe(colors.warningChart);
+    expect(screen.getByTestId('chart-range-warning')).toBeTruthy();
+  } finally {
+    clearHospitalDietCache();
+  }
 });

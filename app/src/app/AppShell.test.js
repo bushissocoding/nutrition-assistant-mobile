@@ -62,7 +62,7 @@ jest.mock('../features/meal-planning/MealPlanScreen', () => {
 });
 jest.mock('../features/home/HomeScreen', () => {
   const RN = require('react-native');
-  return function MockHome({ onNavigate }) { return <><RN.Text>Account Home</RN.Text><RN.Pressable onPress={() => onNavigate('planner')}><RN.Text>Open meal plan</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('grocery')}><RN.Text>Open grocery from home</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('diary', { date: '2026-11-20' })}><RN.Text>Open diary for date</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('diary')}><RN.Text>Open diary today</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('chat')}><RN.Text>Open chat from home</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('profile')}><RN.Text>Open profile</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings-help')}><RN.Text>Open help center</RN.Text></RN.Pressable></>; };
+  return function MockHome({ onNavigate }) { return <><RN.Text>Account Home</RN.Text><RN.Pressable onPress={() => onNavigate('planner')}><RN.Text>Open meal plan</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('blood-scan')}><RN.Text>Open blood scan from home</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('grocery')}><RN.Text>Open grocery from home</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('diary', { date: '2026-11-20' })}><RN.Text>Open diary for date</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('diary')}><RN.Text>Open diary today</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('chat')}><RN.Text>Open chat from home</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('profile')}><RN.Text>Open profile</RN.Text></RN.Pressable><RN.Pressable onPress={() => onNavigate('settings-help')}><RN.Text>Open help center</RN.Text></RN.Pressable></>; };
 });
 jest.mock('../features/profile/ProfileScreen', () => {
   const RN = require('react-native');
@@ -89,7 +89,7 @@ jest.mock('../features/settings/SettingsScreen', () => {
 jest.mock('../features/medical-record/MedicalRecordScreen', () => () => null);
 jest.mock('../features/personalization/PersonalizationScreen', () => {
   const RN = require('react-native');
-  return function MockPersonalization({ onBack }) { return <><RN.Text>Personalization mock</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Personalization back</RN.Text></RN.Pressable></>; };
+  return function MockPersonalization({ initialScreen, onBack }) { return <><RN.Text>Personalization mock</RN.Text><RN.Text>{`Personalization initial: ${initialScreen || 'preferences'}`}</RN.Text><RN.Pressable onPress={onBack}><RN.Text>Personalization back</RN.Text></RN.Pressable></>; };
 });
 
 const user = { id: 'synthetic-user-a', email: 'user@example.test', username: 'patient_a', createdAt: '2025-04-12T08:00:00.000Z' };
@@ -203,6 +203,16 @@ test('Profile -> Settings -> Personalization -> Back returns to Settings', async
   expect(screen.getByText('Personalization mock')).toBeTruthy();
   await press(screen, 'Personalization back');
   expect(screen.getByText('Account settings mock')).toBeTruthy();
+});
+
+test('Home -> Blood scan shortcut -> Personalization scan -> Back returns to Home', async () => {
+  const screen = render(<AppShell />);
+  await waitFor(() => expect(screen.getByText('Account Home')).toBeTruthy());
+  await press(screen, 'Open blood scan from home');
+  expect(screen.getByText('Personalization mock')).toBeTruthy();
+  expect(screen.getByText('Personalization initial: scan')).toBeTruthy();
+  await press(screen, 'Personalization back');
+  expect(screen.getByText('Account Home')).toBeTruthy();
 });
 
 test('the last bottom tab opens the weekly report dashboard', async () => {

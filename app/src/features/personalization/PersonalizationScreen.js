@@ -255,16 +255,16 @@ function PersonalizationPreferencesView({ onBack }) {
 
   return (
     <View style={styles.root}>
+    <ScreenHeader
+      title="Cá nhân hóa"
+      onBack={handleBackPress}
+      style={styles.header}
+    />
     <ScrollView
       style={styles.screen}
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
     >
-      <ScreenHeader
-        title="Cá nhân hóa"
-        onBack={handleBackPress}
-        style={styles.header}
-      />
 
       {/* Hộp tổng kết tối giản & tinh tế */}
       <View style={styles.summaryCard}>
@@ -630,8 +630,8 @@ const BudgetPresetChip = memo(function BudgetPresetChip({ label, value, selected
 const styles = StyleSheet.create({
   root: { flex: 1 },
   screen: { flex: 1, backgroundColor: '#F6F8FC' },
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 112 },
-  header: { marginBottom: 12 },
+  content: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 112 },
+  header: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6, backgroundColor: '#F6F8FC' },
   pressedFeedback: { opacity: 0.86 },
   summaryCard: {
     borderRadius: 20,

@@ -107,6 +107,42 @@ function numberOrNull(value) {
   return Number.isFinite(number) ? number : null;
 }
 
+function resolvePortionPriceSummary(ref, grams) {
+  if (!ref || !Number.isFinite(grams) || grams <= 0) return null;
+  const baseAmount = Number.isFinite(ref.packageAmount) && ref.packageAmount > 0 ? ref.packageAmount : 100;
+  const estimate = ref.priceEstimateRangeVnd;
+  if (Number.isFinite(estimate?.lowVnd) && Number.isFinite(estimate?.highVnd)) {
+    const lowPer100 = (estimate.lowVnd / baseAmount) * 100;
+    const highPer100 = (estimate.highVnd / baseAmount) * 100;
+    const midpointPer100 = (lowPer100 + highPer100) / 2;
+    return {
+      lowVnd: Math.round((lowPer100 * grams) / 100),
+      midpointVnd: Math.round((midpointPer100 * grams) / 100),
+      highVnd: Math.round((highPer100 * grams) / 100),
+      unit: 'VND',
+      budgetEligible: Boolean(ref.budgetEligible),
+      estimateType: 'category-range-midpoint',
+    };
+  }
+  const per100 = Number.isFinite(ref.pricePer100BaseUnitsVnd)
+    ? ref.pricePer100BaseUnitsVnd
+    : Number.isFinite(ref.budgetPriceVnd)
+      ? ref.budgetPriceVnd
+      : Number.isFinite(ref.effectivePriceVnd)
+        ? (ref.effectivePriceVnd / baseAmount) * 100
+        : null;
+  if (!Number.isFinite(per100) || per100 < 0) return null;
+  const amount = Math.round((per100 * grams) / 100);
+  return {
+    lowVnd: amount,
+    midpointVnd: amount,
+    highVnd: amount,
+    unit: 'VND',
+    budgetEligible: Boolean(ref.budgetEligible),
+    estimateType: 'observed-reference',
+  };
+}
+
 function getPrototypeBudgetPrice(record) {
   const range = record?.priceEstimateRangeVnd;
   if (record?.priceKind !== 'category-estimate' || !range
@@ -478,6 +514,24 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
     notice: `Trong môi trường phát triển/kiểm thử, giá trị dinh dưỡng nguồn được giữ nguyên và quy đổi trên 100 g bằng cơ sở khối lượng thành phẩm ước tính từ công thức demo. Nước nấu, lượng gạo hút nước và quy đổi thể tích dùng các giả định có độ tin cậy thấp; chưa có khối lượng thành phẩm nào được đo hoặc xác minh chuyên môn. Hiện có ${recipes.filter(recipe => isEstimatedBasis(recipe.massAccounting?.basis)).length.toLocaleString('vi-VN')} cơ sở khối lượng demo ước tính và ${[...nutritionEvidenceBySourceRow.values()].filter(record => record.reviewStatus === 'verified' && isVerifiedBasis(record.nutritionBasis)).length.toLocaleString('vi-VN')} cơ sở ảnh đã duyệt. Danh mục có ${ingredientDocument.counts.groceryAvailable.toLocaleString('vi-VN')} mục mua sắm với đơn vị được ghi nhận; nhãn ghép hoặc lựa chọn tùy ý cần rà soát. Ngân sách dùng midpoint của khoảng giá theo nhóm, không phải báo giá tại cửa hàng.`,
   });
   const nutritionBySourceRecordId = new Map();
+  const categoryPriceFallback = new Map();
+  for (const priceRecord of prices) {
+    if (priceRecord?.category && priceRecord?.priceEstimateRangeVnd && !categoryPriceFallback.has(priceRecord.category)) {
+      categoryPriceFallback.set(priceRecord.category, {
+        id: priceRecord.id,
+        category: priceRecord.category,
+        priceKind: priceRecord.priceKind || 'category-estimate',
+        effectivePriceVnd: priceRecord.effectivePriceVnd ?? null,
+        pricePer100BaseUnitsVnd: priceRecord.pricePer100BaseUnitsVnd ?? null,
+        priceEstimateRangeVnd: priceRecord.priceEstimateRangeVnd || null,
+        packageAmount: priceRecord.packageAmount ?? 100,
+        packageBaseUnit: priceRecord.packageBaseUnit || 'g',
+        budgetPriceVnd: getPrototypeBudgetPrice(priceRecord),
+        budgetEligible: getPrototypeBudgetPrice(priceRecord) !== null,
+        sourceName: priceRecord.source?.name || null,
+      });
+    }
+  }
   const completeRecordIds = [];
   const incompleteRecordIds = [];
   const catalogFoods = [];
@@ -810,30 +864,22 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
           },
         };
       });
-      const ref = detail?.priceReference;
-      const estimate = ref?.priceEstimateRangeVnd;
-      const portionRefPrice = ref?.budgetEligible && ref.priceKind === 'category-estimate'
-        && ref.packageAmount === 100 && ref.packageBaseUnit === 'g'
-        && Number.isFinite(portion.grams)
-        && Number.isSafeInteger(estimate?.lowVnd) && Number.isSafeInteger(estimate?.highVnd)
-        && Number.isSafeInteger(ref.budgetPriceVnd)
-        ? {
-            lowVnd: Math.round((estimate.lowVnd * portion.grams) / 100),
-            midpointVnd: Math.round((ref.budgetPriceVnd * portion.grams) / 100),
-            highVnd: Math.round((estimate.highVnd * portion.grams) / 100),
-            unit: 'VND',
-            budgetEligible: true,
-            estimateType: 'category-range-midpoint',
-          }
-        : null;
+      const ref = detail?.priceReference || (detail?.category ? categoryPriceFallback.get(detail.category) : null);
+      const portionRefPrice = resolvePortionPriceSummary(ref, portion.grams);
       const foodIngredients = detail?.recipeDraft?.ingredients || [];
       const portionVerified = detail?.recipeDraft?.cookingMethodReviewed === true;
       const portionDisplayName = detail?.recipeDraft?.displayName || detail?.name || portion.food;
-      let portionPrepMinutes = null;
+      const dataPrepMinutes = detail?.recipeDraft?.cookingTimeMinutes;
+      const generated = generateRecipeCookingDraft({
+        name: portionDisplayName,
+        dishType: detail?.recipeDraft?.dishType,
+        ingredients: foodIngredients,
+      });
+      const portionPrepMinutes = Number.isFinite(dataPrepMinutes) && dataPrepMinutes > 0
+        ? dataPrepMinutes
+        : generated.cookingTimeMinutes;
       let portionInstructions = [];
       if (portion.portionMode !== 'fixed' && foodIngredients.length > 0) {
-        const generated = generateRecipeCookingDraft({ name: portionDisplayName, ingredients: foodIngredients });
-        portionPrepMinutes = generated.cookingTimeMinutes;
         if (portionVerified && typeof detail?.recipeDraft?.cookingMethod === 'string' && detail.recipeDraft.cookingMethod.trim()) {
           portionInstructions = [detail.recipeDraft.cookingMethod.trim()];
         } else if (!portionVerified) {
@@ -861,19 +907,14 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
     let midpoint = 0;
     let high = 0;
     let pricedPortions = 0;
-    for (const portion of portions) {
-      const recordId = String(portion.foodId || '').startsWith('vietnam-nin:')
-        ? String(portion.foodId).slice('vietnam-nin:'.length)
-        : '';
-      const ref = recordId ? nutritionBySourceRecordId.get(recordId)?.priceReference : null;
-      const estimate = ref?.priceEstimateRangeVnd;
-      if (!ref?.budgetEligible || ref.priceKind !== 'category-estimate' || ref.packageAmount !== 100
-        || ref.packageBaseUnit !== 'g' || !Number.isFinite(portion.grams)
-        || !Number.isSafeInteger(estimate?.lowVnd) || !Number.isSafeInteger(estimate?.highVnd)
-        || !Number.isSafeInteger(ref.budgetPriceVnd)) continue;
-      low += (estimate.lowVnd * portion.grams) / 100;
-      midpoint += (ref.budgetPriceVnd * portion.grams) / 100;
-      high += (estimate.highVnd * portion.grams) / 100;
+    let allBudgetEligible = enrichedPortions.length > 0;
+    for (const enrichedPortion of enrichedPortions) {
+      const pPrice = enrichedPortion.referencePriceSummary;
+      if (!pPrice) continue;
+      low += pPrice.lowVnd;
+      midpoint += pPrice.midpointVnd;
+      high += pPrice.highVnd;
+      if (!pPrice.budgetEligible) allBudgetEligible = false;
       pricedPortions += 1;
     }
     const referencePriceSummary = pricedPortions > 0 && pricedPortions === portions.length ? {
@@ -881,16 +922,13 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       midpointVnd: Math.round(midpoint),
       highVnd: Math.round(high),
       unit: 'VND',
-      budgetEligible: true,
+      budgetEligible: allBudgetEligible,
       estimateType: 'category-range-midpoint',
-      note: 'Giá tham khảo prototype lấy trung bình hai đầu khoảng giá theo nhóm, làm tròn đến 500 VND/100 g rồi dùng để tính; không phải báo giá cửa hàng.',
+      note: 'Giá tham khảo prototype lấy trung bình cộng của giá thấp nhất và giá cao nhất trong khoảng giá dự kiến; không phải báo giá cửa hàng.',
     } : null;
-    const cookingMinutes = selectedFoods.map(({ food, portion }) => {
-      if (portion.portionMode === 'fixed') return null;
-      const ingredients = food.recipeDraft?.ingredients || [];
-      if (!ingredients.length) return null;
-      return generateRecipeCookingDraft({ name: food.recipeDraft?.displayName || food.name, ingredients }).cookingTimeMinutes;
-    }).filter(Number.isFinite);
+    const cookingMinutes = enrichedPortions
+      .map(portion => portion.preparationTimeMinutes)
+      .filter(Number.isFinite);
     const cookingInstructionsVerified = selectedFoods.length > 0
       && selectedFoods.every(({ food }) => food.recipeDraft?.cookingMethodReviewed === true);
     const allServingsPrepared = selectedFoods.length > 0
@@ -900,7 +938,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       const ingredients = food.recipeDraft?.ingredients || [];
       if (!ingredients.length) return null;
       const displayName = food.recipeDraft?.displayName || food.name;
-      const generated = generateRecipeCookingDraft({ name: displayName, ingredients });
+      const generated = generateRecipeCookingDraft({ name: displayName, dishType: food.recipeDraft?.dishType, ingredients });
       if (!cookingInstructionsVerified) return `Gợi ý tham khảo: ${displayName}: ${generated.cookingMethod}`;
       const method = food.recipeDraft?.cookingMethod;
       return typeof method === 'string' && method.trim() ? `${food.name}: ${method.trim()}` : null;
@@ -914,7 +952,7 @@ function loadDatabaseBrowser({ dataDirectory = DEFAULT_DATA_DIRECTORY, nutrition
       instructions,
       cookingInstructionsVerified,
       cookingInstructionBasis,
-      preparationTimeMinutes: allServingsPrepared ? null : cookingMinutes.length ? Math.max(...cookingMinutes) : null,
+      preparationTimeMinutes: cookingMinutes.length ? Math.max(...cookingMinutes) : null,
       ...(!cookingInstructionsVerified && !allServingsPrepared ? {
         preparationTimeEstimate: {
           status: 'estimated',

@@ -619,8 +619,9 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
 
   const recordsUnavailable = recordsLoading || Boolean(account?.id && recordsError);
 
-  return <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+  return <View style={styles.screen}>
     <ScreenHeader title="Hồ sơ y tế" onBack={onBack} style={styles.header} />
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
 
     <View style={styles.identity}>
       <View style={styles.avatar}><AppIcon name="heart" size={19} /></View>
@@ -999,7 +1000,8 @@ export default function MedicalRecordScreen({ profile, account, onSaveProfile, o
         <Text style={styles.previewFooterNote}>Dữ liệu do người dùng cung cấp và xác nhận phiên âm, chưa được kiểm tra y tế; không phải chẩn đoán hay điều trị.</Text>
       </View>
     )}
-  </ScrollView>;
+  </ScrollView>
+  </View>;
 }
 
 function Section({ title, children }) {
@@ -1022,8 +1024,8 @@ function Metric({ label, value }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.surface },
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 112 },
-  header: { marginBottom: 4 },
+  content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 112 },
+  header: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4, backgroundColor: colors.surface },
   identity: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 14, marginTop: 8 },
   avatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#DCE7FF', alignItems: 'center', justifyContent: 'center' },
   personName: { color: colors.text, fontSize: 16, fontWeight: '800' },

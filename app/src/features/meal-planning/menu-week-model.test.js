@@ -136,14 +136,30 @@ describe('menu week model', () => {
     expect(items.every(item => item.meal.portions.length === 1)).toBe(true);
   });
 
-  test('removes one displayed dish while retaining the other dishes and their summed nutrients', () => {
+  test('removes one displayed dish while retaining the other dishes and their summed nutrients, time, and reference price', () => {
     const meals = [{
       id: 'milp-1',
       slot: 'Bữa sáng',
       name: 'Bánh mì · Trứng',
+      preparationTimeMinutes: 20,
+      referencePriceSummary: { lowVnd: 16000, midpointVnd: 20000, highVnd: 24000, unit: 'VND', budgetEligible: true },
       portions: [
-        { foodId: 'bread', food: 'Bánh mì', grams: 80, nutrients: { energyKcal: 210, proteinG: 8, carbohydrateG: 42, fatG: 3, fiberG: 4, sodiumMg: 100 } },
-        { foodId: 'egg', food: 'Trứng', grams: 50, nutrients: { energyKcal: 70, proteinG: 6, carbohydrateG: 1, fatG: 5, fiberG: 0, sodiumMg: 60 } },
+        {
+          foodId: 'bread',
+          food: 'Bánh mì',
+          grams: 80,
+          preparationTimeMinutes: 20,
+          referencePriceSummary: { lowVnd: 10000, midpointVnd: 12000, highVnd: 14000, unit: 'VND', budgetEligible: true },
+          nutrients: { energyKcal: 210, proteinG: 8, carbohydrateG: 42, fatG: 3, fiberG: 4, sodiumMg: 100 },
+        },
+        {
+          foodId: 'egg',
+          food: 'Trứng',
+          grams: 50,
+          preparationTimeMinutes: 10,
+          referencePriceSummary: { lowVnd: 6000, midpointVnd: 8000, highVnd: 10000, unit: 'VND', budgetEligible: true },
+          nutrients: { energyKcal: 70, proteinG: 6, carbohydrateG: 1, fatG: 5, fiberG: 0, sodiumMg: 60 },
+        },
       ],
       nutrients: { energyKcal: 280 },
     }];
@@ -154,6 +170,8 @@ describe('menu week model', () => {
     expect(retained[0].name).toBe('Trứng');
     expect(retained[0].portions.map(portion => portion.foodId)).toEqual(['egg']);
     expect(retained[0].nutrients).toEqual({ energyKcal: 70, proteinG: 6, carbohydrateG: 1, fatG: 5, fiberG: 0, sodiumMg: 60 });
+    expect(retained[0].preparationTimeMinutes).toBe(10);
+    expect(retained[0].referencePriceSummary).toEqual({ lowVnd: 6000, midpointVnd: 8000, highVnd: 10000, unit: 'VND', budgetEligible: true });
   });
 
   test('normalizes legacy morning and afternoon snack signatures to one snack slot', () => {

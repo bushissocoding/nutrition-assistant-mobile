@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import MealPlanScreen from './MealPlanScreen';
 import { formatIngredientAmount } from './meal-display.cjs';
 import { api } from '../../services/api';
@@ -49,7 +49,7 @@ const generatedPlan = {
   limitations: ['Gợi ý demo; không phải tư vấn điều trị.'],
   metadata: {
     catalogVersion: 'catalog-1',
-    algorithmVersion: 'meal-planner-milp-v23',
+    algorithmVersion: 'meal-planner-milp-v25',
     personalizationFingerprint: '{"dietaryVariety":"balanced","includeSnack":false,"specialDiets":[],"avoidedIngredients":[]}',
   },
 };
@@ -191,13 +191,13 @@ test('matches the meal reference and opens the food detail layout', async () => 
   expect(screen.getByText('Tô salad')).toBeTruthy();
   expect(screen.getByText('Tổng trong ngày (ước tính)')).toBeTruthy();
   expect(screen.getByText('Dưỡng chất chính')).toBeTruthy();
-  expect(screen.getByText('Chất đạm')).toBeTruthy();
+  expect(screen.getByText('Chất đạm (Protein)')).toBeTruthy();
   expect(screen.getByText('43 g')).toBeTruthy();
-  expect(screen.getByText('Chất béo')).toBeTruthy();
+  expect(screen.getByText('Chất béo (Lipid)')).toBeTruthy();
   expect(screen.getByText('41 g')).toBeTruthy();
   expect(screen.getByText('Chất xơ')).toBeTruthy();
   expect(screen.getByText('5 g')).toBeTruthy();
-  expect(screen.getByText('Tinh bột')).toBeTruthy();
+  expect(screen.getByText('Tinh bột (Glucid)')).toBeTruthy();
   expect(screen.getByText('115 g')).toBeTruthy();
   expect(screen.queryByText('Thực đơn mẫu minh họa')).toBeNull();
   expect(screen.queryByText(/Các thanh chỉ dùng mốc/)).toBeNull();
@@ -241,7 +241,7 @@ test('displays each dish separately within its meal section with portion mass', 
   expandMeal(screen, 'Bữa sáng');
   expect(screen.getByRole('button', { name: 'Xem công thức Cơm nắm' })).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Xem công thức Đậu đũa' })).toBeTruthy();
-  expect(screen.getByText('Khẩu phần gốc 195 g')).toBeTruthy();
+  expect(screen.getByText('Khẩu phần 195 g')).toBeTruthy();
   expect(screen.getAllByText('Khẩu phần 100 g').length).toBeGreaterThan(0);
 });
 
@@ -327,7 +327,12 @@ test('labels generated cooking steps and time as estimates', () => {
   expect(screen.getByText('Thời gian ~20 phút')).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Rau cải chíp xào nấm' }));
   expect(screen.getByRole('header', { name: 'Cách làm tham khảo' })).toBeTruthy();
-  expect(screen.getByText('Khẩu phần 150 g')).toBeTruthy();
+  expect(screen.queryByText('Khẩu phần 150 g')).toBeNull();
+  expect(within(screen.getByTestId('recipe-facts')).getAllByText(/Năng lượng|Thời gian|Giá tham khảo/).map(node => [].concat(node.props.children).join(''))).toEqual([
+    'Năng lượng 130 kcal',
+    'Thời gian ~20 phút',
+    'Giá tham khảo —',
+  ]);
   expect(screen.queryByText(/chưa được xác minh hoặc thử nghiệm/)).toBeNull();
   expect(screen.queryByText(/Gợi ý tham khảo: Rau cải chíp xào nấm/)).toBeNull();
   expect(screen.queryByText(/^1\.\s/)).toBeNull();
@@ -350,10 +355,15 @@ test('shows fixed prepared meals as ready to serve without an invented cooking t
 
   expandMeal(screen, 'Bữa sáng');
   expect(screen.queryByText(/Thời gian/)).toBeNull();
-  expect(screen.getByText('Khẩu phần gốc 415 g')).toBeTruthy();
+  expect(screen.getByText('Khẩu phần 415 g')).toBeTruthy();
   fireEvent.press(screen.getByRole('button', { name: 'Xem công thức Cơm sườn' }));
   expect(screen.getByRole('header', { name: 'Cách dùng khẩu phần' })).toBeTruthy();
-  expect(screen.getByText(/Dùng theo khẩu phần gốc đã ghi; không chia nhỏ/)).toBeTruthy();
+  expect(within(screen.getByTestId('recipe-facts')).getAllByText(/Năng lượng|Thời gian|Giá tham khảo/).map(node => [].concat(node.props.children).join(''))).toEqual([
+    'Năng lượng 130 kcal',
+    'Thời gian —',
+    'Giá tham khảo —',
+  ]);
+  expect(screen.getByText(/Dùng theo khẩu phần đã ghi; không chia nhỏ/)).toBeTruthy();
 });
 
 test('does not call a food without recipe ingredients a draft recipe', () => {
@@ -464,7 +474,7 @@ test('replaces cached week plans created by an older meal-planner algorithm vers
 
   await waitFor(() => expect(api.createMyMealPlanWeek).toHaveBeenCalledTimes(1));
   expect(api.createMyMealPlanWeek.mock.calls[0][0].weekStart).toBe(currentWeekDates[0]);
-  expect(api.createMyMealPlanWeek.mock.calls[0][1]).toContain('meal-planner-milp-v23');
+  expect(api.createMyMealPlanWeek.mock.calls[0][1]).toContain('meal-planner-milp-v25');
 });
 
 test('limits meal plan navigation and generation to the current week and the next week', async () => {
@@ -807,7 +817,7 @@ test('uses API-provided nutrient goals for generated plan progress bars', async 
   expect(screen.getByRole('button', { name: 'Xem công thức Cơm trứng và bắp cải' })).toBeTruthy();
 
   expect(screen.getByLabelText('Tổng năng lượng, mốc chung, không phải mục tiêu cá nhân').props.accessibilityValue.max).toBe(2100);
-  expect(screen.getByLabelText('Chất đạm, mốc chung, không phải mục tiêu cá nhân').props.accessibilityValue.max).toBe(85);
+  expect(screen.getByLabelText('Chất đạm (Protein), mốc chung, không phải mục tiêu cá nhân').props.accessibilityValue.max).toBe(85);
   expect(screen.queryByLabelText(/mốc minh họa/)).toBeNull();
 });
 

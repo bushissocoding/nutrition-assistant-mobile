@@ -14,11 +14,12 @@ const fill = {
 
 function Planner() {
   return <>
-    <Circle cx="20" cy="21" r="10" fill={fill.ice} {...outline} />
-    <Circle cx="20" cy="21" r="5.8" fill="white" {...outline} />
-    <Path d="M5.5 9.5v5c0 1.4 1 2.2 1.8 2.2s1.8-.8 1.8-2.2v-5M7.3 9.5v17.5M33.5 9.5c-2.2 2-2.2 6.2 0 8.2V27M33.5 9.5V27" fill="none" {...outline} />
-    <Path d="M18 8.2c2.2-2.8 6-2.8 8 0-2 2.8-5 3.8-8 2Z" fill={fill.mint} {...outline} />
-    <Circle cx="28.5" cy="29.5" r="3" fill={fill.cyan} {...outline} />
+    <Circle cx="20" cy="21" r="10.5" fill={fill.ice} {...outline} />
+    <Circle cx="20" cy="21" r="7.4" fill="white" {...outline} />
+    <Path d="M5.5 9.5v5c0 1.4 1 2.2 1.8 2.2s1.8-.8 1.8-2.2v-5M7.3 9.5v17.5M34.2 9.5c-2.1 2-2.1 6.2 0 8.2V27M34.2 9.5V27" fill="none" {...outline} />
+    <Path d="M15.4 20.4c1.2-3.2 4.6-4.4 7.6-2.8-1.4 2.8-4.4 4-7.6 2.8Z" fill={fill.mint} {...outline} />
+    <Circle cx="22.4" cy="22.8" r="2.3" fill={fill.cyan} {...outline} />
+    <Circle cx="17.8" cy="23.8" r="1.7" fill={fill.blue} {...outline} />
   </>;
 }
 
@@ -34,11 +35,14 @@ function Diary() {
 
 function Grocery() {
   return <>
-    <Path d="M8 17.5h24l-3 15.5H11zM12 17.5l5-7.5M28 17.5l-5-7.5" fill={fill.ice} {...outline} />
-    <Path d="M13 17.5c-2-5.8 2-9.5 7-10.5 1 4.8-1 8.5-7 10.5ZM20 17.5c0-5.8 4-8.5 9-8.5 0 4.8-3 8.5-9 8.5Z" fill={fill.mint} {...outline} />
-    <Circle cx="16" cy="23.5" r="2.5" fill={fill.cyan} {...outline} />
-    <Circle cx="24" cy="26.5" r="2.5" fill={fill.indigo} {...outline} />
-    <Path d="m26 9.5 2 2 4-4" fill="none" {...outline} />
+    <Path d="M14.5 16c-.5-4 2.2-6.8 6.2-7.5.6 3.5-.8 6.2-4.2 7.5Z" fill={fill.mint} {...outline} />
+    <Rect x="22" y="9.5" width="5.5" height="6.5" rx="1.2" fill={fill.cyan} {...outline} />
+    <Circle cx="20" cy="14.2" r="2.2" fill={fill.indigo} {...outline} />
+    <Path d="M5.5 11.5h4.2l1.3 4.5h21.5l-2.6 10.5H13.2L11 16" fill={fill.ice} {...outline} />
+    <Path d="M15 21.2h14.5M18 16v10.5M24.5 16v10.5" fill="none" stroke="#2C4364" strokeWidth="1.15" strokeLinecap="round" />
+    <Path d="M13.2 26.5l-.7 2.5h17.5" fill="none" {...outline} />
+    <Circle cx="15.5" cy="31.5" r="2.2" fill={fill.blue} {...outline} />
+    <Circle cx="27.5" cy="31.5" r="2.2" fill={fill.blue} {...outline} />
   </>;
 }
 
@@ -53,7 +57,7 @@ function MedicalRecord() {
   </>;
 }
 
-function Database() {
+function BloodScan() {
   return <>
     <Path d="M8 10.5h9v18.5a4.5 4.5 0 0 1-9 0V10.5Z" fill={fill.ice} {...outline} />
     <Path d="M8 20.5c2.5-1.1 5 1.1 9 0v8.5a4.5 4.5 0 0 1-9 0v-8.5Z" fill={fill.blood} {...outline} />
@@ -98,10 +102,14 @@ function BreakfastMeal() {
 
 function LunchMeal() {
   return <>
-    <Path d="M11 15c-1.5-4.5 2-7.5 5.5-7.5 1 3.5-.5 6.5-5.5 7.5Z" fill={fill.mint} {...outline} />
-    <Circle cx="20.5" cy="12.5" r="3" fill={fill.cyan} {...outline} />
-    <Path d="M6.5 15h19a9.5 9.5 0 0 1-19 0Z" fill={fill.blue} {...outline} />
-    <Path d="M12 24.5h8" fill="none" {...outline} />
+    <Circle cx="16" cy="16" r="5.5" fill="#FFD54F" {...outline} />
+    <Path
+      d="M16 5.5v2.3M16 24.2v2.3M5.5 16h2.3M24.2 16h2.3M8.6 8.6l1.7 1.7M21.7 21.7l1.7 1.7M23.4 8.6l-1.7 1.7M10.3 21.7l-1.7 1.7"
+      fill="none"
+      stroke="#2C4364"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+    />
   </>;
 }
 
@@ -127,7 +135,7 @@ const illustrations = {
   diary: Diary,
   grocery: Grocery,
   'medical-record': MedicalRecord,
-  database: Database,
+  'blood-scan': BloodScan,
   chat: Chat,
   'settings-help': Guide,
 };
