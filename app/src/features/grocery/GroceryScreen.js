@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Modal,
   Pressable,
   SectionList,
   StyleSheet,
@@ -212,16 +213,6 @@ const ShoppingRow = memo(function ShoppingRow({
             <MotionPressable
               accessibilityRole="button"
               haptic="light"
-              style={styles.drawerDeleteButton}
-              disabled={locked}
-              onPress={() => onConfirmDelete(item)}
-            >
-              <AppIcon name="trash-2" size={15} color={colors.danger} />
-              <Text style={styles.drawerDeleteText}>Xóa món</Text>
-            </MotionPressable>
-            <MotionPressable
-              accessibilityRole="button"
-              haptic="light"
               style={styles.drawerSaveButton}
               disabled={locked}
               onPress={() => onSaveDraft(item)}
@@ -294,6 +285,7 @@ export default function GroceryScreen({
   const [retryAction, setRetryAction] = useState(null);
   const [successMessage, setSuccessMessage] = useState('');
   const [addConflict, setAddConflict] = useState(null);
+  const [confirmDialog, setConfirmDialog] = useState(null);
 
   const createIntent = useRef(null);
   const catalogRequestId = useRef(0);
@@ -824,10 +816,12 @@ export default function GroceryScreen({
   }, [clearMutationFeedback, setItemPending]);
 
   const confirmDeleteShoppingItem = useCallback(targetItem => {
-    Alert.alert('Xóa nguyên liệu?', `Xóa ${targetItem.name} khỏi danh sách đi chợ?`, [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Xóa', style: 'destructive', onPress: () => deleteShoppingItem(targetItem) },
-    ]);
+    setConfirmDialog({
+      title: 'Xóa nguyên liệu?',
+      message: `Xóa ${targetItem.name} khỏi danh sách đi chợ?`,
+      confirmLabel: 'Xóa',
+      onConfirm: () => deleteShoppingItem(targetItem),
+    });
   }, [deleteShoppingItem]);
 
   async function clearShoppingList() {
@@ -851,10 +845,12 @@ export default function GroceryScreen({
 
   function confirmClearList() {
     if (!list) return;
-    Alert.alert('Xóa danh sách đi chợ?', 'Toàn bộ món trong danh sách đi chợ hiện tại sẽ bị xóa.', [
-      { text: 'Hủy', style: 'cancel' },
-      { text: 'Xóa hết', style: 'destructive', onPress: clearShoppingList },
-    ]);
+    setConfirmDialog({
+      title: 'Xóa danh sách đi chợ?',
+      message: 'Toàn bộ món trong danh sách đi chợ hiện tại sẽ bị xóa.',
+      confirmLabel: 'Xóa hết',
+      onConfirm: clearShoppingList,
+    });
   }
 
   const markAllRemainingPurchased = useCallback(async () => {
@@ -1262,6 +1258,51 @@ export default function GroceryScreen({
         onAddToShopping={addSelectedToShoppingList}
         onClose={closeCatalogSheet}
       />
+
+      <Modal
+        visible={Boolean(confirmDialog)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setConfirmDialog(null)}
+      >
+        <View testID="grocery-confirm-overlay" style={styles.confirmOverlay}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Đóng hộp thoại xác nhận"
+            style={styles.confirmBackdrop}
+            onPress={() => setConfirmDialog(null)}
+          />
+          <View testID="grocery-confirm-modal" accessibilityViewIsModal style={styles.confirmModal}>
+            <View style={styles.confirmIconBadge}>
+              <AppIcon name="trash-2" size={22} color={colors.danger} />
+            </View>
+            <Text accessibilityRole="header" style={styles.confirmTitle}>{confirmDialog?.title}</Text>
+            <Text style={styles.confirmMessage}>{confirmDialog?.message}</Text>
+            <View style={styles.confirmActions}>
+              <MotionPressable
+                accessibilityRole="button"
+                haptic="selection"
+                style={styles.confirmCancelButton}
+                onPress={() => setConfirmDialog(null)}
+              >
+                <Text style={styles.confirmCancelText}>Hủy</Text>
+              </MotionPressable>
+              <MotionPressable
+                accessibilityRole="button"
+                haptic="light"
+                style={styles.confirmDeleteButton}
+                onPress={() => {
+                  const action = confirmDialog?.onConfirm;
+                  setConfirmDialog(null);
+                  action?.();
+                }}
+              >
+                <Text style={styles.confirmDeleteText}>{confirmDialog?.confirmLabel || 'Xóa'}</Text>
+              </MotionPressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1638,22 +1679,8 @@ const styles = StyleSheet.create({
   },
   unitTagText: { color: colors.primaryDark, fontSize: 14, fontWeight: '800' },
   measurementHint: { color: colors.primaryDark, fontSize: 12, fontWeight: '700', marginTop: spacing.xs },
-  drawerActions: { marginTop: spacing.md, flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  drawerDeleteButton: {
-    minHeight: 44,
-    borderRadius: radius.sm,
-    backgroundColor: '#FEF2F2',
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: spacing.md,
-  },
-  drawerDeleteText: { color: colors.danger, fontWeight: '800', fontSize: 13 },
+  drawerActions: { marginTop: spacing.md },
   drawerSaveButton: {
-    flex: 1,
     minHeight: 44,
     borderRadius: radius.sm,
     backgroundColor: colors.primary,
@@ -1662,6 +1689,90 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
   },
   drawerSaveText: { color: colors.surface, fontWeight: '800', fontSize: 13 },
+  confirmOverlay: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  confirmBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: colors.backdrop,
+  },
+  confirmModal: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: colors.surface,
+    borderRadius: 22,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
+    shadowColor: '#1D2C49',
+    shadowOpacity: 0.16,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 8,
+  },
+  confirmIconBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'center',
+    marginBottom: 12,
+  },
+  confirmTitle: {
+    color: colors.text,
+    fontSize: 18,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginBottom: 6,
+  },
+  confirmMessage: {
+    color: colors.muted,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+    marginBottom: 18,
+  },
+  confirmActions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  confirmCancelButton: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: radius.md,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+  },
+  confirmCancelText: {
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  confirmDeleteButton: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: radius.md,
+    backgroundColor: colors.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+  },
+  confirmDeleteText: {
+    color: colors.surface,
+    fontSize: 14,
+    fontWeight: '800',
+  },
   stateBox: {
     padding: spacing.xl,
     alignItems: 'center',

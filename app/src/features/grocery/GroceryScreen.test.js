@@ -243,14 +243,11 @@ test('keeps an edited quantity out of the saved row until a retry is confirmed a
 test('saves allowed amount/unit chip edits and deletes an item only after API confirmation', async () => {
   api.getMyShoppingList.mockResolvedValue({ list: savedList });
   api.updateMyShoppingListItem.mockResolvedValue({ item: { ...item, amount: 2, unit: 'pack' } });
-  let deleteRequest;
-  const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
-    deleteRequest = buttons.find(button => button.style === 'destructive').onPress();
-  });
   const screen = render(<GroceryScreen />);
   await waitFor(() => expect(screen.getByText('Cơm trắng')).toBeTruthy());
 
   await pressNode(screen.getByLabelText('Chỉnh sửa Cơm trắng'));
+  expect(screen.queryByText('Xóa món')).toBeNull();
   expect(screen.queryByTestId('edit-unit-item-rice-bunch')).toBeNull();
   await pressNode(screen.getByTestId('edit-unit-item-rice-pack'));
   await changeText(screen, 'Số lượng Cơm trắng', '2');
@@ -258,14 +255,12 @@ test('saves allowed amount/unit chip edits and deletes an item only after API co
   await waitFor(() => expect(screen.getByLabelText('Cơm trắng, 2 pack')).toBeTruthy());
   expect(api.updateMyShoppingListItem).toHaveBeenCalledWith('item-rice', { amount: 2, unit: 'pack' });
 
-  await act(async () => {
-    fireEvent.press(screen.getByLabelText('Xóa Cơm trắng'));
-    await deleteRequest;
-  });
+  await pressNode(screen.getByLabelText('Xóa Cơm trắng'));
+  expect(await screen.findByTestId('grocery-confirm-modal')).toBeTruthy();
+  expect(screen.getByText('Xóa nguyên liệu?')).toBeTruthy();
+  await press(screen, 'Xóa');
   await waitFor(() => expect(api.deleteMyShoppingListItem).toHaveBeenCalledWith('item-rice'));
   expect(screen.getByText('Danh sách hiện tại chưa có nguyên liệu.')).toBeTruthy();
-  expect(alertSpy).toHaveBeenCalled();
-  alertSpy.mockRestore();
 });
 
 test('converts grocery quantities when switching between grams and kilograms', async () => {
@@ -371,25 +366,18 @@ test('requires confirmation before replacing an existing list', async () => {
 test('reconciles a delete timeout from the server when retry discovers the item is already gone', async () => {
   api.getMyShoppingList.mockResolvedValueOnce({ list: savedList }).mockResolvedValueOnce({ list: { ...savedList, items: [] } });
   api.deleteMyShoppingListItem.mockRejectedValueOnce(new Error('Mạng bị ngắt sau thao tác.'));
-  let deleteRequest;
-  const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
-    deleteRequest = buttons.find(button => button.style === 'destructive').onPress();
-  });
   const screen = render(<GroceryScreen />);
   await waitFor(() => expect(screen.getByText('Cơm trắng')).toBeTruthy());
 
-  await act(async () => {
-    fireEvent.press(screen.getByLabelText('Xóa Cơm trắng'));
-    await deleteRequest;
-  });
+  await pressNode(screen.getByLabelText('Xóa Cơm trắng'));
+  expect(await screen.findByTestId('grocery-confirm-modal')).toBeTruthy();
+  await press(screen, 'Xóa');
   await waitFor(() => expect(screen.getByText('Mạng bị ngắt sau thao tác.')).toBeTruthy());
   expect(screen.getByText('Cơm trắng')).toBeTruthy();
 
   await press(screen, 'Thử thao tác lại');
   await waitFor(() => expect(screen.getByText('Danh sách hiện tại chưa có nguyên liệu.')).toBeTruthy());
   expect(api.deleteMyShoppingListItem).toHaveBeenCalledTimes(1);
-  expect(alertSpy).toHaveBeenCalled();
-  alertSpy.mockRestore();
 });
 
 test('adds a catalog food via batch upsert and atomically syncs purchased items with conflict resolution', async () => {
@@ -602,28 +590,24 @@ test('creates a shopping list seeded with self-cooked meals after clearing all i
     items: [{ id: 'item-spinach', foodId: catalogSpinach.id, name: catalogSpinach.name, amount: 200, unit: 'g', purchased: false, measurement: catalogSpinach.measurement }],
   };
 
-  const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => {
-    buttons.find(b => b.style === 'destructive')?.onPress();
-  });
   api.getMyShoppingList.mockResolvedValue({ list: savedList });
   api.clearMyShoppingList.mockResolvedValue({ ok: true });
   api.createMyShoppingList.mockResolvedValue({ list: emptyList });
   api.batchAddMyShoppingListItems.mockResolvedValue({ list: seededList });
 
-  try {
-    const screen = render(<GroceryScreen weeklyMenus={weeklyMenus} homeCookedMeals={homeCookedMeals} />);
-    await waitFor(() => expect(screen.getByText('Xóa tất cả')).toBeTruthy());
-    await press(screen, 'Xóa tất cả');
-    await waitFor(() => expect(screen.getByText('Tạo danh sách đi chợ')).toBeTruthy());
+  const screen = render(<GroceryScreen weeklyMenus={weeklyMenus} homeCookedMeals={homeCookedMeals} />);
+  await waitFor(() => expect(screen.getByText('Xóa tất cả')).toBeTruthy());
+  await press(screen, 'Xóa tất cả');
+  expect(await screen.findByTestId('grocery-confirm-modal')).toBeTruthy();
+  expect(screen.getByText('Xóa danh sách đi chợ?')).toBeTruthy();
+  await press(screen, 'Xóa hết');
+  await waitFor(() => expect(screen.getByText('Tạo danh sách đi chợ')).toBeTruthy());
 
-    await press(screen, 'Tạo danh sách đi chợ');
-    await waitFor(() => expect(api.batchAddMyShoppingListItems).toHaveBeenCalledWith({
-      items: [{ foodId: catalogSpinach.id, amount: 200, unit: 'g' }],
-      mergeExisting: true,
-      replaceIncompatible: false,
-    }));
-    expect(screen.getByText(catalogSpinach.name)).toBeTruthy();
-  } finally {
-    alertSpy.mockRestore();
-  }
+  await press(screen, 'Tạo danh sách đi chợ');
+  await waitFor(() => expect(api.batchAddMyShoppingListItems).toHaveBeenCalledWith({
+    items: [{ foodId: catalogSpinach.id, amount: 200, unit: 'g' }],
+    mergeExisting: true,
+    replaceIncompatible: false,
+  }));
+  expect(screen.getByText(catalogSpinach.name)).toBeTruthy();
 });
